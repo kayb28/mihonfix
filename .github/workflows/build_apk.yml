@@ -489,6 +489,18 @@ jobs:
             echo "- size: ${SIZE} B"
             echo "- certSha256: \`${CERT}\` (ESTABLE — instala encima)"
           } > notes.md
+          # Idempotency (T-16.3): the tag is derived from versionCode, which stays
+          # frozen at 40 across many merges to main. The FIRST main push after this
+          # job lands creates v0.21.3-fork.40; every later push of the same
+          # versionCode would fail "release already exists" and turn main red.
+          # Guard: if the release already exists, skip creation with a clear note.
+          # The installable build of each merge keeps living in its INSTALAR-<sha>
+          # artifact (AGENTS.md §5.4); bumping versionCode is what starts a new
+          # release (documented in docs/PROBLEMAS.md).
+          if gh release view "$NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $NAME already exists (versionCode frozen) — skipping publish; this merge's installable APK stays in artifact INSTALAR-${GITHUB_SHA}."
+            exit 0
+          fi
           # --repo: this job has no checkout step, so gh cannot resolve the repository
           # from a git context — pass it explicitly (fix for the release/test failure).
           gh release create "$NAME" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
