@@ -29,4 +29,3 @@ tasks.register("testDebugUnitTest") {
     group = "verification"
     dependsOn(tasks.named("test"))
 }
-
