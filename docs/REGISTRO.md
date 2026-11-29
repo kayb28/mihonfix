@@ -844,3 +844,34 @@ firma rota en CI (APK re-firmado en el runner) — run ids se anotan al abrir el
 
 **Estado:** rama lista; PR pendiente de apertura (nº y run ids se anotarán al abrirlo).
 Sin build instalable nueva — encargo de infraestructura (bloque 📲: «Ninguna»).
+
+**Cierre de T-15.1 (2026-11-29 03:44 UTC):**
+- **PR #29 abierto contra `main`** (https://github.com/kayb28/mihonfix/pull/29, un
+  commit `4439d61d4` + fix `ea2976a7f`). Sin merge — a la espera de orden explícita.
+- **Runs verificadas por API:** Build APK de `4439d61d4` = **46216017616 success** (job
+  «Verify Build Output» verde en 9 s; artefacto `BUILD-INFO-4439d61d4…` de 446 B);
+  Build & Test del PR = **46220070042 success**; tras el fix, Build APK de `ea2976a7f` =
+  **46221084613 success** y Build & Test = **46221088375 success**.
+- **BUILD-INFO.txt real** (run 46216017616): `package=app.mihonfix · versionCode=40 ·
+  versionName=0.21.3 · sha256=49d8f4b22b814c123c38ff4e9a074023fbad967af1c105c06690723f5328a71f
+  · size=35245426 · certSha256=DE7889F3…96AD0 (ESTABLE) · aapt2=/usr/local/lib/android/sdk/build-tools/34.0.0/aapt2`.
+  Tras el fix añade `expectedPackage=app.mihonfix · gradleApplicationId=app.mihonfix`
+  (run 46221084613, APK `MihonFix-0.21.3-build-ea2976a-20261129-0341-arm64.apk`,
+  sha256 `0a2631d7162be11706c0531b4ee9260fb51f83eefaf822e8abf8629cb283f84a`).
+- **Rojo de firma (run 46220267565, rama `evidence/t15-1-firma-rota`): failure** — el
+  job «Verify Build Output» falla porque el APK re-firmado con keystore desechable da
+  cert DISTINTO (simula la caída al firmado debug de §7.1).
+- **Rojo de applicationId — con historia:** la primera rama de evidencia
+  (`evidence/t15-1-appid-red`, run **46220236284**) pasó **VERDE por accidente**: el
+  script leía el id esperado del propio Gradle, así que al alterarlo cambiaban los dos
+  lados de la comparación. **Bug real corregido** en `ea2976a7f`: el id esperado es la
+  constante de entrega `app.mihonfix` (AGENTS.md §7.2), como el certificado. La rama v2
+  (`evidence/t15-1-appid-red-v2`, run **46221087351, failure**) demuestra el rojo
+  correcto: `[FALLA] applicationId: el APK declara 'app.mihonfixdev' ≠ id de entrega
+  'app.mihonfix'` y `[FALLA] applicationId del Gradle: … ≠ id de entrega 'app.mihonfix'`.
+- **Nota del runner:** el grep del log de la propia run descarga los logs vía API
+  (`actions: read` a nivel de job) y con la run aún en curso responde 404 → aviso y la
+  puerta dura (secreto `KEYSTORE_BASE64` presente) es la que decide: comportamiento
+  documentado en el propio job.
+- Las 3 ramas de evidencia t15-1 quedan listas para el inventario de T-15.4 (borrar con
+  `--include-evidence` cuando el usuario apruebe).
