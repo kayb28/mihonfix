@@ -819,3 +819,18 @@ WebGPU; 4) errores de biblioteca → botón Reintentar (una pulsación = un lote
 «toda la biblioteca»); 5) fuente migrada → «Editar dominio» → nueva URL → descargas de
 esa fuente funcionan; entrada inválida → mensaje y sin romper el pipeline; sin regla →
 comportamiento intacto; extensión con mirror propio → no interferir.
+
+
+## 2026-11-29 (PROMPT 15 — T-15.8: propuesta de política de merges preautorizados)
+
+| Hora (UTC) | Rama | Commit | Resultado | Contenido |
+|---|---|---|---|---|
+| ~16:3x | `docs/t15-8-politica-merges` | (este commit) | sin build | docs: `docs/POLITICA_MERGES.md` — PROPUESTA (NO APLICADA): categorías PREAUTORIZADO (6 condiciones verificables por máquina) y REQUIERE ORDEN EXPLÍCITA (superficies sensibles: firma, applicationId, versionCode/versionName, workflows, migraciones, extensiones, fork-core, cambios estructurales), procedimiento con fallback al lado seguro y LISTA de los 15 PRs abiertos con su categoría (corte 2026-11-29, recuento reverificado por API — Enmienda E). No se toca AGENTS.md ni proceso alguno |
+
+**Motivo:** encargo T-15.8 (PROMPT 15, fase 3): 15–16 PRs abiertos con una sola
+mergeadora (el usuario) — cada merge exige hoy su orden explícita incluso para docs con
+CI verde. La propuesta reduce la microgestión sin ceder el control de las superficies que
+sostienen la actualización sin desinstalar ni de la CI.
+
+**Estado:** BORRADOR entregado, sin aplicar — la decisión es del usuario. Sin build
+instalable nueva (bloque 📲: «Ninguna»).
