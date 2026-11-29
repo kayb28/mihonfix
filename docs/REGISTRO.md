@@ -819,3 +819,30 @@ WebGPU; 4) errores de biblioteca → botón Reintentar (una pulsación = un lote
 «toda la biblioteca»); 5) fuente migrada → «Editar dominio» → nueva URL → descargas de
 esa fuente funcionan; entrada inválida → mensaje y sin romper el pipeline; sin regla →
 comportamiento intacto; extensión con mirror propio → no interferir.
+
+## 2026-11-29 (PROMPT 15 — T-15.3: no construir APKs en pushes solo-documentación)
+
+| Hora (UTC) | Rama | Commit | Resultado | Contenido |
+|---|---|---|---|---|
+| 06:42 | `infra/t15-3-no-apk-docs` | (este commit) | sin build | ci+docs: `build_apk.yml` — trigger `push` con `paths-ignore: ['**.md', 'docs/**']` (un push solo-docs no genera run: ni APKs de ~342 MB ni checks; un push mixto construye igual que hoy; `workflow_dispatch` no está afectado por los filtros y sigue construyendo). Job «Build Unminified APK (No R8)» acotado a `main` o `workflow_dispatch` + input nuevo `upload_unminified` (conserva `always()` para diagnóstico en main). **Ajuste D (CHAT_EQUIPO.md/PROMPT 14-A):** `Build Release APK` y `Build Unminified` dependen de «Spotless & Unit Tests» (`needs: checks` + `if: result success/skipped`) — run con tests rojos no compila APKs ni publica `INSTALAR-<sha>`. Decisión documentada en AGENTS.md §2 y CHANGELOG: «Spotless & Unit Tests» se filtra también. Jobs de extensiones intactos |
+
+**Motivo:** cada push de documentación generaba ~342 MB de artefactos (131 MB
+instalable + 211 MB unminified) que nadie instala — con 7-11 PRs abiertos, ruido y
+coste constantes. Los artefactos expiran a 30 días: su único valor era de auditoría
+inmediata, ya cubierta por el job «Verify Build Output» de T-15.1 para las builds
+instalables. Ajuste D: además, existían INSTALAR- de commits rojos (basura reportada
+por el usuario) — ahora los builds dependen de los checks verdes.
+
+**Decisión (el encargo pedía decidir y justificar qué hacer con «Spotless & Unit
+Tests»):** se filtra también. Justificación: (1) un push que solo toca `.md` no puede
+ensuciar el árbol de código — spotless existe para pillarlo en cambios de código, y
+cualquier `.kt/.kts/.py/.yml` sí dispara el workflow completo; (2) es la misma política
+que «Build & Test» aplica a los PRs desde upstream (`paths: '!**.md'`) — los PRs
+solo-docs ya no correan CI hoy; (3) mantener el job en pushes solo-docs exigiría un
+job secuencial de detección de rutas delante de cada check (retrasa el gate en TODOS
+los pushes) o un segundo workflow; (4) queda el escape de `workflow_dispatch` para
+forzar una verificación completa bajo demanda.
+
+**Estado:** rama lista; PR pendiente de apertura. Evidencia pendiente de run: push
+solo-`.md` en rama de prueba SIN run de «Build APK» + `workflow_dispatch` construyendo
+(se anotará al abrir el PR). Sin build instalable nueva (bloque 📲: «Ninguna»).

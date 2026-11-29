@@ -28,12 +28,26 @@ _La fuente de la verdad para estado y CI es GitHub (convenciones en `docs/REGIST
   - `./gradlew assembleDebug` / `assembleRelease` — APK (CI entrega arm64 como
     `MihonFix-0.21.3-build-<timestamp>-arm64.apk`, donde `<timestamp>` = `<sha>-<yyyymmdd-hhmm UTC>`).
   - `./gradlew :core:common:testDebugUnitTest` — tests JVM de `core:common`.
-- CI (GitHub Actions), dos workflows (verificados el 2026-11-26):
-  - **Build APK** (`.github/workflows/build_apk.yml`) — en CADA push a cualquier rama corre
-    primero el job **«Spotless & Unit Tests»** (`spotlessCheck` + `testDebugUnitTest` con
-    reporte de tests; solo un disparo manual `workflow_dispatch` con `skip_tests: true`
-    puede saltárselo), y después los jobs de build: Build Release APK, Build Unminified
-    APK (No R8), builds de las dos extensiones, Detect extension changes.
+- CI (GitHub Actions), dos workflows (verificados el 2026-11-26; comportamiento de
+  «Build APK» actualizado por T-15.3 el 2026-11-29):
+  - **Build APK** (`.github/workflows/build_apk.yml`) — en cada push a cualquier rama
+    **que no sea solo-documentación** corre primero el job **«Spotless & Unit Tests»**
+    (`spotlessCheck` + `testDebugUnitTest` con reporte de tests; solo un disparo manual
+    `workflow_dispatch` con `skip_tests: true` puede saltárselo), y después los jobs de
+    build: Build Release APK, builds de las dos extensiones, Detect extension changes.
+    Reglas de disparo (T-15.3, 2026-11-29): un push que solo toque `**.md` o `docs/**`
+    **no dispara el workflow** (ni APKs — ~342 MB de artefactos que nadie instala — ni
+    «Spotless & Unit Tests»; misma política que «Build & Test» aplica a los PRs, y el
+    escape es `workflow_dispatch`, que siempre construye). El job **Build Unminified APK
+    (No R8)** solo corre en `main` o con el input `upload_unminified` de un
+    `workflow_dispatch` (su artefacto `NO-INSTALAR-` es ayuda de depuración con la mitad
+    del coste de almacenamiento; en ramas casi nadie lo descarga).
+  - **Ajuste D (CHAT_EQUIPO.md / PROMPT 14-A, 2026-11-29): los jobs de build de la app
+    dependen de «Spotless & Unit Tests»** — `Build Release APK` y `Build Unminified APK`
+    solo corren con checks verdes (o «skipped» por un dispatch manual con `skip_tests`).
+    Una run con tests rojos no compila APKs ni publica `INSTALAR-<sha>`: antes había
+    artefactos instalables de commits rojos. Los jobs de extensiones quedan como estaban
+    (restricción del encargo T-15.3: «no tocar los jobs de extensiones ni su detección»).
   - **Build & Test** (`.github/workflows/build.yml`) — en PRs y en cada push a `main`:
     Dependency Review (solo en PRs; requiere Dependency graph activado en settings del
     repo), `spotlessCheck`, `testDebugUnitTest` y **`verifySqlDelightMigration`** (este
