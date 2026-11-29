@@ -110,6 +110,12 @@ object LongStripFitPolicy {
         val fw = frameWidth.coerceAtLeast(1f)
         val fh = frameHeight.coerceAtLeast(1f)
         val heightAtFitWidth = fh * (sw / fw)
-        return (heightAtFitWidth - sh).takeIf { it > 0f }
+        // Not in tall-page mode (heightAtFitWidth <= sh): page turns always allowed.
+        if (heightAtFitWidth <= sh) return null
+        // T-X3 (verde): the real clamp is (scaleY - 1) * sh = heightAtFitWidth * z - sh —
+        // the zoom factor the duplicated viewer formula was missing. At z = 1 this is
+        // bit-for-bit the pre-T-X3 formula.
+        val z = zoom.coerceAtLeast(1f)
+        return heightAtFitWidth * z - sh
     }
 }

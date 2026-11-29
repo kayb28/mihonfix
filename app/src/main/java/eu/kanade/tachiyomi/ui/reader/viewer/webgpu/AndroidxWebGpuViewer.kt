@@ -24,6 +24,9 @@ import tachiyomi.presentation.core.components.CombinedCircularProgressIndicator
 // identically (T4: one gesture manual for all viewers).
 private const val DOUBLE_TAP_ZOOM = ViewerGesturePolicy.DOUBLE_TAP_ZOOM
 
+// T-X3: the page-turn-at-edge tolerance in surface px (the old ±1f fudge, now named).
+private const val PAGE_TURN_EDGE_TOLERANCE_PX = 1f
+
 /**
  * Paged viewer on androidx.webgpu (WebGPU migration, phase 7: pinch zoom and pan). Extends
  * [AndroidxWebGpuBaseViewer] for the surface lifecycle, the windowed page presentation and the
@@ -241,8 +244,10 @@ class AndroidxWebGpuViewer(
             val edgeTurn = when {
                 panRange == null -> true
                 !vertical -> kotlin.math.abs(pan.x) >= kotlin.math.abs(pan.y)
-                pan.y > 0f -> panY >= -1f
-                else -> panY <= -panRange + 1f
+                // T-X3: the ±1f fudge is a named tolerance in surface px, derived from
+                // the SAME policy range as the snap below.
+                pan.y > 0f -> panY >= -PAGE_TURN_EDGE_TOLERANCE_PX
+                else -> panY <= -panRange + PAGE_TURN_EDGE_TOLERANCE_PX
             }
             if (!edgeTurn) {
                 panY += pan.y
@@ -297,8 +302,17 @@ class AndroidxWebGpuViewer(
         val sw = imageBackend.surfaceWidthPx.takeIf { it > 0 }?.toFloat() ?: return null
         val sh = imageBackend.surfaceHeightPx.takeIf { it > 0 }?.toFloat() ?: containerHeight
         if (image.width <= 0 || image.height <= 0) return null
-        val heightAtFitWidth = image.height * (sw / image.width)
-        return (heightAtFitWidth - sh).takeIf { it > 0f }
+        // T-X3: single source of truth — the range (WITH the zoom factor) comes from
+        // [LongStripFitPolicy.panRangePx]; the duplicated formula here omitted z, so with
+        // a double-tap zoom the page turn fired before the strip's end and the edge snap
+        // stopped mid-strip.
+        return LongStripFitPolicy.panRangePx(
+            frameWidth = image.width.toFloat(),
+            frameHeight = image.height.toFloat(),
+            surfaceWidth = sw,
+            surfaceHeight = sh,
+            zoom = zoom,
+        )
     }
 
     /** Toggles between fit and [DOUBLE_TAP_ZOOM], zooming into the tapped point (shared policy). */
