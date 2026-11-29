@@ -3,15 +3,13 @@ package fork.core.network
 import okhttp3.HttpUrl
 import okhttp3.Request
 
-/**
- * T-15.10 pilot (PROMPT 15): the fork's domain-override DECISIONS, moved to :fork-core —
- * pure JVM, no Android, testable without a device. Semantics are verbatim from the
- * core/common implementation they came from (P8 + its audit fixes D4/D6/D7 included);
- * the only structural change is the dependency inversion of [DomainOverrideHelper]: it
- * takes the rule lookup as a function instead of the Android-side store, so this module
- * owns WHAT the fork decides while core/common keeps WHERE it is stored. The measured
- * motivation and the migration plan live in docs/ADR-001-aislamiento-fork-core.md.
- */
+// T-15.10 pilot (PROMPT 15): the fork's domain-override DECISIONS, moved to :fork-core —
+// pure JVM, no Android, testable without a device. Semantics are verbatim from the
+// core/common implementation they came from (P8 + its audit fixes D4/D6/D7 included);
+// the only structural change is the dependency inversion of DomainOverrideHelper: it
+// takes the rule lookup as a function instead of the Android-side store, so this module
+// owns WHAT the fork decides while core/common keeps WHERE it is stored. The measured
+// motivation and the migration plan live in docs/ADR-001-aislamiento-fork-core.md.
 
 /**
  * A single "old host -> new host" rule plus the D4 input validation verdicts.

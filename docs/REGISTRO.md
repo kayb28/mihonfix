@@ -845,3 +845,5 @@ bloqueada por Enmienda A; esta rama no se mergea sin orden del usuario — colis
 con #22). Pendiente: CI de la rama (compilación no verificada en sandbox).
 
 **Errata y fix de T-15.10 (16:2x UTC):** la run del piloto (46283227074) falló en fase de plugins: «Error resolving plugin [id: 'org.jetbrains.kotlin.jvm', version: '2.4.21'] — already on the classpath with an unknown version» — el alias del catálogo lleva versión y Kotlin YA está en el classpath del buildscript raíz (build-logic). Corregido: `id("org.jetbrains.kotlin.jvm")` sin versión. CI re-lanzada con este commit.
+
+**Errata y fix de T-15.10 (2.º, 16:3x UTC):** la re-run (46283813977) falló en `:fork-core:spotlessKotlinCheck` — «A dangling toplevel KDoc is not allowed» en `DomainOverride.kt:6`: el comentario-cabecera del piloto quedó descolgado (no pegado a la declaración). Convertido a comentarios `//`. (1.er fix: run 46283227074 — plugin kotlin.jvm con versión estando ya en el classpath.)
