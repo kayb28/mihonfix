@@ -68,6 +68,27 @@ object MigrationGuardPolicy {
     fun trackMigrationPlan(track: Track, migrated: Track?): TrackOutcome =
         if (migrated != null) TrackOutcome.Upsert(migrated) else TrackOutcome.KeptUnmigrated(track)
 
+    /**
+     * T-X2: the full plan, distinguishing the TWO cases the use case's
+     * `service?.migrateTrack(...) ?: updatedTrack` elvis collapses into one `null`:
+     * - NO enhanced tracker for this track ([hasEnhancedTracker] = false): the plain
+     *   re-point ([rePointed], the track copied to the target mangaId) is migrated as
+     *   before → Upsert.
+     * - An enhanced tracker whose `migrateTrack` returned null (it does not accept the
+     *   target source): the ORIGINAL track survives INTACT and the replace must abort
+     *   (R6) — never re-point a track the tracker did not migrate.
+     *
+     * RED state: this overload encodes the CURRENT collapsed behavior — it ignores
+     * [hasEnhancedTracker] and turns the tracker's null into the re-pointed track,
+     * exactly what the elvis does today (KeptUnmigrated unreachable, R6 never fires).
+     */
+    fun trackMigrationPlan(
+        track: Track,
+        migrated: Track?,
+        hasEnhancedTracker: Boolean,
+        rePointed: Track,
+    ): TrackOutcome = trackMigrationPlan(track, migrated ?: rePointed)
+
     // ---------------------------------------------------------------- R6 (D-B, PR #23)
 
     /**

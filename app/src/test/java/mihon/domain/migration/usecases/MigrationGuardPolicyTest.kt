@@ -70,6 +70,62 @@ class MigrationGuardPolicyTest {
         assertEquals(original, (outcome as MigrationGuardPolicy.TrackOutcome.KeptUnmigrated).track)
     }
 
+    // -------------------------------------------------------- T-X2 (PROMPT 14)
+
+    /**
+     * Red T-X2: «la protección «track no migrado» es código muerto». Con un tracker
+     * mejorado que NO acepta la fuente destino, `EnhancedTracker.migrateTrack` devuelve
+     * null; el elvis de hoy (`?: updatedTrack`) re-apunta el track al manga destino
+     * aunque el tracker remoto siga apuntando al manga viejo. El resultado debe ser
+     * KeptUnmigrated con el track ORIGINAL intacto (mangaId sin cambiar) → R6 aborta.
+     */
+    @Test
+    fun `T-X2 an enhanced tracker that refuses the source KEEPS the original track`() {
+        val original = track(1L, mangaId = 7L)
+        val rePointed = original.copy(mangaId = 42L) // lo que el elvis persistiría hoy
+        val outcome = MigrationGuardPolicy.trackMigrationPlan(
+            track = original,
+            migrated = null, // Kavita/Komga/Suwayomi no aceptan la fuente destino
+            hasEnhancedTracker = true,
+            rePointed = rePointed,
+        )
+        assertTrue(outcome is MigrationGuardPolicy.TrackOutcome.KeptUnmigrated)
+        assertEquals(original, (outcome as MigrationGuardPolicy.TrackOutcome.KeptUnmigrated).track)
+        assertEquals(7L, outcome.track.mangaId)
+    }
+
+    /**
+     * Red T-X2 (complemento): SIN tracker mejorado, el track sí se re-apunta al target
+     * (como antes) — el caso `service == null` debe seguir siendo un Upsert.
+     */
+    @Test
+    fun `T-X2 without an enhanced tracker the track is re-pointed as before`() {
+        val original = track(1L, mangaId = 7L)
+        val rePointed = original.copy(mangaId = 42L)
+        val outcome = MigrationGuardPolicy.trackMigrationPlan(
+            track = original,
+            migrated = null,
+            hasEnhancedTracker = false,
+            rePointed = rePointed,
+        )
+        assertEquals(MigrationGuardPolicy.TrackOutcome.Upsert(rePointed), outcome)
+    }
+
+    /** R6 debe verse bloqueado por el KeptUnmigrated del caso T-X2. */
+    @Test
+    fun `T-X2 a refused track blocks the effective replace`() {
+        val original = track(1L, mangaId = 7L)
+        val outcomes = listOf(
+            MigrationGuardPolicy.trackMigrationPlan(
+                track = original,
+                migrated = null,
+                hasEnhancedTracker = true,
+                rePointed = original.copy(mangaId = 42L),
+            ),
+        )
+        assertEquals(false, MigrationGuardPolicy.effectiveReplace(replace = true, outcomes = outcomes))
+    }
+
     // -------------------------------------------------------------- R6 (D-B, PR #23)
 
     @Test
