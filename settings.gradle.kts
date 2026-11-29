@@ -42,6 +42,7 @@ include(":domain")
 // its own installable APK.
 include(":extension-mhscans")
 include(":extension-emperorscan")
+include(":fork-core")
 include(":i18n")
 include(":icons:custom-material-symbols")
 include(":icons:material-symbols")

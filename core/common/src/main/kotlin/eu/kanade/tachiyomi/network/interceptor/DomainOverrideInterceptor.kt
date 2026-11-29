@@ -1,6 +1,6 @@
 package eu.kanade.tachiyomi.network.interceptor
 
-import eu.kanade.tachiyomi.network.DomainOverrideHelper
+import fork.core.network.DomainOverrideHelper
 import logcat.LogPriority
 import okhttp3.Interceptor
 import okhttp3.Response

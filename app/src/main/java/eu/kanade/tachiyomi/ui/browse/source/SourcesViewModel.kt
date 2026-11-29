@@ -60,7 +60,7 @@ class SourcesViewModel(
     /** D6: save (create/edit) the rule for [fromHost]. */
     fun saveDomainRule(fromHost: String, toHost: String) {
         domainOverrideStore.upsert(
-            eu.kanade.tachiyomi.network.DomainOverrideRule(fromHost = fromHost, toHost = toHost),
+            fork.core.network.DomainOverrideRule(fromHost = fromHost, toHost = toHost),
         )
     }
 

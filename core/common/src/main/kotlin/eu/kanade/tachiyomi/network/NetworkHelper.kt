@@ -6,6 +6,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor
 import eu.kanade.tachiyomi.network.interceptor.DomainOverrideInterceptor
+import fork.core.network.DomainOverrideHelper
 import eu.kanade.tachiyomi.network.interceptor.UncaughtExceptionInterceptor
 import eu.kanade.tachiyomi.network.interceptor.UserAgentInterceptor
 import eu.kanade.tachiyomi.network.interceptor.WebViewFetchFallbackInterceptor
@@ -31,7 +32,9 @@ class NetworkHelper(
 
     // D3: the ONE domain-override helper, shared by the OkHttp interceptor and the
     // WebView fallback path (both callers get the same rules and the same rewrite).
-    private val domainOverride = DomainOverrideHelper(domainOverrideStore)
+    // T-15.10 pilot: the helper decides in :fork-core; the store (this side) feeds it
+    // through the lookup port — one adapter line, no semantic change.
+    private val domainOverride = DomainOverrideHelper(domainOverrideStore::targetFor)
 
     private fun clientBuilder(): OkHttpClient.Builder = run {
         val builder = OkHttpClient.Builder()

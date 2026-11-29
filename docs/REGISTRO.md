@@ -819,3 +819,16 @@ WebGPU; 4) errores de biblioteca → botón Reintentar (una pulsación = un lote
 «toda la biblioteca»); 5) fuente migrada → «Editar dominio» → nueva URL → descargas de
 esa fuente funcionan; entrada inválida → mensaje y sin romper el pipeline; sin regla →
 comportamiento intacto; extensión con mirror propio → no interferir.
+
+
+## 2026-11-29 (PROMPT 15 — T-15.10: ADR-001 + piloto fork-core/DomainOverride)
+
+| Hora (UTC) | Rama | Commit | Resultado | Contenido |
+|---|---|---|---|---|
+| ~16:5x | `infra/t15-10-fork-core-pilot` | (este commit) | pendiente CI | plan+piloto: `docs/ADR-001-aislamiento-fork-core.md` (decisión fork-core + 4 alternativas + datos medidos contra `e588e0435` + mapa de colisiones policies↔PRs #21–#26 — prueba a nivel de fichero de la Enmienda A + plan por fases). PILOTO: módulo `fork-core/` (Kotlin JVM puro, sin Android; única dependencia okhttp) con `DomainOverrideRule`+`DomainOverrideHelper` mudadas verbatim; el helper toma la búsqueda de reglas como función y NetworkHelper conecta el store con UNA línea (`DomainOverrideHelper(domainOverrideStore::targetFor)`). 9 tests de los 12 movidos a fork-core sin cambiar aserciones; los 2 de store (D1) quedan en core/common; el interceptor WebViewFetch/DomainOverride solo cambian el import |
+
+**Motivo:** encargo T-15.10 (PROMPT 15, fase 5): el diff del fork contra upstream (medido: 175 ficheros, 13 en core/common con 5 upstream-modificados) entremezcla decisiones del fork con ficheros de upstream — cada rebase anual reconcilia todo eso. El piloto muda UNA característica representativa (DomainOverride, una de las dos nombradas por el encargo) y mide el antes/después.
+
+**Conflicto conocido y documentado (ES el hallazgo):** esta rama modifica `DomainOverride.kt`, que el PR #22 (bugfix, abierto) también modifica — y el mapa completo del ADR muestra que TODAS las policies de T-15.5 están en ficheros de PRs de bugfix abiertos. La rama del piloto queda ABIERTA hasta que #22 se fusione (orden Enmienda A); la migración completa (T-15.5) hará rebase sobre cada post-merge. Cero cambios de comportamiento: el piloto no se mergea sin orden del usuario.
+
+**Medición antes → después:** ANTES (contra `e588e0435`, main): DomainOverride.kt = 136 líneas bajo `core/common` + DomainOverrideTest 190 + NetworkHelper +18 de cableado. DESPUÉS: se anota en el cierre al empujar la rama (compare API). Sin build instalable nueva (bloque 📲: la build de la rama al mergear — pendiente).
