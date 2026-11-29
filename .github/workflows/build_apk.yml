@@ -181,6 +181,30 @@ jobs:
           echo "apk=$APK" >> "$GITHUB_OUTPUT"
           echo "APK to verify: $APK"
 
+      # EVIDENCE ONLY (rama evidence/t15-1-firma-rota, NUNCA merge): simula el modo de
+      # fallo de AGENTS.md §7.1 — el APK llega firmado por un certificado distinto, como
+      # pasaría con la caída al keystore debug. El job debe fallar en la comprobación de
+      # certificado de scripts/verify_build_output.py.
+      - name: Set up JDK 21 (evidence only)
+        uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: EVIDENCE ONLY — re-sign APK with a throwaway keystore
+        run: |
+          set -euo pipefail
+          APK="${{ steps.apk.outputs.apk }}"
+          keytool -genkeypair -keystore throwaway.jks -storepass passw0rd123 -keypass passw0rd123 -alias fake -dname "CN=Fake Evidence" -keyalg RSA -keysize 2048 -validity 10
+          APS="$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -z "$APS" ]; then
+            echo "::error::apksigner not found in $ANDROID_HOME/build-tools/* — cannot run this evidence."
+            exit 1
+          fi
+          "$APS" sign --ks throwaway.jks --ks-pass pass:passw0rd123 --out tampered.apk "$APK"
+          mv tampered.apk "$APK"
+          echo "APK re-signed with throwaway keystore (CN=Fake Evidence)."
+
       - name: Download this run's logs (debug-signing fallback scan)
         env:
           GH_TOKEN: ${{ github.token }}
