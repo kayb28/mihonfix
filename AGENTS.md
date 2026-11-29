@@ -47,25 +47,24 @@ _La fuente de la verdad para estado y CI es GitHub (convenciones en `docs/REGIST
 
 ## 3. Ramas
 
-(Estado verificado contra el clon de `origin` el 2026-11-29 UTC. Los nºs de PR y los run
-ids de CI de la lista de abiertos **no se pudieron re-verificar por API de GitHub** esa
-fecha (rate limit sin autenticación); los números de PR que figuran provienen del
-PROMPT 13 §5 (28/11) y quedan marcados como «no verificado». La pertenencia de cada
-rama a `main` sí está verificada con `git merge-base --is-ancestor` sobre el clon.)
+(Estado verificado el 2026-11-29 UTC contra el clon de `origin` y la API de GitHub
+autenticada (`/pulls?state=open`, `/actions/runs?branch=main`): nºs de PR, rama base y
+run ids reales; pertenencia de cada rama a `main` con `git merge-base --is-ancestor`.)
 
 - `main` — rama de distribución. Punta: `c196c915` («docs: REGISTRO — consolidación
   final», 27/11; antes `bd4aa16e`, merge PR #14 de P7; antes `7d10926`, PR #13 de T6).
   Integra los PRs **#15–#19** mergeados el 27/11 (`#15` T-E → `5145d3cb0`, `#16` T-REB →
   `f6638e8be`, `#17` T-B → `efa411fa6`, `#18` T-P8 → `2f4e0b8dc`, `#19` T-D1 →
   `8d7f056d3`). Las builds de `main` se instalan encima (firma estable, versionCode 40).
-  CI verde de la punta `2f4e0b8dc`: runs `46018000401` / `46018002350` (27/11, según
-  REGISTRO; no re-verificado por API el 29/11).
+  CI verde (API actions, re-verificada 29/11): punta `2f4e0b8dc` runs `46018000401`
+  (Build & Test) / `46018002350` (Build APK); punta `c196c915` runs `46020221580`
+  (Build APK) / `46020221578` (Build & Test) — todas success 27/11.
 - **Ramas MERGEADAS en `main` (verificado por `git merge-base --is-ancestor`, clon
   2026-11-29)**: `feat/p8-domain-override` (PR #18, `2f4e0b8d`), `fix/fallo-e-textura`
   (PR #15, `5145d3cb`), `feat/p5-reintentar-titulos-error` (PR #17, `efa411fa`),
   `docs/consolidacion-2026-11-27` (PR #19, `8d7f056d`). Quedan como archivo histórico.
-- **PRs abiertos (no mergeados en `main`, verificado en clon 2026-11-29; nº de PR según
-  PROMPT 13 §5, no re-verificado por API)**: `fix/p8-descubribilidad` (#20), 
+- **PRs abiertos (no mergeados en `main`, verificado en clon 29/11; nºs de PR y rama base
+  verificados por API 29/11)**: `fix/p8-descubribilidad` (#20), 
   `fix/fallo-f-calidad` (#21), `feat/p8-fixes` (#22), `fix/p10-auditoria-p0p1` (#23),
   `docs/forensics-continuidad-apk-p11` (#24), `fix/t-c-reintento-sin-efecto` (#25),
   `feat/t-d-actualizar-segun-filtros` (#26). Merge solo con orden explícita del usuario.
@@ -95,8 +94,8 @@ Verificado:
 - **Build consolidada `2f4e0b8dc`** (main, 27/11): versionCode 40, firma ESTABLE, APK
   `MihonFix-0.21.3-build-2f4e0b8-20261127-1448-arm64.apk`, sha256
   `eaf9aeb2…a6948add` (`eaf9aeb26af19eaa6937c6059d67f3827aa884b14fffd0a02027f525a6948add`),
-  35.245.426 bytes, runs `46018000401` / `46018002350` (según `docs/REGISTRO.md` 27/11;
-  no re-verificado por API el 29/11). Es la build vigente para instalar.
+  35.245.426 bytes, runs `46018000401` (Build & Test) / `46018002350` (Build APK) — API
+  actions re-verificada el 29/11. Es la build vigente para instalar.
 - **Fallo E cerrado en código** por T-E: teselado GPU del visor WebGPU, merge
   `5145d3cb0` (PR #15, 27/11, en `main` — verificado por `git merge-base --is-ancestor`).
 - Punta de `main` = `c196c915` (27/11), integra PRs #15–#19 (verificado en clon 29/11).
@@ -126,7 +125,7 @@ Pendiente de orden de merge / abierto:
 - PRs abiertos #20–#26 (ramas `fix/p8-descubribilidad`, `fix/fallo-f-calidad`,
   `feat/p8-fixes`, `fix/p10-auditoria-p0p1`, `docs/forensics-continuidad-apk-p11`,
   `fix/t-c-reintento-sin-efecto`, `feat/t-d-actualizar-segun-filtros`): ninguno
-  mergeado (verificado en clon 29/11); nºs de PR no re-verificados por API el 29/11.
+  mergeado (verificado en clon 29/11); nºs de PR y rama base verificados por API 29/11.
 
 No verificado o pendiente:
 - ⚠️ El harness JVM local (FUERA del repo, `bash /home/z/my-project/scripts/run_fetchsession_tests.sh`)

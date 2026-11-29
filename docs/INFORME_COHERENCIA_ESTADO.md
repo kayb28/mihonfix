@@ -9,7 +9,7 @@ código, cero cambios de firma, cero merges. Rama: `docs/coherencia-estado-v2` d
 | Hallazgo | Archivo | Antes | Después | Evidencia |
 |---|---|---|---|---|
 | H1 | `AGENTS.md` §3 (línea «hoy 39») | «`versionCode` (hoy 39)» | «hoy **40**», con fuente citada | `app/build.gradle.kts:40` → `versionCode = 40`, leído 2026-11-29; coherente con `AGENTS.md:57` |
-| H2 | `AGENTS.md` §3 «Ramas» | punta `bd4aa16e` (PR #14); 4 ramas «en curso»; sin PRs abiertos ni `evidence/*` | punta `c196c915` (27/11, integra #15–#19); mergeadas marcadas (T-E `5145d3cb0`, T-B `efa411fa6`, T-P8 `2f4e0b8dc`, T-D1 `8d7f056d3`); 7 PRs abiertos #20–#26; `evidence/*` rojos intencionales nunca mergeados; corte fechado UTC | `git ls-remote` (punta `c196c915`) + `git merge-base --is-ancestor` por rama (clon 29/11); nºs de PR: encargo §5, **no verificado por API el 29/11** |
+| H2 | `AGENTS.md` §3 «Ramas» | punta `bd4aa16e` (PR #14); 4 ramas «en curso»; sin PRs abiertos ni `evidence/*` | punta `c196c915` (27/11, integra #15–#19); mergeadas marcadas (T-E `5145d3cb0`, T-B `efa411fa6`, T-P8 `2f4e0b8dc`, T-D1 `8d7f056d3`); 7 PRs abiertos #20–#26; `evidence/*` rojos intencionales nunca mergeados; corte fechado UTC | `git ls-remote` (punta `c196c915`) + `git merge-base --is-ancestor` por rama (clon 29/11); nºs de PR y rama base: API autenticada 29/11 |
 | H3 | `AGENTS.md` §4 «Verificado» | corte 2026-11-26; sin build consolidada, sin Fallo E cerrado, sin checklist de dispositivo ni Fallo D | corte 2026-11-29, en tres bloques: *verificado* (build `2f4e0b8dc` con sha256/tamaño/runs, Fallo E cerrado en código `5145d3cb0`) / *pendiente de dispositivo* (checklist build consolidada, WebView, T6a) / *pendiente de orden de merge* (Fallo D abierto, PRs #20–#26) | `docs/REGISTRO.md` 27/11 (sha256, 35.245.426 bytes, runs `46018000401`/`46018002350`); merge `5145d3cb0` en `main` (clon); `docs/PROBLEMAS.md` (Fallo D abierto) |
 | H4 | `docs/HISTORIA.md` líneas 3 y 9 | «Última actualización: 2026-11-17 17:10 UTC»; «versionCode 39» | fecha → build consolidada 27/11 14:48 UTC; versionCode **40** con el dato de la subida (`f588644`, 17/11 18:16 UTC, PR #1); snapshots fechados conservados con remisión al estado vigente | `git log -S "versionCode = 40"` → `f588644`; `app/build.gradle.kts:40` |
 | H5 | `docs/ESTADO.md` | `7d1092685` y «abiertos: 0» como estado actual; «sin seguimiento» | bloque «**Estado vigente (actualizado 2026-11-29 UTC)**» antepuesto (tabla con evidencia por fila); diagnóstico del 27/11 conservado íntegro bajo «**Instantánea del 27/11/2026 (histórico)**»; corrección explícita de la nota «sin seguimiento» | clon 29/11 (punta, merges); la nota «sin seguimiento» fue cierta el 27/11 (PROMPT-D) — hoy el archivo está versionado (hist. de git) |
@@ -28,11 +28,11 @@ código, cero cambios de firma, cero merges. Rama: `docs/coherencia-estado-v2` d
 
 ## 3. Datos no verificados a 2026-11-29 (y por qué)
 
-- **API de GitHub rate-limited sin autenticación** desde este entorno: no se pudieron
-  re-consultar `/pulls?state=open`, `/actions/runs` ni `/issues`.
-- Consecuencia: los **números de PR** #20–#26 y el estado/CI de cada punta se citan del
-  encargo PROMPT 13 §5 (28/11) y están **marcados «no verificado»** en los docs; los
-  **run ids** de CI reciente se citan del `docs/REGISTRO.md` del 27/11 con la misma marca.
+- ✅ Resuelto el 29/11 con token: la API autenticada confirmó `/pulls?state=open`
+  (exactamente #20–#26, todos → main), `/actions/runs?branch=main` (punta `c196c915`:
+  `46020221580` Build APK y `46020221578` Build & Test, success; build `2f4e0b8d`:
+  `46018000401` Build & Test y `46018002350` Build APK) e `/issues` (0 abiertos).
+  Corrección menor: en `2f4e0b8d`, el run `46018000401` es Build & Test (no Build APK).
 - Lo que sí está verificado por git (clon fresco 29/11): punta de `main` (`c196c915`),
   versión de `versionCode` (40), merge-status de las 11 ramas relevantes, sha de los
   5 merges del 27/11 y el commit de la subida de `versionCode` (`f588644`).
