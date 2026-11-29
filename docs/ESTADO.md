@@ -259,3 +259,5 @@ tabla abajo). Es el estado rojo esperado antes de los commits verdes.
 | W4 distinct hosts do not share the cooldown | 189 | esperaba `true` para otro host con código 500 | W4 |
 | W5 the aggregator summarizes attempts per host | 205 | esperaba informe de 2 hosts — baseline: informe vacío (tracker no-op) | W5 |
 
+
+<!-- open-issues: 8 -->
