@@ -85,4 +85,31 @@ object LongStripFitPolicy {
         }
         return Fit(scaleX = scaleX, scaleY = scaleY, offsetX = offsetX, offsetY = offsetY)
     }
+
+    /**
+     * T-X3: the tall-page window's pan traversal in surface px, or null when the page is
+     * not taller than the viewport at width-fit (normal page: page turns always allowed).
+     * Single source of truth for both the viewer's page-turn-at-edge condition and its
+     * edge snap: the renderer's real clamp is `(scaleY - 1) * sh` with the tall-page
+     * `scaleY = fh * fitWidth * z / sh`, which equals `heightAtFitWidth * z - sh`.
+     *
+     * RED state: this seam encodes the CURRENT duplicated formula in the viewer
+     * (`tallPagePanRange`), which MISSES the zoom factor — correct only at z = 1; with
+     * z > 1 the viewer believes the range is shorter than the renderer's real clamp, so
+     * the page turn fires before the strip's end and the edge snap stops mid-strip.
+     */
+    fun panRangePx(
+        frameWidth: Float,
+        frameHeight: Float,
+        surfaceWidth: Float,
+        surfaceHeight: Float,
+        zoom: Float,
+    ): Float? {
+        val sw = surfaceWidth.coerceAtLeast(1f)
+        val sh = surfaceHeight.coerceAtLeast(1f)
+        val fw = frameWidth.coerceAtLeast(1f)
+        val fh = frameHeight.coerceAtLeast(1f)
+        val heightAtFitWidth = fh * (sw / fw)
+        return (heightAtFitWidth - sh).takeIf { it > 0f }
+    }
 }

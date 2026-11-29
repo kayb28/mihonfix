@@ -147,4 +147,78 @@ class LongStripFitPolicyTest {
         assertClose(fit.offsetY + fit.scaleY, first.offsetY + first.scaleY)
         assertClose(fit.offsetY - fit.scaleY, last.offsetY - last.scaleY)
     }
+
+    // ---------------------------------------------------- T-X3 (PROMPT 14)
+
+    // Página de referencia: tira 800x50000 en un viewport 1080x2400.
+    // heightAtFitWidth = 50000 * (1080/800) = 67500.
+    // Fórmula correcta (la del renderizador): heightAtFitWidth * z - sh.
+
+    /**
+     * Red T-X3: «con zoom, el final de una tira larga es inalcanzable». El rango de pan
+     * debe salir de la policy CON el factor de zoom (la única fuente de verdad): con
+     * z = 2 el tope real del renderizador es 67500*2 - 2400 = 132600. La fórmula actual
+     * del visor (`tallPagePanRange`, duplicada y sin zoom) cree que sigue siendo 65100,
+     * así que el giro de página se habilita antes de llegar al final y el snap al borde
+     * se queda a media tira.
+     */
+    @Test
+    fun `tx3 the pan range scales with zoom exactly like the renderer clamp`() {
+        val z1 = LongStripFitPolicy.panRangePx(
+            frameWidth = 800f,
+            frameHeight = 50000f,
+            surfaceWidth = 1080f,
+            surfaceHeight = 2400f,
+            zoom = 1f,
+        )
+        val z2 = LongStripFitPolicy.panRangePx(
+            frameWidth = 800f,
+            frameHeight = 50000f,
+            surfaceWidth = 1080f,
+            surfaceHeight = 2400f,
+            zoom = 2f,
+        )
+        assertClose(67500f - 2400f, z1!!)
+        assertClose(67500f * 2f - 2400f, z2!!)
+        (z2 - z1) shouldBeGreaterThan 0f
+    }
+
+    /**
+     * T-X3: con z = 1 el comportamiento NO cambia (bit a bit respecto a la fórmula
+     * actual del visor) — no se rompe el Fallo F ya verificado.
+     */
+    @Test
+    fun `tx3 with zoom 1 the range is bit-for-bit the pre-T-X3 viewer formula`() {
+        assertClose(
+            50000f * (1080f / 800f) - 2400f,
+            LongStripFitPolicy.panRangePx(
+                frameWidth = 800f,
+                frameHeight = 50000f,
+                surfaceWidth = 1080f,
+                surfaceHeight = 2400f,
+                zoom = 1f,
+            )!!,
+        )
+    }
+
+    /**
+     * T-X3: una página normal (no entra en modo tira) no produce rango de pan: null.
+     */
+    @Test
+    fun `tx3 a normal page has no tall-page pan range`() {
+        LongStripFitPolicy.panRangePx(
+            frameWidth = 800f,
+            frameHeight = 1000f,
+            surfaceWidth = 1080f,
+            surfaceHeight = 2400f,
+            zoom = 1f,
+        ) shouldBe null
+        LongStripFitPolicy.panRangePx(
+            frameWidth = 800f,
+            frameHeight = 1000f,
+            surfaceWidth = 1080f,
+            surfaceHeight = 2400f,
+            zoom = 2f,
+        ) shouldBe null
+    }
 }
