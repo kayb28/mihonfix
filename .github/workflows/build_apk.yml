@@ -35,6 +35,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # T-15.2 (PROMPT 15): docs vivos ↔ app/build.gradle.kts. Corre en <5 s, sin red ni
+      # SDK; el checkout de CI es superficial (depth=1) → los shas citados son AVISO, no
+      # fallo (decisión documentada en AGENTS.md §8). Falla con marcador o afirmación de
+      # versionCode desincronizados.
+      - name: Docs consistency check
+        run: python3 scripts/check_docs_consistency.py --check
+
       - name: Set up JDK 21
         uses: actions/setup-java@v5
         with:

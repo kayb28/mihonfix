@@ -260,4 +260,5 @@ tabla abajo). Es el estado rojo esperado antes de los commits verdes.
 | W5 the aggregator summarizes attempts per host | 205 | esperaba informe de 2 hosts — baseline: informe vacío (tracker no-op) | W5 |
 
 
+<!-- build-state: versionCode=40 versionName=0.21.3 applicationId=app.mihonfix -->
 <!-- open-issues: 8 -->

@@ -47,3 +47,21 @@ When creating a fork, remember to:
     - Change the `applicationId` in [`build.gradle.kts`](https://github.com/mihonapp/mihon/blob/main/app/build.gradle.kts)
 - To avoid having your data polluting the main app's analytics and crash report services:
     - If you want to use Firebase analytics, replace [`google-services.json`](https://github.com/mihonapp/mihon/blob/main/app/src/standard/google-services.json) with your own
+
+---
+
+## Nota del fork (MihonFix): estado de la documentación comprobado por máquina
+
+Los documentos que describen el estado *vigente* del fork (`AGENTS.md`,
+`docs/HISTORIA.md`, `docs/ESTADO.md`, `README.md`) llevan un marcador HTML:
+
+```
+<!-- build-state: versionCode=40 versionName=0.21.3 applicationId=app.mihonfix -->
+```
+
+`python3 scripts/check_docs_consistency.py --check` (corrido por la CI en ambos
+workflows, y en local con `--warn`) falla si el marcador — o cualquier afirmación de
+`versionCode` actual en esos documentos — no coincide con `app/build.gradle.kts`.
+Los documentos fechados/históricos (`docs/REGISTRO.md`, `CHANGELOG.md`,
+`docs/TRASPASO.md`, `docs/INFORME_*.md`) están exentos. Si cambias
+`versionCode`/`versionName`/`applicationId`, actualiza el marcador en el mismo commit.

@@ -3,6 +3,8 @@
 _Fork de Mihon («MihonFix», repo kayb28/mihonfix). Última actualización de esta guía: 2026-11-27._
 _La fuente de la verdad para estado y CI es GitHub (convenciones en `docs/REGISTRO.md`)._
 
+<!-- build-state: versionCode=40 versionName=0.21.3 applicationId=app.mihonfix -->
+
 ## 1. Qué es este proyecto
 
 - Fork operativo del lector de manga **Mihon** (Android, Kotlin, Gradle, Jetpack Compose),
@@ -160,6 +162,11 @@ No verificado o pendiente:
    `docs/REGISTRO.md` certifica el commit que lo hizo (regla 3). Nadie —usuario,
    coordinación ni agente— tiene que acordarse de memoria de lo que queda abierto.
 
+5. **Toda sesión de trabajo empieza leyendo `docs/CHAT_EQUIPO.md`** (chat compartido de
+   coordinación del equipo GLM/OFFLINE/MIMO/USUARIO; PROMPT 14-A §1): el chat coordina,
+   `docs/REGISTRO.md` certifica. Escribir solo al final, con firma
+   `[autor | fecha UTC | tarea]` y máximo 5 líneas.
+
 ## 6. Operativa del entorno del agente
 
 - `gh` no está instalado: push con token y PR/checks vía API REST (scripts de
@@ -206,3 +213,16 @@ Descartar la firma con evidencia antes de asumirla. Forense del 16/11: **todas**
 3. **applicationId**: debe ser `app.mihonfix` sin sufijo (los APKs con sufijo `.dev`/`.foss`/`.debug`/`.benchmark` son apps distintas para Android y exigen desinstalar).
 4. Si firma/id/versionCode coinciden, la causa está en el **archivo o en el teléfono**: (a) archivo equivocado — instalar el `.zip` del artefacto en vez del APK de dentro, ABI incorrecta (el POCO F6 es arm64-v8a) o descarga truncada (verificar el sha256 del APK entregado); (b) **Play Protect** bloqueando → «Más detalles → Instalar de todos modos»; (c) instalador MIUI/HyperOS → activar «Instalación vía USB» / desactivar «Optimización MIUI» en Opciones de desarrollador, o instalar aceptando el aviso de seguridad.
 5. Si al final hay que desinstalar una vez: antes, copia de seguridad de Mihon (Ajustes → Copias de seguridad → Crear y exportar) para restaurar biblioteca, historial y ajustes tras reinstalar. El almacén de errores del reparador NO va en la copia: se reconstruye solo.
+
+## 8. Estado vivo de la documentación (marcador `build-state`, T-15.2)
+
+Los documentos que hablan del estado *vigente* — `AGENTS.md`, `docs/HISTORIA.md`, `docs/ESTADO.md`, `README.md` — llevan este marcador HTML (en `docs/ESTADO.md`, al final del fichero: su cabecera está en reestructuración por el PR #27):
+
+```
+<!-- build-state: versionCode=40 versionName=0.21.3 applicationId=app.mihonfix -->
+```
+
+- `scripts/check_docs_consistency.py` (stdlib puro) compara el marcador y las afirmaciones de `versionCode` **actual** de esos documentos contra `app/build.gradle.kts` (`--check` en CI, `--warn` por defecto en local; < 5 s, sin red ni Android SDK). También verifica con `git cat-file -e` los shas citados en líneas que hablen de `main`/`punta`/`tip`: en un clon completo (el del agente) un sha inexistente es error; en repos superficiales (la CI hace checkout depth=1) es AVISO, no fallo.
+- La CI lo corre en ambos workflows: job «Spotless & Unit Tests» de `build_apk.yml` (hereda su condición: en `workflow_dispatch` con `skip_tests` se omite) y job «Build & Test App» de `build.yml`.
+- Los documentos históricos (`docs/REGISTRO.md`, `CHANGELOG.md`, `docs/TRASPASO.md`, `docs/INFORME_*.md`) quedan fuera de la regla: sus entradas son fechadas y correctas por definición.
+- Al cambiar `versionCode`/`versionName`/`applicationId` en el Gradle, actualizar el marcador de los documentos vivos **en el mismo commit**: la CI falla si se olvida. Un documento nuevo de estado vigente debe llevar el marcador (el script lo detecta en cualquier `.md` de la raíz o `docs/`).
