@@ -841,3 +841,10 @@ rate-limited sin autenticación):** nºs de PR abiertos (#20–#26, tomados del 
 run ids de CI recientes y estado de CI de cada punta. Pendiente: push de la rama, PR
 contra `main` y CI verde (jobs «Spotless & Unit Tests» + «Build & Test» con
 `verifySqlDelightMigration`); **sin merge** a la espera de orden explícita del usuario.
+
+**Cierre del encargo (2026-11-29 ~03:3x UTC):** rama `docs/coherencia-estado-v2` pusheada
+y **PR #27 abierto contra `main`** (https://github.com/kayb28/mihonfix/pull/27).
+CI de la punta: run `46213331372` («Build APK», incluye job «Spotless & Unit Tests») —
+**success**. «Build & Test» no corre para diffs solo-`.md` por diseño (`paths: '!**.md'`
+en `build.yml`; igual que en el PR docs #19). **Sin merge**, a la espera de orden
+explícita del usuario.
