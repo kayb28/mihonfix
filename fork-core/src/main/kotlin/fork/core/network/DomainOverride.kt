@@ -1,5 +1,6 @@
 package fork.core.network
 
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 
