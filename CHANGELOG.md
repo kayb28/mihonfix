@@ -10,6 +10,19 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 - `Fixed` - for any bug fixes.
 - `Other` - for technical stuff.
 
+## [Mihon Fix — T-15.2: coherencia docs ↔ Gradle verificada automáticamente] - 2026-11-29
+
+> Rama `infra/t15-2-docs-consistency`, PR abierto SIN MERGE. Encargo PROMPT 15 (infraestructura del proceso). Sin build instalable nueva: scripts + docs + CI.
+
+### Added
+- **`scripts/check_docs_consistency.py` (stdlib puro, < 5 s, sin red ni SDK):** compara los documentos vivos (`AGENTS.md`, `docs/HISTORIA.md`, `docs/ESTADO.md`, `README.md`) contra `app/build.gradle.kts`. Tres reglas: (1) marcador `<!-- build-state: versionCode=40 versionName=0.21.3 applicationId=app.mihonfix -->` en cada doc vivo; (2) afirmaciones de `versionCode` actual («versionCode (hoy N)», «versionCode actual N», «versionCode N») deben coincidir con el Gradle — los históricos (`REGISTRO`, `CHANGELOG`, `TRASPASO`, `INFORME_*`), vallas de código y contextos «de 39 a 40» quedan fuera; (3) shas citados en líneas de `main`/`punta`/`tip` verificados con `git cat-file -e` (en repos superficiales — checkout depth=1 de la CI — son AVISO, no fallo; decisión documentada). Modos: `--warn` (default, local) / `--check` (CI).
+- **Marcador `build-state` en los 4 documentos vivos** + corrección de las afirmaciones caducadas («versionCode (hoy 39)» en `AGENTS.md` §7.3 y «versionCode 39» en `docs/HISTORIA.md` — misma redacción que el PR #27 para fusión limpia).
+- **Paso «Docs consistency check» en ambos workflows:** job «Spotless & Unit Tests» de `build_apk.yml` (hereda su condición `skip_tests`) y job «Build & Test App» de `build.yml`, siempre en modo `--check`.
+- **`AGENTS.md` §8 «Estado vivo de la documentación»** y nota del fork en `CONTRIBUTING.md`: formato del marcador, reglas, cómo actualizarlo en el mismo commit que cambie el Gradle.
+
+### Fixed
+- La incoherencia detectable por máquina ya no depende de que alguien la vea: la CI falla sola (rojo demostrado sobre `main` actual: `AGENTS.md:152` y `HISTORIA.md:9` afirmaban 39 contra el 40 real del Gradle).
+
 ## [Mihon Fix — P7: motor web secundario, gatillo «todos los fallos» (W1–W5)] - 2026-11-27
 
 > Rama `feat/p7-webview-fallback-all-failures`, PR abierto SIN MERGE (puerta: validación en
