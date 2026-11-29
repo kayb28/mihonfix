@@ -27,6 +27,13 @@ Reglas que comprueba (solo stdlib; sin red ni Android SDK):
    hace checkout con depth=1) el sha no comprobado es un AVISO, nunca un fallo;
    en un clon completo, en modo --check es un fallo. Así la CI no da falsos
    rojos por shas antiguos y el clon local del agente sí los audita.
+4. **Marcador de problemas abiertos (T-16.2, PROMPT 16).** `docs/ESTADO.md` lleva
+   `<!-- open-issues: N -->` donde N = número de filas de la tabla de
+   `docs/PROBLEMAS.md` cuyo campo Estado empieza por «Abierto». El script cuenta
+   las filas y falla si N no cuadra (o si falta el marcador en `docs/ESTADO.md`).
+   Así «lo abierto» vive en el repo y nadie lo mantiene de memoria (regla de
+   AGENTS.md §5.5). Los documentos históricos no llevan este marcador: el conteo
+   es siempre el de la tabla viva, única.
 
 Modos:
 - `--warn` (por defecto, uso local): informa de todo pero sale 0.
@@ -49,6 +56,7 @@ LIVING_DOCS = ["AGENTS.md", "docs/HISTORIA.md", "docs/ESTADO.md", "README.md"]
 HISTORICAL_DOCS = ["docs/REGISTRO.md", "CHANGELOG.md", "docs/TRASPASO.md"]
 
 MARKER_RE = re.compile(r"<!--\s*build-state:\s*(?P<body>[^>]*?)\s*-->")
+OPEN_ISSUES_MARKER_RE = re.compile(r"<!--\s*open-issues:\s*(?P<n>\d+)\s*-->")
 CLAIM_RE = re.compile(r"versionCode\D{0,30}?(\d+)")
 HISTORICAL_CONTEXT_RE = re.compile(r"(de\s+\d+\s+a\s+\d+|\d+\s*(?:→|->)\s*\d+|versionCode\s*=)")
 SHA_LINE_RE = re.compile(r"(?i)\b(main|punta|tip)\b")
@@ -164,6 +172,32 @@ def sha_exists(repo_root, sha):
         return False
 
 
+def count_open_issues(problemas_path):
+    """Cuenta las filas de la tabla de docs/PROBLEMAS.md cuyo Estado empieza por «Abierto».
+
+    Devuelve (n, líneas) donde líneas es la lista de números de fila contadas — para
+    mensajes de error accionables. Una fila = línea que empieza por «|», fuera de la
+    cabecera («| Problema») y el separador («| ---»), con al menos 2 celdas.
+    """
+    if not os.path.isfile(problemas_path):
+        return None, []
+    n = 0
+    counted = []
+    with open(problemas_path, encoding="utf-8") as fh:
+        for lineno, line in enumerate(fh, start=1):
+            stripped = line.strip()
+            if not stripped.startswith("|"):
+                continue
+            # cabecera exacta de la tabla y separador markdown: solo esas dos líneas
+            if stripped.startswith("| Problema | Estado") or re.match(r"^\|\s*-{3,}", stripped):
+                continue
+            cells = [c.strip() for c in stripped.strip("|").split("|")]
+            if len(cells) >= 2 and cells[1].startswith("Abierto"):
+                n += 1
+                counted.append(lineno)
+    return n, counted
+
+
 def scan_doc(rel_path, path, repo_root, gradle, shallow, issues):
     """Añade a issues tuplas (nivel, 'fichero:línea', mensaje)."""
     try:
@@ -237,6 +271,27 @@ def main(argv):
     living += discover_marker_docs(root)
     for rel in living:
         scan_doc(rel, os.path.join(root, rel), root, gradle, shallow, issues)
+
+    # Regla 4 (T-16.2): marcador open-issues de docs/ESTADO.md ↔ tabla de PROBLEMAS.md
+    estado = "docs/ESTADO.md"
+    if os.path.isfile(os.path.join(root, estado)):
+        real_n, counted = count_open_issues(os.path.join(root, "docs", "PROBLEMAS.md"))
+        with open(os.path.join(root, estado), encoding="utf-8") as fh:
+            estado_lines = fh.read().splitlines()
+        plain = non_fenced_text(estado_lines)
+        m = OPEN_ISSUES_MARKER_RE.search(plain)
+        if m is None:
+            if real_n is not None:
+                issues.append(("ERROR", estado, f"falta el marcador open-issues (formato: <!-- open-issues: {real_n} -->; docs/PROBLEMAS.md tiene {real_n} filas «Abierto»)"))
+        else:
+            lineno = plain[: m.start()].count("\n") + 1
+            where = f"{estado}:{lineno}"
+            claimed = int(m.group("n"))
+            if real_n is None:
+                issues.append(("ERROR", where, "no se pudo leer docs/PROBLEMAS.md para verificar el marcador open-issues"))
+            elif claimed != real_n:
+                detail = f" (filas «Abierto» en docs/PROBLEMAS.md: líneas {counted})" if counted else ""
+                issues.append(("ERROR", where, f"el marcador dice open-issues={claimed} pero docs/PROBLEMAS.md tiene {real_n} filas con Estado «Abierto»{detail}"))
 
     errors = [x for x in issues if x[0] == "ERROR"]
     warns = [x for x in issues if x[0] == "AVISO"]
