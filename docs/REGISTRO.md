@@ -848,3 +848,19 @@ copiado a mano se caduca; la única defensa es que una máquina lo comprime en c
 
 **Estado:** rama lista; PR pendiente de apertura (nº y run ids se anotarán al abrirlo).
 Sin build instalable nueva — encargo de infraestructura (bloque 📲: «Ninguna»).
+
+**Cierre de T-15.2 (2026-11-29 06:48 UTC):**
+- **PR #30 abierto contra `main`** (un commit `608ac10ce`). Sin merge — a la espera de
+  orden explícita (el CHAT_EQUIPO sugiere el orden de merge #27 antes que este).
+- **CI doble verde verificada por API:** Build APK (push) = **46221765559 success** y
+  Build & Test (PR) = **46234566845 success**. El paso nuevo **«Docs consistency
+  check» corrió y pasó en AMBOS workflows** (job «Spotless & Unit Tests» de la
+  46221765559 y job «Build & Test App» de la 46234566845, verificado por API
+  /actions/jobs — paso `success` en las dos).
+- La corrección de los docs («hoy 39»→40 en AGENTS.md §7.3, «versionCode 39»→40 en
+  docs/HISTORIA.md) usa la redacción exacta del PR #27 (mismas líneas en ambas
+  ramas → fusión limpia).
+- Rojo natural + rojo por fixture + verde demostrados en local (ver entrada de las
+  03:32) sobre clon completo: `AGENTS.md:152` y `HISTORIA.md:9` afirmaban 39 contra
+  el 40 real del Gradle; una línea inventada «versionCode (hoy 39)» en README.md
+  también falla; REGISTRO/CHANGELOG (históricos) no dan falsos positivos.
