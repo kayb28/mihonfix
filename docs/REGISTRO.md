@@ -843,3 +843,5 @@ Huella de la característica bajo árbol de upstream: 344 → **118 líneas (−
 **Estado: T-15.10 ENTREGADA** (ADR + plan + piloto medido; migración completa = T-15.5,
 bloqueada por Enmienda A; esta rama no se mergea sin orden del usuario — colisión medida
 con #22). Pendiente: CI de la rama (compilación no verificada en sandbox).
+
+**Errata y fix de T-15.10 (16:2x UTC):** la run del piloto (46283227074) falló en fase de plugins: «Error resolving plugin [id: 'org.jetbrains.kotlin.jvm', version: '2.4.21'] — already on the classpath with an unknown version» — el alias del catálogo lleva versión y Kotlin YA está en el classpath del buildscript raíz (build-logic). Corregido: `id("org.jetbrains.kotlin.jvm")` sin versión. CI re-lanzada con este commit.

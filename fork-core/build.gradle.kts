@@ -2,7 +2,10 @@
 // resources, no android.* import: decisions that belong to the fork compile and test
 // here on plain JVM (see docs/ADR-001-aislamiento-fork-core.md).
 plugins {
-    alias(libs.plugins.kotlin.jvm)
+    // Kotlin is already on the buildscript classpath (root buildscript + build-logic),
+    // so it must be applied by id WITHOUT a version — an alias with a version makes
+    // Gradle fail with "already on the classpath with an unknown version" (run 46283227074).
+    id("org.jetbrains.kotlin.jvm")
     alias(mihonx.plugins.spotless)
 }
 
