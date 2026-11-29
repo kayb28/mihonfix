@@ -68,6 +68,14 @@ object RetryErrorsPolicy {
         visibleIds.filterTo(mutableSetOf()) { it in storeIds }
 
     /**
+     * T-X5: whether the retry button shows. RED state: this seam encodes the CURRENT
+     * behavior of `retryButtonVisible()` — the RAW store count, ignoring what is visible
+     * on screen — so the button still shows when the store only holds errors for titles
+     * that are not in the list. The green fix decides on the visible scope instead.
+     */
+    fun retryButtonVisible(storeIds: Set<Long>, visibleIds: Set<Long>): Boolean = storeIds.isNotEmpty()
+
+    /**
      * T-X1: maps the REAL failure of one retried manga to a FreshError.
      * `UpdateMangaFromRemote` never throws — it captures its exceptions and returns
      * `Result.failure` — so the failure travels as the returned `Result`'s exception,

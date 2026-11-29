@@ -227,6 +227,42 @@ class RetryErrorsPolicyTest {
         summary.stillFailing shouldBe 2
     }
 
+    // ---------------------------------------------------- T-X5 (PROMPT 14)
+
+    /**
+     * Red T-X5: «el botón sigue apareciendo cuando no hay nada visible que reintentar».
+     * La visibilidad debe decidirse sobre el CONJUNTO VISIBLE (el mismo que acota el
+     * lote), no sobre el store crudo: errores de títulos no favoritos o borrados no
+     * deben mantener el botón en pantalla.
+     */
+    @Test
+    fun `tx5 the button is hidden when the store only holds errors that are not visible`() {
+        RetryErrorsPolicy.retryButtonVisible(
+            storeIds = setOf(1L, 2L, 99L), // 99 no está en pantalla
+            visibleIds = setOf(1L, 2L),
+        ) shouldBe false
+
+        RetryErrorsPolicy.retryButtonVisible(
+            storeIds = setOf(1L),
+            visibleIds = setOf(1L),
+        ) shouldBe true
+
+        RetryErrorsPolicy.retryButtonVisible(
+            storeIds = emptySet(),
+            visibleIds = emptySet(),
+        ) shouldBe false
+    }
+
+    /**
+     * Red T-X5: un scope vacío NO abre pasada — «nada que reintentar» debe ser un aviso
+     * explícito, no una pasada 0/0/0. Hoy `beginPass(emptySet())` devuelve un `Pass`
+     * con targetIds vacío.
+     */
+    @Test
+    fun `tx5 beginPass with an empty scope does not open a pass`() {
+        RetryErrorsPolicy.beginPass(emptySet()) shouldBe null
+    }
+
     @Test
     fun `tc_5 a running pass still blocks a second press (double press does not double the batch)`() {
         val first = RetryErrorsPolicy.beginPass(setOf(1L))!!
