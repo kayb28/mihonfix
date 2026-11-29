@@ -117,7 +117,7 @@ data object LibraryTab : Tab {
         // no empty pass scheduled.
         val onClickUpdateByFilters: suspend () -> Unit = {
             val ids = viewModel.filteredUpdateMangaIds()
-            val started = ids.isNotEmpty() && LibraryUpdateWorker.startNow(context.workManager, ids)
+            val started = ids.isNotEmpty() && LibraryUpdateWorker.startNow(context, context.workManager, ids)
             scope.launch {
                 val msgRes = when {
                     ids.isEmpty() -> MR.strings.update_filtered_empty

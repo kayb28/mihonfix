@@ -84,5 +84,10 @@ object ScopeTransport {
      * `Data`, with no size check, so a scope bigger than the 10 KB limit crashes the
      * enqueue with an `IllegalStateException`.
      */
-    fun transportFor(ids: List<Long>): ScopeTransportKind = ScopeTransportKind.DATA
+    fun transportFor(ids: List<Long>): ScopeTransportKind =
+        if (ids.size * BYTES_PER_ID <= WORK_DATA_MAX_BYTES) {
+            ScopeTransportKind.DATA
+        } else {
+            ScopeTransportKind.CACHE_FILE
+        }
 }

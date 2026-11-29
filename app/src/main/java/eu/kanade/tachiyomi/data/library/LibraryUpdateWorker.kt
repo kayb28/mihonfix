@@ -142,7 +142,23 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
 
         val categoryId = inputData.getLong(KEY_CATEGORY, -1L)
         val sourceId = inputData.getLong(KEY_SOURCE_ID, -1L)
-        val mangaIds = inputData.getLongArray(KEY_MANGA_IDS)?.toList()
+        // T-X7: the explicit scope either travels inside Data (small batch) or in a
+        // cacheDir file whose PATH travels in Data (oversized batch). A missing or
+        // unreadable scope file runs the pass EMPTY and logs clearly — it must never
+        // degrade into a full-library pass.
+        val scopeFilePath = inputData.getString(KEY_MANGA_IDS_FILE)
+        val mangaIds = inputData.getLongArray(KEY_MANGA_IDS)?.toList() ?: scopeFilePath?.let { path ->
+            val file = File(path)
+            val ids = file.takeIf { it.exists() }
+                ?.useLines { lines -> lines.mapNotNull(String::toLongOrNull).toList() }
+                ?: emptyList<Long>().also {
+                    logcat(LogPriority.ERROR) {
+                        "T-X7: scope file missing or unreadable ($path) — the filtered pass runs EMPTY, not the whole library"
+                    }
+                }
+            file.delete()
+            ids
+        }
         // T-D (PROMPT 12): a filtered pass is a partial pass — not a full library one.
         isFullPass = mangaIds == null && categoryId == -1L && sourceId == -1L
         addMangaToQueue(categoryId, sourceId, mangaIds)
@@ -187,9 +203,11 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
     private suspend fun addMangaToQueue(categoryId: Long, sourceId: Long, mangaIds: List<Long>? = null) {
         val libraryManga = getLibraryManga.await()
 
-        val listToUpdate = if (mangaIds != null) {
+        // T-X7: membership against a Set — the List version was O(n·m).
+        val mangaIdSet = mangaIds?.toHashSet()
+        val listToUpdate = if (mangaIdSet != null) {
             // T-D: the scope was computed in the UI against the active library filters.
-            libraryManga.filter { it.id in mangaIds }
+            libraryManga.filter { it.id in mangaIdSet }
         } else if (sourceId != -1L) {
             libraryManga.filter { it.manga.source == sourceId }
         } else if (categoryId != -1L) {
@@ -823,6 +841,11 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
         /** T-D (PROMPT 12): explicit title scope for the «Actualizar según filtros» action. */
         private const val KEY_MANGA_IDS = "manga_ids"
 
+        /** T-X7: oversized scopes travel as a cache file; only its path goes in Data. */
+        private const val KEY_MANGA_IDS_FILE = "manga_ids_file"
+
+        private const val SCOPE_FILE_NAME = "mihon_library_update_scope.txt"
+
         fun setupTask(
             context: Context,
             prefInterval: Int? = null,
@@ -909,6 +932,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
          * auditable («X de Y títulos»).
          */
         suspend fun startNow(
+            context: Context,
             workManager: WorkManager,
             mangaIds: List<Long>,
         ): Boolean {
@@ -918,7 +942,23 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                 return false
             }
 
-            val inputData = workDataOf(KEY_MANGA_IDS to mangaIds.toLongArray())
+            // T-X7: WorkManager Data has a hard 10 KB limit — a scope bigger than
+            // ~1.270 ids would throw IllegalStateException at enqueue time (exactly the
+            // large-library case). The oversized batch is persisted to a cacheDir file
+            // and only the PATH travels in Data (same pattern as writeErrorFile).
+            val inputData = when (ScopeTransport.transportFor(mangaIds)) {
+                ScopeTransportKind.DATA -> workDataOf(KEY_MANGA_IDS to mangaIds.toLongArray())
+                ScopeTransportKind.CACHE_FILE -> {
+                    val file = context.createFileInCacheDir(SCOPE_FILE_NAME)
+                    file.bufferedWriter().use { out ->
+                        mangaIds.forEach {
+                            out.write(it.toString())
+                            out.write("\n")
+                        }
+                    }
+                    workDataOf(KEY_MANGA_IDS_FILE to file.absolutePath)
+                }
+            }
             val request = OneTimeWorkRequestBuilder<LibraryUpdateWorker>()
                 .addTag(TAG)
                 .addTag(WORK_NAME_MANUAL)
