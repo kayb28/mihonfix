@@ -139,6 +139,85 @@ jobs:
             app/build/outputs/apk/release/*.apk
           retention-days: 30
 
+  # T-15.1 (PROMPT 15): the CI itself verifies what it just built, instead of relying on
+  # someone remembering to do it by hand (AGENTS.md §7: stable certificate, exact
+  # applicationId, versionCode never lower, versionName match) and publishes the build
+  # data (BUILD-INFO-<sha> artifact + job summary) so the 📲 block can be copied without
+  # downloading anything. Only the installable artifact is downloaded here — never the
+  # NO-INSTALAR- unminified one.
+  verify_build_output:
+    name: Verify Build Output
+    runs-on: ubuntu-latest
+    needs: build_release
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Hard gate: this is the exact condition the build job's "Setup Signing Keystore"
+      # step uses to fall back to debug signing — the case AGENTS.md §7.1 declares
+      # non-deliverable. Checking the secret here makes the decision independent of
+      # log availability.
+      - name: Assert the build used the stable keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::No custom keystore found in secrets. Falling back to debug signing. — this build is NOT deliverable (AGENTS.md §7.1)."
+            exit 1
+          fi
+          echo "Keystore secret present (build job must log 'Keystore secret found. Configuring release signing.')."
+
+      - name: Download installable APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: INSTALAR-${{ github.sha }}
+          path: apk
+
+      - name: Locate arm64 APK
+        id: apk
+        run: |
+          set -euo pipefail
+          APK="$(ls apk/*arm64*.apk 2>/dev/null | head -n 1 || true)"
+          if [ -z "$APK" ]; then
+            echo "::error::No arm64 APK inside artifact INSTALAR-${{ github.sha }} (expected MihonFix-*-arm64.apk)."
+            exit 1
+          fi
+          echo "apk=$APK" >> "$GITHUB_OUTPUT"
+          echo "APK to verify: $APK"
+
+      - name: Download this run's logs (debug-signing fallback scan)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -u
+          code="$(curl -sS -L -o run-logs.zip -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/runs/$RUN_ID/logs" || echo 000)"
+          if [ "$code" = "200" ] && unzip -oq run-logs.zip -d run-logs 2>/dev/null && [ -n "$(ls -A run-logs 2>/dev/null)" ]; then
+            echo "Run logs downloaded; the verifier scans them for the fallback message."
+          else
+            echo "::warning::Run logs unavailable (HTTP $code); the keystore-secret assertion above stays as the hard gate."
+            rm -rf run-logs run-logs.zip || true
+          fi
+
+      - name: Verify APK (certificate, identity, versions, sha256, size)
+        run: |
+          set -euo pipefail
+          EXTRA=""
+          if [ -d run-logs ]; then EXTRA="--ci-log run-logs"; fi
+          python3 scripts/verify_build_output.py "${{ steps.apk.outputs.apk }}" \
+            --out BUILD-INFO.txt --summary "$GITHUB_STEP_SUMMARY" $EXTRA
+
+      - name: Upload BUILD-INFO
+        uses: actions/upload-artifact@v4
+        with:
+          name: BUILD-INFO-${{ github.sha }}
+          path: BUILD-INFO.txt
+          retention-days: 30
+
   build_unminified:
     name: Build Unminified APK (No R8)
     runs-on: ubuntu-latest

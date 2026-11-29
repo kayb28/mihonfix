@@ -198,10 +198,11 @@ Desde `ef0ece3` (06/11/2026) cada build se instala encima de la anterior en el t
 
 - `versionCode` (hoy **40**, verificado en `app/build.gradle.kts:40` el 2026-11-29 UTC) debe ser siempre **≥** al de cualquier build que el usuario tenga instalada. Al subir `versionName`, no reducir `versionCode`.
 
-### Verificación antes de entregar una build
+### Verificación antes de entregar una build (automática en CI desde T-15.1, 2026-11-29)
 
-- Los logs del job «Build Release APK» deben contener «Keystore secret found. Configuring release signing.»
-- Para verificar el APK (los APKs modernos firman con v2/v3, NO con firma JAR — `keytool -printcert -jarfile` responde «Not a signed jar file»): `python3 scripts/verify_apk_signature.py <apk>` debe responder «ESTABLE». El certificado estable del fork es SHA-256 `DE7889F34D731EF961794F0837B78B86D025387F20E036F357C94742D1296AD0` (CN=MihonFix, válido desde el 06/11/2026).
+- El job **«Verify Build Output»** de `.github/workflows/build_apk.yml` (corre tras «Build Release APK», en `main` y en toda rama) verifica cada build en la propia CI: certificado ESTABLE (`scripts/verify_apk_signature.py`), `applicationId` exacto, `versionCode` ≥ y `versionName` = frente a `app/build.gradle.kts`, sha256/tamaño del APK arm64, y que el log del run NO contenga «No custom keystore found in secrets. Falling back to debug signing.» (la comprobación dura del secreto `KEYSTORE_BASE64` es la puerta; el grep del log es el respaldo). Un job rojo = build **no entregable**.
+- El job publica el artefacto `BUILD-INFO-<sha>` (fichero `BUILD-INFO.txt`, 30 días) y vuelca en el job summary `package`, `versionName`, `sha256`, `size`, `certSha256` y `versionCode`: **el bloque 📲 «BUILD PARA INSTALAR» se copia del job summary**, sin descargar artefactos ni correr nada a mano.
+- En local, el mismo verificador: `python3 scripts/verify_build_output.py <apk>` (stdlib puro; necesita un `aapt2` del SDK del runner o del caché de Gradle — el script lo busca y falla con mensaje claro si no lo encuentra; con `--aapt2 <ruta>` se puede señalar uno manual).
 - Todo cambio que toque firma, identidad de la app o CI de build se anota en `docs/REGISTRO.md` y se comunica al usuario.
 
 ### Si se reporta que una build «no se instala encima»
