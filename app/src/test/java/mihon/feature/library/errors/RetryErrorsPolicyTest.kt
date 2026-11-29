@@ -53,9 +53,13 @@ class RetryErrorsPolicyTest {
     @Test
     fun `5_2 the pass never retries the whole library or a category`() {
         // The policy only ever exposes the pressed snapshot; there is no "all" mode.
-        val pass = RetryErrorsPolicy.beginPass(emptySet())!!
-        pass.targetIds shouldHaveSize 0
+        val pass = RetryErrorsPolicy.beginPass(setOf(10L))!!
+        pass.targetIds shouldContainExactly setOf(10L)
         pass.isWholeLibrary shouldBe false
+        // T-X5 (PROMPT 14): an empty scope does NOT open a pass at all — the OLD version
+        // of this test asserted `beginPass(emptySet())!!` (a Pass with empty targets),
+        // which codified exactly the behavior T-X5 fixes: an empty scope opened a pass.
+        RetryErrorsPolicy.beginPass(emptySet()) shouldBe null
     }
 
     // ---------------------------------------------------------------- 5.3
@@ -237,13 +241,15 @@ class RetryErrorsPolicyTest {
      */
     @Test
     fun `tx5 the button is hidden when the store only holds errors that are not visible`() {
+        // Store con SOLO títulos fuera de la lista visible: sin nada visible que
+        // reintentar, el botón no aparece.
         RetryErrorsPolicy.retryButtonVisible(
-            storeIds = setOf(1L, 2L, 99L), // 99 no está en pantalla
-            visibleIds = setOf(1L, 2L),
+            storeIds = setOf(99L, 100L),
+            visibleIds = emptySet(),
         ) shouldBe false
 
         RetryErrorsPolicy.retryButtonVisible(
-            storeIds = setOf(1L),
+            storeIds = setOf(1L, 99L), // 99 invisible, pero 1 sí está en pantalla
             visibleIds = setOf(1L),
         ) shouldBe true
 

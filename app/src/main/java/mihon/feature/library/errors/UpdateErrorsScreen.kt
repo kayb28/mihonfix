@@ -79,6 +79,18 @@ class UpdateErrorsScreen : Screen() {
             }
         }
 
+        // T-X5: an empty-scope press shows an explicit «nada que reintentar» notice.
+        // The seq key is monotonic, so two presses in a row both notify.
+        val nothingToRetrySeq by viewModel.nothingToRetrySeq.collectAsStateWithLifecycle()
+        // stringResource is @Composable: resolve the text here, show it in the effect.
+        val nothingToRetryText = stringResource(MR.strings.update_errors_nothing_to_retry)
+        LaunchedEffect(nothingToRetrySeq) {
+            if (nothingToRetrySeq > 0L) {
+                viewModel.onNothingToRetryShown()
+                snackbarHostState.showSnackbar(nothingToRetryText)
+            }
+        }
+
         if (state.isLoading) {
             LoadingScreen()
             return

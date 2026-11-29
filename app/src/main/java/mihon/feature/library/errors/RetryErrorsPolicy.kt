@@ -27,8 +27,10 @@ object RetryErrorsPolicy {
         val running: Boolean,
     )
 
-    /** 5.2: begin a pass from the pressed snapshot; null if a pass already runs (5.4). */
+    /** 5.2: begin a pass from the pressed snapshot; null if a pass already runs (5.4)
+     * or the scope is empty (T-X5: nothing visible to retry — no pass, no 0/0/0 summary). */
     fun beginPass(snapshot: Set<Long>, pass: Pass? = null): Pass? {
+        if (snapshot.isEmpty()) return null
         if (pass?.running == true) return null
         return Pass(targetIds = snapshot, running = true)
     }
@@ -68,12 +70,12 @@ object RetryErrorsPolicy {
         visibleIds.filterTo(mutableSetOf()) { it in storeIds }
 
     /**
-     * T-X5: whether the retry button shows. RED state: this seam encodes the CURRENT
-     * behavior of `retryButtonVisible()` — the RAW store count, ignoring what is visible
-     * on screen — so the button still shows when the store only holds errors for titles
-     * that are not in the list. The green fix decides on the visible scope instead.
+     * T-X5: whether the retry button shows. The decision uses the VISIBLE scope — the
+     * same store ∩ visible intersection that scopes the batch — not the raw store: an
+     * error list full of titles that are not on screen must not keep the button there.
      */
-    fun retryButtonVisible(storeIds: Set<Long>, visibleIds: Set<Long>): Boolean = storeIds.isNotEmpty()
+    fun retryButtonVisible(storeIds: Set<Long>, visibleIds: Set<Long>): Boolean =
+        passScope(storeIds, visibleIds).isNotEmpty()
 
     /**
      * T-X1: maps the REAL failure of one retried manga to a FreshError.

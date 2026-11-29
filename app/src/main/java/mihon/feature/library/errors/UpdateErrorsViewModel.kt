@@ -69,22 +69,36 @@ class UpdateErrorsViewModel(
     }
 
     // T-C (2): ids currently shown on screen (favorites only). The pass must retry
-    // exactly this set, not the raw store snapshot.
+    // exactly this set, not the raw store snapshot. T-X5: @Volatile — written from the
+    // errorsFlow collector on Dispatchers.IO and read from the UI thread.
+    @Volatile
     private var visibleIds: Set<Long> = emptySet()
 
+    // T-X5: one explicit «nada que reintentar» notice per empty-scope press. The seq is
+    // monotonic so two presses in a row both notify (a Boolean key would collapse them).
+    private val _nothingToRetrySeq = MutableStateFlow(0L)
+    val nothingToRetrySeq: StateFlow<Long> = _nothingToRetrySeq.asStateFlow()
+
+    /** T-X5: the screen acknowledges the notice so it does not re-show on rotation. */
+    fun onNothingToRetryShown() {
+        _nothingToRetrySeq.value = 0L
+    }
+
     fun retryButtonVisible(): Boolean =
-        RetryErrorsPolicy.buttonVisible(updateErrorStore.getErrorMangaIds().size)
+        RetryErrorsPolicy.retryButtonVisible(updateErrorStore.getErrorMangaIds(), visibleIds)
 
     fun retryButtonEnabled(): Boolean =
         RetryErrorsPolicy.buttonEnabled(_retryPass.value)
 
     fun retryErrorMangas() {
-        // T-C (2): scope = exactly the visible list; T-C (5): null when a pass already
-        // runs — one batch per press even if the button is hammered.
-        val pass = RetryErrorsPolicy.beginPass(
-            RetryErrorsPolicy.passScope(updateErrorStore.getErrorMangaIds(), visibleIds),
-            _retryPass.value,
-        ) ?: return
+        // T-C (2): scope = exactly the visible list. T-X5: an empty scope shows an
+        // explicit «nada que reintentar» notice instead of opening a 0/0/0 pass.
+        val scope = RetryErrorsPolicy.passScope(updateErrorStore.getErrorMangaIds(), visibleIds)
+        if (scope.isEmpty()) {
+            _nothingToRetrySeq.value += 1
+            return
+        }
+        val pass = RetryErrorsPolicy.beginPass(scope, _retryPass.value) ?: return
         _retryPass.value = pass
         viewModelScope.launch(Dispatchers.IO) {
             val results = mutableMapOf<Long, RetryErrorsPolicy.FreshError?>()
