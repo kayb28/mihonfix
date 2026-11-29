@@ -820,7 +820,6 @@ WebGPU; 4) errores de biblioteca → botón Reintentar (una pulsación = un lote
 esa fuente funcionan; entrada inválida → mensaje y sin romper el pipeline; sin regla →
 comportamiento intacto; extensión con mirror propio → no interferir.
 
-<<<<<<< HEAD
 ## 2026-11-28 — PROMPT 11 · forensics: cadena de custodia de APKs (auditoría, sin cambios de código)
 
 **Qué se hizo:** informe `docs/INFORME_CONTINUIDAD_APK.md` (auditoría forense de TODAS
