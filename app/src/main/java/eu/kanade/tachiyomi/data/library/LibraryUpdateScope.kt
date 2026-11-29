@@ -53,3 +53,36 @@ object LibraryUpdateScope {
         .map { it.id }
         .toList()
 }
+
+// ---------------------------------------------------- T-X7 (PROMPT 14)
+
+/**
+ * T-X7: how the explicit scope travels to [LibraryUpdateWorker]. WorkManager's `Data`
+ * has a hard 10 KB limit: serializing the WorkSpec with a large `LongArray` of ids
+ * throws `IllegalStateException` at enqueue time — at 8 bytes per id the ceiling is
+ * ~1.270 titles, exactly the large-library case this action targets.
+ */
+enum class ScopeTransportKind {
+    /** The ids go inside the WorkManager `inputData` (small scopes only). */
+    DATA,
+
+    /** The ids are persisted to a cacheDir file; only the path travels in `Data`. */
+    CACHE_FILE,
+}
+
+object ScopeTransport {
+
+    /** WorkManager `Data` hard limit: 10 KB serialized WorkSpec payload. */
+    const val WORK_DATA_MAX_BYTES = 10_240
+
+    /** Serialized LongArray: 8 bytes per manga id. */
+    const val BYTES_PER_ID = 8
+
+    /**
+     * RED state: this seam encodes the CURRENT behavior of
+     * `LibraryUpdateWorker.startNow(workManager, mangaIds)` — the ids ALWAYS go inside
+     * `Data`, with no size check, so a scope bigger than the 10 KB limit crashes the
+     * enqueue with an `IllegalStateException`.
+     */
+    fun transportFor(ids: List<Long>): ScopeTransportKind = ScopeTransportKind.DATA
+}
