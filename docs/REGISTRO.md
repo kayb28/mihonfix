@@ -819,3 +819,28 @@ WebGPU; 4) errores de biblioteca → botón Reintentar (una pulsación = un lote
 «toda la biblioteca»); 5) fuente migrada → «Editar dominio» → nueva URL → descargas de
 esa fuente funcionan; entrada inválida → mensaje y sin romper el pipeline; sin regla →
 comportamiento intacto; extensión con mirror propio → no interferir.
+
+## 2026-11-29 (PROMPT 15 — T-15.1: la CI verifica el APK y publica los datos de build)
+
+| Hora (UTC) | Rama | Commit | Resultado | Contenido |
+|---|---|---|---|---|
+| 02:28 | `infra/t15-1-verify-build-output` | (este commit) | sin build | ci+scripts: job nuevo «Verify Build Output» en `build_apk.yml` (needs: Build Release APK) — descarga SOLO el artefacto `INSTALAR-<sha>` y verifica: certificado ESTABLE, `applicationId` exacto, `versionCode` ≥, `versionName` = (contra `app/build.gradle.kts`), sha256/tamaño del APK arm64, y que el log del run NO contenga «No custom keystore found…» (más comprobación dura del secreto `KEYSTORE_BASE64`). Publica artefacto `BUILD-INFO-<sha>` + job summary con `package/versionCode/versionName/sha256/size/certSha256`. Script `scripts/verify_build_output.py` (stdlib, reutiliza `verify_apk_signature.py`, ejecutable en local). AGENTS.md §7: verificación de manual → automática en CI; corrección «hoy 39»→40 (misma redacción que PR #27 para fusión limpia). CHANGELOG: sección T-15.1 |
+
+**Motivo:** la verificación dependía de que alguien se acordara de hacerla: la firma se
+leía a mano del log de la CI, el `versionCode` a mano de un `.md`, el sha256 se calculaba
+a mano. Cada omisión manual era un hueco por el que podía colarse una build no instalable
+(AGENTS.md §7 exige comprobar la firma antes de entregar y nada lo obligaba).
+
+**Evidencia local (sandbox, 2026-11-29):** `python3 scripts/verify_build_output.py` sobre
+el APK real de `main` (descargado del artefacto `INSTALAR-` de la run 46020221580): PASA
+todo — package `app.mihonfix`, versionCode 40 ≥ 40, versionName `0.21.3`, sha256
+`061d040d5c5eafa0ae126dd86587772dfbf72ea40c6f7adfa62263fa27ea9ef5` (35.245.426 B), cert
+`DE7889F34D731EF961794F0837B78B86D025387F20E036F357C94742D1296AD0` ESTABLE, exit 0.
+Rojos verificados en local: (a) APK re-firmado con keystore desechable → cert DISTINTO,
+exit 1; (b) log con «No custom keystore found in secrets. Falling back to debug
+signing.» → exit 1 con fichero y línea; (c) sin aapt2 → exit 2 con rutas buscadas.
+Pendiente de run en rama: rojo de `applicationId` alterado (evidencia en rama) y rojo de
+firma rota en CI (APK re-firmado en el runner) — run ids se anotan al abrir el PR.
+
+**Estado:** rama lista; PR pendiente de apertura (nº y run ids se anotarán al abrirlo).
+Sin build instalable nueva — encargo de infraestructura (bloque 📲: «Ninguna»).
