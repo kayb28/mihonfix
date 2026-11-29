@@ -68,13 +68,16 @@ object RetryErrorsPolicy {
         visibleIds.filterTo(mutableSetOf()) { it in storeIds }
 
     /**
-     * T-X1: maps the REAL failure of one retried manga to a FreshError. RED state: this
-     * seam encodes the CURRENT behavior of `retryErrorMangas()` — `runCatching` around
-     * `updateMangaFromRemote` (which never throws: it returns `Result.failure`) always
-     * yields `exceptionOrNull() == null`, so every outcome is counted as ok. The green
-     * fix maps the interactor's returned `Result` exception to a FreshError instead.
+     * T-X1: maps the REAL failure of one retried manga to a FreshError.
+     * `UpdateMangaFromRemote` never throws — it captures its exceptions and returns
+     * `Result.failure` — so the failure travels as the returned `Result`'s exception,
+     * not as a thrown one. The ViewModel unwraps it (with a try/catch guard in case an
+     * implementation ever does throw) and hands it here: a real failure becomes a
+     * FreshError («sigue fallando»), a success stays null («ok»).
      */
-    fun freshErrorOf(failure: Throwable?): FreshError? = null
+    fun freshErrorOf(failure: Throwable?): FreshError? = failure?.let {
+        FreshError(message = it.message ?: "Error")
+    }
 
     /** T-C (3): end-of-pass counts for the «N reintentados…» notice. */
     data class PassSummary(

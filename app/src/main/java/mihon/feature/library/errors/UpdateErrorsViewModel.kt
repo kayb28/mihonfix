@@ -93,10 +93,16 @@ class UpdateErrorsViewModel(
                     val manga = getManga.await(mangaId) ?: continue
                     // Success self-cleans the manga's errors inside UpdateMangaFromRemote;
                     // a failure leaves a fresh error in the store (errorsFlow refreshes UI).
-                    val outcome = runCatching { updateMangaFromRemote(manga = manga, manualFetch = true) }
-                    results[mangaId] = outcome.exceptionOrNull()?.let {
-                        RetryErrorsPolicy.FreshError(message = it.message ?: "Error")
+                    // T-X1: the interactor never THROWS — it returns Result.failure — so
+                    // the real failure is the exception OF THE RETURNED Result. runCatching
+                    // around it always succeeded and counted every outcome as ok. The
+                    // try/catch stays as a guard so a thrown failure can never pass for ok.
+                    val outcome = try {
+                        updateMangaFromRemote(manga = manga, manualFetch = true).exceptionOrNull()
+                    } catch (e: Exception) {
+                        e
                     }
+                    results[mangaId] = RetryErrorsPolicy.freshErrorOf(outcome)
                 }
             } finally {
                 // T-C (3): the notice counts every attempted manga, success or failure.
