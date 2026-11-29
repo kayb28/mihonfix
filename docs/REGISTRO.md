@@ -1000,3 +1000,33 @@ Sin build instalable nueva — encargo de infraestructura (bloque 📲: «Ningun
   documentado en el propio job.
 - Las 3 ramas de evidencia t15-1 quedan listas para el inventario de T-15.4 (borrar con
   `--include-evidence` cuando el usuario apruebe).
+
+## 2026-11-29 (T-16.2 — PROMPT 16, rama `docs/t16-abiertos-en-repo`)
+
+**Enlace mecánico registro ↔ check (Regla 4 de `scripts/check_docs_consistency.py`):** `docs/ESTADO.md` lleva ahora `<!-- open-issues: 8 -->` (N = filas de `docs/PROBLEMAS.md` cuyo Estado empieza por «Abierto»). La Regla 4 cuenta las filas y falla (`--check`, exit 1) si N no cuadra o falta el marcador; el mensaje cita fichero, línea, valor esperado y las líneas de PROBLEMAS.md contadas. Los históricos (REGISTRO/CHANGELOG/TRASPASO/INFORME_*) no llevan el marcador y no generan falsos positivos (el conteo es siempre el de la tabla viva, única).
+
+**Evidencia (fixture con N inventado, sandbox 2026-11-29):**
+- **Rojo:** marcador falseado `open-issues: 7` contra 3 filas reales → `docs/ESTADO.md:3: el marcador dice open-issues=7 pero docs/PROBLEMAS.md tiene 3 filas con Estado «Abierto» (filas «Abierto» en docs/PROBLEMAS.md: líneas [5, 7, 10])` — exit 1.
+- **Verde:** marcador corregido a 3 → 0 errores, exit 0.
+- **Rojo de falta:** marcador eliminado → error con el N correcto sugerido, exit 1.
+- **Históricos:** REGISTRO/CHANGELOG con filas «Abierto» en texto → sin falsos positivos (exit 0).
+- **Timing:** 5 corridas `--check` completas en 0,164 s (≈0,03 s por corrida; presupuesto < 5 s).
+- Contra el repo real: marcador ausente → error con N=8; añadido `open-issues: 8` a `docs/ESTADO.md` → **0 errores** junto con las reglas 1–3 (build-state ok tras #30).
+
+**Nota de integración:** la Regla 4 vive en la MISMA rama que T-16.1 (docs/t16-abiertos-en-repo) porque el script entró a main con el PR #30 y esta rama lo integra; la CI de la rama corre el paso «Docs consistency check» con la Regla 4 activa. **sin build** (encargo documental).
+
+## 2026-11-29 (T-16.5 — PROMPT 16, rama `docs/t16-abiertos-en-repo`) — Cronología de permisos de escritura en `.github/workflows/*`
+
+Cierre de la duda 403: qué vía escribió cada fichero de workflows y cuándo (horas UTC del 2026-11-29; shas y horas de git):
+
+| Hora | Fichero / tarea | Vía que lo escribió | Resultado |
+|---|---|---|---|
+| 02:29 | `build_apk.yml` — T-15.1 job «Verify Build Output» (`4439d61d`) | Integración GitHub del agente (git push) | **OK** — la integración PUEDE escribir workflows cuando el push va por git con su identidad; el 403 posterior fue por OTRA vía (API de contents/trees), no por el fichero |
+| 06:42 | `build_apk.yml` + `build.yml` — T-15.3 paths-ignore + Ajuste D (`c350e650`) | Integración GitHub del agente (git push) | **OK** |
+| 07:3x–07:4x | `build.gradle.kts` raíz — T-15.6 parte Gradle (`25aac2f3`, 07:34) | Integración (git push, fichero normal) | **OK** el fichero normal; pero los INTENTOS de escribir `.github/workflows/*` por la **API REST** (`POST /git/trees` y `PUT /contents/…`) devolvieron **403 «Resource not accessible by integration»** — la integración carece del permiso «Workflows» PARA ESA VÍA | 
+| 16:02 | `build_apk.yml` — T-15.6 completa (`7d8413f`) | **Token clásico del usuario** (scope `workflow`, upload/token.md, solo en memoria del proceso) | **OK** — desbloqueo ~16:1x |
+| 16:04 | `build_apk.yml` — T-15.7 job «Publish GitHub Release» (`c38710c`) | Token clásico del usuario | **OK** |
+| 16:19 | `build_apk.yml` — fix `--repo` de T-15.7 (`3f2aae0`) | Token clásico del usuario | **OK** |
+| 21:0x–21:1x | `build_apk.yml` — T-16.3 assets exactos + guard idempotente (`4024970`, `936a23c`) | Token clásico del usuario (git push https) | **OK** |
+
+**Causa raíz (conocida):** la App/integración del agente tiene permiso de escritura sobre Contents (push git normal) pero NO sobre «Workflows» — y GitHub exige ese permiso para escribir `.github/workflows/*` **por la API de contents/trees**. El push git puro con la URL del token clásico no pasa por esa puerta. La evidencia del contraste está en la propia cronología: los pushes git de 02:29 y 06:42 (T-15.1/T-15.3, integración) pasaron SIN tocar token; los intentos por API de T-15.6 (07:3x) rebotaron con 403; desde 16:1x todo fue de escritura con el token clásico. **Qué falta para que la integración no dependa del token:** permiso «Workflows» en la App (settings de la organización/instalación) — pendiente del usuario para futuras sesiones (ya anotado en el CHAT_EQUIPO). **sin build** (encargo documental).

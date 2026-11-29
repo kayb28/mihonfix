@@ -153,6 +153,14 @@ No verificado o pendiente:
    Todo artefacto con prefijo `NO-INSTALAR-` (No-R8 `-nor8`, tests `-test`) es aid de
    depuración: no se instala. Los nombres históricos citados en docs antiguos siguen
    siendo válidos como historia.
+5. **«Lo abierto vive en el repo»** (T-16.1, PROMPT 16 — regla del usuario, 2026-11-29):
+   todo encargo o sesión de trabajo empieza leyendo `docs/PROBLEMAS.md` (entero); toda
+   entrega incluye la sección «Abiertos conocidos» citando filas de `docs/PROBLEMAS.md`
+   POR SU NOMBRE (el de la columna «Problema», tal cual); todo problema nuevo —descubierto
+   o dejado abierto por el encargo— se registra como fila nueva en `docs/PROBLEMAS.md`
+   ANTES de terminar el encargo, con estado + cómo se cierra + qué lo cierra.
+   `docs/REGISTRO.md` certifica el commit que lo hizo (regla 3). Nadie —usuario,
+   coordinación ni agente— tiene que acordarse de memoria de lo que queda abierto.
 
 5. **Toda sesión de trabajo empieza leyendo `docs/CHAT_EQUIPO.md`** (chat compartido de
    coordinación del equipo GLM/OFFLINE/MIMO/USUARIO; PROMPT 14-A §1): el chat coordina,

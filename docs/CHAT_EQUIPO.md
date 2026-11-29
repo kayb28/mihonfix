@@ -109,3 +109,13 @@ Necesito: validación en dispositivo de T-15.9 al instalar su build.
 Este push md-only al CHAT_EQUIPO dispara UNA run legada de build (la rama docs/chat-equipo
 no lleva el paths-ignore del PR #31 aún): coste documentado y aceptado por ser el único
 push de estado de la sesión; desaparece cuando #31 se fusione.
+
+---
+
+[GLM | 2026-11-29 ~22:2x UTC | PROMPT 16 — estado al corte]
+Hecho: T-16.1–T-16.5 completadas (PR #40 con regla §5.5, filas PROBLEMAS, Regla 4 open-issues
+demostrada rojo→verde, cronología 403); T-16.3 re-demo run 46313973441 (2 assets exactos, triple
+sha256 481acdc0…); T-16.4 dispatch 46310185104 IDENTICAL. Merges: #24 #27 #28 #30 #29 mergeados.
+Fallo: main ROJO tras #29 (run 46316511918) — falso positivo Regla 2 en AGENTS.md:196 (lee «256»
+de sha256); PARADA por regla del encargo. Necesito: fix del regex Regla 2 → re-verde → seguir con
+#36 #31 #32 #35 #37 #38 #39 #40 + cierre T-16.6.
