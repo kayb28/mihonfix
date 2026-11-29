@@ -465,6 +465,13 @@ jobs:
           SHA="$(grep -E '^sha256=' BUILD-INFO.txt | cut -d= -f2)"
           SIZE="$(grep -E '^size=' BUILD-INFO.txt | cut -d= -f2)"
           CERT="$(grep -E '^certSha256=' BUILD-INFO.txt | cut -d= -f2)"
+          # T-16.3 (PROMPT 16): attach EXACTLY the installable arm64 APK under its
+          # convention name plus BUILD-INFO.txt — never the raw-AGP-named sibling ABIs
+          # that the INSTALAR-<sha> artifact also carries. The convention name is not
+          # retyped here: Verify Build Output already wrote it into BUILD-INFO.txt
+          # (apk= field), so the asset name is the verified one by construction.
+          APK="$(grep -E '^apk=' BUILD-INFO.txt | cut -d= -f2)"
+          test -f "$APK" || { echo "::error::arm64 APK '$APK' (from BUILD-INFO) not found among downloaded artifacts"; ls -1; exit 1; }
           NAME="v${VERSION_NAME}-fork.${VERSION_CODE}"
           PRERELEASE=""
           if [ "${GITHUB_REF_NAME}" = "release/test" ]; then
@@ -477,7 +484,7 @@ jobs:
             echo "- package: $(grep -E '^package=' BUILD-INFO.txt | cut -d= -f2)"
             echo "- versionName: ${VERSION_NAME} · versionCode: ${VERSION_CODE}"
             echo "- commit: ${GITHUB_SHA}"
-            echo "- APK: $(ls *.apk)"
+            echo "- APK: ${APK}"
             echo "- sha256: \`${SHA}\`"
             echo "- size: ${SIZE} B"
             echo "- certSha256: \`${CERT}\` (ESTABLE — instala encima)"
@@ -485,4 +492,4 @@ jobs:
           # --repo: this job has no checkout step, so gh cannot resolve the repository
           # from a git context — pass it explicitly (fix for the release/test failure).
           gh release create "$NAME" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "MihonFix $NAME" --notes-file notes.md $PRERELEASE *.apk BUILD-INFO.txt
+            --title "MihonFix $NAME" --notes-file notes.md $PRERELEASE "$APK" BUILD-INFO.txt
