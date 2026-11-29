@@ -31,6 +31,7 @@ import eu.kanade.tachiyomi.util.storage.getUriCompat
 import eu.kanade.tachiyomi.util.system.createFileInCacheDir
 import eu.kanade.tachiyomi.util.system.isConnectedToWifi
 import eu.kanade.tachiyomi.util.system.isRunning
+import eu.kanade.tachiyomi.util.system.isUniqueWorkActive
 import eu.kanade.tachiyomi.util.system.setForegroundSafely
 import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.CancellationException
@@ -902,13 +903,24 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
             workManager: WorkManager,
             category: Category? = null,
             sourceId: Long? = null,
-        ): Boolean {
+        ): StartResult {
             require(category == null || sourceId == null) {
                 "A library update cannot target both a category and a source"
             }
-            if (workManager.isRunning(TAG)) {
-                // Already running either as a scheduled or manual job
-                return false
+            // T-X8: the verdict comes from the UNIQUE work (WORK_NAME_MANUAL), including
+            // ENQUEUED/BLOCKED — a plain isRunning(TAG) missed queued manual work, so the
+            // new request was silently discarded by ExistingWorkPolicy.KEEP while the UI
+            // claimed the new scope was started.
+            val running = workManager.isUniqueWorkActive(WORK_NAME_MANUAL, WorkInfo.State.RUNNING)
+            val enqueuedOrBlocked = workManager.isUniqueWorkActive(
+                WORK_NAME_MANUAL,
+                WorkInfo.State.ENQUEUED,
+                WorkInfo.State.BLOCKED,
+            )
+            when (ManualStart.decide(scopeSize = 1, running = running, enqueuedOrBlocked = enqueuedOrBlocked)) {
+                StartDecision.ALREADY_RUNNING -> return StartResult.AlreadyRunning
+                StartDecision.EMPTY_SCOPE -> return StartResult.EmptyScope
+                StartDecision.START -> Unit
             }
 
             val inputData = workDataOf(
@@ -922,7 +934,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                 .build()
             workManager.enqueueUniqueWork(WORK_NAME_MANUAL, ExistingWorkPolicy.KEEP, request)
 
-            return true
+            return StartResult.Started
         }
 
         /**
@@ -935,11 +947,21 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
             context: Context,
             workManager: WorkManager,
             mangaIds: List<Long>,
-        ): Boolean {
-            if (mangaIds.isEmpty()) return false
-            if (workManager.isRunning(TAG)) {
-                // Already running either as a scheduled or manual job
-                return false
+        ): StartResult {
+            // T-X8: the verdict includes ENQUEUED/BLOCKED states of the unique manual
+            // work (same helper as the category/source variant), and the returned result
+            // is TRUTHFUL — the old Boolean could not distinguish "it started with this
+            // scope" from "KEEP discarded it because another scope was queued".
+            val running = workManager.isUniqueWorkActive(WORK_NAME_MANUAL, WorkInfo.State.RUNNING)
+            val enqueuedOrBlocked = workManager.isUniqueWorkActive(
+                WORK_NAME_MANUAL,
+                WorkInfo.State.ENQUEUED,
+                WorkInfo.State.BLOCKED,
+            )
+            when (ManualStart.decide(mangaIds.size, running, enqueuedOrBlocked)) {
+                StartDecision.ALREADY_RUNNING -> return StartResult.AlreadyRunning
+                StartDecision.EMPTY_SCOPE -> return StartResult.EmptyScope
+                StartDecision.START -> Unit
             }
 
             // T-X7: WorkManager Data has a hard 10 KB limit — a scope bigger than
@@ -966,7 +988,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                 .build()
             workManager.enqueueUniqueWork(WORK_NAME_MANUAL, ExistingWorkPolicy.KEEP, request)
 
-            return true
+            return StartResult.Started
         }
 
         suspend fun stop(context: Context) {

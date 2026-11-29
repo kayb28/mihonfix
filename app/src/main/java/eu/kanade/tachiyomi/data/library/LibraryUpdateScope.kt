@@ -79,10 +79,8 @@ object ScopeTransport {
     const val BYTES_PER_ID = 8
 
     /**
-     * RED state: this seam encodes the CURRENT behavior of
-     * `LibraryUpdateWorker.startNow(workManager, mangaIds)` — the ids ALWAYS go inside
-     * `Data`, with no size check, so a scope bigger than the 10 KB limit crashes the
-     * enqueue with an `IllegalStateException`.
+     * T-X7 (verde): a batch whose serialized LongArray exceeds the 10 KB limit travels
+     * as a cacheDir file; only smaller batches go inside Data.
      */
     fun transportFor(ids: List<Long>): ScopeTransportKind =
         if (ids.size * BYTES_PER_ID <= WORK_DATA_MAX_BYTES) {
@@ -112,15 +110,14 @@ enum class StartDecision {
 object ManualStart {
 
     /**
-     * RED state: this seam encodes the CURRENT behavior — the decision only looks at a
-     * plain RUNNING flag and IGNORES [enqueuedOrBlocked], so a queued (ENQUEUED/BLOCKED)
-     * manual work still lets the caller enqueue with ExistingWorkPolicy.KEEP, silently
-     * discarding the new scope.
+     * T-X8 (verde): the start decision. ENQUEUED/BLOCKED also counts — with
+     * ExistingWorkPolicy.KEEP the new request would otherwise be silently discarded,
+     * while the snackbar claimed the new scope was started.
      */
     fun decide(scopeSize: Int, running: Boolean, enqueuedOrBlocked: Boolean): StartDecision =
         when {
             scopeSize <= 0 -> StartDecision.EMPTY_SCOPE
-            running -> StartDecision.ALREADY_RUNNING
+            running || enqueuedOrBlocked -> StartDecision.ALREADY_RUNNING
             else -> StartDecision.START
         }
 }
