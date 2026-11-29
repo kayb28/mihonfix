@@ -2,11 +2,18 @@
 """Verificador integral de la salida de una build de CI del fork (stdlib puro).
 
 Comprueba que el APK arm64 que acaba de construir la CI es entregable, según
-AGENTS.md §7: 1) certificado ESTABLE (v2/v3, vía scripts/verify_apk_signature.py),
-2) applicationId exacto (sin sufijos), 3) versionCode >= el de app/build.gradle.kts
-(nunca baja), 4) versionName igual, 5) sha256 y tamaño del APK, y 6) si se pasa
---ci-log, que el log de la run NO contenga «No custom keystore found in secrets.
-Falling back to debug signing.» (build no entregable, AGENTS.md §7.1).
+AGENTS.md §7:
+  1. Certificado ESTABLE (v2/v3, vía scripts/verify_apk_signature.py).
+  2. applicationId exacto: la CONSTANTE de entrega `app.mihonfix` (AGENTS.md §7.2),
+     no el valor que el Gradle declare en ese momento — si el Gradle se altera, los
+     dos lados de la comparación cambiarían juntos y el check no detectaría nada.
+     (El Gradle también debe declarar el id de entrega; overridable con
+     --expected-package.)
+  3. versionCode: ≥ el de app/build.gradle.kts (nunca baja).
+  4. versionName: igual al de app/build.gradle.kts.
+  5. sha256 y tamaño del APK.
+  6. Si se pasa --ci-log: que el log de la run NO contenga «No custom keystore found
+     in secrets. Falling back to debug signing.» (build no entregable, §7.1).
 
 Uso:
     python3 scripts/verify_build_output.py <apk> [--build-gradle RUTA]
@@ -37,6 +44,14 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from verify_apk_signature import STABLE_CERT_SHA256, cert_sha256  # noqa: E402
+
+# Id de entrega del fork (AGENTS.md §7.2): el applicationId que TODO APK release
+# entregable debe llevar. Se compara contra esta CONSTANTE (no contra lo que el
+# build.gradle.kts declare en ese momento) porque es un invariante del repo, igual
+# que el certificado estable: si el Gradle se altera, el APK saldría con otro id y
+# la build dejaría de instalarse encima — el verificador debe pillarlo aunque el
+# fichero local también esté alterado. Overridable con --expected-package.
+EXPECTED_PACKAGE = "app.mihonfix"
 
 KEYSTORE_FALLBACK_MSG = "No custom keystore found in secrets. Falling back to debug signing."
 
@@ -172,6 +187,7 @@ def main(argv):
     ap = argparse.ArgumentParser(description="Verifica el APK de salida de la CI del fork (AGENTS.md §7).")
     ap.add_argument("apk", help="ruta del APK arm64 a verificar")
     ap.add_argument("--build-gradle", default=os.path.join(repo_root, "app", "build.gradle.kts"), help="ruta de app/build.gradle.kts")
+    ap.add_argument("--expected-package", default=EXPECTED_PACKAGE, help="applicationId de entrega esperado (default: app.mihonfix, AGENTS.md §7.2)")
     ap.add_argument("--aapt2", default=None, help="ruta explícita de aapt2")
     ap.add_argument("--ci-log", dest="ci_log", default=None, help="fichero o directorio con el log de la run de CI")
     ap.add_argument("--out", default=None, help="dónde escribir BUILD-INFO.txt (por defecto junto al APK)")
@@ -231,11 +247,20 @@ def main(argv):
     )
     checks.append(
         (
-            pkg == g_appid,
+            pkg == args.expected_package,
             "applicationId",
-            f"'{pkg}' = app/build.gradle.kts:{g_appid_line}"
-            if pkg == g_appid
-            else f"el APK declara '{pkg}' pero app/build.gradle.kts:{g_appid_line} declara '{g_appid}' — un id distinto (o con sufijo .dev/.foss/.debug/.benchmark) exige desinstalar (AGENTS.md §7.2)",
+            f"'{pkg}' = id de entrega {args.expected_package} (AGENTS.md §7.2)"
+            if pkg == args.expected_package
+            else f"el APK declara '{pkg}' ≠ id de entrega '{args.expected_package}' — un id distinto (o con sufijo .dev/.foss/.debug/.benchmark) es otra app para Android y exige desinstalar (AGENTS.md §7.2)",
+        )
+    )
+    checks.append(
+        (
+            g_appid == args.expected_package,
+            "applicationId del Gradle",
+            f"app/build.gradle.kts:{g_appid_line} declara '{g_appid}' = id de entrega"
+            if g_appid == args.expected_package
+            else f"app/build.gradle.kts:{g_appid_line} declara '{g_appid}' ≠ id de entrega '{args.expected_package}' — el entregable NO debe cambiar de id (AGENTS.md §7.2); si el cambio es deliberado, actualiza EXPECTED_PACKAGE y AGENTS.md en el mismo commit",
         )
     )
     checks.append(
@@ -285,6 +310,8 @@ def main(argv):
                 [
                     f"apk={os.path.basename(args.apk)}",
                     f"package={pkg}",
+                    f"expectedPackage={args.expected_package}",
+                    f"gradleApplicationId={g_appid}",
                     f"versionCode={apk_version_code}",
                     f"versionName={apk_version_name}",
                     f"gradleVersionCode={g_code}",
@@ -305,7 +332,7 @@ def main(argv):
         with open(args.summary, "a", encoding="utf-8") as fh:
             fh.write("\n## 📲 Verificación de la build (job «Verify Build Output»)\n\n")
             fh.write("| Campo | Valor |\n|---|---|\n")
-            fh.write(f"| package | `{pkg}` |\n")
+            fh.write(f"| package | `{pkg}` (esperado `{args.expected_package}`) |\n")
             fh.write(f"| versionCode | {apk_version_code} (app/build.gradle.kts: {g_code}) |\n")
             fh.write(f"| versionName | {apk_version_name} |\n")
             fh.write(f"| sha256 | `{apk_sha256}` |\n")
