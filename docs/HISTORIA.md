@@ -1,18 +1,20 @@
 # Historia consolidada — MihonFix (fork kayb28/mihonfix)
 
-> Última actualización: **2026-11-17 17:10 UTC** · Compilada a partir del histórico de git (151 commits propios + consolidación v4), `docs/REGISTRO.md`, `docs/TRASPASO.md`, `CHANGELOG.md` y los manifiestos de trabajo.
+> Última actualización: **2026-11-27 14:48 UTC** (build consolidada `2f4e0b8dc`, versionCode 40; revisión de coherencia 2026-11-29) · Compilada a partir del histórico de git (151 commits propios + consolidación v4), `docs/REGISTRO.md`, `docs/TRASPASO.md`, `CHANGELOG.md` y los manifiestos de trabajo.
 >
 > Este documento responde a tres preguntas: **qué es este fork, cómo llegó hasta aquí y dónde vive cada cosa.** El detalle operativo día a día sigue en [`docs/REGISTRO.md`](REGISTRO.md) (el diario oficial: todo cambio nuevo se anota ahí), el traspaso técnico extenso en [`docs/TRASPASO.md`](TRASPASO.md) y el changelog formal por build en [`CHANGELOG.md`](../CHANGELOG.md).
 
 ## Qué es este fork
 
-- **MihonFix** — fork personal de [mihonapp/mihon](https://github.com/mihonapp/mihon), base **v0.21.3 upstream** (merge-base `e588e0435`), numeración propia `Mihon Fix 0.21.3`, versionCode 39.
+- **MihonFix** — fork personal de [mihonapp/mihon](https://github.com/mihonapp/mihon), base **v0.21.3 upstream** (merge-base `e588e0435`), numeración propia `Mihon Fix 0.21.3`, versionCode **40** (verificado en `app/build.gradle.kts` el 2026-11-29 UTC; subió de 39 a 40 en `f588644`, 2026-11-17 18:16 UTC — «version final consolidada de MihonFix», PR #1).
 - `applicationId` **`app.mihonfix`** (puede convivir instalada junto a la app oficial). Sin Firebase ni telemetría: la CI compila con `-Pinclude-telemetry=false` porque no hay `google-services.json` de cliente.
 - **Aportes principales**: reparador de enlaces robusto (almacén de errores sincronizado, resolvedor secundario, motor web de respaldo vía WebView, pasada en calma anti-errores de ráfaga), gestión de fuentes con clasificación propia y agrupación de biblioteca por fuente, visor experimental `androidx.webgpu` (pagado y continuo), extensiones embebidas **MHScans** y **Emperor Scan**, e informes de fuentes problemáticas tras la actualización.
 - **Distribución**: sin releases de GitHub. Los APKs viven como artefactos de la CI «Build APK» con nombre `MihonFix-0.21.3-build-<sha>-arm64.apk`. Desde `ef0ece3` (06/11) hay **firma estable**: las builds nuevas se instalan encima de la anterior sin desinstalar.
 - Las dos CI del fork: **«Build APK»** (propia, corre en todo push) y **«Build & Test»** (la CI de upstream, corre en push a `main`, ignora `**.md`). `release.yml` y `update_website.yml` están dormidas en el fork (disparan solo con tags `v*` / releases, y la de releases está acotada a `mihonapp/mihon`).
 
 ## Datos duros (al 2026-11-12)
+
+> ℹ️ Snapshot fechado, se conserva tal cual. El estado vigente está en [`docs/ESTADO.md`](ESTADO.md) (bloque «Estado vigente») y en `docs/REGISTRO.md`.
 
 | Dato | Valor |
 |---|---|
@@ -141,6 +143,8 @@ Merge a `main` como merge commit (estilo `ca86c55`); rama intacta. Hallazgos med
 7. **La app se actualiza sin desinstalar** (firma estable desde `ef0ece3`): no tocar el paso «Setup Signing Keystore» de la CI ni el `signingConfig` del release, no cambiar el `applicationId` (`app.mihonfix`) y no bajar `versionCode`. Instrucción completa y obligatoria: **`AGENTS.md`** en la raíz.
 
 ## Pendientes abiertos al cierre de esta consolidación
+
+> ℹ️ Snapshot fechado (cierre de la consolidación v4, 17/11). Los pendientes vigentes están en [`docs/ESTADO.md`](ESTADO.md) (bloque «Estado vigente»), `docs/PROBLEMAS.md` y `docs/REGISTRO.md`.
 
 - **Confirmaciones de usuario pendientes** (antigüedad primero): reanudación del visor continuo (`a523759`) · acumulador de errores (`a9bbaa7`) · resolvedor secundario (`e3ef56c`) · motor web de respaldo (`85ffc0d0`) · reintentos/enlaces rotos y reparador sincronizado (`d650a1ad3`) · pasada en calma + migrados limpios (`d324ddbf` → build final `f6eb34c8`) · migración masiva opt-in de no exactas (`519c7b43`).
 - **Upstream 20 commits adelante** — revisar al llegar v0.21.4.

@@ -47,24 +47,30 @@ _La fuente de la verdad para estado y CI es GitHub (convenciones en `docs/REGIST
 
 ## 3. Ramas
 
-(Estado verificado contra GitHub el 2026-11-27, tras el merge del PR #14.)
+(Estado verificado el 2026-11-29 UTC contra el clon de `origin` y la API de GitHub
+autenticada (`/pulls?state=open`, `/actions/runs?branch=main`): nºs de PR, rama base y
+run ids reales; pertenencia de cada rama a `main` con `git merge-base --is-ancestor`.)
 
-- `main` — rama de distribución. Punta: `bd4aa16e` (merge PR #14: P7 motor web
-  secundario, W1–W5; antes `7d10926`, merge PR #13 de T6 — Ronda 2 validada y puerta de
-  zoom aprobada por el usuario 26/11; antes PRs #8–#12: docs post-auditoría, tests B1–B4,
-  T1–T7 del visor, guards de migración). La reconciliación con `feature/webgpu-clean`
-  está resuelta desde la Release `v0.21.3-fork.1` (2026-11-19). Las builds de `main` se
-  instalan encima (firma estable, versionCode 40).
-- `feat/p8-domain-override` — PROMPT 8/9 T-P8: regla por fuente «Editar dominio»
-  (from_host→to_host) compartida por OkHttp y el fallback WebView de P7. En curso
-  (D1–D6 con tests JVM); PR pendiente; merge solo con orden explícita del usuario.
-- `docs/consolidacion-2026-11-27` — PROMPT 9 T-D1: consolidación documental
-  (cierre Fallo C, apertura Fallo E, ADOPCIONES_UPSTREAM, decisiones V1–V8/1b, prefijo
-  NO-INSTALAR- en artefactos de `build.yml` — V3). PR pendiente.
-- `fix/fallo-e-textura` — PROMPT 9 T-E: Fallo E (textura 800×50000 > límite GPU en el
-  visor EXPERIMENTAL WebGPU; troceado en teselas). En curso.
-- `feat/p5-reintentar-titulos-error` — PROMPT 9 T-B: botón «Reintentar títulos con
-  error» en UpdateErrorsScreen. En curso.
+- `main` — rama de distribución. Punta: `c196c915` («docs: REGISTRO — consolidación
+  final», 27/11; antes `bd4aa16e`, merge PR #14 de P7; antes `7d10926`, PR #13 de T6).
+  Integra los PRs **#15–#19** mergeados el 27/11 (`#15` T-E → `5145d3cb0`, `#16` T-REB →
+  `f6638e8be`, `#17` T-B → `efa411fa6`, `#18` T-P8 → `2f4e0b8dc`, `#19` T-D1 →
+  `8d7f056d3`). Las builds de `main` se instalan encima (firma estable, versionCode 40).
+  CI verde (API actions, re-verificada 29/11): punta `2f4e0b8dc` runs `46018000401`
+  (Build & Test) / `46018002350` (Build APK); punta `c196c915` runs `46020221580`
+  (Build APK) / `46020221578` (Build & Test) — todas success 27/11.
+- **Ramas MERGEADAS en `main` (verificado por `git merge-base --is-ancestor`, clon
+  2026-11-29)**: `feat/p8-domain-override` (PR #18, `2f4e0b8d`), `fix/fallo-e-textura`
+  (PR #15, `5145d3cb`), `feat/p5-reintentar-titulos-error` (PR #17, `efa411fa`),
+  `docs/consolidacion-2026-11-27` (PR #19, `8d7f056d`). Quedan como archivo histórico.
+- **PRs abiertos (no mergeados en `main`, verificado en clon 29/11; nºs de PR y rama base
+  verificados por API 29/11)**: `fix/p8-descubribilidad` (#20), 
+  `fix/fallo-f-calidad` (#21), `feat/p8-fixes` (#22), `fix/p10-auditoria-p0p1` (#23),
+  `docs/forensics-continuidad-apk-p11` (#24), `fix/t-c-reintento-sin-efecto` (#25),
+  `feat/t-d-actualizar-segun-filtros` (#26). Merge solo con orden explícita del usuario.
+- **Ramas de evidencia `evidence/*`** (`evidence/f-red`, `evidence/p8-red`,
+  `evidence/t-c-red`, `evidence/t-d-red`): commits rojos intencionales; **nunca
+  mergeados**.
 - `feature/webgpu-clean` — línea del ciclo anterior; punta `736fa6baa` (= `v0.21.3-fork.1`),
   consolidada en `main`. Archivo histórico; no tocar.
 - `feat/t6-page-state-machine-wiring` — MERGEADA en `main` (PR #13, `7d10926`).
@@ -74,10 +80,25 @@ _La fuente de la verdad para estado y CI es GitHub (convenciones en `docs/REGIST
 - `fix/reparador-enlaces-tests` — PR #9, MERGEADA (`00f465d`).
 - `fix/viewer-refactor-t1-t7` — T1–T7, squash `c8d2f52` en `main`.
 - `ci/branch-checks` — job «Spotless & Unit Tests» por push (C6/C7), mergeada `ca86c55`.
+- `feat/t6-page-state-machine-wiring` — MERGEADA en `main` (PR #13, `7d10926`).
+  Su predecesora `feat/reader-page-state-wiring` queda como archivo histórico.
+- `fix/migration-guard-fixes` — MERGEADA (`152027f`).
+- `docs/coherencia-post-auditoria-reparador` — PR #8, MERGEADA (`b5a1323`).
+- `fix/reparador-enlaces-tests` — PR #9, MERGEADA (`00f465d`).
+- `fix/viewer-refactor-t1-t7` — T1–T7, squash `c8d2f52` en `main`.
+- `ci/branch-checks` — job «Spotless & Unit Tests» por push (C6/C7), mergeada `ca86c55`.
 
-## 4. Qué está verificado y qué no (corte: 2026-11-26)
+## 4. Qué está verificado y qué no (corte: 2026-11-29)
 
 Verificado:
+- **Build consolidada `2f4e0b8dc`** (main, 27/11): versionCode 40, firma ESTABLE, APK
+  `MihonFix-0.21.3-build-2f4e0b8-20261127-1448-arm64.apk`, sha256
+  `eaf9aeb2…a6948add` (`eaf9aeb26af19eaa6937c6059d67f3827aa884b14fffd0a02027f525a6948add`),
+  35.245.426 bytes, runs `46018000401` (Build & Test) / `46018002350` (Build APK) — API
+  actions re-verificada el 29/11. Es la build vigente para instalar.
+- **Fallo E cerrado en código** por T-E: teselado GPU del visor WebGPU, merge
+  `5145d3cb0` (PR #15, 27/11, en `main` — verificado por `git merge-base --is-ancestor`).
+- Punta de `main` = `c196c915` (27/11), integra PRs #15–#19 (verificado en clon 29/11).
 - PR #1 **mergeeado en `main`** el 2026-11-17 18:16 UTC, incluido el fix de compilación
   `UNSAFE_CALL` (`2222d6ca057494b49f183f3d9ddabe283b84737d`, «cuerpo nulo de la sesión
   del fallback WebView tratado como fallo controlado»). Rutas en `main`:
@@ -86,20 +107,31 @@ Verificado:
   corren en CI vía `testDebugUnitTest`).
 - Release `v0.21.3-fork.1` publicada (2026-11-19 03:13 UTC) con APK arm64 firmado con
   el cert estable; CI verde en `18dc37a` (runs 44449995174 / 44449995252).
-- `main`: CI doble verde en su punta `152027f` (runs 45542702890 / 45542703056,
-  2026-11-25 03:50 UTC).
+
+Pendiente de dispositivo (bloquea el cierre):
+- **Checklist de dispositivo sobre la build consolidada `2f4e0b8dc`** (lista en
+  `docs/REGISTRO.md`, 27/11): instalación encima, icono/nombre, webtoon ≥50000 px sin
+  crash, botón Reintentar, «Editar dominio». Sin validación del usuario, no hay cierre.
+- Las rutas reales de WebView (mundo de página, POST binario, puente legacy) siguen
+  **sin validar en dispositivo**: verificadas solo por inspección, harness JS local y
+  tests JVM del protocolo de sesión. «Confirmado» solo cuando el usuario lo valide en
+  su teléfono.
+- Cableado del lector T6a + fixes R1–R4 (`feat/t6-page-state-machine-wiring`): CI verde
+  y 205 tests, pero **pendiente de validación en dispositivo** (checklist Ronda 2).
+
+Pendiente de orden de merge / abierto:
+- **Fallo D** (WebP truncado en visor STOCK/HQ): sigue **ABIERTO** (`docs/PROBLEMAS.md`);
+  alcance para Bloque B, sin fix.
+- PRs abiertos #20–#26 (ramas `fix/p8-descubribilidad`, `fix/fallo-f-calidad`,
+  `feat/p8-fixes`, `fix/p10-auditoria-p0p1`, `docs/forensics-continuidad-apk-p11`,
+  `fix/t-c-reintento-sin-efecto`, `feat/t-d-actualizar-segun-filtros`): ninguno
+  mergeado (verificado en clon 29/11); nºs de PR y rama base verificados por API 29/11.
 
 No verificado o pendiente:
 - ⚠️ El harness JVM local (FUERA del repo, `bash /home/z/my-project/scripts/run_fetchsession_tests.sh`)
   compila `FetchSession.kt` + `FetchSessionProtocolTest.kt` pero **NO compila
   `WebViewFetchFallbackInterceptor.kt`** ni ningún otro archivo del repo — un commit no
   queda probado solo porque el harness pase; CI decide.
-- ⚠️ Las rutas reales de WebView (mundo de página, POST binario, puente legacy) siguen
-  **sin validar en dispositivo**: verificadas solo por inspección, harness JS local y
-  tests JVM del protocolo de sesión. «Confirmado» solo cuando el usuario lo valide en
-  su teléfono.
-- Cableado del lector T6a + fixes R1–R4 (`feat/t6-page-state-machine-wiring`): CI verde
-  y 205 tests, pero **pendiente de validación en dispositivo** (checklist Ronda 2).
 
 ## 5. Reglas obligatorias
 
@@ -149,7 +181,7 @@ Desde `ef0ece3` (06/11/2026) cada build se instala encima de la anterior en el t
 
 ### 3. versionCode nunca baja
 
-- `versionCode` (hoy 39) debe ser siempre **≥** al de cualquier build que el usuario tenga instalada. Al subir `versionName`, no reducir `versionCode`.
+- `versionCode` (hoy **40**, verificado en `app/build.gradle.kts:40` el 2026-11-29 UTC) debe ser siempre **≥** al de cualquier build que el usuario tenga instalada. Al subir `versionName`, no reducir `versionCode`.
 
 ### Verificación antes de entregar una build
 

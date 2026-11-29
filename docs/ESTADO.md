@@ -1,10 +1,43 @@
-# ESTADO.md — diagnóstico del repositorio (solo lectura)
+# ESTADO.md — estado del repositorio
+
+## Estado vigente (actualizado 2026-11-29 UTC)
+
+> Encargo PROMPT 13 (coherencia documental). Verificado contra **clon fresco de
+> `origin`** (`git ls-remote`, `git merge-base --is-ancestor`, `app/build.gradle.kts`).
+> Verificado TAMBIÉN contra la **API de GitHub** (autenticada) el 2026-11-29:
+> `/pulls?state=open`, `/actions/runs?branch=main` e `/issues`. Ningún dato estimado.
+
+| Dato | Valor | Evidencia |
+|---|---|---|
+| Punta de `main` | `c196c915` («docs: REGISTRO — consolidación final», 27/11) | `git ls-remote` + clon, 2026-11-29 |
+| versionCode / versionName / applicationId | 40 / «0.21.3» / `app.mihonfix` | `app/build.gradle.kts:40`, leído el 2026-11-29 |
+| PRs mergeados (27/11) | #15 `5145d3cb0` · #16 `f6638e8be` · #17 `efa411fa6` · #18 `2f4e0b8dc` · #19 `8d7f056d3` | merges en historia de `main` + `git merge-base --is-ancestor` (clon 29/11) |
+| PRs abiertos (7, no mergeados) | ramas `fix/p8-descubribilidad` (#20), `fix/fallo-f-calidad` (#21), `feat/p8-fixes` (#22), `fix/p10-auditoria-p0p1` (#23), `docs/forensics-continuidad-apk-p11` (#24), `fix/t-c-reintento-sin-efecto` (#25), `feat/t-d-actualizar-segun-filtros` (#26) — números, ramas y base verificados por API (`/pulls?state=open`, 29/11); CI de cada punta: ver runs del encargo §5 y PRs | `git merge-base --is-ancestor` (clon 29/11) + API pulls 29/11 |
+| CI de `main` en la build consolidada `2f4e0b8dc` | runs `46018000401` (Build & Test) y `46018002350` (Build APK) — success (27/11) | API `/actions/runs?branch=main`, 29/11 |
+| CI de la punta `c196c915` | runs `46020221580` (Build APK) y `46020221578` (Build & Test) — success (27/11 14:55) | API `/actions/runs?branch=main`, 29/11 |
+| Build instalable vigente | `2f4e0b8dc` → artefacto `INSTALAR-2f4e0b8dcd7cea6bd42e7e98e4eac84062cc7fb1`, APK `MihonFix-0.21.3-build-2f4e0b8-20261127-1448-arm64.apk`, sha256 `eaf9aeb26af19eaa6937c6059d67f3827aa884b14fffd0a02027f525a6948add`, 35.245.426 bytes, cert `DE7889F3…96AD0` (ESTABLE, instala encima) | `docs/REGISTRO.md` (27/11) + `verify_apk_signature.py` |
+| Fallo E | **Corregido en código** (T-E, merge `5145d3cb0`); pendiente de validación en dispositivo | `docs/PROBLEMAS.md` + merge en `main` |
+| Fallo D | Abierto (WebP truncado en STOCK/HQ, alcance Bloque B) | `docs/PROBLEMAS.md` |
+| Issues abiertos | 0 | API `/issues?state=open`, 29/11 |
+
+**Nota sobre la corrección de la cabecera histórica:** el diagnóstico de abajo decía
+que este archivo estaba «sin commit — archivo nuevo sin seguimiento». Eso fue cierto el
+27/11 (encargo PROMPT-D, solo lectura) pero dejó de serlo: hoy `docs/ESTADO.md` está
+**versionado en git** (entró a `main` con la consolidación del 27/11). El texto original
+se conserva íntegro a continuación, etiquetado como histórico.
+
+---
+
+## Instantánea del 27/11/2026 (histórico — diagnóstico solo lectura del encargo PROMPT-D)
 
 > **Diagnóstico solo lectura, 2026-11-27 01:35 UTC (UTC).** Encargo PROMPT-D. Generado por el agente a
 > petición del usuario: sin commits, sin push, sin merges, sin cambios de código. Único
 > archivo escrito: este `docs/ESTADO.md` (sin commit — queda como archivo nuevo sin seguimiento).
 > Fuente: `git` local (clon fresco de `origin` a fecha del diagnóstico) + API de GitHub
 > (`/pulls?state=all`, `/actions/runs`, logs de jobs). Ningún dato es estimado.
+> (Nota del 29/11: la punta de `main` que cita este snapshot — `7d1092685` — y los
+> «abiertos: 0» describían el momento del diagnóstico; quedaron desactualizados por los
+> merges #15–#19 del 27/11. Vale lo de arriba: Estado vigente.)
 
 ## 1) Ramas (todas, con tip sha)
 
