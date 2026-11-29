@@ -91,3 +91,36 @@ object ScopeTransport {
             ScopeTransportKind.CACHE_FILE
         }
 }
+
+/**
+ * T-X8: what `LibraryUpdateWorker.startNow` must do, as a pure decision. The old check
+ * (`workManager.isRunning(TAG)`) only saw RUNNING, so a manual work ENQUEUED (waiting
+ * for network) silently discarded the new request while the snackbar claimed the new
+ * scope was started.
+ */
+enum class StartDecision {
+    /** Enqueue the manual work. */
+    START,
+
+    /** A manual update already exists (RUNNING, ENQUEUED or BLOCKED): do not enqueue. */
+    ALREADY_RUNNING,
+
+    /** Nothing to update: do not enqueue. */
+    EMPTY_SCOPE,
+}
+
+object ManualStart {
+
+    /**
+     * RED state: this seam encodes the CURRENT behavior — the decision only looks at a
+     * plain RUNNING flag and IGNORES [enqueuedOrBlocked], so a queued (ENQUEUED/BLOCKED)
+     * manual work still lets the caller enqueue with ExistingWorkPolicy.KEEP, silently
+     * discarding the new scope.
+     */
+    fun decide(scopeSize: Int, running: Boolean, enqueuedOrBlocked: Boolean): StartDecision =
+        when {
+            scopeSize <= 0 -> StartDecision.EMPTY_SCOPE
+            running -> StartDecision.ALREADY_RUNNING
+            else -> StartDecision.START
+        }
+}
