@@ -947,3 +947,17 @@ Sin build instalable nueva — encargo de infraestructura (bloque 📲: «Ningun
   03:32) sobre clon completo: `AGENTS.md:152` y `HISTORIA.md:9` afirmaban 39 contra
   el 40 real del Gradle; una línea inventada «versionCode (hoy 39)» en README.md
   también falla; REGISTRO/CHANGELOG (históricos) no dan falsos positivos.
+
+## 2026-11-29 (T-16.2 — PROMPT 16, rama `docs/t16-abiertos-en-repo`)
+
+**Enlace mecánico registro ↔ check (Regla 4 de `scripts/check_docs_consistency.py`):** `docs/ESTADO.md` lleva ahora `<!-- open-issues: 8 -->` (N = filas de `docs/PROBLEMAS.md` cuyo Estado empieza por «Abierto»). La Regla 4 cuenta las filas y falla (`--check`, exit 1) si N no cuadra o falta el marcador; el mensaje cita fichero, línea, valor esperado y las líneas de PROBLEMAS.md contadas. Los históricos (REGISTRO/CHANGELOG/TRASPASO/INFORME_*) no llevan el marcador y no generan falsos positivos (el conteo es siempre el de la tabla viva, única).
+
+**Evidencia (fixture con N inventado, sandbox 2026-11-29):**
+- **Rojo:** marcador falseado `open-issues: 7` contra 3 filas reales → `docs/ESTADO.md:3: el marcador dice open-issues=7 pero docs/PROBLEMAS.md tiene 3 filas con Estado «Abierto» (filas «Abierto» en docs/PROBLEMAS.md: líneas [5, 7, 10])` — exit 1.
+- **Verde:** marcador corregido a 3 → 0 errores, exit 0.
+- **Rojo de falta:** marcador eliminado → error con el N correcto sugerido, exit 1.
+- **Históricos:** REGISTRO/CHANGELOG con filas «Abierto» en texto → sin falsos positivos (exit 0).
+- **Timing:** 5 corridas `--check` completas en 0,164 s (≈0,03 s por corrida; presupuesto < 5 s).
+- Contra el repo real: marcador ausente → error con N=8; añadido `open-issues: 8` a `docs/ESTADO.md` → **0 errores** junto con las reglas 1–3 (build-state ok tras #30).
+
+**Nota de integración:** la Regla 4 vive en la MISMA rama que T-16.1 (docs/t16-abiertos-en-repo) porque el script entró a main con el PR #30 y esta rama lo integra; la CI de la rama corre el paso «Docs consistency check» con la Regla 4 activa. **sin build** (encargo documental).
