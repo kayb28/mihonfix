@@ -820,6 +820,7 @@ WebGPU; 4) errores de biblioteca → botón Reintentar (una pulsación = un lote
 esa fuente funcionan; entrada inválida → mensaje y sin romper el pipeline; sin regla →
 comportamiento intacto; extensión con mirror propio → no interferir.
 
+<<<<<<< HEAD
 ## 2026-11-28 — PROMPT 11 · forensics: cadena de custodia de APKs (auditoría, sin cambios de código)
 
 **Qué se hizo:** informe `docs/INFORME_CONTINUIDAD_APK.md` (auditoría forense de TODAS
@@ -882,3 +883,23 @@ CI de la punta: run `46213331372` («Build APK», incluye job «Spotless & Unit 
 **success**. «Build & Test» no corre para diffs solo-`.md` por diseño (`paths: '!**.md'`
 en `build.yml`; igual que en el PR docs #19). **Sin merge**, a la espera de orden
 explícita del usuario.
+
+## 2026-11-29 (chat de equipo — PROMPT 14-A, rama `docs/chat-equipo`)
+
+| Hora (UTC) | Rama | Commit | Resultado | Contenido |
+|---|---|---|---|---|
+| 03:2x | `docs/chat-equipo` | `751c320` | sin build | docs(chat): crear `docs/CHAT_EQUIPO.md` — protocolo de chat del equipo (GLM/OFFLINE/MIMO/USUARIO), «Decisiones firmadas del usuario» vigentes (V1–V8, W3, D-A, D-B, 1b=C+, Fallo C, F4), primer mensaje de estado (8 PRs abiertos #20–#27 verificados por API; main `c196c915`) y los 5 ajustes A–E a PROMPT 15; plantilla copiable |
+| 03:2x | `docs/chat-equipo` | `3c4a922` | sin build | docs(agentes): regla §5.5 — toda sesión empieza leyendo `docs/CHAT_EQUIPO.md` (PROMPT 14-A §2; numeración §5.1–§5.4 intacta para no romper referencias en docs fechados) |
+| 03:2x | `docs/chat-equipo` | (este commit) | sin build | docs(registro): entrada de PROMPT 14-A |
+
+**Motivo:** infraestructura de coordinación (fichero compartido `docs/CHAT_EQUIPO.md`)
++ constancia de los 5 ajustes al encargo PROMPT 15 (A: orden bugfix→merge→migración;
+B: T-15.2 con fixture — PR #27 corrigió el «versionCode (hoy 39)»; C: `evidence/t-c-red`
+y `evidence/t-d-red` no se archivan hasta cerrar T-C/T-D; D: artefactos solo con tests
+en verde; E: 8 PRs abiertos #20–#27, no 7).
+
+**Estado (cierre 03:3x UTC): rama pusheada y **PR #28 abierto contra `main`**
+(https://github.com/kayb28/mihonfix/pull/28). CI de la punta: run `46219874532`
+(«Build APK», incluye job «Spotless & Unit Tests») — **success**. «Build & Test» no
+corre para diffs solo-`.md` por diseño (`paths: '!**.md'` en `build.yml`). **Sin merge**,
+a la espera de orden explícita del usuario.
