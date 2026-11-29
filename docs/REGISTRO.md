@@ -834,6 +834,8 @@ B: T-15.2 con fixture — PR #27 corrigió el «versionCode (hoy 39)»; C: `evid
 y `evidence/t-d-red` no se archivan hasta cerrar T-C/T-D; D: artefactos solo con tests
 en verde; E: 8 PRs abiertos #20–#27, no 7).
 
-**Estado:** PR abierto contra `main`, CI pendiente de verificar; **sin merge** a la
-espera de orden explícita del usuario. (Run id y URL del PR: ver cierre de esta entrada
-tras el push.)
+**Estado (cierre 03:3x UTC): rama pusheada y **PR #28 abierto contra `main`**
+(https://github.com/kayb28/mihonfix/pull/28). CI de la punta: run `46219874532`
+(«Build APK», incluye job «Spotless & Unit Tests») — **success**. «Build & Test» no
+corre para diffs solo-`.md` por diseño (`paths: '!**.md'` en `build.yml`). **Sin merge**,
+a la espera de orden explícita del usuario.
