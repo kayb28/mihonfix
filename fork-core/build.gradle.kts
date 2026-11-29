@@ -29,3 +29,9 @@ tasks.register("testDebugUnitTest") {
     group = "verification"
     dependsOn(tasks.named("test"))
 }
+
+// JUnit 5 (jupiter) tests: plain JVM modules must opt into the platform explicitly —
+// Android modules get it from AGP (run 46287539308: "test task did not discover any tests").
+tasks.withType<Test>().configureEach {
+    useJUnitPlatform()
+}
