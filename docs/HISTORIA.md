@@ -1,12 +1,14 @@
 # Historia consolidada — MihonFix (fork kayb28/mihonfix)
 
+<!-- build-state: versionCode=40 versionName=0.21.3 applicationId=app.mihonfix -->
+
 > Última actualización: **2026-11-17 17:10 UTC** · Compilada a partir del histórico de git (151 commits propios + consolidación v4), `docs/REGISTRO.md`, `docs/TRASPASO.md`, `CHANGELOG.md` y los manifiestos de trabajo.
 >
 > Este documento responde a tres preguntas: **qué es este fork, cómo llegó hasta aquí y dónde vive cada cosa.** El detalle operativo día a día sigue en [`docs/REGISTRO.md`](REGISTRO.md) (el diario oficial: todo cambio nuevo se anota ahí), el traspaso técnico extenso en [`docs/TRASPASO.md`](TRASPASO.md) y el changelog formal por build en [`CHANGELOG.md`](../CHANGELOG.md).
 
 ## Qué es este fork
 
-- **MihonFix** — fork personal de [mihonapp/mihon](https://github.com/mihonapp/mihon), base **v0.21.3 upstream** (merge-base `e588e0435`), numeración propia `Mihon Fix 0.21.3`, versionCode 39.
+- **MihonFix** — fork personal de [mihonapp/mihon](https://github.com/mihonapp/mihon), base **v0.21.3 upstream** (merge-base `e588e0435`), numeración propia `Mihon Fix 0.21.3`, versionCode **40** (verificado en `app/build.gradle.kts` el 2026-11-29 UTC; subió de 39 a 40 en `f588644`, 2026-11-17 18:16 UTC — «version final consolidada de MihonFix», PR #1).
 - `applicationId` **`app.mihonfix`** (puede convivir instalada junto a la app oficial). Sin Firebase ni telemetría: la CI compila con `-Pinclude-telemetry=false` porque no hay `google-services.json` de cliente.
 - **Aportes principales**: reparador de enlaces robusto (almacén de errores sincronizado, resolvedor secundario, motor web de respaldo vía WebView, pasada en calma anti-errores de ráfaga), gestión de fuentes con clasificación propia y agrupación de biblioteca por fuente, visor experimental `androidx.webgpu` (pagado y continuo), extensiones embebidas **MHScans** y **Emperor Scan**, e informes de fuentes problemáticas tras la actualización.
 - **Distribución**: sin releases de GitHub. Los APKs viven como artefactos de la CI «Build APK» con nombre `MihonFix-0.21.3-build-<sha>-arm64.apk`. Desde `ef0ece3` (06/11) hay **firma estable**: las builds nuevas se instalan encima de la anterior sin desinstalar.

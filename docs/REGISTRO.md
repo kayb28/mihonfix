@@ -819,3 +819,32 @@ WebGPU; 4) errores de biblioteca → botón Reintentar (una pulsación = un lote
 «toda la biblioteca»); 5) fuente migrada → «Editar dominio» → nueva URL → descargas de
 esa fuente funcionan; entrada inválida → mensaje y sin romper el pipeline; sin regla →
 comportamiento intacto; extensión con mirror propio → no interferir.
+
+## 2026-11-29 (PROMPT 15 — T-15.2: coherencia docs ↔ Gradle verificada automáticamente)
+
+| Hora (UTC) | Rama | Commit | Resultado | Contenido |
+|---|---|---|---|---|
+| 03:32 | `infra/t15-2-docs-consistency` | (este commit) | sin build | scripts+docs+ci: `scripts/check_docs_consistency.py` (stdlib, < 5 s, sin red/SDK) — 3 reglas: marcador `build-state` (versionCode/versionName/applicationId) en los docs vivos, afirmaciones de `versionCode` actual, y shas citados en líneas de main/punta/tip (`git cat-file -e`; AVISO en repos superficiales como el checkout de la CI, error en clon completo — decisión documentada). Marcador añadido a `AGENTS.md`, `docs/HISTORIA.md`, `docs/ESTADO.md` (al final: cabecera en reestructuración por PR #27), `README.md`. Corregidas las afirmaciones caducas: `AGENTS.md` §7.3 «(hoy 39)»→«**40**, verificado en app/build.gradle.kts:40» y `docs/HISTORIA.md` «versionCode 39»→40 con el historial de la subida (`f588644`) — misma redacción que PR #27. Paso «Docs consistency check» en ambos workflows (checks de `build_apk.yml` + build de `build.yml`, modo `--check`). `AGENTS.md` §8 nuevo («Estado vivo de la documentación») + nota del fork en `CONTRIBUTING.md` |
+
+**Motivo:** el bug de clase que nada detectaba: «versionCode (hoy 39)» en `AGENTS.md` §7.3
+convivía con el 40 real del Gradle y con «versionCode 40» en §3 del mismo fichero
+(fallo hermano del «PRs abiertos: 0» de `docs/ESTADO.md`). Cualquier dato de estado
+copiado a mano se caduca; la única defensa es que una máquina lo comprime en cada run.
+
+**Evidencia local (sandbox, 2026-11-29, clon completo — repo NO superficial, shas SÍ auditados):**
+- Rojo natural sobre `main` tal cual (`--check`, exit 1, 6 errores, 0,13 s):
+  `AGENTS.md:152: afirma versionCode 39 pero app/build.gradle.kts:40 dice 40` ·
+  `docs/HISTORIA.md:9: afirma versionCode 39 … dice 40` · 4× `falta el marcador build-state`.
+- Verde sobre esta rama (`--check`, exit 0, 0 errores, 0 avisos): los 33 shas citados en
+  líneas de main/punta/tip de los 4 docs vivos existen (`git cat-file -e` silencioso).
+- Rojo de afirmación inventada: línea «versionCode (hoy 39)» añadida a `README.md` →
+  `README.md:112: afirma versionCode 39 …` (exit 1); revertida.
+- Sin falsos positivos históricos: `docs/REGISTRO.md` (2 menciones a «versionCode 39») y
+  `CHANGELOG.md` (12) no se comprueban por diseño (documento fechado = correcto por
+  definición); los run ids de Actions («45542702890», dígitos puros) se excluyen del
+  patrón de sha (se exige ≥1 letra a-f en el hex — probabilidad de un sha real de 7+
+  caracteres todo-numérico ~6e-6, documentado).
+- Modo `--warn` (default): informa errores y sale 0 (uso local); `--check` sale 1.
+
+**Estado:** rama lista; PR pendiente de apertura (nº y run ids se anotarán al abrirlo).
+Sin build instalable nueva — encargo de infraestructura (bloque 📲: «Ninguna»).

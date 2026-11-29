@@ -13,6 +13,8 @@
 >
 > El texto a continuación es el README de upstream, conservado como referencia.
 
+<!-- build-state: versionCode=40 versionName=0.21.3 applicationId=app.mihonfix -->
+
 <div align="center">
 
 <img src="./.github/assets/logo.png" alt="Mihon Fix logo" title="Mihon Fix logo" width="80"/>
