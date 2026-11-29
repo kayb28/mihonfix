@@ -193,7 +193,7 @@ Desde `ef0ece3` (06/11/2026) cada build se instala encima de la anterior en el t
 ### Verificación antes de entregar una build (automática en CI desde T-15.1, 2026-11-29)
 
 - El job **«Verify Build Output»** de `.github/workflows/build_apk.yml` (corre tras «Build Release APK», en `main` y en toda rama) verifica cada build en la propia CI: certificado ESTABLE (`scripts/verify_apk_signature.py`), `applicationId` exacto, `versionCode` ≥ y `versionName` = frente a `app/build.gradle.kts`, sha256/tamaño del APK arm64, y que el log del run NO contenga «No custom keystore found in secrets. Falling back to debug signing.» (la comprobación dura del secreto `KEYSTORE_BASE64` es la puerta; el grep del log es el respaldo). Un job rojo = build **no entregable**.
-- El job publica el artefacto `BUILD-INFO-<sha>` (fichero `BUILD-INFO.txt`, 30 días) y vuelca `package`, `versionCode`, `versionName`, `sha256`, `size`, `certSha256` en el job summary: **el bloque 📲 «BUILD PARA INSTALAR» se copia del job summary**, sin descargar artefactos ni correr nada a mano.
+- El job publica el artefacto `BUILD-INFO-<sha>` (fichero `BUILD-INFO.txt`, 30 días) y vuelca en el job summary `package`, `versionName`, `sha256`, `size`, `certSha256` y `versionCode`: **el bloque 📲 «BUILD PARA INSTALAR» se copia del job summary**, sin descargar artefactos ni correr nada a mano.
 - En local, el mismo verificador: `python3 scripts/verify_build_output.py <apk>` (stdlib puro; necesita un `aapt2` del SDK del runner o del caché de Gradle — el script lo busca y falla con mensaje claro si no lo encuentra; con `--aapt2 <ruta>` se puede señalar uno manual).
 - Todo cambio que toque firma, identidad de la app o CI de build se anota en `docs/REGISTRO.md` y se comunica al usuario.
 
