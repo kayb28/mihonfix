@@ -819,3 +819,25 @@ WebGPU; 4) errores de biblioteca → botón Reintentar (una pulsación = un lote
 «toda la biblioteca»); 5) fuente migrada → «Editar dominio» → nueva URL → descargas de
 esa fuente funcionan; entrada inválida → mensaje y sin romper el pipeline; sin regla →
 comportamiento intacto; extensión con mirror propio → no interferir.
+
+## 2026-11-29 (coherencia documental — PROMPT 13, rama `docs/coherencia-estado-v2`)
+
+| Hora (UTC) | Rama | Commit | Resultado | Contenido |
+|---|---|---|---|---|
+| 02:0x | `docs/coherencia-estado-v2` | `5f9949c` | sin build | docs(agentes): H1 versionCode 39→40 (§3, línea «hoy 39»); H2 §3 Ramas — punta real `c196c915` (27/11, integra PRs #15–#19), 4 ramas mergeadas marcadas (`fix/fallo-e-textura` #15, `feat/p5-reintentar-titulos-error` #17, `feat/p8-domain-override` #18, `docs/consolidacion-2026-11-27` #19), 7 PRs abiertos #20–#26, ramas `evidence/*` como rojos intencionales nunca mergeados; H3 §4 corte → 2026-11-29 con build consolidada `2f4e0b8dc`, Fallo E cerrado en código (`5145d3cb0`), checklist de dispositivo pendiente y Fallo D abierto |
+| 02:0x | `docs/coherencia-estado-v2` | `4c2ed76` | sin build | docs(historia): H4 — versionCode 40 (subida en `f588644`, 17/11), fecha de última actualización → build consolidada 27/11 14:48 UTC, snapshots fechados del 2026-11-12 y de la consolidación v4 conservados con remisión al estado vigente |
+| 02:0x | `docs/coherencia-estado-v2` | `9ebf199` | sin build | docs(estado): H5 — bloque «Estado vigente (2026-11-29)» antepuesto (punta real de main, PRs mergeados/abiertos, CI y build vigente); diagnóstico del 27/11 conservado íntegro bajo «Instantánea del 27/11/2026 (histórico)»; corregida la afirmación «sin seguimiento» (el archivo está versionado) |
+| 02:0x | `docs/coherencia-estado-v2` | `778e81e` | sin build | docs(problemas): H6 — Fallo E «Abierto — T-E» → «Corregido en código (T-E, merge `5145d3cb0`) — pendiente de validación en dispositivo»; filas de Fallos A/B/C, reparador y Fallo D intactas |
+| 02:0x | `docs/coherencia-estado-v2` | (este commit) | sin build | docs(registro): entrada de este encargo + informe `docs/INFORME_COHERENCIA_ESTADO.md` |
+
+**Motivo:** los docs de estado afirmaban hechos caducados el 27–28/11 (versionCode 39,
+punta de main `bd4aa16e`/`7d1092685`, PRs «abiertos: 0», Fallo E abierto, archivo «sin
+seguimiento»). Encargo documental: solo `*.md`, cero código, cero merges.
+
+**Verificación (2026-11-29):** clon fresco de `origin` — punta de `main` = `c196c915`
+(`git ls-remote`); versionCode = 40 (`app/build.gradle.kts:40`); merge-status de cada
+rama por `git merge-base --is-ancestor`. **No verificado a 2026-11-29 (API de GitHub
+rate-limited sin autenticación):** nºs de PR abiertos (#20–#26, tomados del encargo),
+run ids de CI recientes y estado de CI de cada punta. Pendiente: push de la rama, PR
+contra `main` y CI verde (jobs «Spotless & Unit Tests» + «Build & Test» con
+`verifySqlDelightMigration`); **sin merge** a la espera de orden explícita del usuario.
