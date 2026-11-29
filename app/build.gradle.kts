@@ -35,7 +35,7 @@ android {
     namespace = "eu.kanade.tachiyomi"
 
     defaultConfig {
-        applicationId = "app.mihonfix"
+        applicationId = "app.mihonfixdev"
 
         versionCode = 40
         versionName = "0.21.3"
