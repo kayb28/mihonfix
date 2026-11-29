@@ -820,6 +820,61 @@ WebGPU; 4) errores de biblioteca → botón Reintentar (una pulsación = un lote
 esa fuente funcionan; entrada inválida → mensaje y sin romper el pipeline; sin regla →
 comportamiento intacto; extensión con mirror propio → no interferir.
 
+## 2026-11-29 (PROMPT 15 — T-15.1: la CI verifica el APK y publica los datos de build)
+
+| Hora (UTC) | Rama | Commit | Resultado | Contenido |
+|---|---|---|---|---|
+| 02:28 | `infra/t15-1-verify-build-output` | (este commit) | sin build | ci+scripts: job nuevo «Verify Build Output» en `build_apk.yml` (needs: Build Release APK) — descarga SOLO el artefacto `INSTALAR-<sha>` y verifica: certificado ESTABLE, `applicationId` exacto, `versionCode` ≥, `versionName` = (contra `app/build.gradle.kts`), sha256/tamaño del APK arm64, y que el log del run NO contenga «No custom keystore found…» (más comprobación dura del secreto `KEYSTORE_BASE64`). Publica artefacto `BUILD-INFO-<sha>` + job summary con `package/versionCode/versionName/sha256/size/certSha256`. Script `scripts/verify_build_output.py` (stdlib, reutiliza `verify_apk_signature.py`, ejecutable en local). AGENTS.md §7: verificación de manual → automática en CI; corrección «hoy 39»→40 (misma redacción que PR #27 para fusión limpia). CHANGELOG: sección T-15.1 |
+
+**Motivo:** la verificación dependía de que alguien se acordara de hacerla: la firma se
+leía a mano del log de la CI, el `versionCode` a mano de un `.md`, el sha256 se calculaba
+a mano. Cada omisión manual era un hueco por el que podía colarse una build no instalable
+(AGENTS.md §7 exige comprobar la firma antes de entregar y nada lo obligaba).
+
+**Evidencia local (sandbox, 2026-11-29):** `python3 scripts/verify_build_output.py` sobre
+el APK real de `main` (descargado del artefacto `INSTALAR-` de la run 46020221580): PASA
+todo — package `app.mihonfix`, versionCode 40 ≥ 40, versionName `0.21.3`, sha256
+`061d040d5c5eafa0ae126dd86587772dfbf72ea40c6f7adfa62263fa27ea9ef5` (35.245.426 B), cert
+`DE7889F34D731EF961794F0837B78B86D025387F20E036F357C94742D1296AD0` ESTABLE, exit 0.
+Rojos verificados en local: (a) APK re-firmado con keystore desechable → cert DISTINTO,
+exit 1; (b) log con «No custom keystore found in secrets. Falling back to debug
+signing.» → exit 1 con fichero y línea; (c) sin aapt2 → exit 2 con rutas buscadas.
+Pendiente de run en rama: rojo de `applicationId` alterado (evidencia en rama) y rojo de
+firma rota en CI (APK re-firmado en el runner) — run ids se anotan al abrir el PR.
+
+**Estado:** rama lista; PR pendiente de apertura (nº y run ids se anotarán al abrirlo).
+Sin build instalable nueva — encargo de infraestructura (bloque 📲: «Ninguna»).
+
+**Cierre de T-15.1 (2026-11-29 03:44 UTC):**
+- **PR #29 abierto contra `main`** (https://github.com/kayb28/mihonfix/pull/29, un
+  commit `4439d61d4` + fix `ea2976a7f`). Sin merge — a la espera de orden explícita.
+- **Runs verificadas por API:** Build APK de `4439d61d4` = **46216017616 success** (job
+  «Verify Build Output» verde en 9 s; artefacto `BUILD-INFO-4439d61d4…` de 446 B);
+  Build & Test del PR = **46220070042 success**; tras el fix, Build APK de `ea2976a7f` =
+  **46221084613 success** y Build & Test = **46221088375 success**.
+- **BUILD-INFO.txt real** (run 46216017616): `package=app.mihonfix · versionCode=40 ·
+  versionName=0.21.3 · sha256=49d8f4b22b814c123c38ff4e9a074023fbad967af1c105c06690723f5328a71f
+  · size=35245426 · certSha256=DE7889F3…96AD0 (ESTABLE) · aapt2=/usr/local/lib/android/sdk/build-tools/34.0.0/aapt2`.
+  Tras el fix añade `expectedPackage=app.mihonfix · gradleApplicationId=app.mihonfix`
+  (run 46221084613, APK `MihonFix-0.21.3-build-ea2976a-20261129-0341-arm64.apk`,
+  sha256 `0a2631d7162be11706c0531b4ee9260fb51f83eefaf822e8abf8629cb283f84a`).
+- **Rojo de firma (run 46220267565, rama `evidence/t15-1-firma-rota`): failure** — el
+  job «Verify Build Output» falla porque el APK re-firmado con keystore desechable da
+  cert DISTINTO (simula la caída al firmado debug de §7.1).
+- **Rojo de applicationId — con historia:** la primera rama de evidencia
+  (`evidence/t15-1-appid-red`, run **46220236284**) pasó **VERDE por accidente**: el
+  script leía el id esperado del propio Gradle, así que al alterarlo cambiaban los dos
+  lados de la comparación. **Bug real corregido** en `ea2976a7f`: el id esperado es la
+  constante de entrega `app.mihonfix` (AGENTS.md §7.2), como el certificado. La rama v2
+  (`evidence/t15-1-appid-red-v2`, run **46221087351, failure**) demuestra el rojo
+  correcto: `[FALLA] applicationId: el APK declara 'app.mihonfixdev' ≠ id de entrega
+  'app.mihonfix'` y `[FALLA] applicationId del Gradle: … ≠ id de entrega 'app.mihonfix'`.
+- **Nota del runner:** el grep del log de la propia run descarga los logs vía API
+  (`actions: read` a nivel de job) y con la run aún en curso responde 404 → aviso y la
+  puerta dura (secreto `KEYSTORE_BASE64` presente) es la que decide: comportamiento
+  documentado en el propio job.
+- Las 3 ramas de evidencia t15-1 quedan listas para el inventario de T-15.4 (borrar con
+  `--include-evidence` cuando el usuario apruebe).
 ## 2026-11-29 (PROMPT 15 — T-15.7: release por merge — revisión del release.yml dormito + diseño del job «publish_release»; escritura de workflows bloqueada por permisos)
 
 | Hora (UTC) | Rama | Commit | Resultado | Contenido |
