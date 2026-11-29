@@ -87,13 +87,18 @@ object RetryErrorsPolicy {
     )
 
     /**
-     * T-C (3+4): fold the per-manga outcomes into the notice counts. Successes (null
-     * FreshError) already left the list via the store's self-clean; failures stay.
-     * Ids in the pass but absent from [results] were skipped (manga not in DB) — they
-     * count as still failing, never as successes.
+     * T-C (3+4), T-X4: fold the per-manga outcomes into the notice counts. The count
+     * covers the WHOLE batch ([Pass.targetIds]), not just the ids that reached [results]:
+     * an id absent from [results] was skipped (manga not in DB, `getManga` returned null)
+     * and counts as still failing — never as a success, never as a missing row.
+     * - [PassSummary.retried]: the size of the pressed batch (attempted or skipped).
+     * - [PassSummary.ok]: updates that really succeeded (null FreshError in [results]).
+     * - [PassSummary.stillFailing]: failed updates plus skipped ids of the same batch.
+     * Successes (null FreshError) already left the list via the store's self-clean;
+     * failures stay.
      */
     fun summarize(pass: Pass, results: Map<Long, FreshError?>): PassSummary {
-        val retried = results.keys.size
+        val retried = pass.targetIds.size
         val ok = results.values.count { it == null }
         return PassSummary(
             retried = retried,
