@@ -83,9 +83,21 @@ iguales; la única literalidad adaptada: el `map` del puerto en vez del store); 
 store (D1) quedan en core/common. `:fork-core:test` corre en CI (testDebugUnitTest de raíz
 lo cubre al ser módulo JVM del proyecto).
 
-**Medición (antes → después, diff contra upstream `e588e0435`):** el «antes» está arriba
-(DomainOverride.kt 136 líneas bajo `core/common` + tests 190 + cableado). El «después» se
-anota en el cierre del REGISTRO al empujar esta rama (compare API contra la punta).
+**Medición (antes → después, diff contra upstream `e588e0435`, compare API contra la
+punta de esta rama):**
+
+| Métrica | Antes (main) | Después (piloto) |
+|---|---|---|
+| `DomainOverride.kt` bajo `core/common` | 136 líneas | **49** (solo store + cableado) |
+| `DomainOverrideTest.kt` bajo `core/common` | 190 líneas | **48** (solo tests de store, D1) |
+| `NetworkHelper.kt` (upstream-modificado) | +18 líneas | **+21** (coste del cableado: +3) |
+| Decisiones + tests de decisión | bajo `core/common` | **`fork-core/`: 123+152 líneas, zona sin conflicto con upstream** |
+| `core/common` total (diff contra upstream) | 2012 líneas / 13 ficheros | **1788 líneas / 13 ficheros** |
+
+⇒ La huella de la característica bajo el árbol de upstream baja de **344 a 118 líneas
+(−66 %)**; lo que sale (decisiones + tests) vive en `fork-core`, donde upstream nunca
+escribe. El coste medido del cableado: 3 líneas en UN fichero upstream-modificado y una
+línea en `settings.gradle.kts`.
 
 **Conflicto conocido y asumido:** esta rama modifica `DomainOverride.kt`, que el PR #22
 también modifica. NO es un error del diseño: ES la medida del coste de migrar antes de

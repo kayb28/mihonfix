@@ -832,3 +832,14 @@ comportamiento intacto; extensión con mirror propio → no interferir.
 **Conflicto conocido y documentado (ES el hallazgo):** esta rama modifica `DomainOverride.kt`, que el PR #22 (bugfix, abierto) también modifica — y el mapa completo del ADR muestra que TODAS las policies de T-15.5 están en ficheros de PRs de bugfix abiertos. La rama del piloto queda ABIERTA hasta que #22 se fusione (orden Enmienda A); la migración completa (T-15.5) hará rebase sobre cada post-merge. Cero cambios de comportamiento: el piloto no se mergea sin orden del usuario.
 
 **Medición antes → después:** ANTES (contra `e588e0435`, main): DomainOverride.kt = 136 líneas bajo `core/common` + DomainOverrideTest 190 + NetworkHelper +18 de cableado. DESPUÉS: se anota en el cierre al empujar la rama (compare API). Sin build instalable nueva (bloque 📲: la build de la rama al mergear — pendiente).
+
+
+**Cierre de T-15.10 con medición (compare API `e588e0435...infra/t15-10-fork-core-pilot`):**
+`DomainOverride.kt` bajo core/common 136 → **49 líneas**; `DomainOverrideTest.kt` 190 →
+**48** (D1 de store); `NetworkHelper.kt` +18 → **+21** (coste del cableado: 3 líneas);
+las decisiones (123 líneas) y sus tests (152) viven en `fork-core/` — árbol propio del
+fork, donde upstream nunca escribe; `core/common` baja de 2012 a **1788** líneas de diff.
+Huella de la característica bajo árbol de upstream: 344 → **118 líneas (−66 %)**.
+**Estado: T-15.10 ENTREGADA** (ADR + plan + piloto medido; migración completa = T-15.5,
+bloqueada por Enmienda A; esta rama no se mergea sin orden del usuario — colisión medida
+con #22). Pendiente: CI de la rama (compilación no verificada en sandbox).
