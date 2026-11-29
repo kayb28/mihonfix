@@ -20,3 +20,13 @@ dependencies {
     testImplementation(libs.bundles.test)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
+
+// The CI workflows run `./gradlew testDebugUnitTest` — an Android task name that does
+// not exist in a JVM module. Registering that name here as an alias for `test` lets the
+// SAME invocation pick up this module's tests without touching any workflow file
+// (T-15.10 pilot; the T-15.5 migration will revisit this).
+tasks.register("testDebugUnitTest") {
+    group = "verification"
+    dependsOn(tasks.named("test"))
+}
+
