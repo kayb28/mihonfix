@@ -120,6 +120,11 @@ No verificado o pendiente:
    depuración: no se instala. Los nombres históricos citados en docs antiguos siguen
    siendo válidos como historia.
 
+5. **Toda sesión de trabajo empieza leyendo `docs/CHAT_EQUIPO.md`** (chat compartido de
+   coordinación del equipo GLM/OFFLINE/MIMO/USUARIO; PROMPT 14-A §1): el chat coordina,
+   `docs/REGISTRO.md` certifica. Escribir solo al final, con firma
+   `[autor | fecha UTC | tarea]` y máximo 5 líneas.
+
 ## 6. Operativa del entorno del agente
 
 - `gh` no está instalado: push con token y PR/checks vía API REST (scripts de
