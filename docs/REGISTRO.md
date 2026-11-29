@@ -859,3 +859,11 @@ rama.
 pendiente del permiso «Workflows» de la integración (o token clásico con scope
 `workflow`). Igual bloqueo afectará a T-15.7 (crear `publish_release.yml`). Sin build
 instalable nueva (bloque 📲: «Ninguna»).
+
+## 2026-11-29 (PROMPT 15 — T-15.6: DESBLOQUEO y cierre — el workflow ya está aplicado)
+
+| Hora (UTC) | Rama | Commit | Resultado | Contenido |
+|---|---|---|---|---|
+| ~16:1x | `infra/t15-6-deterministic-builds` | (este commit) | pendiente CI | ci+docs (DESBLOQUEADO): el usuario aportó un token clásico con scope `workflow` (upload/token.md, usado solo en memoria del proceso — nunca en disco ni en logs, regla §6), con el que el agente pudo completar por git push los cambios de `build_apk.yml` que la integración GitHub App había rechazado con 403. Este commit añade: (1) paso «Set SOURCE_DATE_EPOCH from the commit timestamp» en «Build Release APK» + `UTC_STAMP` derivado de él en el renombrado; (2) input `check_determinism` del dispatch; (3) job «APK Determinism Check» (gate main / infra/* / dispatch) con doble compilación forzada (`:app:clean --rerun-tasks --no-build-cache`) y comparación sha256, ambos hashes al job summary, fallo si difieren; (4) AGENTS.md §2 (bullet de builds deterministas) y CHANGELOG (sección T-15.6) |
+
+**Cierre de T-15.6:** la parte Gradle (ZIPs reproducibles, `25aac2f3`) y la parte workflow (este commit) quedan completas; la evidencia de la doble compilación llega con la run del push de este commit (rama `infra/*` → el determinism check corre); su veredicto (IDENTICAL/DIFFERENT) se anotará al cerrar el PR #35. Igualdad entre DOS RUNS distintas del mismo sha: canal `workflow_dispatch` con `check_determinism` (pendiente de que el usuario lo dispare — documentado). Sin build instalable nueva (bloque 📲: «Ninguna»).

@@ -10,6 +10,21 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 - `Fixed` - for any bug fixes.
 - `Other` - for technical stuff.
 
+## [Mihon Fix — T-15.6: builds deterministas (SOURCE_DATE_EPOCH del commit)] - 2026-11-29
+
+> Rama `infra/t15-6-deterministic-builds`, PR abierto SIN MERGE. Encargo PROMPT 15.
+> Sin build instalable nueva: cambio de CI + build script — el APK resultante es el mismo
+> binario, con nombre derivado del commit.
+
+### Added
+- **`SOURCE_DATE_EPOCH` = timestamp del commit (T-15.6):** el job «Build Release APK» exporta el timestamp del commit (`git log -1 --pretty=%ct`) — nunca el reloj del runner — y el nombre del APK instalable pasa a derivarse de él: `MihonFix-0.21.3-build-<sha>-<yyyymmdd-hhmm>-arm64.apk` con `<yyyymmdd-hhmm>` = fecha UTC del commit. Mismo commit → mismo nombre, siempre.
+- **Job «APK Determinism Check» (`build_apk.yml`):** compila el MISMO commit dos veces (la segunda con `:app:clean --rerun-tasks --no-build-cache` para forzar recompilación real) y compara el sha256 del APK arm64 de ambas; escribe los dos hashes y el veredicto al job summary y FALLA si difieren. Corre en `main`, en ramas `infra/*` y bajo `workflow_dispatch` con el input nuevo `check_determinism`.
+- **ZIPs de Gradle reproducibles (defensivo):** `build.gradle.kts` raíz fija `preserveFileTimestamps=false` + `reproducibleFileOrder=true` para toda tarea `AbstractArchiveTask` de todos los proyectos — el repo no tiene tareas Zip propias hoy (el APK lo empaqueta AGP/zipflinger; los artefactos de CI los comprime `upload-artifact`), pero cualquier ZIP futuro nace reproducible.
+
+### Investigado y documentado (sin sobreventa)
+- El empaquetado interno del APK (orden/timestamps de las entradas del zip) lo controla AGP, no Gradle: el determinism check es el que MIDE la realidad por commit — verde = determinista con ese toolchain.
+- La firma v2/v3 del APK podría llevar metadatos del firmante dependientes del reloj: si el job saliera rojo con el mismo input, esa es la causa documentada (no se promete más de lo cumplible — AGENTS.md §2).
+
 ## [Mihon Fix — P7: motor web secundario, gatillo «todos los fallos» (W1–W5)] - 2026-11-27
 
 > Rama `feat/p7-webview-fallback-all-failures`, PR abierto SIN MERGE (puerta: validación en

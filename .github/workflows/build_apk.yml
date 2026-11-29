@@ -16,6 +16,11 @@ on:
         required: false
         default: false
         type: boolean
+      check_determinism:
+        description: 'Run the APK determinism check on this dispatch (build the same commit twice and compare sha256)'
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -78,6 +83,14 @@ jobs:
         with:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
+      # T-15.6 (PROMPT 15): deterministic naming. SOURCE_DATE_EPOCH is the COMMIT's
+      # timestamp (git), never the build machine's clock, so the APK filename below is
+      # a pure function of (sha, commit time): two builds of the same commit cannot be
+      # named differently. AGP does not consume this variable itself; it is exported for
+      # any packaging tooling that honors it (documented in AGENTS.md §2).
+      - name: Set SOURCE_DATE_EPOCH from the commit timestamp
+        run: echo "SOURCE_DATE_EPOCH=$(git log -1 --pretty=%ct)" >> "$GITHUB_ENV"
+
       - name: Setup Signing Keystore
         id: setup_signing
         env:
@@ -115,7 +128,9 @@ jobs:
           STAMP: ${{ github.sha }}
         run: |
           SHORT_SHA="${STAMP:0:7}"
-          UTC_STAMP="$(date -u +%Y%m%d-%H%M)"
+          # T-15.6: derived from SOURCE_DATE_EPOCH (the commit's timestamp), not from the
+          # runner's clock — same readable format, but a pure function of the commit.
+          UTC_STAMP="$(date -u -d "@$SOURCE_DATE_EPOCH" +%Y%m%d-%H%M)"
           cd app/build/outputs/apk/release
           for apk in *.apk; do
             case "$apk" in
@@ -344,3 +359,96 @@ jobs:
           path: |
             extension-emperorscan/build/outputs/apk/release/*.apk
           retention-days: 30
+
+  # T-15.6 (PROMPT 15): prove (or disprove) build determinism — the same commit,
+  # compiled twice, must produce the same APK bytes. The check builds :app twice (the
+  # second run forced with :app:clean --rerun-tasks --no-build-cache) and compares the
+  # sha256 of the arm64 APK. It runs where it is worth its ~2x cost: main, the
+  # infra/* branches of CI commissions, and on demand via workflow_dispatch. What it
+  # does NOT control is documented in AGENTS.md §2: AGP's zipflinger packaging and the
+  # v2/v3 signing block may still inject nondeterminism — this job measures it.
+  determinism_check:
+    name: APK Determinism Check (build twice)
+    runs-on: ubuntu-latest
+    needs: checks
+    if: >-
+      always() && (
+        needs.checks.result == 'success' ||
+        needs.checks.result == 'skipped'
+      ) && (
+        github.ref == 'refs/heads/main' ||
+        startsWith(github.ref, 'refs/heads/infra/') ||
+        (github.event_name == 'workflow_dispatch' && inputs.check_determinism == true)
+      )
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+
+      - name: Set SOURCE_DATE_EPOCH from the commit timestamp
+        run: echo "SOURCE_DATE_EPOCH=$(git log -1 --pretty=%ct)" >> "$GITHUB_ENV"
+
+      - name: Setup Signing Keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "Keystore secret found. Configuring release signing."
+            echo "$KEYSTORE_BASE64" | base64 -d > release.keystore
+            echo "MIHON_GITHUB_RELEASE=true" >> $GITHUB_ENV
+            echo "storeFile=$GITHUB_WORKSPACE/release.keystore" >> $GITHUB_ENV
+            echo "storePassword=$KEYSTORE_PASSWORD" >> $GITHUB_ENV
+            echo "keyAlias=$KEY_ALIAS" >> $GITHUB_ENV
+            echo "keyPassword=$KEY_PASSWORD" >> $GITHUB_ENV
+          else
+            echo "No custom keystore found in secrets. Falling back to debug signing."
+          fi
+
+      - name: Build the APK (first pass)
+        run: ./gradlew :app:assembleRelease -Pdist=ci -Pinclude-telemetry=false
+
+      - name: Set the first build aside
+        run: |
+          APK="app/build/outputs/apk/release/app-arm64-v8a-release.apk"
+          cp "$APK" "$RUNNER_TEMP/build1.apk"
+          sha256sum "$RUNNER_TEMP/build1.apk"
+
+      # A real second compilation, not a Gradle no-op: clean wipes the outputs,
+      # --rerun-tasks forces every task of the graph to re-execute and --no-build-cache
+      # keeps the build cache from replacing the work with cached outputs.
+      - name: Build the APK again (forced re-run)
+        run: ./gradlew :app:clean :app:assembleRelease -Pdist=ci -Pinclude-telemetry=false --rerun-tasks --no-build-cache
+
+      - name: Compare the two builds
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/app-arm64-v8a-release.apk"
+          S1="$(sha256sum "$RUNNER_TEMP/build1.apk" | cut -d' ' -f1)"
+          S2="$(sha256sum "$APK" | cut -d' ' -f1)"
+          {
+            echo "## APK determinism check (T-15.6)"
+            echo ""
+            echo "- commit: \`${GITHUB_SHA}\`"
+            echo "- SOURCE_DATE_EPOCH: \`${SOURCE_DATE_EPOCH}\` (commit timestamp)"
+            echo "- build 1 sha256: \`${S1}\`"
+            echo "- build 2 sha256: \`${S2}\`"
+            if [ "$S1" = "$S2" ]; then
+              echo "- verdict: **IDENTICAL** — two compilations of the same commit produced the same APK bytes (deterministic for this toolchain)"
+            else
+              echo "- verdict: **DIFFERENT** — the same commit produced two different APKs; the residue is in AGP packaging or the signing block (see AGENTS.md §2)"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$S1" = "$S2" ]

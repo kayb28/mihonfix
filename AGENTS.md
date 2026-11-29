@@ -38,6 +38,20 @@ _La fuente de la verdad para estado y CI es GitHub (convenciones en `docs/REGIST
     Dependency Review (solo en PRs; requiere Dependency graph activado en settings del
     repo), `spotlessCheck`, `testDebugUnitTest` y **`verifySqlDelightMigration`** (este
     workflow es el único que verifica las migraciones de SQLDelight).
+- **Builds deterministas (T-15.6, 2026-11-29):** el job «Build Release APK» exporta
+  `SOURCE_DATE_EPOCH` = timestamp del COMMIT (`git log -1 --pretty=%ct`) y el nombre del
+  APK instalable se deriva de él — `MihonFix-0.21.3-build-<sha>-<yyyymmdd-hhmm>-arm64.apk`
+  con `<yyyymmdd-hhmm>` = fecha UTC del commit: mismo commit → mismo nombre, dos
+  compilaciones no pueden llamarse distinto. El job «APK Determinism Check» compila el
+  mismo commit DOS veces (la 2.ª con `:app:clean --rerun-tasks --no-build-cache`) y
+  compara el sha256 del APK arm64 — corre en `main`, en ramas `infra/*` y bajo
+  `workflow_dispatch` (input `check_determinism`); falla si difieren y escribe ambos
+  hashes y el veredicto en el job summary. Fuera del control del fork (documentado, no
+  prometido): el empaquetado interno del APK lo hace AGP/zipflinger y la firma v2/v3
+  puede llevar metadatos del firmante — el job MIDE la realidad por commit. Los ZIP de
+  tareas Gradle nacen reproducibles (`preserveFileTimestamps=false` +
+  `reproducibleFileOrder=true` en `build.gradle.kts` raíz — defensivo: hoy no hay tareas
+  Zip propias; los artefactos de CI los comprime `upload-artifact`).
 - ⚠️ El sandbox del agente NO tiene Android SDK ni Gradle: `./gradlew` no funciona aquí.
   Para probar el protocolo de sesión a nivel JVM hay un harness FUERA del repo:
   `bash /home/z/my-project/scripts/run_fetchsession_tests.sh` (kotlinc 2.4.21 + JUnit
