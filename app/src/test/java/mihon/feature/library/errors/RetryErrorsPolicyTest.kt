@@ -269,6 +269,25 @@ class RetryErrorsPolicyTest {
         RetryErrorsPolicy.beginPass(emptySet()) shouldBe null
     }
 
+    // ---------------------------------------------------- T-X6 (PROMPT 14)
+
+    /**
+     * Red T-X6: «dos avisos idénticos seguidos → el segundo no se muestra». La clave del
+     * efecto de la pantalla debe ser la IDENTIDAD del resumen (un contador monótono), no
+     * el texto renderizado: dos pasadas consecutivas con los mismos números deben
+     * producir dos avisos distintos.
+     */
+    @Test
+    fun `tx6 two summaries with the same numbers produce two distinct notices`() {
+        val first = RetryErrorsPolicy.PassSummary(retried = 2, ok = 1, stillFailing = 1)
+        val second = RetryErrorsPolicy.PassSummary(retried = 2, ok = 1, stillFailing = 1)
+        RetryErrorsPolicy.summaryIdentity(seq = 1, summary = first) shouldNotBe
+            RetryErrorsPolicy.summaryIdentity(seq = 2, summary = second)
+        // the same event keeps the same identity (no spurious re-notice)
+        RetryErrorsPolicy.summaryIdentity(seq = 1, summary = first) shouldBe
+            RetryErrorsPolicy.summaryIdentity(seq = 1, summary = first.copy())
+    }
+
     @Test
     fun `tc_5 a running pass still blocks a second press (double press does not double the batch)`() {
         val first = RetryErrorsPolicy.beginPass(setOf(1L))!!
