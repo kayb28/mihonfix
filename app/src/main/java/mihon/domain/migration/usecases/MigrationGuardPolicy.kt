@@ -37,8 +37,9 @@ object MigrationGuardPolicy {
 
     /**
      * P0-3: `favoriteAt` of the target. With `replace = false` over a target already in
-     * the library, the CURRENT date must survive: falling straight through to `now()`
-     * re-dates the entry and silently reorders the library.
+     * the library, the TARGET's own date must survive (T-X2 menor: the previous order
+     * preferred `currentFavoriteAt` — the SOURCE manga's date — so the target kept being
+     * re-dated, only to a different value). `now()` is the last resort.
      */
     fun resolveFavoriteAt(
         replace: Boolean,
@@ -47,7 +48,7 @@ object MigrationGuardPolicy {
         now: Instant,
     ): Instant = when {
         replace -> currentFavoriteAt ?: now
-        else -> currentFavoriteAt ?: targetFavoriteAt ?: now
+        else -> targetFavoriteAt ?: currentFavoriteAt ?: now
     }
 
     // ---------------------------------------------------------------- T-10.4 (P0-4)
@@ -87,7 +88,16 @@ object MigrationGuardPolicy {
         migrated: Track?,
         hasEnhancedTracker: Boolean,
         rePointed: Track,
-    ): TrackOutcome = trackMigrationPlan(track, migrated ?: rePointed)
+    ): TrackOutcome = when {
+        // No enhanced tracker for this track: the plain re-point migrates as before.
+        !hasEnhancedTracker -> TrackOutcome.Upsert(rePointed)
+        // The tracker migrated the track: upsert the migrated copy.
+        migrated != null -> TrackOutcome.Upsert(migrated)
+        // An enhanced tracker that does NOT accept the target source: the ORIGINAL track
+        // survives untouched and R6 aborts the replace — the tracker's remote row still
+        // points at the old manga, so re-pointing the local track would break tracking.
+        else -> TrackOutcome.KeptUnmigrated(track)
+    }
 
     // ---------------------------------------------------------------- R6 (D-B, PR #23)
 

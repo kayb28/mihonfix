@@ -124,10 +124,18 @@ class MigrateMangaUseCase(
                     val service = enhancedServices
                         .firstOrNull { it.isTrackFrom(updatedTrack, current, currentSource) }
 
-                    // No enhanced service: the plain re-point (copy with the new mangaId)
-                    // is migrated as before. A service that FAILED returns null → kept.
-                    val migrated = service?.migrateTrack(updatedTrack, target, targetSource) ?: updatedTrack
-                    MigrationGuardPolicy.trackMigrationPlan(track, migrated)
+                    // T-X2: do NOT collapse the two null cases into one elvis. Without a
+                    // service the plain re-point (copy with the new mangaId) migrates as
+                    // before; WITH a service, migrateTrack returning null means the
+                    // tracker does not accept the target source — the ORIGINAL track
+                    // survives intact (KeptUnmigrated) and R6 aborts the replace.
+                    val migrated = service?.migrateTrack(updatedTrack, target, targetSource)
+                    MigrationGuardPolicy.trackMigrationPlan(
+                        track = track,
+                        migrated = migrated,
+                        hasEnhancedTracker = service != null,
+                        rePointed = updatedTrack,
+                    )
                 }
             trackOutcomes.forEach { outcome ->
                 when (outcome) {

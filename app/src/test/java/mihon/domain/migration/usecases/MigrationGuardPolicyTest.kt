@@ -197,8 +197,12 @@ class MigrationGuardPolicyTest {
                 now = now,
             ),
         )
+        // T-X2 menor (PROMPT 14): the intent confirmed by this test's own title and
+        // comment is that the target keeps ITS OWN date — the OLD assertion expected
+        // `cur` (the SOURCE manga's date), so the target kept being re-dated, only to
+        // another value. Preference order corrected to targetFavoriteAt first.
         assertEquals(
-            cur,
+            tgt,
             MigrationGuardPolicy.resolveFavoriteAt(
                 replace = false,
                 currentFavoriteAt = cur,
