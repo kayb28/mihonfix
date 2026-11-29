@@ -482,5 +482,7 @@ jobs:
             echo "- size: ${SIZE} B"
             echo "- certSha256: \`${CERT}\` (ESTABLE — instala encima)"
           } > notes.md
-          gh release create "$NAME" --target "$GITHUB_SHA" \
+          # --repo: this job has no checkout step, so gh cannot resolve the repository
+          # from a git context — pass it explicitly (fix for the release/test failure).
+          gh release create "$NAME" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "MihonFix $NAME" --notes-file notes.md $PRERELEASE *.apk BUILD-INFO.txt
