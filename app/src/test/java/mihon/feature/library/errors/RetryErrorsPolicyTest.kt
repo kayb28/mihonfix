@@ -4,6 +4,7 @@ import eu.kanade.tachiyomi.data.library.UpdateError
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import org.junit.jupiter.api.Test
 
 /**
@@ -152,6 +153,44 @@ class RetryErrorsPolicyTest {
         summary.retried shouldBe 3
         summary.ok shouldBe 1
         summary.stillFailing shouldBe 2
+    }
+
+    // ---------------------------------------------------- T-X1 (PROMPT 14)
+
+    /**
+     * Red T-X1: «el recuento «ok» siempre dice que todo salió bien». `UpdateMangaFromRemote`
+     * nunca lanza: captura sus excepciones y devuelve `Result.failure`. El código actual
+     * envuelve la llamada en `runCatching`, así que `exceptionOrNull()` es SIEMPRE null y
+     * cada reintento (éxito o fallo) acaba contando como «ok». El fallo real que el
+     * ViewModel pasa a la policy debe convertirse en FreshError (sigue fallando); un
+     * resultado exitoso no produce FreshError (ok).
+     */
+    @Test
+    fun `tx1 a failed update outcome counts as still failing and a successful one as ok`() {
+        val failure = RetryErrorsPolicy.freshErrorOf(IllegalStateException("timeout"))
+        failure shouldNotBe null
+        failure?.message shouldBe "timeout"
+
+        RetryErrorsPolicy.freshErrorOf(null) shouldBe null
+    }
+
+    @Test
+    fun `tx1 a failure without message still counts as still failing`() {
+        RetryErrorsPolicy.freshErrorOf(RuntimeException()) shouldNotBe null
+    }
+
+    @Test
+    fun `tx1 a summary built from real outcomes distinguishes ok from still failing`() {
+        val pass = RetryErrorsPolicy.beginPass(setOf(1L, 2L))!!
+        val summary = RetryErrorsPolicy.summarize(
+            pass = pass,
+            results = mapOf(
+                1L to RetryErrorsPolicy.freshErrorOf(IllegalStateException("broken link")),
+                2L to RetryErrorsPolicy.freshErrorOf(null),
+            ),
+        )
+        summary.ok shouldBe 1
+        summary.stillFailing shouldBe 1
     }
 
     @Test
