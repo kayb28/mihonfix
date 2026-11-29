@@ -23,6 +23,18 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 ### Fixed
 - La incoherencia detectable por máquina ya no depende de que alguien la vea: la CI falla sola (rojo demostrado sobre `main` actual: `AGENTS.md:152` y `HISTORIA.md:9` afirmaban 39 contra el 40 real del Gradle).
 
+## [Mihon Fix — T-15.1: la CI verifica el APK (job «Verify Build Output»)] - 2026-11-29
+
+> Rama `infra/t15-1-verify-build-output`, PR abierto SIN MERGE. Encargo PROMPT 15 (infraestructura del proceso). Sin build instalable nueva: es infraestructura de CI.
+
+### Added
+- **Job «Verify Build Output» (`.github/workflows/build_apk.yml`, `needs: Build Release APK`):** la misma CI que compila verifica que la build es entregable: certificado ESTABLE (`scripts/verify_apk_signature.py`), `applicationId` exacto, `versionCode` ≥, `versionName` = (todo contra `app/build.gradle.kts`), sha256/tamaño del APK arm64, y que el log del run NO contenga «No custom keystore found in secrets. Falling back to debug signing.» — más la comprobación dura del secreto `KEYSTORE_BASE64`. Descarga SOLO el artefacto `INSTALAR-<sha>` (nunca el unminified de 211 MB).
+- **`scripts/verify_build_output.py` (stdlib puro):** el mismo verificador ejecutable en local (`python3 scripts/verify_build_output.py <apk>`); reutiliza `scripts/verify_apk_signature.py`, busca `aapt2` (SDK del runner, caché de Gradle o `--aapt2`) y falla con mensaje claro si no lo encuentra.
+- **Artefacto `BUILD-INFO-<sha>` + job summary:** `package`, `versionCode`, `versionName`, `sha256`, `size`, `certSha256` — el bloque 📲 «BUILD PARA INSTALAR» se copia del job summary, sin descargar nada.
+
+### Changed
+- `AGENTS.md` §7: la verificación pasa de «manual, antes de entregar» a «automática en CI».
+
 ## [Mihon Fix — P7: motor web secundario, gatillo «todos los fallos» (W1–W5)] - 2026-11-27
 
 > Rama `feat/p7-webview-fallback-all-failures`, PR abierto SIN MERGE (puerta: validación en
