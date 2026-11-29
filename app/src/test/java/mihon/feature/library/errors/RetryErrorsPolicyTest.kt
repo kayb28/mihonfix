@@ -193,6 +193,40 @@ class RetryErrorsPolicyTest {
         summary.stillFailing shouldBe 1
     }
 
+    // ---------------------------------------------------- T-X4 (PROMPT 14)
+
+    /**
+     * Red T-X4: «el resumen descuenta los títulos saltados». El recuento debe cubrir el
+     * LOTE COMPLETO ([Pass.targetIds]): los ids que no llegan a `results` (saltados por
+     * `getManga.await(mangaId) ?: continue`, p. ej. títulos ya borrados de la BD) cuentan
+     * como «siguen fallando», nunca como éxito ni desaparecen. Hoy `summarize` usa
+     * `results.keys.size` (lote recortado) e ignora el parámetro `pass`.
+     */
+    @Test
+    fun `tx4 skipped ids count as still failing - the summary covers the whole batch`() {
+        val pass = RetryErrorsPolicy.beginPass(setOf(1L, 2L, 3L))!!
+        val summary = RetryErrorsPolicy.summarize(
+            pass = pass,
+            results = mapOf(
+                1L to null, // ok
+                2L to RetryErrorsPolicy.FreshError(message = "boom"), // sigue fallando
+                // 3L ausente de results: saltado (no está en la BD) → sigue fallando
+            ),
+        )
+        summary.retried shouldBe 3
+        summary.ok shouldBe 1
+        summary.stillFailing shouldBe 2
+    }
+
+    @Test
+    fun `tx4 a batch whose every id was skipped reports all still failing`() {
+        val pass = RetryErrorsPolicy.beginPass(setOf(7L, 8L))!!
+        val summary = RetryErrorsPolicy.summarize(pass = pass, results = emptyMap())
+        summary.retried shouldBe 2
+        summary.ok shouldBe 0
+        summary.stillFailing shouldBe 2
+    }
+
     @Test
     fun `tc_5 a running pass still blocks a second press (double press does not double the batch)`() {
         val first = RetryErrorsPolicy.beginPass(setOf(1L))!!
