@@ -59,9 +59,16 @@ class UpdateErrorsViewModel(
     private val _retryPass = MutableStateFlow<RetryErrorsPolicy.Pass?>(null)
     val retryPass: StateFlow<RetryErrorsPolicy.Pass?> = _retryPass.asStateFlow()
 
-    // T-C (PROMPT 12): end-of-pass notice «N reintentados: M bien, K siguen fallando».
-    private val _lastSummary = MutableStateFlow<RetryErrorsPolicy.PassSummary?>(null)
-    val lastSummary: StateFlow<RetryErrorsPolicy.PassSummary?> = _lastSummary.asStateFlow()
+    // T-C (3), T-X6: end-of-pass notice «N reintentados: M bien, K siguen fallando».
+    // The notice travels with a monotonic seq: the screen keys its effect on the IDENTITY
+    // of the summary (RetryErrorsPolicy.summaryIdentity), not on the rendered text, so
+    // two consecutive passes with the same numbers both notify.
+    data class PassSummaryEvent(val seq: Long, val summary: RetryErrorsPolicy.PassSummary)
+
+    private var summarySeq = 0L
+
+    private val _lastSummary = MutableStateFlow<PassSummaryEvent?>(null)
+    val lastSummary: StateFlow<PassSummaryEvent?> = _lastSummary.asStateFlow()
 
     /** T-C (3): the screen acknowledges the notice so it does not re-show on rotation. */
     fun onSummaryShown() {
@@ -120,7 +127,11 @@ class UpdateErrorsViewModel(
                 }
             } finally {
                 // T-C (3): the notice counts every attempted manga, success or failure.
-                _lastSummary.value = RetryErrorsPolicy.summarize(pass, results)
+                summarySeq += 1
+                _lastSummary.value = PassSummaryEvent(
+                    seq = summarySeq,
+                    summary = RetryErrorsPolicy.summarize(pass, results),
+                )
                 _retryPass.value = RetryErrorsPolicy.completePass(pass)
             }
         }

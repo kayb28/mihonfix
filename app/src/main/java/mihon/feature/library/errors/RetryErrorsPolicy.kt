@@ -118,13 +118,11 @@ object RetryErrorsPolicy {
     }
 
     /**
-     * T-X6: the identity the screen uses to key the end-of-pass notice effect. RED state:
-     * this seam encodes the CURRENT behavior — the notice is keyed by the rendered text /
-     * value content of the summary, so two consecutive passes with the SAME numbers
-     * collapse into one notice and the second is lost. The green fix keys on the
-     * monotonic identity (seq) of the summary event.
+     * T-X6: the identity the screen uses to key the end-of-pass notice effect — the
+     * monotonic seq of the summary event, NOT the rendered text or the value content:
+     * two consecutive passes with the SAME numbers must produce two distinct notices.
      */
-    fun summaryIdentity(seq: Long, summary: PassSummary): Long = summary.hashCode().toLong()
+    fun summaryIdentity(seq: Long, summary: PassSummary): Long = seq
 
     /** 5.4: the button is enabled only when no pass is running. */
     fun buttonEnabled(pass: Pass?): Boolean = pass?.running != true

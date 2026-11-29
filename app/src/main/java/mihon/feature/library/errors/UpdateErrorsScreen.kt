@@ -60,11 +60,18 @@ class UpdateErrorsScreen : Screen() {
         val viewModel = metroViewModel<UpdateErrorsViewModel>()
         val state by viewModel.state.collectAsStateWithLifecycle()
 
-        // T-C (3): end-of-pass notice «N reintentados: M bien, K siguen fallando».
         val snackbarHostState = remember { SnackbarHostState() }
-        val summary by viewModel.lastSummary.collectAsStateWithLifecycle()
+
+        // T-C (3) + T-X6: the notice effect is keyed on the summary's IDENTITY (monotonic
+        // seq), not on the rendered text — two consecutive passes with the same numbers
+        // must both notify. The summary is cleared BEFORE showing so a rotation does not
+        // re-show an already shown notice.
+        val summaryEvent by viewModel.lastSummary.collectAsStateWithLifecycle()
+        val summaryIdentity = summaryEvent?.let {
+            RetryErrorsPolicy.summaryIdentity(seq = it.seq, summary = it.summary)
+        }
         // stringResource is @Composable: resolve the text here, show it in the effect.
-        val summaryText = summary?.let {
+        val summaryText = summaryEvent?.summary?.let {
             stringResource(
                 MR.strings.update_errors_retry_summary,
                 it.retried,
@@ -72,10 +79,10 @@ class UpdateErrorsScreen : Screen() {
                 it.stillFailing,
             )
         }
-        LaunchedEffect(summaryText) {
-            summaryText?.let {
-                snackbarHostState.showSnackbar(it)
+        LaunchedEffect(summaryIdentity) {
+            summaryEvent?.let {
                 viewModel.onSummaryShown()
+                snackbarHostState.showSnackbar(summaryText.orEmpty())
             }
         }
 
