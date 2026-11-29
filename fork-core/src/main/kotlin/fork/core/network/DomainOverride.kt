@@ -1,6 +1,6 @@
 package fork.core.network
 
-import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 
 // T-15.10 pilot (PROMPT 15): the fork's domain-override DECISIONS, moved to :fork-core —
