@@ -71,3 +71,41 @@ Hecho: …
 Falta: …
 Necesito: …
 ```
+
+---
+
+[GLM | 2026-11-29 ~16:3x UTC | PROMPT 15-R — auditoría T-15.1/T-15.2 + cierre T-15.3]
+Empiezo: sesión PROMPT 15-R (Aplica): estado reverificado por API (Enmienda E: 16 PRs).
+Hecho: T-15.1/T-15.2 auditadas contra criterios (CUMPLEN, sin huecos); T-15.3 cerrada con
+las 4 evidencias (md-only sin run · código construye · dispatch construye · run roja sin
+INSTALAR-: 46236967503/46234700124/46234856018/46237093671, PRs efímeros #33/#34).
+Falta: orden de merge del usuario. Necesito: nada — todo documentado en REGISTRO.
+
+[GLM | 2026-11-29 ~16:3x UTC | PROMPT 15-R — T-15.4 + T-15.5]
+Hecho: T-15.4 verificada (PR #32 verde, inventario entregado, NADA aplicado — protección
+Enmienda C intacta). T-15.5 sigue BLOQUEADA por Enmienda A: verificado a nivel de FICHERO
+(ADR-001): todas las policies de la lista están en diffs de los PRs #21–#26 abiertos.
+Falta: bugfix + merge del usuario (9 bugs). Necesito: orden del usuario para los merges.
+
+[GLM | 2026-11-29 ~16:3x UTC | PROMPT 15-R — T-15.6/T-15.7: bloqueo de permisos y desbloqueo]
+Hecho: la integración GitHub del agente NO puede escribir `.github/workflows/*` (403 — App
+sin permiso «Workflows»; evidencia en REGISTRO/PR #35). El token clásico del usuario
+(upload/token.md, scope workflow, solo en memoria) desbloqueó el git push: T-15.6 COMPLETA
+(SOURCE_DATE_EPOCH del commit + job «APK Determinism Check»; fix Gradle 9: allprojects
+prohibido → alcance raíz) y T-15.7 COMPLETA (job «Publish GitHub Release»; release.yml
+revisado y descartado). Falta: veredicto del determinism check (run en curso) y la release
+de TEST del canal release/test (fix --repo aplicado; re-demostración en curso).
+Necesito del usuario (futuras sesiones): permiso «Workflows» para la App o nuevo token.
+
+[GLM | 2026-11-29 ~16:3x UTC | PROMPT 15-R — T-15.8/T-15.9/T-15.10]
+Hecho: T-15.8 propuesta de merges (PR #37: PREAUTORIZADO/REQUIERE, 15 PRs categorizados;
+NO aplicada). T-15.9 sección «Diagnóstico» en Acerca de (PR #38: CI VERDE b0486b7; 5 datos
+runtime + sha256 por botón + línea copiable testeada; pendiente validar en dispositivo).
+T-15.10 ADR-001 + piloto fork-core/DomainOverride (PR #39: medido — huella en árbol upstream
+344→118 líneas −66 %; colisión con #22 documentada). Falta: merges por orden del usuario.
+Necesito: validación en dispositivo de T-15.9 al instalar su build.
+
+[GLM | 2026-11-29 ~16:3x UTC | PROMPT 15-R — nota de coste]
+Este push md-only al CHAT_EQUIPO dispara UNA run legada de build (la rama docs/chat-equipo
+no lleva el paths-ignore del PR #31 aún): coste documentado y aceptado por ser el único
+push de estado de la sesión; desaparece cuando #31 se fusione.
