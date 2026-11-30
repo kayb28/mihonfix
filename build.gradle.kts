@@ -1,3 +1,5 @@
+import org.gradle.api.tasks.bundling.AbstractArchiveTask
+
 buildscript {
     dependencies {
         classpath(libs.kotlin.gradle)
@@ -29,4 +31,16 @@ tasks {
             dependsOn(buildLogic.task(":$task"))
         }
     }
+}
+
+// Fork (T-15.6, PROMPT 15): reproducible archive defaults for Gradle Zip/Jar/Tar tasks —
+// no timestamps from the build machine, stable entry order. Root-project scope: Gradle 9
+// forbids configuring subproject tasks via `allprojects {}` (cross-project configuration),
+// and the repo has no archive tasks outside this file today — when a module gains one it
+// carries the same two lines (or the fork-core build-logic convention of T-15.10). The
+// APK itself is packaged by AGP (zipflinger) and the CI artifacts are zipped by
+// actions/upload-artifact: what those do about determinism is documented in AGENTS.md §2.
+tasks.withType<AbstractArchiveTask>().configureEach {
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
 }

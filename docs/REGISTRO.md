@@ -143,7 +143,6 @@ _2026-11-16: 18 runs, 13 exitosas._
 | Hora (UTC) | Rama | Commit | Resultado | Contenido |
 |---|---|---|---|---|
 | 02:44 | `main` | `3ea881954` | ⏹ cancelled | fix(migration): auditoria externa de 8 modelos - fallos visibles y no falsos exitos |
-| 02:44 | `main` | `3ea881954` | ⏹ cancelled | fix(migration): auditoria externa de 8 modelos - fallos visibles y no falsos exitos |
 | 02:46 | `main` | `39b1b5881` | ✅ success | docs: registro y changelog de la build 3ea8819 - auditoria externa de 8 modelos |
 | 03:22 | `main` | `110c8f76e` | ✅ success | docs: registro del diagnóstico de conflicto de paquete (firma estable verificada) |
 | 22:06 | `fix/webview-fetch-pr1` | `b24f4e29f` | ❌ failure | fix(network): endurecer protocolo de sesion y ciclo del WebView del fallback |
@@ -471,6 +470,7 @@ _2026-10-29: 3 runs, 3 exitosas._
 - **01:00 — reconciliación de ramas ejecutada: merge `main` → `feature/webgpu-clean` (`eae7fe6a2`).** Motivo: cerrar la divergencia del 11/11 por el plan anotado — base feature (línea probada) y portar de main solo lo extra. Resolución de los 5 conflictos: se conservó feature en los 5 (workflow CI con firma estable y gating de extensiones — main ya aportaba acciones pineadas/triggers en la zona común; acumulador + confirmación 404/410 de `UpdateErrorStore`; resolvedor secundario con `syncItemsWithErrors`/`migrateOne`). De main se descartaron las señales tipadas del reparador (arquitectura paralela sin sincronía con el almacén de errores) y su `addErrors` (patrón acumulador que causó el bug 100+50=150); se conservaron las señales de autor/géneros de `TitleMatcher` como parámetros opcionales al final (default null, sin efecto en las llamadas actuales — requirió reordenar la firma que el auto-merge había dejado incompatible con los llamadores de 3 argumentos). **Build `eae7fe6a2`** · Estado: **sin build — commit listo en local, publicación bloqueada por el token** (ver entrada siguiente). Funcionalmente equivalente a `d650a1ad3` (no cambia comportamiento, solo concilia historiales).
 
 - **01:00 — reconciliación de ramas ejecutada: merge `main` → `feature/webgpu-clean` (`eae7fe6a2`).** Motivo: cerrar la divergencia del 11/11 por el plan ya anotado — base feature (línea probada) y portar de main solo lo extra. Resolución de los 5 conflictos: se conservó feature en los 5 (workflow CI con firma estable y gating de extensiones — main ya aportaba acciones pineadas/triggers en la zona común; acumulador + confirmación 404/410 de `UpdateErrorStore`; resolvedor secundario con `syncItemsWithErrors`/`migrateOne`). De main se descartaron las señales tipadas del reparador (arquitectura paralela sin sincronía con el almacén de errores) y su `addErrors` (patrón acumulador que causó el bug 100+50=150); se conservaron las señales de autor/géneros de `TitleMatcher` como parámetros opcionales al final (default null, sin efecto en las llamadas actuales — requirió reordenar la firma que el auto-merge había dejado incompatible con los llamadores de 3 argumentos). **Build `eae7fe6a2`** · Estado: **sin build — commit listo en local, publicación bloqueada por el token** (ver entrada siguiente). Funcionalmente equivalente a `d650a1ad3` (no cambia comportamiento, solo concilia historiales).
+
 - **01:05 — intento de publicar: push denegado (403) en feature y en main.** El token tampoco tiene «Contents: read and write»: probado con la creación de una ref temporal sin commits nuevos ni cambios de workflow — 403 «Permission to kayb28/mihonfix.git denied to kayb28». El remoto quedó intacto (feature en `0ecb90ffa`, main en `5d95ba550`); el merge `eae7fe6a2` y su registro esperan en local. Para publicar hace falta un token con **Contents: read and write** + **Workflows: read and write** (los commits de firma estable tocan CI); «Pull requests: read and write» solo si aún se quiere el PR. Alternativa clásica: PAT con scopes `repo` + `workflow`. `sin build` · Estado: **bloqueado por token** — pendiente de renovación.
 - **01:30 — fix(library): mecanismo anti-errores-de-ráfaga en la actualización masiva (`0cfd8b194`).** Motivo: el log que trajo el usuario (310 «errores»: MangaOni 236×502 + 65×526 + 6×522, Shadow Manga 2×429, LeerCapitulo 1×timeout) es exactamente el caso pendiente — en la pasada masiva marcan error y en la individual se actualizan sin problemas. Diagnóstico: los 502/522/526 son episodios del origen tras Cloudflare (no bloqueos al cliente; por eso el motor web de respaldo no interviene — su gatillo es 403/503) y los reintentos de `d650a1ad3` ocurrían dentro del calor de la ráfaga (3 intentos, esperas de 3-9 s). Mecanismo nuevo en `LibraryUpdateWorker`: pacing suave (250 ms) en colas grandes, corte de cola al detectar origen caído (3 fallos 5xx consecutivos), **segunda pasada en calma** (secuencial por fuente, pausa 500 ms, 2 intentos con 8 s entre ellos, presupuesto de 20 min por fuente) — solo lo que también falle en calma se registra como error — y conservación del error previo en lo no intentado (`retainErrors` en `UpdateErrorStore`). `sin build` — **pendiente publicar** (push bloqueado por token) · Estado: pendiente CI verde + confirmar del usuario.
 
@@ -489,7 +489,6 @@ _2026-10-29: 3 runs, 3 exitosas._
 - **11:30 — auditorías upstream (docs).** Sin release nueva (v0.21.3 sigue siendo la última); PR #4226 (crop-instead-of-zoom) portable a demanda; issue #4240 (e-ink ripple) no aplica. Regla fijada: **no rebasar hasta v0.21.4** (refactor del lector #4191–#4193 en vuelo). `sin build` · Estado: —
 
 - **11:30 — auditorías upstream (docs).** Sin release nueva (v0.21.3 sigue siendo la última); PR #4226 portable a demanda; issue #4240 (e-ink ripple) no aplica. Regla fijada: **no rebasar hasta v0.21.4** (refactor del lector #4191–#4193 en vuelo). `sin build` · Estado: —
-
 ## 2026-11-06
 
 - **06:41 — firma estable en CI + intervalo de actualización de biblioteca a 6 h.** Motivo: poder instalar builds nuevas encima sin desinstalar (antes cada runner firmaba con su keystore debug aleatorio) y que la biblioteca consulte fuentes más a menudo. Commits `5485a46` (intervalo) y `ef0ece3` (firma); extensiones MHScans y EmperorScan re-firmadas. **Build `ef0ece3`** (CI verde, APK entregado 06:56) · Estado: `sin queja` — base de uso del 06/11 al 11/11. Nota: esta build exigió una última desinstalación; todas las siguientes se instalan encima.
@@ -753,7 +752,7 @@ rama). Pendiente del usuario: checklist de dispositivo por tarea + logo SVG del 
 |---|---|---|---|---|
 | 07:0x | `feat/p5-reintentar-titulos-error` | `d476a2416` | ❌ (comportamiento) | rojo T-B: RetryErrorsPolicy esqueleto (botón no existe) + 8 tests 5.1-5.5 |
 | 07:0x | `feat/p5-reintentar-titulos-error` | `ef16916fb` | ✅ | verde 5.1-5.2: visibilidad (≥1 error) + alcance por snapshot (getErrorMangaIds al pulsar; isWholeLibrary=false) |
-| 07:1x | `feat/p5-reintentar-titulos-error` | `fad775114` | ✅ | verde 5.3-5.5: applyResults (refresco vía store, restantes = fallos frescos), guarda un-lote-por-pulsación + estado vacío, SEAMS auditadas (policy inerte: B3/RepairOutcomePolicy/CalmPass intactos) |
+| 07:1x | `feat/p5-reintentar-titulos-error` | `fad775114` | ✅ | verde 5.3-5.5: applyResults (refresco vía store, restalan = fallos frescos), guarda un-lote-por-pulsación + estado vacío, SEAMS auditadas (policy inerte: B3/RepairOutcomePolicy/CalmPass intactos) |
 | 07:2x | `feat/p5-reintentar-titulos-error` | `c55de1e87` | 🟡 | wiring UI: TextButton testTag update_errors_retry_button en AppBar + strings base/es + retryErrorMangas() en el VM (UpdateMangaFromRemote manualFetch por ID del snapshot) |
 
 **Notas T-B:** los éxitos dejan la lista por auto-limpieza
@@ -1199,3 +1198,65 @@ filtro de refs que no empiezan por `origin/`).
 **Estado:** inventario entregado. **NADA se ha aplicado** — la aplicación (borrado de
 14 mergeadas + archivo de 3 históricas) requiere la aprobación expresa del usuario
 sobre esta tabla. Sin build instalable nueva (bloque 📲: «Ninguna»).
+
+## 2026-11-29 (PROMPT 15 — T-15.6: builds deterministas — ENTREGA PARCIAL, cambios de workflow BLOQUEADOS por permisos de la integración)
+
+| Hora (UTC) | Rama | Commit | Resultado | Contenido |
+|---|---|---|---|---|
+| 07:34 | `infra/t15-6-deterministic-builds` | `25aac2f3` | pendiente CI | gradle: `build.gradle.kts` raíz — `import AbstractArchiveTask` + bloque `allprojects`: `preserveFileTimestamps=false` y `reproducibleFileOrder=true` para toda tarea Zip/Jar/Tar de todos los proyectos (defensivo — el repo no tiene tareas Zip propias hoy; el APK lo empaqueta AGP/zipflinger y los artefactos de CI los comprime `upload-artifact`). Emisión por partes (precedente T6-C1): el canal multi-fichero del agente (git/trees) y la escritura en `.github/workflows/*` fueron rechazados con 403 «Resource not accessible by integration» |
+| 07:4x | `infra/t15-6-deterministic-builds` | (este commit) | sin build | docs: esta entrada — registro del estado real: la parte Gradle de T-15.6 está entregada; los cambios de `build_apk.yml` (SOURCE_DATE_EPOCH = timestamp del commit, nombre del APK derivado del commit, job «APK Determinism Check» con doble compilación y comparación sha256) NO pudieron escribirse |
+
+**Motivo:** encargo T-15.6 (PROMPT 15, fase 2): el nombre del APK lleva `date -u` del
+runner (reloj de la máquina) y nada comprueba que dos compilaciones del mismo commit den
+el mismo binario. La fuente de verdad debe pasar a ser el commit: su timestamp para el
+nombre, su sha para el artefacto.
+
+**BLOQUEO (evidencia):** la integración GitHub del agente puede escribir ficheros
+normales (commit `25aac2f3` sobre `build.gradle.kts` — success) pero NO los de
+`.github/workflows/*`: tanto `push_files` (POST `/git/trees`) como
+`create_or_update_file` (PUT `/contents/.github/workflows/build_apk.yml`) devolvieron
+**403 «Resource not accessible by integration»** — la App carece del permiso «Workflows».
+Es el mismo requisito que este REGISTRO documentó el 2026-11-12 02:46: para commits que
+tocan CI hacen falta «Contents: Read and write» **y** «Workflows: Read and write» (o un
+token clásico con scopes `repo` + `workflow`, como el que desbloqueó la publicación esa
+noche).
+
+**Diseño pendiente ( listo para aplicar en cuanto exista permiso):** (1) paso nuevo en
+«Build Release APK»: `SOURCE_DATE_EPOCH=$(git log -1 --pretty=%ct)` exportado al entorno
+— el nombre del APK pasa a derivarse de él
+(`MihonFix-0.21.3-build-<sha>-<yyyymmdd-hhmm>-arm64.apk`, `<yyyymmdd-hhmm>` = fecha UTC
+del commit — mismo commit → mismo nombre); (2) job nuevo «APK Determinism Check»
+(gate `main` / ramas `infra/*` / dispatch con input nuevo `check_determinism`): compila
+el mismo commit DOS veces (la 2.ª con `:app:clean --rerun-tasks --no-build-cache`) y
+compara el sha256 del APK arm64 de ambas, con ambos hashes y el veredicto en el job
+summary y fallo si difieren; (3) nota en AGENTS.md §2 de lo que NO está bajo control del
+fork (empaquetado interno AGP/zipflinger; posibles metadatos del firmante en la firma
+v2/v3) — no prometer más de lo cumplible. El diff exacto va en el cuerpo del PR de esta
+rama.
+
+**Estado: T-15.6 ABIERTA** — parte Gradle entregada (`25aac2f3`), parte workflow
+pendiente del permiso «Workflows» de la integración (o token clásico con scope
+`workflow`). Igual bloqueo afectará a T-15.7 (crear `publish_release.yml`). Sin build
+instalable nueva (bloque 📲: «Ninguna»).
+
+## 2026-11-29 (PROMPT 15 — T-15.6: DESBLOQUEO y cierre — el workflow ya está aplicado)
+
+| Hora (UTC) | Rama | Commit | Resultado | Contenido |
+|---|---|---|---|---|
+| ~16:1x | `infra/t15-6-deterministic-builds` | (este commit) | pendiente CI | ci+docs (DESBLOQUEADO): el usuario aportó un token clásico con scope `workflow` (upload/token.md, usado solo en memoria del proceso — nunca en disco ni en logs, regla §6), con el que el agente pudo completar por git push los cambios de `build_apk.yml` que la integración GitHub App había rechazado con 403. Este commit añade: (1) paso «Set SOURCE_DATE_EPOCH from the commit timestamp» en «Build Release APK» + `UTC_STAMP` derivado de él en el renombrado; (2) input `check_determinism` del dispatch; (3) job «APK Determinism Check» (gate main / infra/* / dispatch) con doble compilación forzada (`:app:clean --rerun-tasks --no-build-cache`) y comparación sha256, ambos hashes al job summary, fallo si difieren; (4) AGENTS.md §2 (bullet de builds deterministas) y CHANGELOG (sección T-15.6) |
+
+**Cierre de T-15.6:** la parte Gradle (ZIPs reproducibles, `25aac2f3`) y la parte workflow (este commit) quedan completas; la evidencia de la doble compilación llega con la run del push de este commit (rama `infra/*` → el determinism check corre); su veredicto (IDENTICAL/DIFFERENT) se anotará al cerrar el PR #35. Igualdad entre DOS RUNS distintas del mismo sha: canal `workflow_dispatch` con `check_determinism` (pendiente de que el usuario lo dispare — documentado). Sin build instalable nueva (bloque 📲: «Ninguna»).
+
+**Errata y fix de T-15.6 (16:2x UTC):** el commit 7d8413f salió ROJO en ambas runs (46281731731/46281727401 — «Check code format», fallo de CONFIGURACIÓN de Gradle): «Project ':' cannot access 'Project.tasks' functionality on subprojects via 'allprojects'» — Gradle 9 prohíbe la configuración cruzada de tareas por `allprojects {}` (así se escribió el bloque ZIPs-reproducibles del 25aac2f3). Corregido a alcance raíz (`tasks.withType<AbstractArchiveTask>().configureEach` — el repo no tiene tareas de archivo fuera de la raíz hoy; un módulo que gane una, lleva las mismas dos líneas o la convención de build-logic de T-15.10). La evidencia del determinism check llega con la run de ESTE commit (el fallo anterior era de configuración: el job ni llegó a ejecutarse).
+
+**CIERRE de T-15.6 con evidencia (run 46282597324, Build APK de `1f7e97e`, success):** el job «APK Determinism Check» (141408790706) pasó en VERDE — build 1 sha256 `238e314666d0b7023a461ee531041b488868b8269bd0e55e7fa7e3914a4bb68c`, build 2 idéntica (el job solo es verde si S1 == S2): **dos compilaciones del mismo commit producen el mismo sha256 del APK arm64 — demostrado en la run del propio push** (el veredicto con ambos hashes queda en el job summary). Igualdad entre DOS RUNS distintas del mismo sha: pendiente de que el usuario dispare dos `workflow_dispatch` con `check_determinism` sobre el mismo commit (canal listo). **T-15.6 CERRADA.**
+
+## 2026-11-29 (T-16.4 — PROMPT 16, rama `infra/t15-6-deterministic-builds`)
+
+**Cierre de la reserva de T-15.6 (veredicto del dispatch, PROMPT 16 §4):** disparado `workflow_dispatch` con `check_determinism: true` sobre la punta `ebc5e5dc6e` — **run 46310185104** (Build APK, event `workflow_dispatch`, **success**), job «APK Determinism Check (build twice)» (141495465071) **success**:
+
+- **build 1 sha256:** `fbe27b7dc829e76534903c55e2938f578f6b9a4d73160f0460d6f409471f5eb0` (log del job, 21:13:52 UTC: `sha256sum $RUNNER_TEMP/build1.apk`).
+- **build 2 sha256:** `fbe27b7dc829e76534903c55e2938f578f6b9a4d73160f0460d6f409471f5eb0` — el paso «Compare the two builds» corre con `set -euo pipefail` y termina `[ "$S1" = "$S2" ]`; solo es verde si coinciden. Verificado ADEMÁS por vía independiente: el APK arm64 del artefacto `INSTALAR-ebc5e5dc…` de esa MISMA run (descargado y hasheado) da exactamente `fbe27b7dc829e76534903c55e2938f578f6b9a4d73160f0460d6f409471f5eb0` — triple coincidencia log ↔ job gate ↔ bytes del artefacto.
+- **Veredicto REAL: IDENTICAL** — dos compilaciones del mismo commit `ebc5e5dc6e` (la 2.ª con `:app:clean --rerun-tasks --no-build-cache`) producen el mismo APK byte a byte, en la MISMA run del dispatch. Junto con las dos mediciones previas en pushes de rama `infra/*` (runs 46282597324 sobre `1f7e97e` — build 1 `238e3146…bb68c` — y 46284383367 sobre `ebc5e5d`), son **3 veredictos IDENTICAL consecutivos** con el mismo toolchain de CI.
+
+**Notas honestas:** (1) las 3 mediciones comparten toolchain (JDK 21 temurin, Gradle 9.8.2, mismas actions con SHA pinneado) — la igualdad ENTRE toolchains distintos no está medida y queda como vigilancia en `docs/PROBLEMAS.md` (fila «Dispatch de determinismo»); (2) el job no corre en `main` aún porque la rama `main` no tiene el workflow hasta que este PR se fusione — tras el merge, el PRIMER push a main ejecutará el check sobre main; (3) no difieren → no hay nada que arreglar aquí. **sin build** (encargo de infraestructura).
