@@ -1391,3 +1391,28 @@ Fallo D (Bloque B), 9 bugs #20–#26 + T-15.5 (Enmienda A), T-15.9 dispositivo, 
 determinismo en main, release por merge (decisión de tags), Regla 2 frágil (fila nueva de
 hoy). PRs abiertos restantes: #20–#26 (INTOCABLES) — 9 bugs pendientes del encargo de
 bugfix del usuario.
+
+## 2026-11-30 (PROMPT CORRECTIVO — rama correctivo/error-material: I4, I3, I6 + nota de alcance I2)
+
+| Hora (UTC) | Rama | Commit | Resultado | Contenido |
+|---|---|---|---|---|
+| 16:36 | `correctivo/error-material` | `0412d357` | sin build | docs(readme): I4 — typo del rename R3 `kayb28/mihonfixfix` → `kayb28/mihonfix` (README.md:1 y :24; lo introdujo el propio commit del rename `de705a950`, R3 del T-REB/PR #16). Pass de verificación: `grep -rn mihonfixfix` → 0 |
+| 16:36 | `correctivo/error-material` | `004c953` | sin build | docs(readme): I3 — el banner afirmaba que el fork «conserva su licencia AGPL-3.0» de upstream; upstream (mihonapp/mihon) es Apache-2.0 (LICENSE de la raíz + README upstream). Corregida SOLO la afirmación sobre upstream; la licencia del fork queda como fila abierta en PROBLEMAS (rama correctivo/informe) |
+| 16:37 | `correctivo/error-material` | `e834330` | sin build | docs(informes): I6 — nota de rename al final de los 3 informes con URLs pre-rename (`github.com/kayb28/mihon/actions/…`, 9 líneas; redirección 301 verificada 2026-11-30): INFORME_VISOR_T1-T7, INFORME_MOTOR_WEB_REFORZADO, INFORME_REPARADOR_ENLACES_B1-B4. CHANGELOG (4 líneas más) no se toca: solo recibe cambios visibles en build (criterio del PR #27); sus URLs quedan cubiertas por la nota de ESTADO/INFORME_CORRECTIVO |
+| 16:37 | `correctivo/error-material` | `1e6a03e` | sin build | docs(informe): I2 — nota de alcance del harness de la «Verificación local» T1–T7: compilaba SOLO las políticas puras + tests (nunca `WebViewFetchFallbackInterceptor.kt` ni el resto del repo); kotlinc 2.0.21 era el de ESA sesión y no es reproducible (AGENTS.md §2 lo recoge así desde la rama correctivo/proceso) |
+
+**Motivo:** encargo PROMPT CORRECTIVO del usuario (archivo subido el 2026-11-30): confirmar,
+clasificar y corregir inconsistencias del proceso. Salvaguardas previas ANTES de cualquier
+cambio: bundle completo `mihonfix-precorrective-20261130.bundle` (sha256
+`3ecb59590cb1beb6aa7be9f5aa10f3ead4124d4b23428bc5f518e43539451c0e`, fuera del repo),
+espejo privado `kayb28/mihonfix-backup-precorrective` (49 ramas + 16 tags, verificado por
+API contra `ls-remote` de origin) y tag ancla `pre-corrective-20261130` en la punta de
+`main` (`c94c5c71b4`, pusheada a origin). Ninguna prohibición de §6 del encargo tocada:
+cero código de app, cero workflows, cero PRs #20–#26, cero evidence/*, cero history rewrite.
+
+**Estado:** rama correctiva SIN MERGE (PR pendiente de abrir contra `main`; merge solo con
+orden del usuario). Push 100 % docs (`.md`): sin run de «Build APK» por diseño (T-15.3,
+`paths-ignore: '**.md', 'docs/**'`) y «Build & Test» no corre en PRs solo-`.md`
+(`!**.md`) — verificación local: `scripts/check_docs_consistency.py --check` → SIN
+ERRORES tras cada commit (4/4). Bloque 📲: **Ninguna — encargo sin build nueva** (la
+instalable vigente sigue siendo `INSTALAR-df543f903…` de `main`).
