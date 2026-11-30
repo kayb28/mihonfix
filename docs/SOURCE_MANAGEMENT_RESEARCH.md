@@ -1,5 +1,11 @@
 # Hallazgos de auditoría (solo fuentes externas consultadas)
 
+> **SNAPSHOT CONGELADO** (compactación documental, orden del usuario 2026-12-02): este
+> documento es una decisión/investigación publicada una vez y NO se actualiza por
+> evento. Correcciones: nota fechada nueva al final (append-only). Novedades y estado
+> vigente: `docs/REGISTRO.md`.
+
+
 Fecha de consulta: 2026-10-29. Referencia TachiyomiSY `master` en `c1eb1e3cbfd7d5ab0156a75642222c59c764b9c9`. Base Mihon `fix-0.21.3` en `60e1288c170b0f15ed817f3f129d7f9a3bf17884`.
 
 ## TachiyomiSY: agrupación por fuente

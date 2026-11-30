@@ -1,5 +1,11 @@
 # androidx.webgpu migration — session progress
 
+> **SNAPSHOT CONGELADO** (compactación documental, orden del usuario 2026-12-02): este
+> documento es una decisión/investigación publicada una vez y NO se actualiza por
+> evento. Correcciones: nota fechada nueva al final (append-only). Novedades y estado
+> vigente: `docs/REGISTRO.md`.
+
+
 Branch: `feature/webgpu-clean` | Session 2026-11-01 | Approved scope: #5 #6 #7 — ALL DELIVERED
 
 ## Hotfix (2026-11-01, hours after SESSION-COMPLETE): reader crashed when the toggle was on

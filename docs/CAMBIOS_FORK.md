@@ -1,5 +1,11 @@
 # CAMBIOS_FORK.md — Manifiesto de la edicion kayb28
 
+> **SNAPSHOT CONGELADO** (compactación documental, orden del usuario 2026-12-02): este
+> documento es una decisión/investigación publicada una vez y NO se actualiza por
+> evento. Correcciones: nota fechada nueva al final (append-only). Novedades y estado
+> vigente: `docs/REGISTRO.md`.
+
+
 > Generado: 2026-10-31 · Rama de integracion: `integration` (commit 5567a8026, CI verde run #12)
 > Base: `main` del fork (d96a1ce) = upstream Mihon post-v0.21.3 + workflow unzip.yml
 > applicationId: `app.mihonfix` (sin Firebase; telemetria desactivada en CI)

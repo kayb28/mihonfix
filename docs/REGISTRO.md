@@ -1701,3 +1701,4 @@ Encargo: reducir las superficies vivas donde nace el drift (de I1–I15, 14 fuer
 | (E-3) | docs/ESTADO.md — nota de cabecera: SOLO estado verificado por máquina (marcadores + tabla de anclas); cero narrativa nueva; las filas nuevas enlazan al REGISTRO sin copiar datos de build |
 | (E-4) | docs/PROBLEMAS.md — nota de cabecera: SOLO filas (nombre, estado, cómo cierra, ancla); diagnósticos largos en REGISTRO/INFORME con la fila enlazando; una fila canónica por problema |
 | (E-5) | docs/INFORME_*.md ×16 — nota «SNAPSHOT CONGELADO» en cabecera de cada informe: publicado una vez, no se actualiza; correcciones = nota fechada append o informe v2; novedades en REGISTRO |
+| (E-6) | docs/ ×7 no-INFORME (ADOPCIONES_UPSTREAM, ADR-001, CAMBIOS_FORK, POLITICA_MERGES, SOURCE_MANAGEMENT_RESEARCH, TRASPASO, WEBGPU_MIGRATION_PROGRESS) — nota «SNAPSHOT CONGELADO» (decisiones/investigación publicadas una vez) |
