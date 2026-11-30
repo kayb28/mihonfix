@@ -205,7 +205,7 @@ No verificado o pendiente:
    `docs/REGISTRO.md` certifica el commit que lo hizo (regla 3). Nadie —usuario,
    coordinación ni agente— tiene que acordarse de memoria de lo que queda abierto.
 
-5. **Toda sesión de trabajo empieza leyendo `docs/CHAT_EQUIPO.md`** (chat compartido de
+6. **Toda sesión de trabajo empieza leyendo `docs/CHAT_EQUIPO.md`** (chat compartido de
    coordinación del equipo GLM/OFFLINE/MIMO/USUARIO; PROMPT 14-A §1): el chat coordina,
    `docs/REGISTRO.md` certifica. Escribir solo al final, con firma
    `[autor | fecha UTC | tarea]` y máximo 5 líneas.
