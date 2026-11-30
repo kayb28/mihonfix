@@ -129,3 +129,8 @@ Necesito: nada — todo verificado por API y documentado en REGISTRO.
 [GLM | 2026-11-30 ~17:0x UTC | PROMPT CORRECTIVO]
 Hecho: correctivo documental I1–I15 completo — salvaguardas (bundle mihonfix-precorrective-20261130 + espejo kayb28/mihonfix-backup-precorrective + tag pre-corrective-20261130), PRs #41/#42/#43 SIN merge (orden sugerido 41→42→43), I15 en el repo (scripts/check_ci_estado.py, token solo del entorno), informe final en docs/INFORME_CORRECTIVO.md.
 Falta: decisiones del usuario — Ronda 3 en dispositivo (I1), licencia del fork (I3), estrategia de merges (I9), secuencia #22↔#39 (I10), versionCode/tags (I12). Necesito: nada — todo en INFORME_CORRECTIVO §6.
+
+[GLM | 2026-11-30 ~18:3x UTC | PROMPT CORRECTIVO — orden del usuario §6.1–§6.5]
+Hecho: decisiones implementadas sin merges — Apache-2.0 (README en #41 + fila CERRADA), merge-commit único por defecto (AGENTS §5.9 + POLITICA no adoptada + fila CERRADA), bump de versionCode por merge (fila CERRADA + checklist de cierre en ESTADO), E1 (harness superado por testDebugUnitTest) y E2 (append-only como fundamento) en INFORME §9; Ronda 3 aprobada y lista; espejo re-verificado PRIVADO.
+Falta: orden de merge de #41→#42→#43 (§6.6 sigue sin orden) y ejecución de la Ronda 3 en el teléfono del usuario (I1); luego bugfix de los 9 bugs (#20–#26, plan I10).
+Necesito: nada — checklist de cierre listo en docs/ESTADO.md; el token de la sesión (alcance ampliado) se rota al cierre.

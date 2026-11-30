@@ -1413,3 +1413,27 @@ usuario). Push 100 % `.md`: sin run de CI por diseño (T-15.3); verificación lo
 I5/I11/I13 verificadas SIN acción de código (YA-CORREGIDAS/ya documentadas: evidencia en
 INFORME_CORRECTIVO §4). Bloque 📲: **Ninguna — encargo sin build nueva** (la instalable
 vigente sigue siendo `INSTALAR-df543f903…` de `main`).
+
+## 2026-11-30 (PROMPT CORRECTIVO — orden del usuario §6.1–§6.5: cierres de filas, checklist de cierre, Ronda 3 e informe §9 — rama correctivo/informe)
+
+| Hora (UTC) | Rama | Commit | Resultado | Contenido |
+|---|---|---|---|---|
+| 18:2x | `correctivo/informe` | `a2fa1b3` | sin build | docs(problemas): fila «Licencia del fork sin decidir» CERRADA — decisión del usuario §6.2: **Apache-2.0** (opción (a)); README coherente en `correctivo/error-material` (`271d20e`); marcador open-issues 11→10 en el mismo commit |
+| 18:2x | `correctivo/informe` | `6f4986a` | sin build | docs(problemas): fila «Estrategia de integración por tipo de cambio sin decidir» CERRADA — decisión del usuario §6.3: **merge-commit único por defecto** (opción (b), AGENTS §5.9 `b0d6adf`); marcador 10→9 |
+| 18:2x | `correctivo/informe` | `688d0b7` | sin build | docs(problemas): fila «Release por merge: tag derivado del versionCode congelado» CERRADA — decisión del usuario §6.5: **bump de versionCode por merge** (opción (a)); marcador 9→8 |
+| 18:2x | `correctivo/informe` | `b875e66` | sin build | docs(estado): checklist de cierre del correctivo (§3 de la orden) — merges #41→#42→#43, CI verde por PR, conflictos de REGISTRO conservando TODAS las entradas, bump de versionCode + marcadores en el mismo commit, verificación con ambos scripts (open-issues: 9 tras #41/#42, 8 tras #43), rotación del token al cierre, salvaguardas intactas sin OK explícito |
+| 18:2x | `correctivo/informe` | `4320291` | sin build | docs(validacion): Ronda 3 APROBADA por orden del usuario (§6.1) — checklist definitivo y ejecutable anclado a `INSTALAR-df543f903…`; filas F4 solo cierran con su OK explícito |
+| 18:3x | `correctivo/informe` | `e1c888b` | sin build | docs(informe): INFORME_CORRECTIVO §9 — revisión del usuario (orden firmada 2026-12-01): decisiones §6.1–§6.5 implementadas (tabla con commits y ramas) + enmiendas E1 (harness superado por `./gradlew :core:common:testDebugUnitTest`, tests viven en el repo) y E2 (lo que aplica es el append-only) + preparación del cierre verificada (espejo PRIVADO re-verificado por API) |
+
+**Motivo:** orden del usuario «ORDEN DEL USUARIO — decisiones §6.1–§6.5 del
+INFORME_CORRECTIVO + enmiendas de revisión» (firmada **2026-12-01 UTC**): §6.1 aprobada
+tal cual, §6.2 opción (a) Apache-2.0, §6.3 opción (b) merge-commit por defecto, §6.4
+aprobado SIN ejecución (PRs #20–#26 INTOCABLES), §6.5 opción (a) bump por merge; enmiendas
+E1/E2 de fundamentación; checklist de cierre + nota de rotación del token + espejo
+verificado PRIVADO. Merges (§6.6): SIGUEN SIN ORDEN — nada se mergea.
+
+**Estado:** rama correctiva SIN MERGE (PR #43 abierto; merge solo con orden del usuario).
+Push 100 % `.md`: sin run de CI por diseño (T-15.3); verificación local:
+`scripts/check_docs_consistency.py --check` → SIN ERRORES tras cada commit (6/6). Bloque
+📲: **Ninguna — encargo sin build nueva** (la instalable vigente sigue siendo
+`INSTALAR-df543f903…`; el bump de versionCode empieza CON LOS MERGES, no antes).
