@@ -111,42 +111,51 @@
 **Resultado global:** ☐ todo OK · ☐ hay fallos (números de punto) · Fecha: ______ · Build probada: sha256 terminación `…d6709b`
 
 ---
+# RONDA 3 (pendiente) — rutas WebView + tira larga + pasada en calma (correctivo I1, ajustada por orden del usuario 2026-12-02)
 
-# RONDA 3 (pendiente) — rutas WebView del reparador: W1/W2/W4 (correctivo I1, 2026-11-30)
+**Estado (orden del usuario, firmada 2026-12-02 UTC, §3):** versión AJUSTADA a la disponibilidad real — SUSTITUYE a la Ronda 3 del 2026-11-30 (la build df543f9 NO incluye el PR #21/Fallo F; esta ronda se ejecuta sobre la NUEVA build corregida que sí lo trae). El USUARIO la ejecutará en su teléfono y reportará resultados; las 2 filas F4 de `docs/PROBLEMAS.md` se cierran SOLO con su OK explícito. Si la ronda destapa un fallo de código, se escala con propuesta — no se parchea nada sin orden.
 
-**Estado (orden del usuario, firmada 2026-12-01 UTC, §6.1):** APROBADA tal cual — checklist definitivo y ejecutable, anclado a la build de abajo. El USUARIO la ejecutará en su teléfono y reportará resultados; las 2 filas F4 de `docs/PROBLEMAS.md` se cierran SOLO con su OK explícito. Si la ronda destapa un fallo de código, se escala con propuesta — no se parchea nada sin orden.
-
-**Build de esta ronda:** la consolidada vigente de `main` — `MihonFix-0.21.3-build-df543f9-20261130-0159-arm64.apk` (merge #39, artefacto `INSTALAR-df543f903…`, run 46338078873, sha256 terminación `…1a659835`, 35.252.254 bytes, cert `DE7889F3…D1296AD0` ESTABLE — instala ENCIMA, sin desinstalar). Incluye el PR #1 (rutas del fallback) y el PR #14 (P7, motor web secundario con gatillo «todos los fallos»), ambos mergeados.
-
-**Por qué esta ronda:** las dos filas F4 de `docs/PROBLEMAS.md` — «Reparador: rutas WebView sin validar en dispositivo» y «Reparador: pasada en calma sin validación en dispositivo» — solo cierran con prueba en el teléfono del usuario; el checklist original vivía en `docs/INFORME_MOTOR_WEB_REFORZADO.md` (rama P7) y se repliega aquí sobre la build vigente para ejecutarlo con el dedo, sin leer código. Sin el OK explícito del usuario sobre esta ronda, las filas siguen ABIERTAS (nada queda «verificado» por este documento).
+**Build de esta ronda:** la corregida `v0.21.3-fork.41` — `MihonFix-0.21.3-build-1888789-20261130-2003-arm64.apk` (release **`v0.21.3-fork.41`**, run `46502031689` — tren de merges #22→#26→#21→#23→#25→#20→#41→#42→#43 + bump 40→41 `beafcf272` + fix de integración `1888789`; sha256 `8f65446bdcab533c86bb84cdddd27a2d44eb23c2cd8825a399f925d79e11e527` triple verificado 3/3, 35.272.914 bytes, cert `DE7889F3…D1296AD0` ESTABLE verificado con `scripts/verify_apk_signature.py` — instala ENCIMA de la df543f9 sin desinstalar; artefacto `INSTALAR-1888789b49a…`). **Incluye el Fallo F** (fix `LongStripFitPolicy` = fit-ancho con ventana y pan, mecanismo del HQ), el Fallo G, T-C, T-D, P8-fixes y P10 (ver bloque 📲 de la entrega).
 
 **Reglas antes de empezar:** instalar sin desinstalar la build anterior (misma firma; si el instalador pide desinstalar, NO continuar y anotarlo); cada punto se marca OK o FALLO con notas; un FALLO abre ciclo correctivo aparte — no se parchea sobre la marcha.
 
-## 1. W1 — gatillo ampliado del fallback WebView
+## W1/W2 — disparo ampliado del motor secundario: VALIDADOS POR USO REAL
 
-- [ ] Una fuente que devuelva **404, 429 o 520** en el primer intento muestra el toast «fallback WebView activo» (o la carga termina bien) — antes esos códigos ni probaban el WebView.
-- [ ] Una fuente **403/503** sigue reintentando por WebView igual que siempre (sin regresión en los códigos que ya disparaban).
-- Notas: ____________
+**Evidencia de campo (uso diario, etiquetada honestamente como tal, orden §3):** el usuario ve CON FRECUENCIA el aviso «consulta resuelta con motor secundario» en su uso diario — el disparo ampliado (W1: todo fallo, no solo 403/503; W2: excepciones de red) funciona en la práctica.
 
-## 2. W2 — rama de excepción de red
+**Confirmación puntual (1 minuto, opcional pero recomendada):**
+1. Cualquier **búsqueda global** (Examinar → búsqueda global de un título cualquiera).
+2. Observar: los fallos REALES de fuentes se muestran como **error** (la fuente con su mensaje), NO como «sin coincidencias» — la búsqueda no convierte un fallo en vacío (W2).
 
-- [ ] Con una fuente caída (timeout de conexión): la app tarda el extra del intento WebView y LUEGO muestra el **error original** de red (el mismo mensaje de siempre, nunca uno nuevo).
-- Notas: ____________
+## W4 — guardas del motor secundario, con una fuente «caída» (10-15 min)
 
-## 3. W4 — guardas (cooldown por host)
+Preparación — crear la fuente muerta:
+1. Examinar → Fuentes → cualquier fuente con sitio: **mantener pulsada → «Editar dominio»** (o Examinar → Extensiones → [extensión] → sección «Editar dominio» → fila del sitio — la entrada nueva del Fallo G).
+2. Pegar como URL nueva: `http://muerta-prueba.invalid` → **Guardar**. Esa fuente queda «caída» (el host .invalid no resuelve nunca).
+3. NO usar modo avión (W3: exención deliberada — sin conectividad el motor secundario no se dispara y la prueba no mide nada).
 
-- [ ] Tras un fallo del fallback en un host, las peticiones siguientes a ese host **NO** reintentan WebView durante el cooldown (~10 min): sin desfile de WebViews ni picos de batería.
-- [ ] El cooldown es configurable en Ajustes → Avanzado (minutos de enfriamiento del fallback WebView).
-- Notas: ____________
+Comprobaciones sobre esa fuente (varias peticiones seguidas — abrir el catálogo de la fuente, buscar, refrescar):
+1. **Un solo intento WebView por petición, sin estallidos**: en ~6 peticiones seguidas NO se acumulan decenas de intentos (las guardas de `WebViewFallbackPolicy`: bloqueo por host + enfriamiento).
+2. **Enfriamiento (~10 min) sin aviso**: tras un intento fallido, las peticiones siguientes DENTRO de los ~10 minutos NO muestran el aviso «consulta resuelta con motor secundario» (el fallo llega directo, sin gastar WebView).
+3. **El Retry manual funciona SIEMPRE**: botón reintentar en el error → la petición se lanza (puede fallar otra vez — lo que se prueba es que responde, no que resucite un host muerto).
+4. **Al terminar: BORRAR la regla de dominio** (misma puerta → «Eliminar regla» o el diálogo → borrar). La fuente vuelve a su dominio real.
 
-## 4. Pasada en calma (actualización masiva con errores de ráfaga)
+## Tira larga en EXPERIMENTAL — Fallo F con ventana y pan (nuevo, orden §3)
 
-- [ ] La pasada en calma reintenta transitorios con pacing (presupuesto 20 min/fuente) y **lo no intentado conserva su error** en el resumen; los conteos finales son coherentes (intentados = candidatos reales).
-- Notas: ____________
+1. Abrir un capítulo con una **página/tira ultra-alta** (la misma webtoon larguísima del reporte, o cualquier tira ≥30000 px) en modo **paginado EXPERIMENTAL**.
+2. La página se lee **al ANCHO de la pantalla, nítida** (no comprimida a la altura completa): ventana abierta en la parte SUPERIOR de la tira.
+3. Arrastrar vertical: la ventana recorre la tira hasta el final, **sin huecos** arriba ni abajo; la página siguiente abre en su tope.
+4. En el borde inferior, seguir deslizando hacia arriba → pasa página; en el superior, deslizar hacia abajo → página anterior. (El pase ocurre SOLO en el borde de la ventana.)
+5. Repetir en modo **continuo EXPERIMENTAL (webtoon)**: mismo tamaño de lectura (sin cambios — la policy solo toca el paginado).
+6. Comparar la misma página en HQ: legibilidad equivalente.
 
-## 5. Sin regresión
+## Pasada en calma (opción b) — pantalla de errores de actualización (15-20 min)
 
-- [ ] Fuentes sanas cargan igual que siempre (el fallback solo actúa tras fallo); la biblioteca y el progreso quedan intactos tras instalar encima.
-- Notas: ____________
+Con la misma fuente muerta de W4:
+1. Poner en la biblioteca **algunos títulos suyos** de esa fuente (2-3 bastan; favoritos, visibles en la lista).
+2. Lanzar **actualización de biblioteca** (o «Actualizar biblioteca según filtros» — nueva acción del menú, T-D) con esas obras en alcance.
+3. Al terminar, abrir la **pantalla de errores de actualización**: los títulos que se recuperan **desaparecen al instante** de la lista; los que no, **conservan error fresco**.
+4. **SIN acumulación de errores viejos entre corridas**: repetir la actualización — los errores que ya no aplican NO se suman a los de antes (el bug de acumulación está corregido desde el 09/11; si reaparece, es un FALLO NUEVO a reportar).
+5. Con el botón **«Reintentar títulos con error»** (T-C): el lote cubre EXACTAMENTE la lista visible y el aviso final dice «N reintentados: M bien, K siguen fallando».
 
-**Resultado global:** ☐ todo OK (→ se cierran las dos filas F4) · ☐ hay fallos (números de punto) · Fecha: ______ · Build probada: sha256 terminación `…1a659835`
+**Si por cualquier motivo no procede ejecutarla ahora, se difiere y la fila queda abierta** (orden §3).

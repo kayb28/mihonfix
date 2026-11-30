@@ -1654,3 +1654,33 @@ descartada. Los merges del correctivo (§6.6) siguen SIN ORDEN — nada se merge
 usuario). Push solo-`.md`: sin run de CI por diseño (T-15.3); verificación local:
 `scripts/check_docs_consistency.py --check` → SIN ERRORES. Bloque 📲: **Ninguna —
 encargo sin build nueva** (la instalable vigente sigue siendo `INSTALAR-df543f903…`).
+
+## 2026-11-30 (ORDEN DEL USUARIO 2026-12-02 — reconciliación errores↔código + build corregida v0.21.3-fork.41 + Ronda 3 ajustada)
+
+| Hora (UTC) | Rama | Commit | Resultado | Contenido |
+|---|---|---|---|---|
+| 19:2x–19:3x | `feat/t-d-actualizar-segun-filtros` | `be9a315` | sin build nueva (rama del PR) | fix(library): **T-X7 fix** — hallazgo ALTO de la auditoría: la frontera del transporte `Data` no reservaba el overhead de serialización (un lote de 1279-1280 ids lanzaba IllegalStateException en el enqueue); reserva 512 B → frontera 1216; test de frontera reescrito |
+| 19:3x | `fix/fallo-f-calidad` | `6cf8cad` | sin build nueva (rama del PR) | docs(viewer): KDoc de `panRangePx` — el párrafo «RED state» obsoleto pasa a historia (hallazgo BAJO) |
+| 19:3x | `fix/p10-auditoria-p0p1` | `9a608ae` | sin build nueva (rama del PR) | docs: KDoc de `trackMigrationPlan` a historia + enumeración de `FALLBACK_CODES` con 404/410 (hallazgos BAJOS ×2) |
+| 19:37 | `main` | `4d5f5af` | ✅ doble verde (Build & Test `46497242740` + Build APK `46497242768`) | merge: PR #22 — P8 fixes, con **re-reparto post-#39** (store→`DomainOverrideStore.kt`, tests→core/common; orden §2.2a) |
+| 19:40–19:48 | `main` | `828a059`/`697f2a8`/`b9f61fb`/`5cbe292`/`58fa20a` | en el push del lote (ver abajo) | merges: PRs #26 (T-D), #21 (Fallo F), #23 (P10), #25 (T-C), #20 (Fallo G) — orden de la Tarea 1 (el PR con el fix alto primero tras #22); conflictos REGISTRO/CHANGELOG/i18n/INFORME_FALLO_F resueltos keep-all (gana el informe de #21 en el add/add) |
+| 19:49–19:52 | `main` | `9b81d8a`/`ab56de4`/`a18a18a` | en el push del lote | merges: PRs #41 → #42 → #43 (correctivo) — REGISTRO keep-all en cada uno; PROBLEMAS autogestionado (unión de cierres de #43 con las filas Fallo F/G nuevas); marcador 11→10 en el MISMO commit del merge de #43 (Regla 4) |
+| 19:55 | `main` | `beafcf2` | lote: rojo → fix → verde | chore(release): **bump versionCode 40→41** + marcadores `build-state` en los 4 docs vivos + claims sincronizados, en el MISMO commit (Regla 1; decisión §6.5a) |
+| 20:00 | `main` | (push del lote `beafcf2`) | ❌ `46500527035`/`46500528327` | **Incidente**: `:app:compileDebugKotlin` — `Unresolved reference 'DomainOverrideRule'` en `ExtensionDetailsViewModel.kt:152`. Causa raíz: **colisión #20↔#39** (la misma clase de la #22↔#39): el piloto T-15.10 movió la clase a `fork.core.network` y el FQN viejo de #20 compilaba solo en su rama base pre-#39. Sin rollback: fix mínimo |
+| 20:03 | `main` | `1888789` | ✅ **doble verde** (Build & Test `46502031491` + Build APK `46502031689`, todos los jobs success, **Determinism en main por primera vez: IDENTICAL**) + **release `v0.21.3-fork.41`** | fix(compile): FQN a `fork.core.network.DomainOverrideRule` (la misma adaptación del piloto a SourcesViewModel), grep del FQN viejo → 0 |
+| 20:2x | `main` | docs (este commit) | sin build nueva (push solo-docs, T-15.3) | Tarea 1 escrita: fila «9 bugs» CERRADA con anclas + notas (dispatch: primera medición en main; T-15.5: DESBLOQUEADA; F4: Ronda 3 v2) + marcador 10→9 (Regla 4); `docs/INFORME_RECONCILIACION.md` (tabla error→parche→ancla→veredicto + bloque 📲); Ronda 3 v2 en `docs/VALIDACION_DISPOSITIVO.md` (sustituye a la v1, anclada a v0.21.3-fork.41); ESTADO vigente + checklist de cierre EJECUTADO |
+
+**Motivo:** orden del usuario «reconciliación errores↔código + build corregida + Ronda 3 ajustada» (firmada
+2026-12-02 UTC): regla nueva (no mantener abierto lo ya parcheado) + Tarea 1 reconciliación + Tarea 2 build
+corregida (bugfix → merges #22 primero → resto → #41→#42→#43 → bump 41) + Tarea 3 Ronda 3 ajustada.
+
+**Estado: ENTREGADO.** Build corregida `v0.21.3-fork.41` (📲 arriba) con doble verde, firma ESTABLE (instala
+encima de df543f9), release publicada y artefacto `INSTALAR-1888789b49a…`. Auditoría de los 9 bugs: 4
+hallazgos reales (1 alto) arreglados antes del tren, el resto ya cubierto por correctivos empotrados o
+desestimado con justificación (tabla en `docs/INFORME_RECONCILIACION.md`). Pendiente del usuario: ejecutar la
+Ronda 3 v2 (cierra las 2 filas F4 + valida Fallo F/G), rotar el token de la sesión (alcance ampliado) y
+decidir los borrados (bundle/espejo/tag se conservan hasta su OK). Salvedades honestas: la enumeración
+original de la auditoría de PROMPT 15/16 no vive en el repo (no versionada) — la reconciliación se hizo
+auditando los diffs reales; un incidente de resolución (bloque de REGISTRO sin resolver en el primer
+intento del merge #42, detectado por verificación y rehecho ANTES de ningún push) queda documentado en el
+informe §2.2; Fallo D sigue ABIERTA sin parche (rutas (a)/(b) sin implementar, fuera del mínimo de esta build).

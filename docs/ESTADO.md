@@ -10,13 +10,13 @@
 
 | Dato | Valor | Evidencia |
 |---|---|---|
-| Punta de `main` | `c94c5c71b4` («docs: PROMPT 16-C — cierre de la consolidación (T-16-C.5 + T-16-C.6)», 30/11 02:17 UTC) | API + clon, 2026-11-30 |
-| versionCode / versionName / applicationId | 40 / «0.21.3» / `app.mihonfix` | `app/build.gradle.kts:40`, leído el 2026-11-30 (`check_docs_consistency.py --check`: SIN ERRORES) |
+| Punta de `main` | `1888789b4` («fix(compile): colisión #20↔#39 — DomainOverrideRule vive en fork.core.network», 30/11 20:03 UTC; tren de la orden 2026-12-02: 9 merges + bump `beafcf272` + fix) | API + clon, 2026-11-30 |
+| versionCode / versionName / applicationId | 41 / «0.21.3» / `app.mihonfix` | `app/build.gradle.kts:40` (bump de la orden §6.5a, commit `beafcf272`, mismo commit que los marcadores); BUILD-INFO de la release `v0.21.3-fork.41`: `versionCode=41` verificado en el binario; `check_docs_consistency.py --check`: SIN ERRORES |
 | PRs mergeados 29–30/11 (consolidación PROMPT 16-C) | #24 `4531469f1a` · #27 `523a9e0e7f` · #28 `50bd93bceb` · #30 `ad38a7f307` · #29 `c00e20668f` (+fix directo `20ddc64e5`) · #40 `a765abc5bc` · #31 `4554a00f91` · #36 `72e5d3079b` · #32 `39c9c727fa` · #35 `ca900b1d46` · #37 `bf50c45613` · #38 `1d1164a399` · #39 `df543f9038` — 13 merges con run ids en `docs/REGISTRO.md` (entrada «CONSOLIDACIÓN 2026-11-29/30») | historia de `main` + REGISTRO 30/11 |
-| PRs abiertos: 6 de bugfix (INTOCABLES, Enmienda A) | ramas `fix/p8-descubribilidad` (#20), `fix/fallo-f-calidad` (#21), `feat/p8-fixes` (#22), `fix/p10-auditoria-p0p1` (#23), `fix/t-c-reintento-sin-efecto` (#25), `feat/t-d-actualizar-segun-filtros` (#26) — números, ramas y base verificados por API | API `/pulls?state=open`, 30/11 |
-| PRs abiertos: 3 del PROMPT CORRECTIVO (SIN MERGE hasta orden del usuario) | `correctivo/error-material` (#41: I3/I4/I6 + nota de alcance I2), `correctivo/proceso` (#42: I2/I7/I8/I14/I15 + `scripts/check_ci_estado.py`), `correctivo/informe` (esta rama: filas de PROBLEMAS, este estado, checklist I1/Ronda 3, INFORME_CORRECTIVO) | API + pushes del correctivo, 30/11 |
-| CI de la punta `c94c5c71b4` | «Build & Test» `46339966125` success (30/11); sin run de «Build APK» en la punta por diseño (push solo-`.md`, T-15.3/PR #31); última «Build APK» de `main`: `df543f903` → `46338078873` success (30/11) | API `/actions/runs?branch=main`, 30/11 |
-| Build instalable vigente | `df543f903` → artefacto `INSTALAR-df543f903…`, APK `MihonFix-0.21.3-build-df543f9-20261130-0159-arm64.apk`, sha256 `512f4f6615c126750ffa7c546139d71b44074dadfe3f6be8ff530e241a659835`, 35.252.254 bytes, cert `DE7889F3…D1296AD0` (ESTABLE, instala encima); release vigente `v0.21.3-fork.40` (triple sha256 verificado 3/3) | `docs/REGISTRO.md` (CONSOLIDACIÓN 2026-11-29/30) + job «Verify Build Output» |
+| PRs de bugfix #20–#26 | **MERGEADOS 2026-12-02** (orden del usuario §2.2): #22 `4d5f5af` (re-reparto post-#39) · #26 `828a059` · #21 `697f2a8` · #23 `b9f61fb` · #25 `5cbe292` · #20 `58fa20a` + fix de integración `1888789` (colisión #20↔#39); antes del tren, fixes de la auditoría en las ramas (`be9a315`/`6cf8cad`/`9a608ae`) | API `/pulls?state=open` (0 abiertos) + historia de `main` |
+| PRs del PROMPT CORRECTIVO | **MERGEADOS 2026-12-02** (orden del usuario §2.2c): #41 `9b81d8a` · #42 `ab56de4` · #43 `a18a18a` — REGISTRO keep-all en cada merge (convención #15/#16/#18) | API + historia de `main` |
+| CI de la punta `1888789b4` | **Doble verde**: «Build & Test» `46502031491` + «Build APK» `46502031689` (30/11) — todos los jobs success, Determinism en `main` success (= IDENTICAL, primera medición en main); Publish publicó `v0.21.3-fork.41`. Historia del tren: #22 solo → doble verde (`46497242740`/`46497242768`); primer push del lote `beafcf272` → rojo por la colisión #20↔#39 (`46500527035`/`46500528327`, causa raíz + fix `1888789`) | API `/actions/runs?branch=main`, 30/11 |
+| Build instalable vigente (corregida) | `1888789b4` → release **`v0.21.3-fork.41`**: APK `MihonFix-0.21.3-build-1888789-20261130-2003-arm64.apk`, sha256 `8f65446bdcab533c86bb84cdddd27a2d44eb23c2cd8825a399f925d79e11e527` (triple verificado 3/3: BUILD-INFO == digest del asset == descarga), 35.272.914 bytes, cert `DE7889F3…D1296AD0` **ESTABLE** (verificado con `scripts/verify_apk_signature.py` — instala ENCIMA de df543f9 sin desinstalar); artefacto `INSTALAR-1888789b49a…`. Incluye: Fallo F (LongStripFitPolicy), Fallo G, T-C, T-D, P8-fixes, P10 (ver `docs/INFORME_RECONCILIACION.md` §2.3) | release `v0.21.3-fork.41` + BUILD-INFO + verificación local del agente |
 | Fallo E | **Corregido en código** (T-E, merge `5145d3cb0`); pendiente de validación en dispositivo | `docs/PROBLEMAS.md` + merge en `main` |
 | Fallo D | Abierto (WebP truncado en STOCK/HQ, alcance Bloque B) | `docs/PROBLEMAS.md` |
 | Verificación autenticada de CI/PRs (correctivo I15) | `scripts/check_ci_estado.py` (rama `correctivo/proceso`, PR #42): PRs abiertos, runs por rama/sha y checks de un PR contra la API autenticada; token SOLO del entorno (`GITHUB_TOKEN`), nunca del repo ni de disco; testeado en vivo el 30/11 (PR #41 mergeable clean; `main` VERDE) | PR #42 + REGISTRO 30/11 |
@@ -29,29 +29,28 @@ que este archivo estaba «sin commit — archivo nuevo sin seguimiento». Eso fu
 **versionado en git** (entró a `main` con la consolidación del 27/11). El texto original
 se conserva íntegro a continuación, etiquetado como histórico.
 
-## Cierre del correctivo (PENDIENTE de orden de merge del usuario — checklist listo 2026-12-01)
+## Cierre del correctivo (EJECUTADO 2026-12-02 — orden «reconciliación errores↔código + build corregida»)
 
-> Orden del usuario «ORDEN DEL USUARIO — decisiones §6.1–§6.5 del INFORME_CORRECTIVO»
-> (firmada 2026-12-01 UTC): §6.1–§6.5 aprobadas con las opciones registradas; los merges
-> (§6.6) siguen SIN ORDEN — nada se mergea sin orden explícita del usuario. Este es el
-> checklist de cierre pedido por su §3, listo para cuando ordene:
+> El checklist listo el 2026-12-01 (orden §6.1–§6.5) se EJECUTÓ con la orden del usuario del
+> 2026-12-02 («reconciliación errores↔código + build corregida + Ronda 3 ajustada», §2.2), que
+> liberó la secuencia completa: merges de #20–#26 + #41–#43 + bump. Cómo quedó cada punto:
 
-1. **Por cada PR en orden #41 → #42 → #43** (merge-commit por commit de merge, AGENTS.md
-   §5.9): antes, CI verde con `python3 scripts/check_ci_estado.py --pr <N>` (todo
-   success o skipped por diseño).
-2. Conflictos de `docs/REGISTRO.md` (las 3 ramas añaden al final): resolver conservando
-   TODAS las entradas (convención de los merges #15/#16/#18).
-3. **En el MISMO commit de cada merge (§6.5, Regla 1):** bump de `versionCode` en
-   `app/build.gradle.kts` (40 → 41 → 42 → 43) y actualización del marcador
-   `build-state` en los 4 documentos vivos → cada push a `main` publica su release
-   `v0.21.3-fork.N` (job «Publish GitHub Release»).
-4. **Tras cada push a `main`:** `python3 scripts/check_ci_estado.py --branch main`
-   (verde) + release `v0.21.3-fork.N` creada (API) + `python3
-   scripts/check_docs_consistency.py --check` (marcador `open-issues` = filas
-   «Abierto»: 9 tras #41/#42 — que no tocan PROBLEMAS — y **8 tras #43**, que cierra
-   licencia/estrategia/release-por-merge).
-5. **Al cierre:** rotar el token de la sesión del correctivo (alcance ampliado: admin
-   del repo + creación de repos privados) y verificar que
+1. **Merges por orden** (merge-commit, AGENTS.md §5.9): #22 primero (re-reparto post-#39,
+   §2.2a) → #26 → #21 → #23 → #25 → #20 → #41 → #42 → #43. Merge shas en
+   `docs/INFORME_RECONCILIACION.md` §2.2 e `docs/REGISTRO.md`.
+2. **Conflictos de REGISTRO**: TODAS las entradas conservadas en cada merge (convención
+   #15/#16/#18) — verificado marcadores 0 en cada resolución.
+3. **versionCode**: UN bump 40 → 41 tras los merges (la orden §2.3 fija 40→41, no
+   uno por merge) + marcadores `build-state` en los 4 documentos vivos + claims
+   sincronizados, en el MISMO commit (`beafcf272`, Regla 1 del checker).
+4. **Verificado tras el push**: doble verde en `1888789b4` («Build & Test» `46502031491` +
+   «Build APK» `46502031689`, Determinism en main success = IDENTICAL), release
+   **`v0.21.3-fork.41`** publicada (triple sha256 3/3), `check_docs_consistency.py
+   --check` SIN ERRORES (marcador `open-issues` = **9** filas abiertas). Un incidente en
+   el camino, con causa raíz y fix: primer push del lote rojo por la colisión #20↔#39
+   (FQN viejo de `DomainOverrideRule`) → fix directo `1888789` → verde.
+5. **Pendiente del usuario al cierre**: rotar el token de la sesión (alcance ampliado:
+   admin del repo + creación de repos privados) y verificar que
    `scripts/check_ci_estado.py` funciona con el nuevo; el token nunca va a disco del
    repo. El bundle `mihonfix-precorrective-20261130.bundle`, el espejo privado
    `kayb28/mihonfix-backup-precorrective` y el tag `pre-corrective-20261130` NO se
@@ -292,4 +291,4 @@ tabla abajo). Es el estado rojo esperado antes de los commits verdes.
 
 
 <!-- build-state: versionCode=41 versionName=0.21.3 applicationId=app.mihonfix -->
-<!-- open-issues: 10 -->
+<!-- open-issues: 9 -->
