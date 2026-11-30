@@ -45,6 +45,19 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 - **Job «Build Unminified APK (No R8)» acotado a `main` o a `workflow_dispatch` con el input nuevo `upload_unminified`:** su artefacto `NO-INSTALAR-` es ayuda de depuración con la mitad del coste de almacenamiento por push y en ramas de PR casi nadie lo descarga. Conserva `always()`: si la build release falla en `main`, la unminified sigue compilándose como ayuda de diagnóstico.
 - **Ajuste D (CHAT_EQUIPO.md / PROMPT 14-A):** «Build Release APK» y «Build Unminified APK» ahora dependen de «Spotless & Unit Tests» (`needs: checks` + `if: checks.result == 'success' || 'skipped'`) — una run con tests rojos no compila APKs ni publica `INSTALAR-<sha>` (antes existían artefactos instalables de commits rojos: la basura que reportó el usuario). El escape de `workflow_dispatch` con `skip_tests` sigue construyendo. Los jobs de extensiones quedan fuera por la restricción del encargo («no tocar los jobs de extensiones ni su detección»).
 
+## [Mihon Fix — T-15.7: release por merge (GitHub Release con APK + BUILD-INFO)] - 2026-11-29
+
+> Rama `infra/t15-7-release-per-merge` (integra por merge la rama de T-15.1: el job
+> necesita a «Verify Build Output» y su BUILD-INFO), PR abierto SIN MERGE. Encargo
+> PROMPT 15. `release.yml` de upstream REVISADO y descartado (guard de repositorio
+> `mihonapp/mihon` en cada job, secretos inexistentes, doble build) — decisión en
+> `docs/REGISTRO.md`. La release NO sustituye al bloque 📲.
+
+### Added
+- **Job «Publish GitHub Release» (`build_apk.yml`, `needs: [Build Release APK, Verify Build Output]`):** en cada push a `main` (y en el canal de pruebas `release/test`) publica una GitHub Release permanente con el APK arm64 firmado y el `BUILD-INFO.txt` de T-15.1, sin segunda compilación — reutiliza los artefactos de la MISMA run, y el cuerpo de la release se arma DESDE BUILD-INFO (package, versionName, versionCode, sha256, size, certSha256): el sha256 del cuerpo es por construcción el que la CI ya verificó. `permissions: contents: write` solo a nivel de job (el workflow sigue en `contents: read`).
+- **Etiquetado `v0.21.3-fork.<versionCode>`** (hoy `v0.21.3-fork.40`): el versionCode es la identidad monotónica del entregable (AGENTS.md §7.3), autodocumentada frente al bloque 📲 y sin colisión con el histórico `v0.21.3-fork.1`. En `release/test` el tag lleva sufijo `-test` y la release se marca prerelease (canal de pruebas permanente: «TEST»).
+- **Efecto colarial conocido:** `update_website.yml` se dispara al publicar/editar/borrar una release y falla en el fork (sin `MIHON_BOT_TOKEN`) — ya documentado el 2026-11-19, sin impacto en el APK.
+
 ## [Mihon Fix — P7: motor web secundario, gatillo «todos los fallos» (W1–W5)] - 2026-11-27
 
 > Rama `feat/p7-webview-fallback-all-failures`, PR abierto SIN MERGE (puerta: validación en

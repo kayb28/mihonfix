@@ -181,6 +181,14 @@ No verificado o pendiente:
    `docs/REGISTRO.md` certifica. Escribir solo al final, con firma
    `[autor | fecha UTC | tarea]` y máximo 5 líneas.
 
+   Desde T-15.7 (2026-11-29) cada push a `main` publica además una **GitHub Release**
+   permanente con el APK arm64 firmado y el `BUILD-INFO.txt` (job «Publish GitHub
+   Release»), etiquetada `v0.21.3-fork.<versionCode>` — el archivo que no caduca (los
+   artefactos de Actions expiran a 30 días). La release NO sustituye al bloque 📲: el
+   bloque sigue mandando qué instalar; la release es el archivo permanente con el sha256
+   verificado por la CI. El canal de pruebas es la rama `release/test` (tag `-test`,
+   prerelease).
+
 ## 6. Operativa del entorno del agente
 
 - `gh` no está instalado: push con token y PR/checks vía API REST (scripts de

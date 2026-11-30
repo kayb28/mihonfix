@@ -468,3 +468,85 @@ jobs:
           path: |
             extension-emperorscan/build/outputs/apk/release/*.apk
           retention-days: 30
+
+  # T-15.7 (PROMPT 15): a permanent, installable artifact per merge to main — a GitHub
+  # Release with the signed arm64 APK and the BUILD-INFO of T-15.1, so the installable
+  # build no longer depends on the 30-day expiry of Actions artifacts. It reuses THIS
+  # run's artifacts (the APK that Verify Build Output just verified — no second build)
+  # and needs contents:write, granted at the JOB level only (the workflow stays
+  # contents:read). release/test is the standing test channel ("rama de prueba
+  # primero": there the tag gets a -test suffix and the release is marked prerelease).
+  # The release does NOT replace the 📲 block (AGENTS.md §5.4): it is the permanent
+  # archive; the block keeps telling which build to install.
+  publish_release:
+    name: Publish GitHub Release
+    runs-on: ubuntu-latest
+    needs: [build_release, verify_build_output]
+    if: >-
+      github.ref == 'refs/heads/main' ||
+      github.ref == 'refs/heads/release/test'
+    permissions:
+      contents: write
+    steps:
+      - name: Download installable APK
+        uses: actions/download-artifact@v4
+        with:
+          name: INSTALAR-${{ github.sha }}
+
+      - name: Download BUILD-INFO
+        uses: actions/download-artifact@v4
+        with:
+          name: BUILD-INFO-${{ github.sha }}
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Identity comes from BUILD-INFO.txt (T-15.1's verified data — nothing typed by hand);
+          # the sha256 in the body is by construction the one Verify Build Output computed.
+          VERSION_NAME="$(grep -E '^versionName=' BUILD-INFO.txt | cut -d= -f2)"
+          VERSION_CODE="$(grep -E '^versionCode=' BUILD-INFO.txt | cut -d= -f2)"
+          SHA="$(grep -E '^sha256=' BUILD-INFO.txt | cut -d= -f2)"
+          SIZE="$(grep -E '^size=' BUILD-INFO.txt | cut -d= -f2)"
+          CERT="$(grep -E '^certSha256=' BUILD-INFO.txt | cut -d= -f2)"
+          # T-16.3 (PROMPT 16): attach EXACTLY the installable arm64 APK under its
+          # convention name plus BUILD-INFO.txt — never the raw-AGP-named sibling ABIs
+          # that the INSTALAR-<sha> artifact also carries. The convention name is not
+          # retyped here: Verify Build Output already wrote it into BUILD-INFO.txt
+          # (apk= field), so the asset name is the verified one by construction.
+          APK="$(grep -E '^apk=' BUILD-INFO.txt | cut -d= -f2)"
+          test -f "$APK" || { echo "::error::arm64 APK '$APK' (from BUILD-INFO) not found among downloaded artifacts"; ls -1; exit 1; }
+          NAME="v${VERSION_NAME}-fork.${VERSION_CODE}"
+          PRERELEASE=""
+          if [ "${GITHUB_REF_NAME}" = "release/test" ]; then
+            NAME="${NAME}-test"
+            PRERELEASE="--prerelease"
+          fi
+          {
+            echo "MihonFix release per merge (T-15.7)."
+            echo ""
+            echo "- package: $(grep -E '^package=' BUILD-INFO.txt | cut -d= -f2)"
+            echo "- versionName: ${VERSION_NAME} · versionCode: ${VERSION_CODE}"
+            echo "- commit: ${GITHUB_SHA}"
+            echo "- APK: ${APK}"
+            echo "- sha256: \`${SHA}\`"
+            echo "- size: ${SIZE} B"
+            echo "- certSha256: \`${CERT}\` (ESTABLE — instala encima)"
+          } > notes.md
+          # Idempotency (T-16.3): the tag is derived from versionCode, which stays
+          # frozen at 40 across many merges to main. The FIRST main push after this
+          # job lands creates v0.21.3-fork.40; every later push of the same
+          # versionCode would fail "release already exists" and turn main red.
+          # Guard: if the release already exists, skip creation with a clear note.
+          # The installable build of each merge keeps living in its INSTALAR-<sha>
+          # artifact (AGENTS.md §5.4); bumping versionCode is what starts a new
+          # release (documented in docs/PROBLEMAS.md).
+          if gh release view "$NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $NAME already exists (versionCode frozen) — skipping publish; this merge's installable APK stays in artifact INSTALAR-${GITHUB_SHA}."
+            exit 0
+          fi
+          # --repo: this job has no checkout step, so gh cannot resolve the repository
+          # from a git context — pass it explicitly (fix for the release/test failure).
+          gh release create "$NAME" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "MihonFix $NAME" --notes-file notes.md $PRERELEASE "$APK" BUILD-INFO.txt
