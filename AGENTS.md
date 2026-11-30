@@ -229,6 +229,15 @@ No verificado o pendiente:
    contra lo declarado en su mensaje queda descartado por coste/beneficio: exigiría
    parsear mensajes de commit y tocar `.github/workflows/*` (superficie sensible).
 
+8. **Formato de las entradas futuras del CHANGELOG (correctivo I14, 2026-11-30):** toda
+   entrada nueva del fork lleva encabezado de nivel 2 con el patrón
+   `## [Mihon Fix — <tarea>: <resumen corto>] - <YYYY-MM-DD>` y se añade al INICIO de la
+   zona del fork (tras la cabecera `# Changelog` y sus bullets), nunca al final tras
+   los enlaces de upstream ni con niveles dispares (`#`/`###`). Las entradas pasadas no
+   se reescriben (append-only): el desorden histórico (encabezados «build X» /
+   «CONSOLIDACIÓN PROMPT 16-C» / una entrada P7 duplicada en niveles dispares, la zona
+   del rename al final del archivo) queda como historia fechada.
+
 ## 6. Operativa del entorno del agente
 
 - `gh` no está instalado: push con token y PR/checks vía API REST (scripts de
