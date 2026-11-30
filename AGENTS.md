@@ -218,6 +218,17 @@ No verificado o pendiente:
    verificado por la CI. El canal de pruebas es la rama `release/test` (tag `-test`,
    prerelease).
 
+7. **Árbol limpio antes de cada commit (correctivo I8, 2026-11-30):** antes de commitear,
+   `git status` limpio (nada ajeno al cambio en curso) y `git diff --name-only` (staged
+   y unstaged) contra los archivos que declara el mensaje del commit — un commit no
+   arrastra cambios de otro encargo (histórico de arrastres: el informe T-REB colado en
+   `fix/fallo-e-textura` y retirado en `3dda04b10`; el wiring T-E colado en
+   `feat/p8-domain-override` y retirado en `0553e9a4e`; un `*/` de KDoc duplicado que
+   corrigieron `7aa0a8200` y `4163e7da8`, uno por PR). Lo ajeno se separa en commit
+   propio o en stash antes de commitear. Un check de CI que compare el diff del commit
+   contra lo declarado en su mensaje queda descartado por coste/beneficio: exigiría
+   parsear mensajes de commit y tocar `.github/workflows/*` (superficie sensible).
+
 ## 6. Operativa del entorno del agente
 
 - `gh` no está instalado: push con token y PR/checks vía API REST (scripts de
