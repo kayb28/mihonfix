@@ -1,5 +1,10 @@
 # CHAT_EQUIPO.md — chat compartido del equipo (GLM · OFFLINE · MIMO · USUARIO)
 
+> **ROL (compactación documental, orden del usuario 2026-12-02):** SOLO coordinación del
+> equipo — sin datos duros de build (shas, run ids, versiones): para eso están
+> `docs/REGISTRO.md` (certifica) y `docs/ESTADO.md`.
+
+
 > Fichero compartido de COORDINACIÓN. El que CERTIFICA es `docs/REGISTRO.md` (fechas,
 > builds, firmas, sha256, run ids): aquí no se duplican datos, se citan tareas por su
 > nombre (T-15.1, T-C, T-D, PROMPT 13...).

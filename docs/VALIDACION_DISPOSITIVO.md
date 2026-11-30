@@ -1,5 +1,11 @@
 # VALIDACIÓN EN DISPOSITIVO — T6 (máquina de estados de página)
 
+> **ROL (compactación documental, orden del usuario 2026-12-02):** checklist ACTIVA de
+> ejecución en dispositivo — la excepción funcional del modelo (es una lista de
+> ejecución, no un registro): se mantiene viva. Las rondas ejecutadas son historia
+> (append); los resultados viven en `docs/REGISTRO.md` y las filas en `docs/PROBLEMAS.md`.
+
+
 **Build:** `MihonFix-0.21.3-build-c2de25f-arm64.apk` · sha256 `1428beb316184ea7e559705471a0f17e52219d71732b8750bcd7b1defda2cf43` · firma estable verificada (cert SHA-256 `DE7889F3…D1296AD0` — instala ENCIMA, sin desinstalar)
 **Encargo:** T6a cableado de `ViewerPageStateMachine` · **CI verde:** run 45647679860 (15:39 UTC) en `feat/t6-page-state-machine-wiring` (`c2de25f`, 197 tests) — rama sin mergear a `main` hasta checklist aprobada
 **Estado del agente:** **ESPERANDO VALIDACIÓN EN DISPOSITIVO** — el cierre de T6 lo firma el usuario con esta checklist. La CI verde NO sustituye al dispositivo.

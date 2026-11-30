@@ -1,5 +1,10 @@
 # Historia consolidada — MihonFix (fork kayb28/mihonfix)
 
+> **ROL (compactación documental, orden del usuario 2026-12-02):** narrativa consolidada —
+> SOLO se toca en consolidaciones mayores, nunca por evento. El diario operativo es
+> `docs/REGISTRO.md`; el estado vigente, `docs/ESTADO.md`.
+
+
 <!-- build-state: versionCode=41 versionName=0.21.3 applicationId=app.mihonfix -->
 
 > Última actualización: **2026-11-27 14:48 UTC** (build consolidada `2f4e0b8dc`, versionCode 41 tras el bump del 2026-12-02; revisión de coherencia 2026-11-29) · Compilada a partir del histórico de git (151 commits propios + consolidación v4), `docs/REGISTRO.md`, `docs/TRASPASO.md`, `CHANGELOG.md` y los manifiestos de trabajo.
