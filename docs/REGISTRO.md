@@ -209,7 +209,7 @@ _2026-11-11: 11 runs, 8 exitosas._
 
 | Hora (UTC) | Rama | Commit | Resultado | Contenido |
 |---|---|---|---|---|
-| 11:32 | `feature/webgpu-clean` | `85b1900b8` | ⏹ cancelled | docs: revision del upstream 09/11 - sin release nueva, features portables a demanda |
+| 11:32 | `feature/webgpu-clean` | `85b1900b8` | ✅ success | docs: revision del upstream 09/11 - sin release nueva, features portables a demanda |
 | 11:36 | `feature/webgpu-clean` | `14ec98072` | ✅ success | docs: revision de issues upstream 09/11 - #4240 e-ink ripple no aplica al fork |
 
 _2026-11-10: 2 runs, 1 exitosas._
@@ -457,7 +457,7 @@ _2026-10-29: 3 runs, 3 exitosas._
 
 - **02:46 — tercer intento de publicación con el token nuevo del usuario: 403 otra vez.** El token fine-grained recién entregado vuelve a ser de solo lectura efectiva: la API reporta `push: true` / `admin: true` (eso refleja el rol de dueño del repo, no el permiso del token), pero la prueba controlada — push de una ref temporal SIN commits nuevos y SIN cambios de workflow — devuelve 403 «Permission to kayb28/mihonfix.git denied to kayb28». Lecturas OK: Actions y Contents 200. Remoto intacto (feature `0ecb90ffa`, main `5d95ba550`); el lote local de 10 commits sigue esperando. **Lo que falta configurar en el token (fine-grained, github_pat_…): Permissions → Repository permissions → «Contents: Read and write» (es lo que gobierna el push) y «Workflows: Read and write» (nuestros commits tocan `.github/workflows/build_apk.yml`)**; Actions: Read-only basta para vigilar la CI. Alternativa simple: token clásico con scopes `repo` + `workflow`. `sin build` · Estado: **resuelto a las 02:48** — el usuario generó un token clásico con `repo`+`workflow` y la publicación salió (ver entrada 02:56).
 
-- **02:30 — fix(repair/migration): los títulos ya migrados dejan de aparecer en el reparador y en errores de actualización (`3ba9da5cc`).** Motivo: queja del usuario — «los títulos con errores se quedaban allí sin importar si actualizaba la biblioteca, apareciendo incluso títulos que ya había migrado». Auditoría del flujo: la sincronización reactiva de `d650a1ad3` cubre los títulos que sanan (actualización con éxito limpia el error y el reparador los quita en vivo), pero quedaba un caso descubierto — **migrar por fuera del reparador** (búsqueda global → migrar o la lista de migración): `MigrateMangaUseCase` no tocaba el almacén de errores, así que el error BROKEN_LINK del manga viejo persistía hasta la siguiente pasada completa de biblioteca, y tanto el reparador (`RepairLinksViewModel.startSimulation`) como la pantalla de errores (`UpdateErrorsViewModel`) listaban títulos sin comprobar que sigan en la biblioteca. Triple arreglo: (1) `MigrateMangaUseCase` limpia el error del manga viejo al migrar con reemplazo (cubre todas las vías de migración de una vez); (2) `startSimulation` filtra `favorite`, un error persistido de un manga fuera de la biblioteca jamás se muestra como candidato; (3) `UpdateErrorsViewModel` mismo filtro para la pantalla de errores. Con `replace = false` el error se conserva a propósito (el título sigue en biblioteca y su enlace sigue roto). `sin build` — **pendiente publicar** (push bloqueado por token) · Estado: pendiente CI verde + confirmar del usuario.
+- **02:30 — fix(repair/migration): los títulos ya migrados dejan de aparecer en el reparador y en errores de actualización (`3ba9da5cc`).** Motivo: queja del usuario — «los títulos con errores se quedaban allí sin importar si actualizaba la biblioteca, apareciendo incluso títulos que ya había migrado». Auditoría del flujo: la sincronización reactiva de `d650a1ad3` cubre los títulos que sanan (actualización con éxito limpia el error y el reparador los quita en vivo), pero quedaba un caso descubierto — **migrar por fuera del reparador** (búsqueda global → migrar o la lista de migración): `MigrateMangaUseCase` no tocaba el almacén de errores, así que el error BROKEN_LINK del manga viejo persistía hasta la siguiente pasada completa de biblioteca, y tanto el reparador (`RepairLinksViewModel.startSimulation`) como la pantalla de errores (`UpdateErrorsViewModel`) listaban títulos sin comprobar que sigan en biblioteca. Triple arreglo: (1) `MigrateMangaUseCase` limpia el error del manga viejo al migrar con reemplazo (cubre todas las vías de migración de una vez); (2) `startSimulation` filtra `favorite`, un error persistido de un manga fuera de la biblioteca jamás se muestra como candidato; (3) `UpdateErrorsViewModel` mismo filtro para la pantalla de errores. Con `replace = false` el error se conserva a propósito (el título sigue en biblioteca y su enlace sigue roto). `sin build` — **pendiente publicar** (push bloqueado por token) · Estado: pendiente CI verde + confirmar del usuario.
   - **02:37 — verificación forense (pickaxe en todas las ramas) a petición del usuario**: ningún agente había resuelto antes el caso «migrado por fuera del reparador». `removeErrorsForManga` solo existía en `UpdateMangaFromRemote` (éxito de actualización, `d650a1ad3`) y en la migración hecha desde el propio reparador (`d650a1ad3`/puertos anteriores); ningún commit anterior tocó `MigrateMangaUseCase` para limpiar errores, y ningún commit anterior metió filtro `favorite` en el reparador ni en la pantalla de errores — `3ba9da5cc` es el primero. Lo que el usuario recordaba como resuelto es la mitad sí cubierta: títulos sanados salen en vivo (sincronización `d650a1ad3`, en su build instalada) y los falsos «enlaces rotos» se redujeron con la confirmación por racha (`8a9d518c4`). El commit `888a63116` del agente paralelo («errores no silenciados») era señales tipadas y no tragarse excepciones — sin relación con migrados, y su arquitectura se descartó en el merge.
 
 - **02:12 — auditoría del mecanismo anti-errores-de-ráfaga + fix(library): propagar cancelación en la pasada principal (`13d6ba998`).** Motivo: el usuario aportó como referencia la especificación que la sesión paralela usó para los reintentos (`code(1).txt`), para verificar —no dar por bueno— que el mecanismo cubre su caso: en la actualización masiva marcan errores que en la individual se actualizan sin problemas. Verificación archivo por archivo, todo en orden: (1) `LibraryUpdateWorker` reintenta transitorios (3 intentos, 8 s si 429, 3 s·n el resto), relanza `CancellationException` en `updateManga`, 404/410 entra como TEMPORARY (BROKEN_LINK solo por fuente desinstalada o racha ≥ 3 en el almacén); (2) `UpdateErrorStore` tiene `brokenLinkStreak` persistido (default 0, compatible con ficheros viejos), `mergeWithPrevious` en `setErrors`/`replaceForManga`, `retainErrors` para lo no intentado y guardado atómico; (3) `UpdateMangaFromRemote` limpia los errores del título tras CUALQUIER actualización remota con éxito (masiva incluida); (4) `RepairLinksViewModel` se sincroniza en vivo con `errorsFlow` filtrando solo BROKEN_LINK, con guards de estado. Trazado del flujo con el log real del usuario (MangaOni 502/526/522, Shadow Manga 429, LeerCapitulo timeout): todos son reintentables en calma, así que solo los títulos que fallen en la pasada principal (3 intentos) Y en la calma (2 intentos, ritmo individual, 500 ms, presupuesto 20 min/fuente) acaban en el log; los recuperados desaparecen y ni siquiera disparan la notificación de errores. Brecha encontrada y corregida: el catch de la pasada principal tragaba `CancellationException` (a diferencia de la calma, que la relanza) y en el rincón de cancelación sobre el último título de la última fuente podía persistirse una fila de error espuria — ahora se relanza y `doWork` la trata como éxito sin escribir el almacén. `sin build` — **pendiente publicar** (push bloqueado por token) · Estado: pendiente CI verde + confirmar del usuario.
@@ -469,7 +469,7 @@ _2026-10-29: 3 runs, 3 exitosas._
 - **~00:50 — intento de abrir el PR `feature/webgpu-clean` → `main` (encargo heredado del agente anterior).** El token PAT fine-grained del repo no tiene permiso «Pull requests: write» (403 al crear). El build de referencia está verde (`d650a1ad3`, run 43126235497) y no se tocó `main`. Texto del PR preparado y entregado por el chat; el PR queda pendiente de creación manual (compare en GitHub) o de ampliar el permiso del token. `sin build` · Estado: **pendiente** — el usuario abre el PR o renueva el token.
 - **00:58 — segundo intento de PR con el token renovado por el usuario: 403 otra vez.** El bloque de permisos de la API reportaba admin/push, pero el token sigue sin el permiso «Pull requests: read and write» efectivo. El PR deja de ser necesario: la reconciliación se ejecuta por git directo según el plan ya anotado. `sin build` · Estado: cerrado (innecesario tras el merge).
 - **01:00 — reconciliación de ramas ejecutada: merge `main` → `feature/webgpu-clean` (`eae7fe6a2`).** Motivo: cerrar la divergencia del 11/11 por el plan anotado — base feature (línea probada) y portar de main solo lo extra. Resolución de los 5 conflictos: se conservó feature en los 5 (workflow CI con firma estable y gating de extensiones — main ya aportaba acciones pineadas/triggers en la zona común; acumulador + confirmación 404/410 de `UpdateErrorStore`; resolvedor secundario con `syncItemsWithErrors`/`migrateOne`). De main se descartaron las señales tipadas del reparador (arquitectura paralela sin sincronía con el almacén de errores) y su `addErrors` (patrón acumulador que causó el bug 100+50=150); se conservaron las señales de autor/géneros de `TitleMatcher` como parámetros opcionales al final (default null, sin efecto en las llamadas actuales — requirió reordenar la firma que el auto-merge había dejado incompatible con los llamadores de 3 argumentos). **Build `eae7fe6a2`** · Estado: **sin build — commit listo en local, publicación bloqueada por el token** (ver entrada siguiente). Funcionalmente equivalente a `d650a1ad3` (no cambia comportamiento, solo concilia historiales).
-- **01:05 — intento de publicar: push denegado (403) en feature y en main.** El token tampoco tiene «Contents: read and write»: probado con la creación de una ref temporal sin commits nuevos ni cambios de workflow — 403 «Permission to kayb28/mihonfix.git denied to kayb28». El remoto quedó intacto (feature en `0ecb90ffa`, main en `5d95ba550`); el merge `eae7fe6a2` y su registro esperan en local. Para publicar hace falta un token con **Contents: read and write** + **Workflows: read and write** (los commits de firma estable tocan CI); «Pull requests: read and write» solo si aún se quiere el PR. Alternativa clásica: PAT con scopes `repo` + `workflow`. `sin build` · Estado: **bloqueado por token** — pendiente renovación.
+- **01:05 — intento de publicar: push denegado (403) en feature y en main.** El token tampoco tiene «Contents: read and write»: probado con la creación de una ref temporal sin commits nuevos ni cambios de workflow — 403 «Permission to kayb28/mihonfix.git denied to kayb28». El remoto quedó intacto (feature en `0ecb90ffa`, main en `5d95ba550`); el merge `eae7fe6a2` y su registro esperan en local. Para publicar hace falta un token con **Contents: read and write** + **Workflows: read and write** (los commits de firma estable tocan CI); «Pull requests: read and write» solo si aún se quiere el PR. Alternativa clásica: PAT con scopes `repo` + `workflow`. `sin build` · Estado: **bloqueado por token** — pendiente de renovación.
 - **01:30 — fix(library): mecanismo anti-errores-de-ráfaga en la actualización masiva (`0cfd8b194`).** Motivo: el log que trajo el usuario (310 «errores»: MangaOni 236×502 + 65×526 + 6×522, Shadow Manga 2×429, LeerCapitulo 1×timeout) es exactamente el caso pendiente — en la pasada masiva marcan error y en la individual se actualizan sin problemas. Diagnóstico: los 502/522/526 son episodios del origen tras Cloudflare (no bloqueos al cliente; por eso el motor web de respaldo no interviene — su gatillo es 403/503) y los reintentos de `d650a1ad3` ocurrían dentro del calor de la ráfaga (3 intentos, esperas de 3-9 s). Mecanismo nuevo en `LibraryUpdateWorker`: pacing suave (250 ms) en colas grandes, corte de cola al detectar origen caído (3 fallos 5xx consecutivos), **segunda pasada en calma** (secuencial por fuente, pausa 500 ms, 2 intentos con 8 s entre ellos, presupuesto de 20 min por fuente) — solo lo que también falle en calma se registra como error — y conservación del error previo en lo no intentado (`retainErrors` en `UpdateErrorStore`). `sin build` — **pendiente publicar** (push bloqueado por token) · Estado: pendiente CI verde + confirmar del usuario.
 
 ## 2026-11-11
@@ -484,7 +484,7 @@ _2026-10-29: 3 runs, 3 exitosas._
 
 ## 2026-11-10
 
-- **11:30 — auditorías upstream (docs).** Sin release nueva (v0.21.3 sigue siendo la última); PR #4226 (crop-instead-of-zoom) portable a demanda; issue #4240 (e-ink ripple) no aplica. Regla fijada: **no rebasar hasta v0.21.4** (refactor del lector #4191–4193 en vuelo). `sin build` · Estado: —
+- **11:30 — auditorías upstream (docs).** Sin release nueva (v0.21.3 sigue siendo la última); PR #4226 (crop-instead-of-zoom) portable a demanda; issue #4240 (e-ink ripple) no aplica. Regla fijada: **no rebasar hasta v0.21.4** (refactor del lector #4191–#4193 en vuelo). `sin build` · Estado: —
 
 ## 2026-11-06
 
@@ -503,7 +503,7 @@ _2026-10-29: 3 runs, 3 exitosas._
 
 - **Confirmaciones pendientes** (antigüedad primero): reanudación del visor continuo (`a523759`, 06/11) · acumulador de errores de actualización (`a9bbaa7`, 11/11) · resolvedor secundario (`e3ef56c`, 11/11) · motor web de respaldo (`85ffc0d0`, 11/11) · reintentos/enlaces rotos y reparador sincronizado (`d650a1ad3`, 12/11) · pasada en calma + migrados limpios (`d324ddbf`, 12/11) · migración masiva opt-in de no exactas (`519c7b43`, 12/11).
 - **Token**: el clásico en uso tiene scopes `repo`+`workflow` (push OK). Al acabar el ciclo, el usuario puede revocarlo — pasó por el chat.
-- **No rebasar** contra upstream hasta v0.21.4 (refactor del lector #4191–4193 en vuelo). PR #4226 portable a demanda. Al publicar cambios futuros, opcionalmente repetir el fast-forward de `main` (hoy es ancestro directo: un FF siempre posible).
+- **No rebasar** contra upstream hasta v0.21.4 (refactor del lector #4191–#4193 en vuelo). PR #4226 portable a demanda. Al publicar cambios futuros, opcionalmente repetir el fast-forward de `main` (hoy es ancestro directo: un FF siempre posible).
 
 ## 2026-11-24
 
@@ -1030,3 +1030,76 @@ Cierre de la duda 403: qué vía escribió cada fichero de workflows y cuándo (
 | 21:0x–21:1x | `build_apk.yml` — T-16.3 assets exactos + guard idempotente (`4024970`, `936a23c`) | Token clásico del usuario (git push https) | **OK** |
 
 **Causa raíz (conocida):** la App/integración del agente tiene permiso de escritura sobre Contents (push git normal) pero NO sobre «Workflows» — y GitHub exige ese permiso para escribir `.github/workflows/*` **por la API de contents/trees**. El push git puro con la URL del token clásico no pasa por esa puerta. La evidencia del contraste está en la propia cronología: los pushes git de 02:29 y 06:42 (T-15.1/T-15.3, integración) pasaron SIN tocar token; los intentos por API de T-15.6 (07:3x) rebotaron con 403; desde 16:1x todo fue de escritura con el token clásico. **Qué falta para que la integración no dependa del token:** permiso «Workflows» en la App (settings de la organización/instalación) — pendiente del usuario para futuras sesiones (ya anotado en el CHAT_EQUIPO). **sin build** (encargo documental).
+
+## 2026-11-29 (PROMPT 15 — T-15.3: no construir APKs en pushes solo-documentación)
+
+| Hora (UTC) | Rama | Commit | Resultado | Contenido |
+|---|---|---|---|---|
+| 06:42 | `infra/t15-3-no-apk-docs` | (este commit) | sin build | ci+docs: `build_apk.yml` — trigger `push` con `paths-ignore: ['**.md', 'docs/**']` (un push solo-docs no genera run: ni APKs de ~342 MB ni checks; un push mixto construye igual que hoy; `workflow_dispatch` no está afectado por los filtros y sigue construyendo). Job «Build Unminified APK (No R8)» acotado a `main` o `workflow_dispatch` + input nuevo `upload_unminified` (conserva `always()` para diagnóstico en main). **Ajuste D (CHAT_EQUIPO.md/PROMPT 14-A):** `Build Release APK` y `Build Unminified` dependen de «Spotless & Unit Tests» (`needs: checks` + `if: result success/skipped`) — run con tests rojos no compila APKs ni publica `INSTALAR-<sha>`. Decisión documentada en AGENTS.md §2 y CHANGELOG: «Spotless & Unit Tests» se filtra también. Jobs de extensiones intactos |
+
+**Motivo:** cada push de documentación generaba ~342 MB de artefactos (131 MB
+instalable + 211 MB unminified) que nadie instala — con 7-11 PRs abiertos, ruido y
+coste constantes. Los artefactos expiran a 30 días: su único valor era de auditoría
+inmediata, ya cubierta por el job «Verify Build Output» de T-15.1 para las builds
+instalables. Ajuste D: además, existían INSTALAR- de commits rojos (basura reportada
+por el usuario) — ahora los builds dependen de los checks verdes.
+
+**Decisión (el encargo pedía decidir y justificar qué hacer con «Spotless & Unit
+Tests»):** se filtra también. Justificación: (1) un push que solo toca `.md` no puede
+ensuciar el árbol de código — spotless existe para pillarlo en cambios de código, y
+cualquier `.kt/.kts/.py/.yml` sí dispara el workflow completo; (2) es la misma política
+que «Build & Test» aplica a los PRs desde upstream (`paths: '!**.md'`) — los PRs
+solo-docs ya no correan CI hoy; (3) mantener el job en pushes solo-docs exigiría un
+job secuencial de detección de rutas delante de cada check (retrasa el gate en TODOS
+los pushes) o un segundo workflow; (4) queda el escape de `workflow_dispatch` para
+forzar una verificación completa bajo demanda.
+
+**Estado:** rama lista; PR pendiente de apertura. Evidencia pendiente de run: push
+solo-`.md` en rama de prueba SIN run de «Build APK» + `workflow_dispatch` construyendo
+(se anotará al abrir el PR). Sin build instalable nueva (bloque 📲: «Ninguna»).
+
+## 2026-11-29 (PROMPT 15 — T-15.3: cierre con las evidencias de runs)
+
+| Hora (UTC) | Rama | Commit | Resultado | Contenido |
+|---|---|---|---|---|
+| 07:18 | `infra/t15-3-no-apk-docs` | (este commit) | sin build | docs: cierre de T-15.3 — PR #31 abierto a las 06:43 UTC; los 4 criterios de aceptación quedan verificados por API (runs citadas abajo). Este commit es un push solo-`.md` sobre la rama que YA lleva el workflow nuevo: si el paths-ignore funciona, no genera run de «Build APK» (auto-evidencia del criterio 1 sobre la propia rama de la tarea) |
+
+**Cierre de T-15.3 (2026-11-29, 07:18 UTC) — evidencia por API (runs citadas):**
+
+- **PR #31 abierto contra `main`** a las 06:43 UTC (un commit `c350e6507`). Sin merge —
+  a la espera de orden explícita del usuario.
+- **Criterio «push solo-`.md` sin run de Build APK» — VERIFICADO:** rama de evidencia
+  `evidence/t15-3-mdonly`, sha `241238212`. Check runs del sha consultados vía PR
+  borrador efímero **#33** (abierto 07:13 UTC solo para leerlos por API y cerrado al
+  verificar): el ÚNICO check del sha es «Build & Test App» (run 46236967503, arrancada
+  por el propio evento de abrir el PR) — **cero jobs de `build_apk.yml`** para ese sha:
+  el push solo-docs no generó run de «Build APK».
+- **Criterio «push con código sí construye» — VERIFICADO:** run **46234700124 success**
+  (push mixto yml+md de `c350e6507`, 06:42): «Spotless & Unit Tests» success
+  06:42→06:44, «Build Release APK» success 06:44→06:50 con subida del artefacto
+  `INSTALAR-c350e6507…`, extensiones construidas (la detección casó el propio cambio
+  del workflow — por diseño), «Detect extension changes» success. La Build & Test del
+  PR #31 (run 46234751698) también verde.
+- **Criterio «`workflow_dispatch` construye» — VERIFICADO:** run **46234856018
+  success** (dispatch manual sobre `infra/t15-3-no-apk-docs`, 06:50): «Spotless & Unit
+  Tests» success 06:50→06:53 y «Build Release APK» success 06:53→06:59 — la secuencia
+  demuestra además el gate de la Enmienda D (el build esperó a los checks verdes).
+  «Build Unminified APK (No R8)» SKIPPED (input `upload_unminified` en false por
+  defecto — solo bajo flag, como manda el encargo); extensiones skipped; «Detect
+  extension changes» success.
+- **Criterio «run roja sin artefactos nuevos» (Enmienda D) — VERIFICADO:** rama de
+  evidencia `evidence/t15-3-red-run`, commit `ab87b66c` (07:14:43) — fichero Kotlin
+  nuevo con formato ktlint inválido
+  (`app/src/main/java/eu/kanade/tachiyomi/evidence/T15_3RedRun.kt`, rojo provocado).
+  Run **46237093671**: «Spotless & Unit Tests» **failure** (07:14:47→07:15:45),
+  «Build Release APK» **skipped**, «Build Unminified APK (No R8)» **skipped**,
+  extensiones **skipped** — el job que subiría `INSTALAR-<sha>` nunca corrió: la run
+  roja no sube ningún artefacto. Check runs leídos vía PR borrador efímero **#34**
+  (abierto 07:15 UTC, cerrado tras verificar).
+- Las dos ramas de evidencia nuevas (`evidence/t15-3-mdonly`, `evidence/t15-3-red-run`)
+  quedan listas para el inventario de T-15.4 (borrar con `--include-evidence` cuando el
+  usuario apruebe; el rojo del 07:14 ya está documentado aquí).
+
+**Estado: T-15.3 CERRADA.** Fase 1 completa: T-15.1 (PR #29), T-15.2 (PR #30), T-15.3
+(PR #31) y T-15.4 (PR #32) entregados con CI verde, todos a la espera de la orden de
+merge del usuario. Sin build instalable nueva (bloque 📲: «Ninguna»).

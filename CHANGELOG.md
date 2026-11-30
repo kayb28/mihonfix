@@ -35,6 +35,16 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 ### Changed
 - `AGENTS.md` §7: la verificación pasa de «manual, antes de entregar» a «automática en CI».
 
+## [Mihon Fix — T-15.3: la CI no compila APKs en pushes solo-documentación] - 2026-11-29
+
+> Rama `infra/t15-3-no-apk-docs`, PR abierto SIN MERGE. Encargo PROMPT 15 (infraestructura del proceso). Sin build instalable nueva: es CI.
+
+### Changed
+- **`build_apk.yml` — trigger `push` con `paths-ignore: ['**.md', 'docs/**']`:** un push que solo toca documentación no dispara el workflow — antes generaba ~342 MB de artefactos (131 MB instalable + 211 MB unminified) que nadie instala. Un push mixto (código + docs) SÍ construye, con los mismos artefactos que hoy; `workflow_dispatch` SÍ construye siempre (los filtros de rutas no afectan al disparo manual).
+- **Decisión documentada — «Spotless & Unit Tests» también se filtra en pushes solo-docs** (AGENTS.md §2): un push que solo toca `.md` no puede ensuciar código; cualquier cambio de `.kt/.kts/.py/.yml` sí dispara el workflow completo; es la misma política que «Build & Test» aplica a los PRs desde upstream (`paths: '!**.md'`); y queda el escape de `workflow_dispatch`. La recomendación del encargo era mantenerlo siempre, pero mantenerlo exigiría un job de detección de rutas secuencial previo (la alternativa por-job retrasaría el check en cada push) para un caso que no puede romper código.
+- **Job «Build Unminified APK (No R8)» acotado a `main` o a `workflow_dispatch` con el input nuevo `upload_unminified`:** su artefacto `NO-INSTALAR-` es ayuda de depuración con la mitad del coste de almacenamiento por push y en ramas de PR casi nadie lo descarga. Conserva `always()`: si la build release falla en `main`, la unminified sigue compilándose como ayuda de diagnóstico.
+- **Ajuste D (CHAT_EQUIPO.md / PROMPT 14-A):** «Build Release APK» y «Build Unminified APK» ahora dependen de «Spotless & Unit Tests» (`needs: checks` + `if: checks.result == 'success' || 'skipped'`) — una run con tests rojos no compila APKs ni publica `INSTALAR-<sha>` (antes existían artefactos instalables de commits rojos: la basura que reportó el usuario). El escape de `workflow_dispatch` con `skip_tests` sigue construyendo. Los jobs de extensiones quedan fuera por la restricción del encargo («no tocar los jobs de extensiones ni su detección»).
+
 ## [Mihon Fix — P7: motor web secundario, gatillo «todos los fallos» (W1–W5)] - 2026-11-27
 
 > Rama `feat/p7-webview-fallback-all-failures`, PR abierto SIN MERGE (puerta: validación en

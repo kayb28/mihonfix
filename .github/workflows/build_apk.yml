@@ -4,6 +4,15 @@ on:
   push:
     branches:
       - '**'
+    # T-15.3 (PROMPT 15): un push que SOLO toca documentación no compila APKs: genera
+    # ~342 MB de artefactos (131 instalable + 211 unminified) que nadie instala y
+    # ruido de runs. La decisión cubre también al job «Spotless & Unit Tests» (justificada en
+    # AGENTS.md §2): un push solo-docs no puede ensuciar código — cualquier .kt/.kts sí
+    # dispara el workflow —, es la misma política que «Build & Test» aplica a los PRs
+    # (paths: '!**.md') desde upstream, y queda el escape de workflow_dispatch.
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
   workflow_dispatch:
     inputs:
       skip_tests:
@@ -13,6 +22,11 @@ on:
         type: boolean
       build_extensions:
         description: 'Build the extension APKs too (on push they only build when their code changes)'
+        required: false
+        default: false
+        type: boolean
+      upload_unminified:
+        description: 'Also build/upload the NO-INSTALAR- unminified APK on this branch (debugging aid; on main it always builds)'
         required: false
         default: false
         type: boolean
@@ -70,6 +84,17 @@ jobs:
   build_release:
     name: Build Release APK
     runs-on: ubuntu-latest
+    # Ajuste D (CHAT_EQUIPO.md, PROMPT 14-A): los artefactos SOLO se suben cuando los
+    # tests pasan en verde — una run con tests rojos no compila APK y no publica
+    # INSTALAR-<sha> (antes existían INSTALAR- de commits rojos: la basura que reportó
+    # el usuario). `skip_tests` en un dispatch manual cuenta como "skipped": el escape
+    # de disparo manual sigue construyendo.
+    needs: checks
+    if: >-
+      always() && (
+        needs.checks.result == 'success' ||
+        needs.checks.result == 'skipped'
+      )
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -221,7 +246,20 @@ jobs:
   build_unminified:
     name: Build Unminified APK (No R8)
     runs-on: ubuntu-latest
-    if: always()
+    # T-15.3 (PROMPT 15): debugging aid whose artifact is half the storage cost of every
+    # branch push and almost nobody downloads it. Builds only on main (the distribution
+    # branch) or on demand (workflow_dispatch input upload_unminified). `always()` kept:
+    # if the release build fails on main, the unminified one still builds for debugging.
+    # Ajuste D (CHAT_EQUIPO.md): igualmente solo con checks verdes o saltados explícitamente.
+    needs: checks
+    if: >-
+      always() && (
+        needs.checks.result == 'success' ||
+        needs.checks.result == 'skipped'
+      ) && (
+        github.ref == 'refs/heads/main' ||
+        (github.event_name == 'workflow_dispatch' && inputs.upload_unminified == true)
+      )
     steps:
       - name: Checkout
         uses: actions/checkout@v4
