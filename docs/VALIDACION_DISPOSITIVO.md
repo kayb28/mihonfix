@@ -109,3 +109,42 @@
 - Notas: ____________
 
 **Resultado global:** ☐ todo OK · ☐ hay fallos (números de punto) · Fecha: ______ · Build probada: sha256 terminación `…d6709b`
+
+---
+
+# RONDA 3 (pendiente) — rutas WebView del reparador: W1/W2/W4 (correctivo I1, 2026-11-30)
+
+**Build de esta ronda:** la consolidada vigente de `main` — `MihonFix-0.21.3-build-df543f9-20261130-0159-arm64.apk` (merge #39, artefacto `INSTALAR-df543f903…`, run 46338078873, sha256 terminación `…1a659835`, 35.252.254 bytes, cert `DE7889F3…D1296AD0` ESTABLE — instala ENCIMA, sin desinstalar). Incluye el PR #1 (rutas del fallback) y el PR #14 (P7, motor web secundario con gatillo «todos los fallos»), ambos mergeados.
+
+**Por qué esta ronda:** las dos filas F4 de `docs/PROBLEMAS.md` — «Reparador: rutas WebView sin validar en dispositivo» y «Reparador: pasada en calma sin validación en dispositivo» — solo cierran con prueba en el teléfono del usuario; el checklist original vivía en `docs/INFORME_MOTOR_WEB_REFORZADO.md` (rama P7) y se repliega aquí sobre la build vigente para ejecutarlo con el dedo, sin leer código. Sin el OK explícito del usuario sobre esta ronda, las filas siguen ABIERTAS (nada queda «verificado» por este documento).
+
+**Reglas antes de empezar:** instalar sin desinstalar la build anterior (misma firma; si el instalador pide desinstalar, NO continuar y anotarlo); cada punto se marca OK o FALLO con notas; un FALLO abre ciclo correctivo aparte — no se parchea sobre la marcha.
+
+## 1. W1 — gatillo ampliado del fallback WebView
+
+- [ ] Una fuente que devuelva **404, 429 o 520** en el primer intento muestra el toast «fallback WebView activo» (o la carga termina bien) — antes esos códigos ni probaban el WebView.
+- [ ] Una fuente **403/503** sigue reintentando por WebView igual que siempre (sin regresión en los códigos que ya disparaban).
+- Notas: ____________
+
+## 2. W2 — rama de excepción de red
+
+- [ ] Con una fuente caída (timeout de conexión): la app tarda el extra del intento WebView y LUEGO muestra el **error original** de red (el mismo mensaje de siempre, nunca uno nuevo).
+- Notas: ____________
+
+## 3. W4 — guardas (cooldown por host)
+
+- [ ] Tras un fallo del fallback en un host, las peticiones siguientes a ese host **NO** reintentan WebView durante el cooldown (~10 min): sin desfile de WebViews ni picos de batería.
+- [ ] El cooldown es configurable en Ajustes → Avanzado (minutos de enfriamiento del fallback WebView).
+- Notas: ____________
+
+## 4. Pasada en calma (actualización masiva con errores de ráfaga)
+
+- [ ] La pasada en calma reintenta transitorios con pacing (presupuesto 20 min/fuente) y **lo no intentado conserva su error** en el resumen; los conteos finales son coherentes (intentados = candidatos reales).
+- Notas: ____________
+
+## 5. Sin regresión
+
+- [ ] Fuentes sanas cargan igual que siempre (el fallback solo actúa tras fallo); la biblioteca y el progreso quedan intactos tras instalar encima.
+- Notas: ____________
+
+**Resultado global:** ☐ todo OK (→ se cierran las dos filas F4) · ☐ hay fallos (números de punto) · Fecha: ______ · Build probada: sha256 terminación `…1a659835`
