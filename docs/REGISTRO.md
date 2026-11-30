@@ -2,13 +2,17 @@
 
 Diario operativo de la rama `feature/webgpu-clean`: **todo** cambio queda anotado aquí, por pequeño que sea, con fecha y hora, motivo, build en la que se aplicó y si queda pendiente confirmar que el arreglo tuvo efecto.
 
+> **ROL (compactación documental, orden del usuario 2026-12-02):** este es el ÚNICO diario
+> operativo y la ÚNICA superficie donde pueden nacer datos duros de build (sha256, tamaño,
+> run ids, bloques 📲 de entrega). Todo lo demás enlaza; los INFORME_* están congelados.
+
 **Convenciones**
 
 - Fechas y horas en **UTC** — las que guardan git y GitHub CI, que son la fuente de la verdad. (Algunos títulos de commits docs antiguos llevan fechas de ciclo desalineadas; aquí manda GitHub.)
 - **Fechas de orden vs commit/CI (ratificación R3, orden del usuario firmada 2026-12-02 UTC, §1):** las fechas que firma el usuario en sus órdenes pueden diferir de las de commit/CI (reloj de sesión efímero); **aquí manda GitHub** — p. ej. los commits del 30/11 ejecutan órdenes firmadas 01–02/12.
 - **Build** = `MihonFix-0.21.3-build-<sha>-arm64.apk`, nombrada por el commit de código que la produjo. Desde `ef0ece3` se instala encima de la anterior sin desinstalar (firma estable).
 - **Estado** de cada entrada: `pendiente confirmar` → `confirmado` (se anota cuándo lo confirmó el usuario) → `superado por <build>`. `sin queja` = en uso sin reporte de fallo. `sin build` = cambio de docs/CI que no produce APK nuevo.
-- El detalle técnico extenso vive en `docs/TRASPASO.md`; el changelog formal por build, en `CHANGELOG.md`. Historial anterior al 06/11: `git log`.
+- El detalle técnico extenso vive en `docs/TRASPASO.md`; el changelog formal por build, en `CHANGELOG.md`. Historial anterior al 06/11: `git log`. **(Actualizado por la compactación 2026-12-02:** `docs/TRASPASO.md` es hoy un snapshot congelado; el detalle técnico extenso de todo lo posterior vive AQUÍ; `CHANGELOG.md` solo recibe entradas por release publicada.**)**
 
 ---
 
@@ -1703,3 +1707,4 @@ Encargo: reducir las superficies vivas donde nace el drift (de I1–I15, 14 fuer
 | (E-5) | docs/INFORME_*.md ×16 — nota «SNAPSHOT CONGELADO» en cabecera de cada informe: publicado una vez, no se actualiza; correcciones = nota fechada append o informe v2; novedades en REGISTRO |
 | (E-6) | docs/ ×7 no-INFORME (ADOPCIONES_UPSTREAM, ADR-001, CAMBIOS_FORK, POLITICA_MERGES, SOURCE_MANAGEMENT_RESEARCH, TRASPASO, WEBGPU_MIGRATION_PROGRESS) — nota «SNAPSHOT CONGELADO» (decisiones/investigación publicadas una vez) |
 | (E-7) | docs/HISTORIA.md + docs/CHAT_EQUIPO.md + docs/VALIDACION_DISPOSITIVO.md + README.md — notas de ROL: HISTORIA solo consolidaciones mayores; CHAT solo coordinación sin datos duros; VALIDACION checklist viva (excepción funcional); README portada (datos de build en REGISTRO/release) |
+| (E-8) | docs/REGISTRO.md — nota de ROL (único diario operativo y única cuna de datos duros de build) + convención actualizada: TRASPASO congelado, CHANGELOG solo-releases |
