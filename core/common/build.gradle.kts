@@ -21,6 +21,8 @@ kotlin {
 
 dependencies {
     implementation(projects.core.metro)
+    // T-15.10 pilot: the domain-override decisions live in :fork-core (pure JVM).
+    api(projects.forkCore)
     implementation(projects.i18n)
 
     api(libs.logcat)

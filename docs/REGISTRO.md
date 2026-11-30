@@ -1284,3 +1284,46 @@ instalable nueva (bloque 📲: «Ninguna»).
 **Inyección del SHA de la build (documentación exigida por el encargo):** `BuildConfig.COMMIT_SHA` / `BUILD_TIME` los genera `gradle/build-logic/src/main/kotlin/mihon/gradle/BuildInfo.kt` con `git rev-parse --short HEAD` / `git log -1 --format=%ct` en tiempo de configuración de Gradle (release: BUILD_TIME = tiempo del commit) — los inyecta `app/build.gradle.kts` vía `onVariants`. El sha corto (7) coincide por construcción con el que la CI usa en el nombre del artefacto (`SHORT_SHA="${STAMP:0:7}"`) y con el BUILD-INFO de T-15.1.
 
 **Checklist de dispositivo (pendiente):** 1) la sección aparece plegada en Acerca de y se despliega al tocar; 2) applicationId `app.mihonfix`, versión `0.21.3 · 40`, SHA de build = el del nombre del APK instalado; 3) cert = `DE7889F3…D1296AD0` (ESTABLE); 4) «Calcular sha256» progresa y completa; 5) la línea copiada coincide con el BUILD-INFO del run de la CI para el mismo commit (sha256 igual al de T-15.1); 6) botón COPIAR auto-calcula si falta el hash. **Estado:** rama lista; PR pendiente; CI pendiente (compilación no verificada en sandbox — CI decide). Sin build instalable nueva aún (bloque 📲: la build de la rama al mergear — pendiente).
+
+## 2026-11-29 (PROMPT 15 — T-15.10: ADR-001 + piloto fork-core/DomainOverride)
+
+| Hora (UTC) | Rama | Commit | Resultado | Contenido |
+|---|---|---|---|---|
+| ~16:5x | `infra/t15-10-fork-core-pilot` | (este commit) | pendiente CI | plan+piloto: `docs/ADR-001-aislamiento-fork-core.md` (decisión fork-core + 4 alternativas + datos medidos contra `e588e0435` + mapa de colisiones policies↔PRs #21–#26 — prueba a nivel de fichero de la Enmienda A + plan por fases). PILOTO: módulo `fork-core/` (Kotlin JVM puro, sin Android; única dependencia okhttp) con `DomainOverrideRule`+`DomainOverrideHelper` mudadas verbatim; el helper toma la búsqueda de reglas como función y NetworkHelper conecta el store con UNA línea (`DomainOverrideHelper(domainOverrideStore::targetFor)`). 9 tests de los 12 movidos a fork-core sin cambiar aserciones; los 2 de store (D1) quedan en core/common; el interceptor WebViewFetch/DomainOverride solo cambian el import |
+
+**Motivo:** encargo T-15.10 (PROMPT 15, fase 5): el diff del fork contra upstream (medido: 175 ficheros, 13 en core/common con 5 upstream-modificados) entremezcla decisiones del fork con ficheros de upstream — cada rebase anual reconcilia todo eso. El piloto muda UNA característica representativa (DomainOverride, una de las dos nombradas por el encargo) y mide el antes/después.
+
+**Conflicto conocido y documentado (ES el hallazgo):** esta rama modifica `DomainOverride.kt`, que el PR #22 (bugfix, abierto) también modifica — y el mapa completo del ADR muestra que TODAS las policies de T-15.5 están en ficheros de PRs de bugfix abiertos. La rama del piloto queda ABIERTA hasta que #22 se fusione (orden Enmienda A); la migración completa (T-15.5) hará rebase sobre cada post-merge. Cero cambios de comportamiento: el piloto no se mergea sin orden del usuario.
+
+**Medición antes → después:** ANTES (contra `e588e0435`, main): DomainOverride.kt = 136 líneas bajo `core/common` + DomainOverrideTest 190 + NetworkHelper +18 de cableado. DESPUÉS: se anota en el cierre al empujar la rama (compare API). Sin build instalable nueva (bloque 📲: la build de la rama al mergear — pendiente).
+
+
+**Cierre de T-15.10 con medición (compare API `e588e0435...infra/t15-10-fork-core-pilot`):**
+`DomainOverride.kt` bajo core/common 136 → **49 líneas**; `DomainOverrideTest.kt` 190 →
+**48** (D1 de store); `NetworkHelper.kt` +18 → **+21** (coste del cableado: 3 líneas);
+las decisiones (123 líneas) y sus tests (152) viven en `fork-core/` — árbol propio del
+fork, donde upstream nunca escribe; `core/common` baja de 2012 a **1788** líneas de diff.
+Huella de la característica bajo árbol de upstream: 344 → **118 líneas (−66 %)**.
+**Estado: T-15.10 ENTREGADA** (ADR + plan + piloto medido; migración completa = T-15.5,
+bloqueada por Enmienda A; esta rama no se mergea sin orden del usuario — colisión medida
+con #22). Pendiente: CI de la rama (compilación no verificada en sandbox).
+
+**Errata y fix de T-15.10 (16:2x UTC):** la run del piloto (46283227074) falló en fase de plugins: «Error resolving plugin [id: 'org.jetbrains.kotlin.jvm', version: '2.4.21'] — already on the classpath with an unknown version» — el alias del catálogo lleva versión y Kotlin YA está en el classpath del buildscript raíz (build-logic). Corregido: `id("org.jetbrains.kotlin.jvm")` sin versión. CI re-lanzada con este commit.
+
+**Errata y fix de T-15.10 (2.º, 16:3x UTC):** la re-run (46283813977) falló en `:fork-core:spotlessKotlinCheck` — «A dangling toplevel KDoc is not allowed» en `DomainOverride.kt:6`: el comentario-cabecera del piloto quedó descolgado (no pegado a la declaración). Convertido a comentarios `//`. (1.er fix: run 46283227074 — plugin kotlin.jvm con versión estando ya en el classpath.)
+
+**Errata y fix de T-15.10 (3.º, 16:3x UTC):** la 2.ª re-run (46284300186) falló en `:core:common:spotlessKotlinCheck` — los imports `fork.core.network.*` insertados in situ quedaron fuera de orden alfabético (NetworkHelper, WebViewFetchFallbackInterceptor, SourcesScreen). Reordenados a su posición correcta (entre `eu.kanade.*` y el grupo siguiente; java/kotlin al final — se verificó que AboutScreen vuelve a quedar byte-idéntico al original). (2.º fix: 46283813977 KDoc colgante; 1.º: 46283227074 plugin kotlin.jvm.)
+
+**Errata y fix de T-15.10 (4.º, 16:4x UTC):** la 3.ª re-run (46285057966) falló en ktlint `standard:filename`: al quedar el fichero con la única clase `DomainOverrideStore`, debe llamarse `DomainOverrideStore.kt` — renombrado (el contenido no cambia; la ruta sí: es parte de lo que el diff del piloto mide, coherente con la mudanza a fork-core).
+
+**Complemento del piloto (16:4x UTC):** los workflows de CI invocan `testDebugUnitTest` (nombre de tarea Android) — en un módulo JVM solo existe `test`. Registrado en `fork-core/build.gradle.kts` un alias `testDebugUnitTest` que depende de `test`, para que la MISMA invocación de CI ejecute los tests del módulo sin tocar workflows (criterio «:fork-core:test verde en CI»).
+
+**CIERRE de T-15.10 con evidencia (74d4353, DOBLE VERDE: Build & Test 46288281513 + Build APK 46288273364):** el piloto compila y sus tests corren en CI — `:fork-core:test` EJECUTADO (log de la run: «> Task :fork-core:test» + el alias `:fork-core:testDebugUnitTest` que conecta el módulo JVM con la invocación de CI existente). Camino a verde honesto (6 iteraciones, todas documentadas arriba): plugin kotlin.jvm por id sin versión (46283227074) → KDoc colgante (46283813977) → imports en orden (46284300186) → nombre de fichero DomainOverrideStore.kt (46285057966) → EOF + imports toHttpUrl/HttpUrl (46285645688/46286838237) → useJUnitPlatform (46287539308) → verde. **T-15.10 CERRADA** (ADR + plan + piloto medido y verde; migración completa = T-15.5, bloqueada por Enmienda A).
+
+## 2026-11-30 (PROMPT 16-C · merge de #39 — anotación de colisión futura con #22)
+
+| Hora (UTC) | Rama | Commit | Resultado | Contenido |
+|---|---|---|---|---|
+| 01:5x | `main` | (este merge) | pendiente CI | Merge PR #39 (T-15.10) por orden del usuario (PROMPT 16-C, T-16-C.2): el piloto fork-core entra en main con docs conservando AMBAS partes. **Nota exigida por el encargo:** DomainOverride.kt YA NO vive en `core/common` — vive en `fork-core/src/main/kotlin/fork/core/network/`. El PR #22 («P8 fixes», ABIERTO, INTOCABLE) todavía modifica `core/common/.../DomainOverride.kt` sobre el árbol viejo: cuando el usuario ordene su merge, #22 tocará un fichero que este merge dejó vacío/movido — **colisión futura #22 ↔ post-#39**: el merge de #22 tendrá que reubicar su diff del helper al nuevo módulo (o rebase de #22 previo). Dejarlo escrito aquí para que el mergeador de #22 no lo descubra en el conflicto. Cero cambio de comportamiento: verbatim move + import (9 tests sin aserciones cambiadas). |
+
+**Cierre previsto:** verde de main tras este push (runs citadas al cierre de la consolidación). **sin build** (nota documental del merge).

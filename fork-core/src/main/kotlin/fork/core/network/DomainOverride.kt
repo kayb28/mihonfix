@@ -1,49 +1,16 @@
-package eu.kanade.tachiyomi.network
+package fork.core.network
 
-import dev.zacsweers.metro.Inject
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import tachiyomi.core.common.preference.PreferenceStore
+import okhttp3.Request
 
-/**
- * D1: store of "from_host -> to_host" domain override rules (PROMPT 8), persisted through
- * PreferenceStore as a JSON map. Rules match by EXACT host, so each extension's site host
- * is naturally scoped per source — no source ID needs to enter the request chain.
- *
- * Persisted through PreferenceStore as a JSON map; nothing else touches the big engine.
- */
-class DomainOverrideStore @Inject constructor(
-    private val preferenceStore: PreferenceStore,
-) {
-
-    private val preferences = preferenceStore.getString("domain_override_rules", "{}")
-
-    private val json = Json { ignoreUnknownKeys = true }
-
-    /** All active rules, keyed by fromHost (lowercase). */
-    fun rules(): Map<String, String> = runCatching {
-        json.decodeFromString<Map<String, String>>(preferences.get())
-    }.getOrDefault(emptyMap())
-
-    /**
-     * Create or edit the rule for [rule.fromHost]. Hosts are stored lowercase so the
-     * exact match in [targetFor] is case-insensitive, like HttpUrl host normalization.
-     */
-    fun upsert(rule: DomainOverrideRule) {
-        val next = rules() + (rule.fromHost.lowercase() to rule.toHost.lowercase())
-        preferences.set(json.encodeToString(next))
-    }
-
-    /** Delete the rule for [fromHost] if present. */
-    fun delete(fromHost: String) {
-        val next = rules() - fromHost.lowercase()
-        preferences.set(json.encodeToString(next))
-    }
-
-    /** The configured target host for an exact (case-insensitive) [host], or null. */
-    fun targetFor(host: String): String? = rules()[host.lowercase()]
-}
+// T-15.10 pilot (PROMPT 15): the fork's domain-override DECISIONS, moved to :fork-core —
+// pure JVM, no Android, testable without a device. Semantics are verbatim from the
+// core/common implementation they came from (P8 + its audit fixes D4/D6/D7 included);
+// the only structural change is the dependency inversion of DomainOverrideHelper: it
+// takes the rule lookup as a function instead of the Android-side store, so this module
+// owns WHAT the fork decides while core/common keeps WHERE it is stored. The measured
+// motivation and the migration plan live in docs/ADR-001-aislamiento-fork-core.md.
 
 /**
  * A single "old host -> new host" rule plus the D4 input validation verdicts.
@@ -97,28 +64,25 @@ data class DomainOverrideRule(
  * D2-D5: the ONE rewrite implementation shared by the OkHttp path and the WebView fallback
  * path (PROMPT 8 audited fact: both share the network layer, so the helper must be single).
  *
- * newBuilder().host() keeps scheme, port, path, query and fragment — the request is only
- * re-pointed at the new host, exactly what a site that moved domains needs.
+ * newBuilder().host() keeps scheme choice, port, path, query and fragment — the request is only
+ * re-pointed at the new host, exactly what a site that moved domains needs. The rules come
+ * from [targetFor] (core/common's store adapts to this port): D7 single application holds
+ * because this call fires only when `from` IS the source of a rule; the rewrite lands on
+ * `target` and is never re-evaluated here, so chained rules cannot ping-pong.
  */
-class DomainOverrideHelper(private val store: DomainOverrideStore) {
+class DomainOverrideHelper(private val targetFor: (String) -> String?) {
 
     /**
-     * D2: rewrite [url] if its host has a rule, keeping scheme choice, path, query and
+     * D2: rewrite [url] if its host has a rule, keeping scheme choice, port, path, query and
      * fragment. Returns null when nothing matches (D5: the caller keeps the input as-is).
      * D6: [onRewrite] is invoked once per actual rewrite with the log line.
      */
     fun rewriteUrl(
-        url: okhttp3.HttpUrl,
+        url: HttpUrl,
         onRewrite: (String) -> Unit = {},
-    ): okhttp3.HttpUrl? {
+    ): HttpUrl? {
         val from = url.host
-        val target = store.targetFor(from) ?: return null
-        // D7, single application: this call fires only because `from` IS the source of
-        // a rule; the rewrite lands on `target` and is never re-evaluated here, so
-        // chained rules cannot ping-pong (old->new fires; new->back only applies to
-        // requests the extension itself sends to new). The extension's own preference
-        // always wins: a request already pointing at a managed host the extension chose
-        // is one whose host is a rule source only when the extension wants the move.
+        val target = targetFor(from) ?: return null
         val rewritten = url.newBuilder().host(target).build()
         // D6: one log line per actual rewrite, feeding the problem-source reports.
         onRewrite("domain override $from -> $target")
@@ -129,7 +93,7 @@ class DomainOverrideHelper(private val store: DomainOverrideStore) {
      * D2: request-level rewrite (method, headers and body are preserved untouched);
      * returns the SAME instance when no rule matches (D5).
      */
-    fun rewriteRequest(request: okhttp3.Request): okhttp3.Request {
+    fun rewriteRequest(request: Request): Request {
         val rewritten = rewriteUrl(request.url) ?: return request
         return request.newBuilder().url(rewritten).build()
     }
