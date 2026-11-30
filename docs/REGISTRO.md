@@ -1141,3 +1141,61 @@ merge del usuario. Sin build instalable nueva (bloque 📲: «Ninguna»).
 | 21:5x | `release/test` | `e895a2f` (marcador) | ✅ run 46313973441 | **RE-DEMO T-16.3 COMPLETADA**: cadena completa success (checks → Build Release → Verify Build Output → **Publish GitHub Release**) y la release `v0.21.3-fork.40-test` recreada con EXACTAMENTE 2 assets: `MihonFix-0.21.3-build-e895a2f-20261129-2153-arm64.apk` (35.245.426 B) + `BUILD-INFO.txt` (502 B). **Triple coincidencia verificada descargando los assets**: sha256 del cuerpo de la release = sha256 de BUILD-INFO.txt = sha256 del APK asset = `481acdc00d8128ee6aad782bb46c5639e6b818f33f1456477be7f63b04c07c97`; cert `DE7889F3…D1296AD0` (ESTABLE). La release ANTIGUA (16:19, assets AGP crudos, commit `0b67501`) fue marcada **[SUPERADA]** y retirada (sus bytes siguen en los artefactos del run 46283342111); la nota de superación se conserva en esta entrada — la historia de docs no se reescribe. |
 
 **Cierre de la reserva de T-15.7 (PROMPT 16 §3):** el criterio queda cumplido — release de prueba nueva con arm64 de convención + BUILD-INFO.txt; sha256 del cuerpo == sha256 de BUILD-INFO == sha256 del APK de la run; evidencia con run id (46313973441). Pendiente documentado en `docs/PROBLEMAS.md` (fila «Release por merge: tag derivado del versionCode congelado»): con versionCode 40 fijo, solo el PRIMER push a main publica `v0.21.3-fork.40`; los demás quedan en su artefacto `INSTALAR-<sha>` (guard idempotente) hasta que el usuario decida la política de tags/versionCode. **sin build** (encargo de infraestructura).
+
+## 2026-11-29 (PROMPT 15 — T-15.4: higiene de ramas — inventario para aprobación del usuario)
+
+| Hora (UTC) | Rama | Commit | Resultado | Contenido |
+|---|---|---|---|---|
+| 06:46 | `infra/t15-4-branch-hygiene` | (este commit) | sin build | scripts+docs: `scripts/archive_branch.py` (stdlib) — clasifica por `git merge-base --is-ancestor` (no por nombre), nunca toca `main`/no-mergeadas/protegidas; `--dry-run` por defecto, `--apply` solo con `--push-url` y solo sobre mergeadas; evidence/* solo con `--include-evidence`. PROTEGIDAS (Ajuste C del CHAT_EQUIPO): `evidence/t-c-red` y `evidence/t-d-red`. Convención nueva en `AGENTS.md` §3. Inventario completo abajo — pendiente de aprobación del usuario antes de aplicar NADA |
+
+**Motivo:** 39 ramas, `git branch -a` dejó de ser informativo; probabilidad creciente de
+que alguien retome una rama vieja. Inventario verificado con clon fresco del 2026-11-29
+06:4x UTC (`git fetch origin`; clasificación por ancestro real, no por memoria).
+
+### Inventario (39 ramas + main; verificado contra el remoto el 2026-11-29 06:4x UTC)
+
+| Rama | Tip | Clasificación | Acción propuesta | Motivo |
+|---|---|---|---|---|
+| `ci/branch-checks` | a6ba61507 | mergeada (ca86c55) | borrar | C6/C7 ya en main |
+| `ci/nomenclatura-builds` | 9bba91f72 | mergeada (d017b3f) | borrar | PR #12 en main |
+| `docs/coherencia-post-auditoria-reparador` | 509c1c656 | mergeada (b5a1323) | borrar | PR #8 en main |
+| `docs/consolidacion-2026-11-27` | 79801c168 | mergeada (8d7f056) | borrar | PR #19 en main |
+| `docs/post-merge-auditoria-reparador` | 03d09fdf0 | mergeada (3ac7f98) | borrar | PR #10 en main |
+| `docs/rebrand-mihonfix` | 034c6b0e7 | mergeada | borrar | rebrand integrado |
+| `docs/registro-fallos-c-d` | c39eece62 | mergeada (127dfd5) | borrar | PR #11 en main |
+| `feat/p5-reintentar-titulos-error` | 7aa48f289 | mergeada (efa411f) | borrar | PR #17 en main |
+| `feat/p7-webview-fallback-all-failures` | c8086ffaa | mergeada (bd4aa16) | borrar | PR #14 en main |
+| `feat/p8-domain-override` | 7a63cb8f1 | mergeada (2f4e0b8) | borrar | PR #18 en main |
+| `feat/t6-page-state-machine-wiring` | 8926a5a28 | mergeada (7d10926) | borrar | PR #13 en main |
+| `fix/fallo-e-textura` | 1b5dd0909 | mergeada (5145d3c) | borrar | PR #15 en main |
+| `fix/migration-guard-fixes` | e70f38316 | mergeada (152027f) | borrar | guards en main |
+| `fix/reparador-enlaces-tests` | 4c5f15155 | mergeada (00f465d) | borrar | PR #9 en main |
+| `feature/webgpu-clean` | 736fa6baa | línea histórica | archivar `archive/` | = `v0.21.3-fork.1`, consolidada en main; AGENTS §3 «archivo histórico» |
+| `feat/reader-page-state-wiring` | fd0f2d000 | línea histórica | archivar `archive/` | predecesora de T6 («archivo histórico» según AGENTS §3) |
+| `fix/viewer-refactor-t1-t7` | fa91a3923 | squash-mergeada | archivar `archive/` | contenido en main como c8d2f52 (squash): el ancestro no lo detecta; prudencia |
+| `evidence/f-red` | 7d15af769 | rojo consumido | borrar (con --include-evidence) | rojo de Fallo F documentado en REGISTRO |
+| `evidence/p8-red` | b6b324228 | rojo consumido | borrar (con --include-evidence) | rojo de P8 documentado en REGISTRO |
+| `evidence/t15-1-appid-red` | 8f7204ca1 | rojo consumido | borrar tras cierre T-15.1 | run 46220236284 — verde accidental que reveló el bug del applicationId (documentado en el cierre de T-15.1) |
+| `evidence/t15-1-firma-rota` | dcf896644 | rojo consumido | borrar tras cierre T-15.1 | run 46220267565 — rojo correcto del certificado |
+| `evidence/t15-1-appid-red-v2` | d06cc648a | rojo consumido | borrar tras cierre T-15.1 | run 46221087351 — rojo correcto del applicationId |
+| `evidence/t15-3-mdonly` | 241238212 | rojo consumido | borrar tras cierre T-15.3 | push solo-docs SIN run (0 runs verificadas) — prueba del paths-ignore |
+| `evidence/t-c-red` | c76e8a633 | PROTEGIDA (Ajuste C) | no tocar | prueba roja de T-C, PR #25 abierto |
+| `evidence/t-d-red` | efdcb0955 | PROTEGIDA (Ajuste C) | no tocar | prueba roja de T-D, PR #26 abierto |
+| PRs #20–#27 (8 ramas) | — | no mergeadas | no tocar | `fix/p8-descubribilidad` (#20), `fix/fallo-f-calidad` (#21), `feat/p8-fixes` (#22), `fix/p10-auditoria-p0p1` (#23), `docs/forensics-continuidad-apk-p11` (#24), `fix/t-c-reintento-sin-efecto` (#25), `feat/t-d-actualizar-segon-filtros` (#26), `docs/coherencia-estado-v2` (#27) — abiertos, merge con orden explícita |
+| `infra/t15-1-verify-build-output` | 64942ed4b | no mergeada | no tocar | PR #29 de T-15.1 |
+| `infra/t15-2-docs-consistency` | 608ac10ce | no mergeada | no tocar | PR #30 de T-15.2 |
+| `infra/t15-3-no-apk-docs` | c350e6507 | no mergeada | no tocar | PR #31 de T-15.3 |
+| `docs/chat-equipo` | fe4901596 | no mergeada | no tocar | PROMPT 14-A en curso (PR #28) — otro agente |
+| `consolidacion/g-f` | 2ee20f5e8 | no mergeada | no tocar | consolidación G+F (build INSTALAR-26c7553) — ajena a este encargo |
+| `kayb28-patch-1` | c10e21c03 | sin clasificar | decisión del usuario | datos forenses del usuario subidos a mano («Add files via upload»: INFORME_CONTINUIDAD_APK.md + analysis/diff/inventory.json, 26.150 líneas) — NO es código |
+
+**Salida real de `python3 scripts/archive_branch.py` (2026-11-29 06:46 UTC, clon fresco):**
+`Resumen: 14 mergeadas a borrar · 6 evidence (borrar solo con --include-evidence) ·
+3 a archivar · 16 sin tocar` — `main` fuera de la lista; `evidence/t-c-red` y
+`evidence/t-d-red` como protegidas; los PRs abiertos como «no tocar». Bug corregido en
+el propio dry-run: el ref base `origin` se colaba como «mergeada → borrar» (por eso el
+filtro de refs que no empiezan por `origin/`).
+
+**Estado:** inventario entregado. **NADA se ha aplicado** — la aplicación (borrado de
+14 mergeadas + archivo de 3 históricas) requiere la aprobación expresa del usuario
+sobre esta tabla. Sin build instalable nueva (bloque 📲: «Ninguna»).

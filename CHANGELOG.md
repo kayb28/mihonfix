@@ -58,6 +58,14 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 - **Etiquetado `v0.21.3-fork.<versionCode>`** (hoy `v0.21.3-fork.40`): el versionCode es la identidad monotónica del entregable (AGENTS.md §7.3), autodocumentada frente al bloque 📲 y sin colisión con el histórico `v0.21.3-fork.1`. En `release/test` el tag lleva sufijo `-test` y la release se marca prerelease (canal de pruebas permanente: «TEST»).
 - **Efecto colarial conocido:** `update_website.yml` se dispara al publicar/editar/borrar una release y falla en el fork (sin `MIHON_BOT_TOKEN`) — ya documentado el 2026-11-19, sin impacto en el APK.
 
+## [Mihon Fix — T-15.4: higiene de ramas (inventario + herramienta)] - 2026-11-29
+
+> Rama `infra/t15-4-branch-hygiene`, PR abierto SIN MERGE. Encargo PROMPT 15. Sin build: herramienta + docs. Nada aplicado — el inventario requiere aprobación del usuario.
+
+### Added
+- **`scripts/archive_branch.py` (stdlib):** clasifica las ramas por ancestro real (`git merge-base --is-ancestor`) — no por nombre ni memoria. `--dry-run` por defecto; `--apply` solo con `--push-url` y solo sobre ramas mergeadas; `evidence/*` solo con `--include-evidence` y tras documentar su rojo en REGISTRO. Protegidas por Ajuste C del CHAT_EQUIPO: `evidence/t-c-red` y `evidence/t-d-red`.
+- **Convención de higiene en `AGENTS.md` §3:** rama de PR mergeada → borrar; líneas históricas → `archive/<nombre>`; `evidence/*` → borrar solo con rojo documentado y encargo cerrado; `main`/no-mergeadas/`kayb28-patch-1` → nunca sin orden.
+- **Inventario de las 39 ramas en `docs/REGISTRO.md`** (categoría, tip, acción propuesta y motivo por rama) — pendiente de aprobación del usuario antes de aplicar nada.
 ## [Mihon Fix — P7: motor web secundario, gatillo «todos los fallos» (W1–W5)] - 2026-11-27
 
 > Rama `feat/p7-webview-fallback-all-failures`, PR abierto SIN MERGE (puerta: validación en

@@ -63,10 +63,18 @@ _La fuente de la verdad para estado y CI es GitHub (convenciones en `docs/REGIST
 
 ## 3. Ramas
 
+### Convención de higiene de ramas (T-15.4, 2026-11-29; herramienta `scripts/archive_branch.py`)
+
+- Al mergear un PR, su rama se **borra** (el historial del código queda en `main` y en el PR). La excepción son las **líneas históricas** (`feature/webgpu-clean`, predecesoras documentadas como «archivo histórico» y las squash-mergeadas, cuyo contenido está en `main` pero el ancestro no lo detecta): se **archivan** bajo `archive/<nombre>` (push del ref como `archive/<nombre>` + borrado del original).
+- Las ramas `evidence/*` (rojos intencionales) se borran **solo cuando su resultado está documentado en `docs/REGISTRO.md` y su encargo está cerrado**. PROTEGIDAS mientras su encargo siga abierto: `evidence/t-c-red` y `evidence/t-d-red` (Ajuste C de `docs/CHAT_EQUIPO.md`: son la prueba roja de T-C/T-D, PRs #25/#26).
+- `main` y toda rama **no mergeada** (PRs abiertos, trabajo en curso de otros encargos) no se tocan nunca. `kayb28-patch-1` (datos forenses subidos a mano por el usuario) requiere decisión explícita del usuario.
+- Herramienta: `python3 scripts/archive_branch.py` (por defecto `--dry-run`; `--apply` exige `--push-url` y solo actúa sobre ramas mergeadas — las `evidence/*` solo con `--include-evidence`). El inventario vigente y su aprobación viven en `docs/REGISTRO.md`: **el usuario aprueba antes de aplicar**.
+
+(Estado verificado contra GitHub el 2026-11-27, tras el merge del PR #14.)
+
 (Estado verificado el 2026-11-29 UTC contra el clon de `origin` y la API de GitHub
 autenticada (`/pulls?state=open`, `/actions/runs?branch=main`): nºs de PR, rama base y
 run ids reales; pertenencia de cada rama a `main` con `git merge-base --is-ancestor`.)
-
 - `main` — rama de distribución. Punta: `c196c915` («docs: REGISTRO — consolidación
   final», 27/11; antes `bd4aa16e`, merge PR #14 de P7; antes `7d10926`, PR #13 de T6).
   Integra los PRs **#15–#19** mergeados el 27/11 (`#15` T-E → `5145d3cb0`, `#16` T-REB →
