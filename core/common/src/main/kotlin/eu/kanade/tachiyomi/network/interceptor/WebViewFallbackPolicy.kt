@@ -10,7 +10,8 @@ import java.io.IOException
  *
  * Behavior preserved at extraction time (the audited state, PROMPT 7 baseline):
  *  - fallback triggered by the deterministic HTTP-code whitelist (P1-5/T-10.10:
- *    {403,405,406,409,425,429} + 5xx) + method whitelist GET/POST
+ *    {403,404,405,406,409,410,425,429} + 5xx — 404/410 stay in per D-A: soft-404 walls
+ *    serve a page to browsers, so a WebView can clear them) + method whitelist GET/POST
  *  - network exceptions never trigger the fallback (they propagate in the interceptor)
  *  - one WebView attempt per request (structural, in the interceptor), per-host lock,
  *    2-minute warm pool (interceptor-side), 10-minute per-host cooldown after a failure

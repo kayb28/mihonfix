@@ -79,9 +79,11 @@ object MigrationGuardPolicy {
      *   target source): the ORIGINAL track survives INTACT and the replace must abort
      *   (R6) — never re-point a track the tracker did not migrate.
      *
-     * RED state: this overload encodes the CURRENT collapsed behavior — it ignores
-     * [hasEnhancedTracker] and turns the tracker's null into the re-pointed track,
-     * exactly what the elvis does today (KeptUnmigrated unreachable, R6 never fires).
+     * History (T-X2 red→green, fixed in this PR): the use case used to collapse the two
+     * null cases with one elvis (`service?.migrateTrack(...) ?: updatedTrack`) — the
+     * tracker's null silently re-pointed the track, KeptUnmigrated was unreachable and
+     * R6 never fired. This overload distinguishes them; the use case calls it since
+     * T-X2 verde.
      */
     fun trackMigrationPlan(
         track: Track,
