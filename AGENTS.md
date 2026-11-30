@@ -238,6 +238,11 @@ No verificado o pendiente:
    «CONSOLIDACIÓN PROMPT 16-C» / una entrada P7 duplicada en niveles dispares, la zona
    del rename al final del archivo) queda como historia fechada.
 
+9. **Estrategia de integración (decisión del usuario, 2026-12-01, orden §6.3 del PROMPT
+   CORRECTIVO):** todo lo que se integra a `main` lo hace por **commit de merge** —
+   merge-commit como estrategia ÚNICA por defecto; sin squash ni cherry-pick salvo orden
+   explícita del usuario. `docs/POLITICA_MERGES.md` queda como PROPUESTA no adoptada.
+
 ## 6. Operativa del entorno del agente
 
 - `gh` no está instalado: push con token y PR/checks vía API REST. El workspace del
