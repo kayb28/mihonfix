@@ -1684,3 +1684,11 @@ original de la auditoría de PROMPT 15/16 no vive en el repo (no versionada) —
 auditando los diffs reales; un incidente de resolución (bloque de REGISTRO sin resolver en el primer
 intento del merge #42, detectado por verificación y rehecho ANTES de ningún push) queda documentado en el
 informe §2.2; Fallo D sigue ABIERTA sin parche (rutas (a)/(b) sin implementar, fuera del mínimo de esta build).
+
+## 2026-11-30 (ORDEN DEL USUARIO 2026-12-02 — compactación documental + ratificaciones R1–R3, rama `correctivo/compactacion-docs`)
+
+Encargo: reducir las superficies vivas donde nace el drift (de I1–I15, 14 fueron de docs/proceso), con metodología A–E (inventario medido → propuesta propia → comparación → decisión → implementación solo hacia delante) y ratificaciones R1–R3. Corre EN PARALELO con la Ronda 3 v2: no toca dispositivo ni la build vigente. PR SIN MERGE hasta orden del usuario. Una fila por commit de la rama:
+
+| Commit | Contenido |
+|---|---|
+| (este) | `scripts/medir_duplicacion_docs.py` — métrica reproducible de la orden: superficies + datos duros citados + duplicados en >1 documento. **Medición ANTES (main `6ace1da9`):** 32 .md (9 vivas, 23 congelables de las que 16 INFORME_* se mantenían vivas), 1.325 datos duros citados (887 shas + 438 run ids), **115 duplicados** en >1 doc — top pares: INFORME_CONTINUIDAD_APK↔INFORME_CORRECTIVO 20, CHANGELOG↔REGISTRO 13, ESTADO↔REGISTRO 8 (salida completa en `docs/INFORME_COMPACTACION_DOCS.md` §A) |
