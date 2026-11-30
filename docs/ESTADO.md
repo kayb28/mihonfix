@@ -55,7 +55,11 @@ se conserva íntegro a continuación, etiquetado como histórico.
    `1888789` de esta orden); el rollback al tag solo aplica a ramas propias sin
    mergear». Ratificada porque el protocolo anterior era internamente contradictorio
    (restaurar `main` exigía force-push, prohibido por §4).
-6. **Pendiente del usuario al cierre**: rotar el token de la sesión (alcance ampliado:
+6. **Redacción de §6.5a (ratificación R2, orden del usuario 2026-12-02 §1):** «UN bump
+   de versionCode (40 → 41 en esta orden) + release `v0.21.3-fork.N` **por PUSH a
+   `main`** (tren de merges = 1 push = 1 release)» — la fila cerrada de PROBLEMAS lleva
+   la misma redacción (nota fechada).
+7. **Pendiente del usuario al cierre**: rotar el token de la sesión (alcance ampliado:
    admin del repo + creación de repos privados) y verificar que
    `scripts/check_ci_estado.py` funciona con el nuevo; el token nunca va a disco del
    repo. El bundle `mihonfix-precorrective-20261130.bundle`, el espejo privado
