@@ -29,6 +29,34 @@ que este archivo estaba «sin commit — archivo nuevo sin seguimiento». Eso fu
 **versionado en git** (entró a `main` con la consolidación del 27/11). El texto original
 se conserva íntegro a continuación, etiquetado como histórico.
 
+## Cierre del correctivo (PENDIENTE de orden de merge del usuario — checklist listo 2026-12-01)
+
+> Orden del usuario «ORDEN DEL USUARIO — decisiones §6.1–§6.5 del INFORME_CORRECTIVO»
+> (firmada 2026-12-01 UTC): §6.1–§6.5 aprobadas con las opciones registradas; los merges
+> (§6.6) siguen SIN ORDEN — nada se mergea sin orden explícita del usuario. Este es el
+> checklist de cierre pedido por su §3, listo para cuando ordene:
+
+1. **Por cada PR en orden #41 → #42 → #43** (merge-commit por commit de merge, AGENTS.md
+   §5.9): antes, CI verde con `python3 scripts/check_ci_estado.py --pr <N>` (todo
+   success o skipped por diseño).
+2. Conflictos de `docs/REGISTRO.md` (las 3 ramas añaden al final): resolver conservando
+   TODAS las entradas (convención de los merges #15/#16/#18).
+3. **En el MISMO commit de cada merge (§6.5, Regla 1):** bump de `versionCode` en
+   `app/build.gradle.kts` (40 → 41 → 42 → 43) y actualización del marcador
+   `build-state` en los 4 documentos vivos → cada push a `main` publica su release
+   `v0.21.3-fork.N` (job «Publish GitHub Release»).
+4. **Tras cada push a `main`:** `python3 scripts/check_ci_estado.py --branch main`
+   (verde) + release `v0.21.3-fork.N` creada (API) + `python3
+   scripts/check_docs_consistency.py --check` (marcador `open-issues` = filas
+   «Abierto»: 9 tras #41/#42 — que no tocan PROBLEMAS — y **8 tras #43**, que cierra
+   licencia/estrategia/release-por-merge).
+5. **Al cierre:** rotar el token de la sesión del correctivo (alcance ampliado: admin
+   del repo + creación de repos privados) y verificar que
+   `scripts/check_ci_estado.py` funciona con el nuevo; el token nunca va a disco del
+   repo. El bundle `mihonfix-precorrective-20261130.bundle`, el espejo privado
+   `kayb28/mihonfix-backup-precorrective` y el tag `pre-corrective-20261130` NO se
+   borran hasta el OK explícito del usuario.
+
 ---
 
 ## Instantánea del 27/11/2026 (histórico — diagnóstico solo lectura del encargo PROMPT-D)
