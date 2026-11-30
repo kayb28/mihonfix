@@ -1434,3 +1434,22 @@ ambos SIN checks por diseño (push/PR solo-`.md`, T-15.3/PR #31) — verificado 
 success + Build APK `46468967177` success** sobre `e9e58a9a8` (la punta previa `952abda`
 quedó doble verde: `46465486318` + `46465396020`). La rama queda **CI VERDE en su punta
 final**, SIN MERGE, a la espera de orden del usuario.
+
+## 2026-11-30 (PROMPT CORRECTIVO — orden del usuario §6.3 + enmienda E1: rama correctivo/proceso)
+
+| Hora (UTC) | Rama | Commit | Resultado | Contenido |
+|---|---|---|---|---|
+| 18:2x | `correctivo/proceso` | `b0d6adf` | sin build | docs(agents): §6.3 — regla §5.9: merge-commit como estrategia ÚNICA de integración por defecto (sin squash ni cherry-pick salvo orden explícita); POLITICA_MERGES queda propuesta no adoptada; fila de PROBLEMAS cerrada en `correctivo/informe` |
+| 18:2x | `correctivo/proceso` | `81f33a7` | sin build | docs(agents): enmienda E1 — el harness histórico queda SUPERADO por `./gradlew :core:common:testDebugUnitTest` (mismos tests, en CI: `FetchSession.kt` + `FetchSessionProtocolTest.kt` viven en el repo); solo se perdió el wrapper del sandbox |
+| 18:2x | `correctivo/proceso` | `7ce568a` | sin build | docs(politica): nota de cabecera — decisión del usuario §6.3: merge-commit por defecto (AGENTS §5.9); esta política de preautorizaciones queda PROPUESTA y NO ADAPTADA |
+
+**Motivo:** orden del usuario «ORDEN DEL USUARIO — decisiones §6.1–§6.5 del
+INFORME_CORRECTIVO + enmiendas de revisión» (firmada **2026-12-01 UTC**): §6.3 opción (b)
+(merge-commit único por defecto) y enmienda E1 (fundamentación de I2: los tests del
+harness viven en el repo y corren en CI — `find` + AGENTS.md:32 verificados antes de
+escribir la línea). Merges del correctivo (§6.6): SIGUEN SIN ORDEN.
+
+**Estado:** rama correctiva SIN MERGE (PR #42 abierto; su CI verde quedó anotada arriba
+en la punta `e9e58a9`; estos 3 commits nuevos son solo-`.md` → sin run nueva por diseño,
+T-15.3). Verificación local: `scripts/check_docs_consistency.py --check` → SIN ERRORES
+tras cada commit (3/3). Bloque 📲: **Ninguna — encargo sin build nueva**.
