@@ -69,11 +69,19 @@ _La fuente de la verdad para estado y CI es GitHub (convenciones en `docs/REGIST
   `reproducibleFileOrder=true` en `build.gradle.kts` raíz — defensivo: hoy no hay tareas
   Zip propias; los artefactos de CI los comprime `upload-artifact`).
 - ⚠️ El sandbox del agente NO tiene Android SDK ni Gradle: `./gradlew` no funciona aquí.
-  Para probar el protocolo de sesión a nivel JVM hay un harness FUERA del repo:
-  `bash /home/z/my-project/scripts/run_fetchsession_tests.sh` (kotlinc 2.4.21 + JUnit
-  console; compila `FetchSession.kt` y `FetchSessionProtocolTest.kt`; 17/17 al 2026-11-15).
-  IMPORTANTE: el harness NO compila `WebViewFetchFallbackInterceptor.kt` ni ningún otro
-  archivo del repo — un commit no queda probado solo porque el harness pase; CI decide.
+  Los harnesses JVM de encargos anteriores (protocolo de sesión, matchers de migración)
+  vivían FUERA del repo, en el workspace del agente (`/home/z/my-project/scripts/…`):
+  ese workspace es EFÍMERO — se recicla entre sesiones (documentado en la fase 5 de
+  `docs/HISTORIA.md`) y sus scripts NO están garantizados en una sesión nueva; cada
+  harness se re-crea por sesión y su alcance exacto queda escrito en la entrada de
+  REGISTRO o el informe que lo citó. La versión de kotlinc es la de ESA sesión y no es
+  reproducible a posteriori: conviven citadas 2.0.21 (INFORME_VISOR_T1-T7) y 2.4.21
+  (REGISTRO, harnesses de fetchsession/migración) — sesiones distintas; NO hay una
+  única versión «real» del harness (correctivo I2, 2026-11-30: la cita única
+  «kotlinc 2.4.21» que había aquí era una generalización indebida de un dato de
+  sesión). IMPORTANTE: un harness compila SOLO los archivos que declara la entrada
+  que lo citó — nunca `WebViewFetchFallbackInterceptor.kt` ni el resto del repo —;
+  un commit no queda probado solo porque el harness pase; CI decide.
 
 ## 3. Ramas
 
@@ -166,10 +174,9 @@ Pendiente de orden de merge / abierto:
   mergeado (verificado en clon 29/11); nºs de PR y rama base verificados por API 29/11.
 
 No verificado o pendiente:
-- ⚠️ El harness JVM local (FUERA del repo, `bash /home/z/my-project/scripts/run_fetchsession_tests.sh`)
-  compila `FetchSession.kt` + `FetchSessionProtocolTest.kt` pero **NO compila
-  `WebViewFetchFallbackInterceptor.kt`** ni ningún otro archivo del repo — un commit no
-  queda probado solo porque el harness pase; CI decide.
+- ⚠️ Los harnesses JVM locales (fuera del repo, efímeros — véase §2) compilan SOLO los
+  archivos que declara la entrada que los citó, nunca `WebViewFetchFallbackInterceptor.kt`
+  ni el resto del repo — un commit no queda probado solo porque el harness pase; CI decide.
 
 ## 5. Reglas obligatorias
 
