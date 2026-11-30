@@ -2,12 +2,17 @@
 
 Diario operativo de la rama `feature/webgpu-clean`: **todo** cambio queda anotado aquí, por pequeño que sea, con fecha y hora, motivo, build en la que se aplicó y si queda pendiente confirmar que el arreglo tuvo efecto.
 
+> **ROL (compactación documental, orden del usuario 2026-12-02):** este es el ÚNICO diario
+> operativo y la ÚNICA superficie donde pueden nacer datos duros de build (sha256, tamaño,
+> run ids, bloques 📲 de entrega). Todo lo demás enlaza; los INFORME_* están congelados.
+
 **Convenciones**
 
 - Fechas y horas en **UTC** — las que guardan git y GitHub CI, que son la fuente de la verdad. (Algunos títulos de commits docs antiguos llevan fechas de ciclo desalineadas; aquí manda GitHub.)
+- **Fechas de orden vs commit/CI (ratificación R3, orden del usuario firmada 2026-12-02 UTC, §1):** las fechas que firma el usuario en sus órdenes pueden diferir de las de commit/CI (reloj de sesión efímero); **aquí manda GitHub** — p. ej. los commits del 30/11 ejecutan órdenes firmadas 01–02/12.
 - **Build** = `MihonFix-0.21.3-build-<sha>-arm64.apk`, nombrada por el commit de código que la produjo. Desde `ef0ece3` se instala encima de la anterior sin desinstalar (firma estable).
 - **Estado** de cada entrada: `pendiente confirmar` → `confirmado` (se anota cuándo lo confirmó el usuario) → `superado por <build>`. `sin queja` = en uso sin reporte de fallo. `sin build` = cambio de docs/CI que no produce APK nuevo.
-- El detalle técnico extenso vive en `docs/TRASPASO.md`; el changelog formal por build, en `CHANGELOG.md`. Historial anterior al 06/11: `git log`.
+- El detalle técnico extenso vive en `docs/TRASPASO.md`; el changelog formal por build, en `CHANGELOG.md`. Historial anterior al 06/11: `git log`. **(Actualizado por la compactación 2026-12-02:** `docs/TRASPASO.md` es hoy un snapshot congelado; el detalle técnico extenso de todo lo posterior vive AQUÍ; `CHANGELOG.md` solo recibe entradas por release publicada.**)**
 
 ---
 
@@ -1684,3 +1689,26 @@ original de la auditoría de PROMPT 15/16 no vive en el repo (no versionada) —
 auditando los diffs reales; un incidente de resolución (bloque de REGISTRO sin resolver en el primer
 intento del merge #42, detectado por verificación y rehecho ANTES de ningún push) queda documentado en el
 informe §2.2; Fallo D sigue ABIERTA sin parche (rutas (a)/(b) sin implementar, fuera del mínimo de esta build).
+
+## 2026-11-30 (ORDEN DEL USUARIO 2026-12-02 — compactación documental + ratificaciones R1–R3, rama `correctivo/compactacion-docs`)
+
+Encargo: reducir las superficies vivas donde nace el drift (de I1–I15, 14 fueron de docs/proceso), con metodología A–E (inventario medido → propuesta propia → comparación → decisión → implementación solo hacia delante) y ratificaciones R1–R3. Corre EN PARALELO con la Ronda 3 v2: no toca dispositivo ni la build vigente. PR SIN MERGE hasta orden del usuario. Una fila por commit de la rama:
+
+| Commit | Contenido |
+|---|---|
+| (este) | `scripts/medir_duplicacion_docs.py` — métrica reproducible de la orden: superficies + datos duros citados + duplicados en >1 documento. **Medición ANTES (main `6ace1da9`):** 32 .md (9 vivas, 23 congelables de las que 16 INFORME_* se mantenían vivas), 1.325 datos duros citados (887 shas + 438 run ids), **115 duplicados** en >1 doc — top pares: INFORME_CONTINUIDAD_APK↔INFORME_CORRECTIVO 20, CHANGELOG↔REGISTRO 13, ESTADO↔REGISTRO 8 (salida completa en `docs/INFORME_COMPACTACION_DOCS.md` §A) |
+| (R1) | docs/ESTADO.md — checklist de cierre: regla formal nueva (ratificación R1, orden §1): «para trenes ya pusheados en main, la CI roja se resuelve con fix-forward mínimo documentado + causa raíz (precedente T-16-B.1 y fix `1888789`); el rollback al tag solo aplica a ramas propias sin mergear» — ratificada porque el protocolo anterior era internamente contradictorio (restaurar main exigía force-push, prohibido) |
+| (R2) | docs/PROBLEMAS.md (nota en la fila cerrada «Release por merge») + docs/ESTADO.md (checklist): redacción definitiva de §6.5a (ratificación R2): «UN bump de versionCode + release `v0.21.3-fork.N` por PUSH a `main` (tren de merges = 1 push = 1 release)» — así se aplicó en la orden 2026-12-02 (release única `v0.21.3-fork.41`) |
+| (R3) | docs/REGISTRO.md (convenciones): convención nueva de fechas (ratificación R3): las fechas de orden del usuario pueden diferir de las de commit/CI (reloj de sesión); manda GitHub (aplicada ya: commits del 30/11 vs órdenes 01–02/12) |
+| (E-1) | AGENTS.md — nueva §9 «Sistema documental compactado» (regla de fuente única: un hecho vive en UN documento; roles de cada superficie; AGENTS sin datos duros — raíz de I2/I5) + §3/§4 congeladas con marcadores `<!-- frozen -->` (estado congelado; el vivo vive en ESTADO/REGISTRO) |
+| (E-2) | CHANGELOG.md — nota de cabecera de la compactación: desde la corte 2026-12-02 SOLO entradas por release publicada (paso del bump/release), sin sha256 ni run ids (Regla 5 del checker); el pasado intacto |
+| (E-3) | docs/ESTADO.md — nota de cabecera: SOLO estado verificado por máquina (marcadores + tabla de anclas); cero narrativa nueva; las filas nuevas enlazan al REGISTRO sin copiar datos de build |
+| (E-4) | docs/PROBLEMAS.md — nota de cabecera: SOLO filas (nombre, estado, cómo cierra, ancla); diagnósticos largos en REGISTRO/INFORME con la fila enlazando; una fila canónica por problema |
+| (E-5) | docs/INFORME_*.md ×16 — nota «SNAPSHOT CONGELADO» en cabecera de cada informe: publicado una vez, no se actualiza; correcciones = nota fechada append o informe v2; novedades en REGISTRO |
+| (E-6) | docs/ ×7 no-INFORME (ADOPCIONES_UPSTREAM, ADR-001, CAMBIOS_FORK, POLITICA_MERGES, SOURCE_MANAGEMENT_RESEARCH, TRASPASO, WEBGPU_MIGRATION_PROGRESS) — nota «SNAPSHOT CONGELADO» (decisiones/investigación publicadas una vez) |
+| (E-7) | docs/HISTORIA.md + docs/CHAT_EQUIPO.md + docs/VALIDACION_DISPOSITIVO.md + README.md — notas de ROL: HISTORIA solo consolidaciones mayores; CHAT solo coordinación sin datos duros; VALIDACION checklist viva (excepción funcional); README portada (datos de build en REGISTRO/release) |
+| (E-8) | docs/REGISTRO.md — nota de ROL (único diario operativo y única cuna de datos duros de build) + convención actualizada: TRASPASO congelado, CHANGELOG solo-releases |
+| (E-9) | scripts/check_docs_consistency.py — Reglas 5 y 6 nuevas (compactación): Regla 5 = CHANGELOG solo-releases desde la corte 2026-12-02 (encabezados con fecha; entradas post-corte citan tag v...-fork.N y sin run ids ni shas completos; `## [Unreleased]` de upstream exento); Regla 6 = AGENTS sin run ids ni shas completos fuera de vallas y zonas frozen; zonas `<!-- frozen -->` balanceadas y excluidas de Reglas 2/3/6. **Rojo→verde demostrado** (mutaciones temporales revertidas): entrada post-corte sin tag + con run id → 2 errores; frozen sin cerrar → error; run id en AGENTS §1 → error; tras revertir, SIN ERRORES |
+| (E-10) | docs/INFORME_COMPACTACION_DOCS.md — informe A–E de la orden: inventario medido (tabla de duplicación por superficie), propuesta propia, comparación con la del usuario (criterios), decisión (síntesis), implementación (commits) y métrica final (32 → 9 superficies vivas con rol acotado; superficies donde pueden nacer datos de build: 32 → 1 = REGISTRO; 115 duplicaciones existentes conservadas como historia, las nuevas bloqueadas por Reglas 5/6) + bloque «Decisiones que requieren al usuario» |
+| (cierre) | docs/CHAT_EQUIPO.md — mensaje de estado de la rama. **Estado de la rama: PR ABIERTO SIN MERGE** (checker SIN ERRORES local tras cada commit; CI de la rama anotada abajo tras el push). 📲 Ninguna — encargo documental + scripts; la build vigente sigue siendo `MihonFix-0.21.3-build-1888789-20261130-2003-arm64.apk` (release `v0.21.3-fork.41`) |
+| (verificación) | `correctivo/compactacion-docs` punta `e94fda6` | ✅ doble verde CI de la rama: Build & Test `46521256979` + Build APK `46521198632` (todos los jobs success; el paso «Docs consistency check» corrió con las Reglas 5/6 nuevas en `--check`). PR #44 ABIERTO SIN MERGE hasta orden del usuario. Este commit es solo-`.md` → sin run nueva (T-15.3) |

@@ -1,5 +1,10 @@
 # INFORME_MOTOR_WEB_REFORZADO.md — motor web secundario: gatillo «todos los fallos» (PROMPT 7)
 
+> **SNAPSHOT CONGELADO** (compactación documental, orden del usuario 2026-12-02): este
+> informe se publicó una vez y NO se actualiza. Correcciones: nota fechada nueva al final
+> (append-only) o informe v2 nuevo. Novedades y estado vigente: `docs/REGISTRO.md`.
+
+
 > Rama `feat/p7-webview-fallback-all-failures` (base: `main` `7d1092685`). Ciclo red-green por
 > comportamiento W1–W5. **PR abierto, SIN MERGE**: la puerta de merge es la validación en
 > DISPOSITIVO del usuario sobre fuentes con fallos reales (checklist abajo) + su OK explícito.

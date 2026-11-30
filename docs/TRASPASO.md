@@ -1,5 +1,11 @@
 # Traspaso de estado — rama `feature/webgpu-clean`
 
+> **SNAPSHOT CONGELADO** (compactación documental, orden del usuario 2026-12-02): este
+> documento es una decisión/investigación publicada una vez y NO se actualiza por
+> evento. Correcciones: nota fechada nueva al final (append-only). Novedades y estado
+> vigente: `docs/REGISTRO.md`.
+
+
 - Repositorio: `kayb28/mihon` (fork WebGPU de Mihon)
 - Rama: `feature/webgpu-clean`
 - Fecha del traspaso: 04/11/2026, 08:30 (hora de São Paulo)

@@ -1,5 +1,10 @@
 # Informe del reparador de enlaces — encargo B1–B4 (PR #9, merge `00f465d`)
 
+> **SNAPSHOT CONGELADO** (compactación documental, orden del usuario 2026-12-02): este
+> informe se publicó una vez y NO se actualiza. Correcciones: nota fechada nueva al final
+> (append-only) o informe v2 nuevo. Novedades y estado vigente: `docs/REGISTRO.md`.
+
+
 > Regenerado el 2026-11-26 con **solo datos verificados del PR #9** (GitHub: commits,
 > checks y runs citados). Fuente de verdad: el propio repo. Nada de lo que sigue fue
 > validado en dispositivo — «confirmado» queda reservado a lo que el usuario valide en

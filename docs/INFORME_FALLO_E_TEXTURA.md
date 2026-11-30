@@ -1,5 +1,10 @@
 # INFORME T-E — Fallo E: textura 800×50000 > límite GPU (visor EXPERIMENTAL WebGPU)
 
+> **SNAPSHOT CONGELADO** (compactación documental, orden del usuario 2026-12-02): este
+> informe se publicó una vez y NO se actualiza. Correcciones: nota fechada nueva al final
+> (append-only) o informe v2 nuevo. Novedades y estado vigente: `docs/REGISTRO.md`.
+
+
 Rama: `fix/fallo-e-textura` (cortada de `main` @ `bd4aa16e6`, post-merge PR #14).
 Encargo: PROMPT 9, tarea T-E. Fecha: 2026-11-27. Agente: GLM.
 

@@ -1,5 +1,10 @@
 # Informe de verificación T-10.0 — auditoría P0/P1 (PROMPT 10)
 
+> **SNAPSHOT CONGELADO** (compactación documental, orden del usuario 2026-12-02): este
+> informe se publicó una vez y NO se actualiza. Correcciones: nota fechada nueva al final
+> (append-only) o informe v2 nuevo. Novedades y estado vigente: `docs/REGISTRO.md`.
+
+
 Fecha: 2026-11-27 (UTC). Rama base: `main` = `c196c91`.
 
 **Nota sobre la base (corregida por el veredicto de la auditoría viva, PROMPT 10-R2):**

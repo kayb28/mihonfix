@@ -1,5 +1,11 @@
 # POLITICA_MERGES.md — Propuesta de política de merges preautorizados
 
+> **SNAPSHOT CONGELADO** (compactación documental, orden del usuario 2026-12-02): este
+> documento es una decisión/investigación publicada una vez y NO se actualiza por
+> evento. Correcciones: nota fechada nueva al final (append-only). Novedades y estado
+> vigente: `docs/REGISTRO.md`.
+
+
 > **BORRADOR — NO APLICADO** (T-15.8, PROMPT 15). Este documento es una PROPUESTA: no
 > modifica `AGENTS.md`, no cambia el proceso vigente y no se aplica a PR alguno hasta que
 > el usuario la apruebe expresmente. La decisión es del usuario.

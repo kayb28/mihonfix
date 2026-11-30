@@ -1,5 +1,10 @@
 # Informe final — refactor del visor del lector (T1–T7)
 
+> **SNAPSHOT CONGELADO** (compactación documental, orden del usuario 2026-12-02): este
+> informe se publicó una vez y NO se actualiza. Correcciones: nota fechada nueva al final
+> (append-only) o informe v2 nuevo. Novedades y estado vigente: `docs/REGISTRO.md`.
+
+
 **Rama:** `fix/viewer-refactor-t1-t7` (7 commits de tareas + docs + 1 fix de CI, sobre `main`)
 **Fecha:** 2026-11-24 · **Autor:** sesión del agente · **Estado:** CI «Build APK» verde en la punta (`2df1dd9`); pendiente confirmación del usuario
 

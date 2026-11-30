@@ -1,5 +1,11 @@
 # ADR-001 — Aislamiento del fork frente a upstream (módulo `fork-core`)
 
+> **SNAPSHOT CONGELADO** (compactación documental, orden del usuario 2026-12-02): este
+> documento es una decisión/investigación publicada una vez y NO se actualiza por
+> evento. Correcciones: nota fechada nueva al final (append-only). Novedades y estado
+> vigente: `docs/REGISTRO.md`.
+
+
 > Estado: **ACEPTADO (propuesta)** — T-15.10, PROMPT 15, 2026-11-29. La ejecución
 > completa es T-15.5 y está **bloqueada por la Enmienda A** (bugfix + merge de #20–#26
 > primero). Este ADR decide la ARQUITECTURA; el piloto que la valida está en la rama

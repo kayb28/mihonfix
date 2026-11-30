@@ -1,5 +1,10 @@
 # INFORME_CORRECTIVO.md — correctivo de inconsistencias del proceso (PROMPT CORRECTIVO, 2026-11-30 UTC)
 
+> **SNAPSHOT CONGELADO** (compactación documental, orden del usuario 2026-12-02): este
+> informe se publicó una vez y NO se actualiza. Correcciones: nota fechada nueva al final
+> (append-only) o informe v2 nuevo. Novedades y estado vigente: `docs/REGISTRO.md`.
+
+
 > **Encargo:** PROMPT CORRECTIVO del usuario (archivo subido el 2026-11-30). Por cada inconsistencia I1–I15:
 > **(A)** confirmarla con datos primarios del repo (desconfiando del propio prompt), **(B)** clasificar su
 > intencionalidad con cita textual, **(C)** desarrollar solución propia ANTES de leer la propuesta, **(D)** comparar

@@ -1,5 +1,11 @@
 # Adopciones upstream — v0.21.4 y siguientes
 
+> **SNAPSHOT CONGELADO** (compactación documental, orden del usuario 2026-12-02): este
+> documento es una decisión/investigación publicada una vez y NO se actualiza por
+> evento. Correcciones: nota fechada nueva al final (append-only). Novedades y estado
+> vigente: `docs/REGISTRO.md`.
+
+
 Seguimiento de lo que el upstream (mihon-app/mihon y la comunidad Keiyoushi) ya hizo o
 planea y que este fork debe adoptar en el rebase a v0.21.4 (o después). Tabla verificada
 el 2026-11-27 como parte de T-D1 (PROMPT 9); cada fila se cierra cuando la adopción entra

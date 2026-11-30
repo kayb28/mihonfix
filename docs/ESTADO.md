@@ -1,5 +1,12 @@
 # ESTADO.md — estado del repositorio
 
+<!-- compactacion-estado: máquina + anclas (orden del usuario 2026-12-02, §2/§3) -->
+<!-- SOLO estado verificado por máquina: marcadores build-state/open-issues + tabla de
+     anclas hacia docs/REGISTRO.md. Cero narrativa nueva (la existente más abajo es
+     histórico consolidado, no se actualiza por evento). Las filas nuevas de la tabla
+     ENLAZAN al REGISTRO (tramo del push/release) en vez de copiar sha256/tamaño/run ids —
+     los datos duros de build viven solo en REGISTRO y en el BUILD-INFO de la release. -->
+
 ## Estado vigente (actualizado 2026-11-30 UTC)
 
 > Encargo PROMPT 13 (coherencia documental) + PROMPT CORRECTIVO (2026-11-30). Verificado
@@ -49,7 +56,17 @@ se conserva íntegro a continuación, etiquetado como histórico.
    --check` SIN ERRORES (marcador `open-issues` = **9** filas abiertas). Un incidente en
    el camino, con causa raíz y fix: primer push del lote rojo por la colisión #20↔#39
    (FQN viejo de `DomainOverrideRule`) → fix directo `1888789` → verde.
-5. **Pendiente del usuario al cierre**: rotar el token de la sesión (alcance ampliado:
+5. **Regla formal de CI roja en trenes ya pusheados (ratificación R1, orden del usuario
+   2026-12-02 §1):** «para trenes ya pusheados en `main`, la CI roja se resuelve con
+   **fix-forward mínimo documentado + causa raíz** (precedente T-16-B.1 y el fix
+   `1888789` de esta orden); el rollback al tag solo aplica a ramas propias sin
+   mergear». Ratificada porque el protocolo anterior era internamente contradictorio
+   (restaurar `main` exigía force-push, prohibido por §4).
+6. **Redacción de §6.5a (ratificación R2, orden del usuario 2026-12-02 §1):** «UN bump
+   de versionCode (40 → 41 en esta orden) + release `v0.21.3-fork.N` **por PUSH a
+   `main`** (tren de merges = 1 push = 1 release)» — la fila cerrada de PROBLEMAS lleva
+   la misma redacción (nota fechada).
+7. **Pendiente del usuario al cierre**: rotar el token de la sesión (alcance ampliado:
    admin del repo + creación de repos privados) y verificar que
    `scripts/check_ci_estado.py` funciona con el nuevo; el token nunca va a disco del
    repo. El bundle `mihonfix-precorrective-20261130.bundle`, el espejo privado

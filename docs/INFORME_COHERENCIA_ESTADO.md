@@ -1,5 +1,10 @@
 # INFORME_COHERENCIA_ESTADO.md — PROMPT 13 (2026-11-29 UTC)
 
+> **SNAPSHOT CONGELADO** (compactación documental, orden del usuario 2026-12-02): este
+> informe se publicó una vez y NO se actualiza. Correcciones: nota fechada nueva al final
+> (append-only) o informe v2 nuevo. Novedades y estado vigente: `docs/REGISTRO.md`.
+
+
 Encargo **documental**: corregir incoherencias de los docs de estado. Cero cambios de
 código, cero cambios de firma, cero merges. Rama: `docs/coherencia-estado-v2` desde
 `main` `c196c915`.

@@ -88,6 +88,11 @@ _La fuente de la verdad para estado y CI es GitHub (convenciones en `docs/REGIST
   `core/common/src/test/…/FetchSessionProtocolTest.kt`; solo se perdió el script
   wrapper del sandbox, reconstruible pero redundante).
 
+<!-- frozen: 2026-11-30 — sección de ESTADO congelada por la compactación documental
+     (orden del usuario 2026-12-02, §2/§4): el estado vigente de ramas/PRs/verificación
+     vive en docs/ESTADO.md; el histórico, en docs/REGISTRO.md. El contenido de abajo
+     se conserva como historia (el checker excluye las zonas congeladas). -->
+
 ## 3. Ramas
 
 ### Convención de higiene de ramas (T-15.4, 2026-11-29; herramienta `scripts/archive_branch.py`)
@@ -185,6 +190,8 @@ No verificado o pendiente:
 - Correctivo de auditoría P0/P1 (`fix/p10-auditoria-p0p1`, PROMPT 10): CI verde en el PR;
   P0 migración (replace=true) y fallback WebView (T-10.7/8/9) **pendientes de validación
   en dispositivo**; T-10.15 (P1-10) PARCIAL sin parche — ver `docs/INFORME_VERIFICACION_P0P1.md`.
+
+<!-- /frozen -->
 
 ## 5. Reglas obligatorias
 
@@ -323,3 +330,46 @@ Los documentos que hablan del estado *vigente* — `AGENTS.md`, `docs/HISTORIA.m
 - La CI lo corre en ambos workflows: job «Spotless & Unit Tests» de `build_apk.yml` (hereda su condición: en `workflow_dispatch` con `skip_tests` se omite) y job «Build & Test App» de `build.yml`.
 - Los documentos históricos (`docs/REGISTRO.md`, `CHANGELOG.md`, `docs/TRASPASO.md`, `docs/INFORME_*.md`) quedan fuera de la regla: sus entradas son fechadas y correctas por definición.
 - Al cambiar `versionCode`/`versionName`/`applicationId` en el Gradle, actualizar el marcador de los documentos vivos **en el mismo commit**: la CI falla si se olvida. Un documento nuevo de estado vigente debe llevar el marcador (el script lo detecta en cualquier `.md` de la raíz o `docs/`).
+
+## 9. Sistema documental compactado (orden del usuario 2026-12-02; metodología A–E en `docs/INFORME_COMPACTACION_DOCS.md`)
+
+Principio: **un hecho vive en UN solo documento; los demás enlazan.** La duplicación de
+datos duros (shas, run ids, versiones, fechas de estado, recuentos) entre documentos es la
+causa raíz del drift documental (del correctivo I1–I15: 14 de docs/proceso).
+
+- **`docs/REGISTRO.md`** — ÚNICO diario operativo: todo evento con fecha UTC, commit,
+  build y estado. Única superficie donde pueden nacer datos duros de build (sha256,
+  tamaño, run ids): el bloque 📲 de una entrega vive en su entrada de release.
+- **`CHANGELOG.md`** — SOLO entradas por release publicada, escritas como paso del
+  bump/release (§6.5a: UN bump + release `v0.21.3-fork.N` por push a `main`). Cada entrada
+  resume QUÉ trae (sin sha256 ni run ids) y enlaza al tramo de REGISTRO de ese push. Nada
+  de entradas de docs/infra ni secciones solo-lectura; el pasado queda intacto.
+- **`docs/INFORME_*.md`** — snapshots congelados: se publican una vez y NUNCA se
+  actualizan. Correcciones: nota fechada nueva al final (append-only) o informe v2 nuevo.
+- **`docs/ESTADO.md`** — SOLO estado verificado por máquina: marcadores + tabla de
+  anclas; cero narrativa nueva (la existente es histórico consolidado). Las filas nuevas
+  de la tabla enlazan al REGISTRO en vez de copiar datos de build.
+- **`docs/PROBLEMAS.md`** — SOLO filas: nombre, estado, cómo cierra, ancla. Los
+  diagnósticos largos viven en el REGISTRO/INFORME que los origina; la fila enlaza. Una
+  fila canónica por problema; los reintentos son historia dentro de la fila.
+- **`AGENTS.md`** (este documento) — SOLO reglas de proceso. PROHIBIDO citar datos
+  duros que cambian (versionCode vigente, shas de build, run ids, recuentos): para eso
+  están ESTADO + REGISTRO + checkers (raíz de I2/I5). Las secciones de estado que
+  existían quedan congeladas en §3/§4.
+- **`docs/HISTORIA.md`** — narrativa consolidada; SOLO se toca en consolidaciones
+  mayores, no por evento.
+- **`docs/CHAT_EQUIPO.md`** — coordinación del equipo; sin datos duros de build.
+- **`docs/VALIDACION_DISPOSITIVO.md`** — checklist viva (excepción funcional del
+  modelo: es una lista de ejecución, no un registro).
+- **`README.md`** — portada; sus datos de build viven en el REGISTRO y la release (solo
+  el marcador `build-state`, verificado por el checker).
+- El resto de `docs/*.md` (ADOPCIONES_UPSTREAM, ADR-001, CAMBIOS_FORK, POLITICA_MERGES,
+  SOURCE_MANAGEMENT_RESEARCH, TRASPASO, WEBGPU_MIGRATION_PROGRESS y los INFORME_*) son
+  **snapshots congelados** con nota en su cabecera.
+- **Zonas congeladas** — sintaxis `<!-- frozen: fecha — motivo -->` … `<!-- /frozen -->`:
+  contenido conservado como historia; el checker las excluye de las reglas de datos
+  duros y de claims de `versionCode`. Los pares sin cerrar son error del checker.
+- **Checker** — `scripts/check_docs_consistency.py` cierra la puerta (Reglas 5 y 6):
+  CHANGELOG solo-releases desde la fecha de corte de la compactación, y nada de run ids
+  ni shas largos en AGENTS fuera de zonas congeladas. Lo no verificable sin red ni
+  historia de git queda como regla de proceso (aquí), no regla máquina.

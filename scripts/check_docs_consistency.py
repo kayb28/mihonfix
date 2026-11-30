@@ -34,6 +34,23 @@ Reglas que comprueba (solo stdlib; sin red ni Android SDK):
    Así «lo abierto» vive en el repo y nadie lo mantiene de memoria (regla de
    AGENTS.md §5.5). Los documentos históricos no llevan este marcador: el conteo
    es siempre el de la tabla viva, única.
+5. **CHANGELOG solo-releases (compactación documental, orden del usuario 2026-12-02).**
+   Todo encabezado de entrada `## [...]` de `CHANGELOG.md` debe llevar su fecha
+   (`- YYYY-MM-DD`). Las entradas con fecha ≥ la corte de la compactación
+   (`2026-12-02`) SOLO pueden ser entradas por release publicada: deben citar su
+   tag (`v0.21.3-fork.N`) y NO contener datos duros de build (shas completos de
+   40-64 hex ni run ids de Actions de 10-12 dígitos — eso vive en
+   `docs/REGISTRO.md`). Las entradas anteriores a la corte quedan intactas como
+   historia. Los tags de upstream (`## [v0.17.1] - 2024-12-06`, …) quedan fuera
+   por fecha, sin caso especial.
+6. **AGENTS.md sin datos duros de build fuera de zonas congeladas** (compactación
+   documental, orden del usuario 2026-12-02; raíz de I2/I5). `AGENTS.md` es SOLO
+   reglas de proceso: fuera de vallas de código y de zonas congeladas no puede
+   citar run ids de Actions (10-12 dígitos) ni shas completos (40-64 hex) — para
+   eso están `docs/ESTADO.md` y `docs/REGISTRO.md`. Las **zonas congeladas**
+   (`<!-- frozen: fecha — motivo -->` … `<!-- /frozen -->`) son contenido
+   conservado como historia: el checker las excluye de las Reglas 2, 3 y 6, y
+   exige que todo `<!-- frozen:` tenga su `</frozen -->` (pares balanceados).
 
 Modos:
 - `--warn` (por defecto, uso local): informa de todo pero sale 0.
@@ -68,6 +85,17 @@ SHA_LINE_RE = re.compile(r"(?i)\b(main|punta|tip)\b")
 SHA_RE = re.compile(r"(?<![0-9a-fA-F])(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}(?![0-9a-fA-F])")
 
 FENCE_RE = re.compile(r"^\s*(```|~~~)")
+
+# Compactación documental (orden del usuario 2026-12-02): zonas congeladas + CHANGELOG
+# solo-releases + AGENTS sin datos duros de build.
+FROZEN_OPEN_RE = re.compile(r"^\s*<!--\s*frozen:")
+FROZEN_CLOSE_RE = re.compile(r"^\s*<!--\s*/frozen\s*-->")
+RUN_ID_RE = re.compile(r"\b\d{10,12}\b")  # run ids de Actions; fechas/tamaños van con separadores
+FULL_SHA_RE = re.compile(r"(?<![0-9a-fA-F])[0-9a-f]{40,64}(?![0-9a-fA-F])")
+CHANGELOG_HEADER_RE = re.compile(r"^##\s*\[(?P<title>[^\]]+)\]\s*-\s*(?P<date>\d{4}-\d{2}-\d{2})\s*$")
+CHANGELOG_HEADER_NO_DATE_RE = re.compile(r"^##\s*\[[^\]]+\]\s*$")
+RELEASE_TAG_RE = re.compile(r"\bv\d+\.\d+\.\d+-fork\.\d+\b")
+COMPACTACION_CORTE = "2026-12-02"  # fecha de corte de la compactación (Regla 5)
 
 EXIT_OK = 0
 EXIT_ERRORS = 1
@@ -198,6 +226,73 @@ def count_open_issues(problemas_path):
     return n, counted
 
 
+def frozen_mask(lines, rel_path, issues):
+    """Máscara línea a línea de las zonas congeladas (True = dentro de una zona frozen).
+
+    Las zonas abren con una línea que EMPIEZA por `<!-- frozen:` y cierran con
+    `<!-- /frozen -->`. Un `<!-- frozen:` sin cierre (o un cierre huérfano) es ERROR:
+    el contenido de una zona mal cerrada volvería a comprobarse (o dejarse fuera)
+    por accidente.
+    """
+    mask = [False] * len(lines)
+    inside = False
+    for i, line in enumerate(lines):
+        if FROZEN_OPEN_RE.match(line):
+            if inside:
+                issues.append(("ERROR", f"{rel_path}:{i + 1}", "zona frozen abierta dentro de otra zona frozen (falta el <!-- /frozen --> de la anterior)"))
+            inside = True
+        elif FROZEN_CLOSE_RE.match(line):
+            if not inside:
+                issues.append(("ERROR", f"{rel_path}:{i + 1}", "cierre `<!-- /frozen -->` sin `<!-- frozen:` que lo abra"))
+            inside = False
+            continue  # la línea de cierre no forma parte del contenido congelado
+        if inside:
+            mask[i] = True
+    if inside:
+        issues.append(("ERROR", rel_path, "zona frozen sin cerrar (falta `<!-- /frozen -->`)"))
+    return mask
+
+
+def check_changelog(repo_root, issues):
+    """Regla 5 (compactación 2026-12-02): CHANGELOG solo-releases desde la fecha de corte.
+
+    Todo encabezado de entrada `## [...]` debe llevar fecha; las entradas con fecha
+    ≥ COMPACTACION_CORTE solo pueden ser de release: citan su tag `v...-fork.N` y no
+    contienen shas completos ni run ids (eso vive en docs/REGISTRO.md).
+    """
+    path = os.path.join(repo_root, "CHANGELOG.md")
+    if not os.path.isfile(path):
+        return
+    with open(path, encoding="utf-8") as fh:
+        lines = fh.read().splitlines()
+    headers = [
+        (i, CHANGELOG_HEADER_RE.match(l), CHANGELOG_HEADER_NO_DATE_RE.match(l))
+        for i, l in enumerate(lines)
+        if l.startswith("## ") and ("[" in l)
+    ]
+    for idx, (i, m, m_nd) in enumerate(headers):
+        lineno = i + 1
+        if m is None:
+            if m_nd is not None and "[Unreleased]" not in m_nd.group(0):
+                # `## [Unreleased]` es la convención de UPSTREAM (intocable, el pasado
+                # se conserva); las entradas del fork siempre llevan fecha (§5.8).
+                issues.append(("ERROR", f"CHANGELOG.md:{lineno}", "encabezado de entrada `## [...]` sin fecha (`- YYYY-MM-DD`): la Regla 5 no puede ver entradas sin fecha"))
+            continue
+        if m.group("date") < COMPACTACION_CORTE:
+            continue  # historia: intacta y exenta
+        end = headers[idx + 1][0] if idx + 1 < len(headers) else len(lines)
+        block = "\n".join(lines[i:end])
+        if not RELEASE_TAG_RE.search(block):
+            issues.append((
+                "ERROR", f"CHANGELOG.md:{lineno}",
+                f"entrada con fecha {m.group('date')} ≥ corte {COMPACTACION_CORTE} sin tag de release (v...-fork.N): desde la compactación el CHANGELOG SOLO recibe entradas por release publicada",
+            ))
+        for run in RUN_ID_RE.findall(block):
+            issues.append(("ERROR", f"CHANGELOG.md:{lineno}", f"entrada post-corte con run id {run}: los run ids viven en docs/REGISTRO.md, no aquí"))
+        for sha in FULL_SHA_RE.findall(block):
+            issues.append(("ERROR", f"CHANGELOG.md:{lineno}", f"entrada post-corte con sha completo {sha}: los datos duros de build viven en docs/REGISTRO.md, no aquí"))
+
+
 def scan_doc(rel_path, path, repo_root, gradle, shallow, issues):
     """Añade a issues tuplas (nivel, 'fichero:línea', mensaje)."""
     try:
@@ -224,6 +319,10 @@ def scan_doc(rel_path, path, repo_root, gradle, shallow, issues):
     else:
         issues.append(("ERROR", rel_path, f"falta el marcador build-state (formato: <!-- build-state: versionCode=40 versionName=0.21.3 applicationId=app.mihonfix -->)"))
 
+    # Zonas congeladas: el contenido conservado como historia queda fuera de las
+    # reglas de datos duros (compactación 2026-12-02).
+    frozen = frozen_mask(lines, rel_path, issues)
+
     # Reglas 2 y 3: afirmaciones de versionCode y shas citados
     g_code, g_line = gradle["versionCode"]
     fence = False
@@ -231,7 +330,7 @@ def scan_doc(rel_path, path, repo_root, gradle, shallow, issues):
         if FENCE_RE.match(line):
             fence = not fence
             continue
-        if fence:
+        if fence or frozen[i - 1]:
             continue
         if "versionCode" in line and re.search(r"\d", line):
             if not HISTORICAL_CONTEXT_RE.search(line):
@@ -249,6 +348,21 @@ def scan_doc(rel_path, path, repo_root, gradle, shallow, issues):
                     issues.append(("AVISO", f"{rel_path}:{i}", f"sha {sha} citado en línea de main/punta/tip: repo superficial, no comprobado"))
                 elif not sha_exists(repo_root, sha):
                     issues.append(("ERROR", f"{rel_path}:{i}", f"sha {sha} citado en línea de main/punta/tip pero git cat-file -e dice que NO existe"))
+
+    # Regla 6 (compactación 2026-12-02): AGENTS.md es SOLO reglas de proceso — sin
+    # run ids ni shas completos fuera de vallas y zonas congeladas.
+    if rel_path == "AGENTS.md":
+        fence = False
+        for i, line in enumerate(lines, start=1):
+            if FENCE_RE.match(line):
+                fence = not fence
+                continue
+            if fence or frozen[i - 1]:
+                continue
+            for run in RUN_ID_RE.findall(line):
+                issues.append(("ERROR", f"{rel_path}:{i}", f"run id {run} en AGENTS.md: el estado y sus datos duros viven en docs/ESTADO.md y docs/REGISTRO.md; AGENTS es SOLO reglas de proceso"))
+            for sha in FULL_SHA_RE.findall(line):
+                issues.append(("ERROR", f"{rel_path}:{i}", f"sha completo {sha} en AGENTS.md: el estado y sus datos duros viven en docs/ESTADO.md y docs/REGISTRO.md; AGENTS es SOLO reglas de proceso"))
 
 
 def main(argv):
@@ -271,6 +385,9 @@ def main(argv):
     living += discover_marker_docs(root)
     for rel in living:
         scan_doc(rel, os.path.join(root, rel), root, gradle, shallow, issues)
+
+    # Regla 5 (compactación 2026-12-02): CHANGELOG solo-releases desde la fecha de corte
+    check_changelog(root, issues)
 
     # Regla 4 (T-16.2): marcador open-issues de docs/ESTADO.md ↔ tabla de PROBLEMAS.md
     estado = "docs/ESTADO.md"

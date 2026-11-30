@@ -1,5 +1,10 @@
 # INFORME_RECONCILIACION.md — reconciliación errores↔código + build corregida + Ronda 3 ajustada
 
+> **SNAPSHOT CONGELADO** (compactación documental, orden del usuario 2026-12-02): este
+> informe se publicó una vez y NO se actualiza. Correcciones: nota fechada nueva al final
+> (append-only) o informe v2 nuevo. Novedades y estado vigente: `docs/REGISTRO.md`.
+
+
 > Orden del usuario «reconciliación errores↔código + build corregida + Ronda 3 ajustada», firmada
 > `[USUARIO | 2026-12-02 UTC | reconciliación errores↔código + build corregida + Ronda 3]`.
 > Regla nueva del usuario que motiva este informe: **NO se mantienen errores abiertos cuyo parche ya
