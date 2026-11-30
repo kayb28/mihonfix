@@ -24,6 +24,9 @@ import tachiyomi.presentation.core.components.CombinedCircularProgressIndicator
 // identically (T4: one gesture manual for all viewers).
 private const val DOUBLE_TAP_ZOOM = ViewerGesturePolicy.DOUBLE_TAP_ZOOM
 
+// T-X3: the page-turn-at-edge tolerance in surface px (the old ±1f fudge, now named).
+private const val PAGE_TURN_EDGE_TOLERANCE_PX = 1f
+
 /**
  * Paged viewer on androidx.webgpu (WebGPU migration, phase 7: pinch zoom and pan). Extends
  * [AndroidxWebGpuBaseViewer] for the surface lifecycle, the windowed page presentation and the
@@ -233,6 +236,31 @@ class AndroidxWebGpuViewer(
                 activity.viewModel.getMangaReadingMode(),
             )
             val vertical = mode.direction is eu.kanade.tachiyomi.ui.reader.setting.ReadingMode.Direction.Vertical
+            // Fallo F (T-F): a tall page's window pans at fit — the page is placed at
+            // width-fit (LongStripFitPolicy), so vertical drags slide the window (the
+            // renderer clamps it to the page) and page turns happen only at the window's
+            // edges, the same windowing HQ gives. Normal pages turn as always.
+            val panRange = tallPagePanRange(container.height.toFloat())
+            val edgeTurn = when {
+                panRange == null -> true
+                !vertical -> kotlin.math.abs(pan.x) >= kotlin.math.abs(pan.y)
+                // T-X3: the ±1f fudge is a named tolerance in surface px, derived from
+                // the SAME policy range as the snap below.
+                pan.y > 0f -> panY >= -PAGE_TURN_EDGE_TOLERANCE_PX
+                else -> panY <= -panRange + PAGE_TURN_EDGE_TOLERANCE_PX
+            }
+            if (!edgeTurn) {
+                panY += pan.y
+                panX = 0f
+                imageBackend.setTransform(zoom, panX, panY)
+                imageBackend.requestRender()
+                swipe.reset()
+                return
+            }
+            if (panRange != null && vertical) {
+                // Snap the window to the edge the turn starts from.
+                panY = if (pan.y > 0f) 0f else -panRange
+            }
             val step = swipe.onDrag(
                 panX = pan.x,
                 panY = pan.y,
@@ -260,6 +288,31 @@ class AndroidxWebGpuViewer(
         }
         imageBackend.setTransform(zoom, panX, panY)
         imageBackend.requestRender()
+    }
+
+    /**
+     * Fallo F (T-F): the tall-page window's pan traversal at fit (zoom 1), in surface px,
+     * or null when the current page is not taller than the viewport at width-fit —
+     * [LongStripFitPolicy] places tall pages at width-fit with a top-pinned window. The
+     * renderer clamps the pan per frame; this only bounds where page turns are allowed.
+     */
+    private fun tallPagePanRange(containerHeight: Float): Float? {
+        val page = current ?: return null
+        val image = synchronized(gpuImages) { gpuImages[page] } ?: return null
+        val sw = imageBackend.surfaceWidthPx.takeIf { it > 0 }?.toFloat() ?: return null
+        val sh = imageBackend.surfaceHeightPx.takeIf { it > 0 }?.toFloat() ?: containerHeight
+        if (image.width <= 0 || image.height <= 0) return null
+        // T-X3: single source of truth — the range (WITH the zoom factor) comes from
+        // [LongStripFitPolicy.panRangePx]; the duplicated formula here omitted z, so with
+        // a double-tap zoom the page turn fired before the strip's end and the edge snap
+        // stopped mid-strip.
+        return LongStripFitPolicy.panRangePx(
+            frameWidth = image.width.toFloat(),
+            frameHeight = image.height.toFloat(),
+            surfaceWidth = sw,
+            surfaceHeight = sh,
+            zoom = zoom,
+        )
     }
 
     /** Toggles between fit and [DOUBLE_TAP_ZOOM], zooming into the tapped point (shared policy). */
