@@ -1427,3 +1427,10 @@ por diseño** (solo `main`/`infra/*`/dispatch) — VERDE (el veredicto del scrip
 en esta misma rama para no penalizar los skipped por diseño, commit aparte). PRs hermanos
 del correctivo: **#41** (`correctivo/error-material`) y **#43** (`correctivo/informe`),
 ambos SIN checks por diseño (push/PR solo-`.md`, T-15.3/PR #31) — verificado por API.
+
+**Verde final de la punta `e9e58a9` (17:15 UTC, append):** tras el fix del veredicto
+(`4a607b0`) y esta nota de cierre, la punta re-verificada por API con
+`scripts/check_ci_estado.py --branch correctivo/proceso`: **Build & Test `46468983312`
+success + Build APK `46468967177` success** sobre `e9e58a9a8` (la punta previa `952abda`
+quedó doble verde: `46465486318` + `46465396020`). La rama queda **CI VERDE en su punta
+final**, SIN MERGE, a la espera de orden del usuario.
