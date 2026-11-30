@@ -229,6 +229,11 @@ No verificado o pendiente:
 - El workspace del agente vive FUERA del repo (`/home/z/my-project/`): `scripts/`
   (harness y automatización), `download/` (entregables), `upload/` (entradas del
   usuario). Nada de eso se commitea al repo.
+- **Atribución de commits (correctivo I7, 2026-11-30):** buena parte de la historia la
+  escribieron sesiones de agente (GLM). La tabla «Identidades en el histórico» de
+  `docs/HISTORIA.md` — con la anotación C3 del 24/11 — es la referencia de atribución:
+  los commits firmados `kayb28` pueden ser sesiones de agente, no trabajo manual del
+  usuario. La historia git NO se reescribe para corregir atribución; se anota ahí.
 
 ## 7. Regla crítica: la app debe poder actualizarse sin desinstalar
 
