@@ -69,11 +69,24 @@ _La fuente de la verdad para estado y CI es GitHub (convenciones en `docs/REGIST
   `reproducibleFileOrder=true` en `build.gradle.kts` raíz — defensivo: hoy no hay tareas
   Zip propias; los artefactos de CI los comprime `upload-artifact`).
 - ⚠️ El sandbox del agente NO tiene Android SDK ni Gradle: `./gradlew` no funciona aquí.
-  Para probar el protocolo de sesión a nivel JVM hay un harness FUERA del repo:
-  `bash /home/z/my-project/scripts/run_fetchsession_tests.sh` (kotlinc 2.4.21 + JUnit
-  console; compila `FetchSession.kt` y `FetchSessionProtocolTest.kt`; 17/17 al 2026-11-15).
-  IMPORTANTE: el harness NO compila `WebViewFetchFallbackInterceptor.kt` ni ningún otro
-  archivo del repo — un commit no queda probado solo porque el harness pase; CI decide.
+  Los harnesses JVM de encargos anteriores (protocolo de sesión, matchers de migración)
+  vivían FUERA del repo, en el workspace del agente (`/home/z/my-project/scripts/…`):
+  ese workspace es EFÍMERO — se recicla entre sesiones (documentado en la fase 5 de
+  `docs/HISTORIA.md`) y sus scripts NO están garantizados en una sesión nueva; cada
+  harness se re-crea por sesión y su alcance exacto queda escrito en la entrada de
+  REGISTRO o el informe que lo citó. La versión de kotlinc es la de ESA sesión y no es
+  reproducible a posteriori: conviven citadas 2.0.21 (INFORME_VISOR_T1-T7) y 2.4.21
+  (REGISTRO, harnesses de fetchsession/migración) — sesiones distintas; NO hay una
+  única versión «real» del harness (correctivo I2, 2026-11-30: la cita única
+  «kotlinc 2.4.21» que había aquí era una generalización indebida de un dato de
+  sesión). IMPORTANTE: un harness compila SOLO los archivos que declara la entrada
+  que lo citó — nunca `WebViewFetchFallbackInterceptor.kt` ni el resto del repo —;
+  un commit no queda probado solo porque el harness pase; CI decide. El harness
+  histórico queda SUPERADO por `./gradlew :core:common:testDebugUnitTest` (mismos
+  tests, en CI — enmienda E1 del usuario, 2026-12-01: sus fuentes viven en el repo,
+  `core/common/src/main/…/FetchSession.kt` +
+  `core/common/src/test/…/FetchSessionProtocolTest.kt`; solo se perdió el script
+  wrapper del sandbox, reconstruible pero redundante).
 
 ## 3. Ramas
 
@@ -166,10 +179,9 @@ Pendiente de orden de merge / abierto:
   mergeado (verificado en clon 29/11); nºs de PR y rama base verificados por API 29/11.
 
 No verificado o pendiente:
-- ⚠️ El harness JVM local (FUERA del repo, `bash /home/z/my-project/scripts/run_fetchsession_tests.sh`)
-  compila `FetchSession.kt` + `FetchSessionProtocolTest.kt` pero **NO compila
-  `WebViewFetchFallbackInterceptor.kt`** ni ningún otro archivo del repo — un commit no
-  queda probado solo porque el harness pase; CI decide.
+- ⚠️ Los harnesses JVM locales (fuera del repo, efímeros — véase §2) compilan SOLO los
+  archivos que declara la entrada que los citó, nunca `WebViewFetchFallbackInterceptor.kt`
+  ni el resto del repo — un commit no queda probado solo porque el harness pase; CI decide.
 - Correctivo de auditoría P0/P1 (`fix/p10-auditoria-p0p1`, PROMPT 10): CI verde en el PR;
   P0 migración (replace=true) y fallback WebView (T-10.7/8/9) **pendientes de validación
   en dispositivo**; T-10.15 (P1-10) PARCIAL sin parche — ver `docs/INFORME_VERIFICACION_P0P1.md`.
@@ -201,7 +213,7 @@ No verificado o pendiente:
    `docs/REGISTRO.md` certifica el commit que lo hizo (regla 3). Nadie —usuario,
    coordinación ni agente— tiene que acordarse de memoria de lo que queda abierto.
 
-5. **Toda sesión de trabajo empieza leyendo `docs/CHAT_EQUIPO.md`** (chat compartido de
+6. **Toda sesión de trabajo empieza leyendo `docs/CHAT_EQUIPO.md`** (chat compartido de
    coordinación del equipo GLM/OFFLINE/MIMO/USUARIO; PROMPT 14-A §1): el chat coordina,
    `docs/REGISTRO.md` certifica. Escribir solo al final, con firma
    `[autor | fecha UTC | tarea]` y máximo 5 líneas.
@@ -214,10 +226,42 @@ No verificado o pendiente:
    verificado por la CI. El canal de pruebas es la rama `release/test` (tag `-test`,
    prerelease).
 
+7. **Árbol limpio antes de cada commit (correctivo I8, 2026-11-30):** antes de commitear,
+   `git status` limpio (nada ajeno al cambio en curso) y `git diff --name-only` (staged
+   y unstaged) contra los archivos que declara el mensaje del commit — un commit no
+   arrastra cambios de otro encargo (histórico de arrastres: el informe T-REB colado en
+   `fix/fallo-e-textura` y retirado en `3dda04b10`; el wiring T-E colado en
+   `feat/p8-domain-override` y retirado en `0553e9a4e`; un `*/` de KDoc duplicado que
+   corrigieron `7aa0a8200` y `4163e7da8`, uno por PR). Lo ajeno se separa en commit
+   propio o en stash antes de commitear. Un check de CI que compare el diff del commit
+   contra lo declarado en su mensaje queda descartado por coste/beneficio: exigiría
+   parsear mensajes de commit y tocar `.github/workflows/*` (superficie sensible).
+
+8. **Formato de las entradas futuras del CHANGELOG (correctivo I14, 2026-11-30):** toda
+   entrada nueva del fork lleva encabezado de nivel 2 con el patrón
+   `## [Mihon Fix — <tarea>: <resumen corto>] - <YYYY-MM-DD>` y se añade al INICIO de la
+   zona del fork (tras la cabecera `# Changelog` y sus bullets), nunca al final tras
+   los enlaces de upstream ni con niveles dispares (`#`/`###`). Las entradas pasadas no
+   se reescriben (append-only): el desorden histórico (encabezados «build X» /
+   «CONSOLIDACIÓN PROMPT 16-C» / una entrada P7 duplicada en niveles dispares, la zona
+   del rename al final del archivo) queda como historia fechada.
+
+9. **Estrategia de integración (decisión del usuario, 2026-12-01, orden §6.3 del PROMPT
+   CORRECTIVO):** todo lo que se integra a `main` lo hace por **commit de merge** —
+   merge-commit como estrategia ÚNICA por defecto; sin squash ni cherry-pick salvo orden
+   explícita del usuario. `docs/POLITICA_MERGES.md` queda como PROPUESTA no adoptada.
+
 ## 6. Operativa del entorno del agente
 
-- `gh` no está instalado: push con token y PR/checks vía API REST (scripts de
-  referencia en el workspace: `create_pr.py`, `verify_pr.py`, `ci_diag.py`).
+- `gh` no está instalado: push con token y PR/checks vía API REST. El workspace del
+  agente es EFÍMERO (se recicla entre sesiones): los scripts de referencia que vivían
+  en él (`create_pr.py`, `verify_pr.py`, `ci_diag.py`) NO están garantizados en una
+  sesión nueva. Desde el correctivo I15 (2026-11-30) el repo trae
+  `scripts/check_ci_estado.py`: PRs, checks y runs de CI verificados contra la API
+  autenticada leyendo el token de la variable de entorno `GITHUB_TOKEN` (o `GH_TOKEN`)
+  — nunca del repo, nunca en disco. Nació del hueco del encargo de coherencia
+  documental (REGISTRO, 2026-11-29: «No verificado… API de GitHub rate-limited sin
+  autenticación»).
 - El token va en la variable `GIT_TOKEN` del proceso: nunca en disco, ni en
   `.git/config`, ni en logs; el usuario lo rota tras cada uso.
 - Los logs de CI se descargan en dos pasos: la API responde 302 hacia el blob firmado;
@@ -225,6 +269,11 @@ No verificado o pendiente:
 - El workspace del agente vive FUERA del repo (`/home/z/my-project/`): `scripts/`
   (harness y automatización), `download/` (entregables), `upload/` (entradas del
   usuario). Nada de eso se commitea al repo.
+- **Atribución de commits (correctivo I7, 2026-11-30):** buena parte de la historia la
+  escribieron sesiones de agente (GLM). La tabla «Identidades en el histórico» de
+  `docs/HISTORIA.md` — con la anotación C3 del 24/11 — es la referencia de atribución:
+  los commits firmados `kayb28` pueden ser sesiones de agente, no trabajo manual del
+  usuario. La historia git NO se reescribe para corregir atribución; se anota ahí.
 
 ## 7. Regla crítica: la app debe poder actualizarse sin desinstalar
 

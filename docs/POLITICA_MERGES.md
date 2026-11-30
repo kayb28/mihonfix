@@ -3,6 +3,13 @@
 > **BORRADOR — NO APLICADO** (T-15.8, PROMPT 15). Este documento es una PROPUESTA: no
 > modifica `AGENTS.md`, no cambia el proceso vigente y no se aplica a PR alguno hasta que
 > el usuario la apruebe expresmente. La decisión es del usuario.
+>
+> **Actualización (2026-12-01, orden del usuario §6.3 del PROMPT CORRECTIVO):** la
+> decisión está tomada y es la **opción (b) mínima** — merge-commit por commit de merge
+> como estrategia ÚNICA por defecto, registrada en `AGENTS.md` §5.9 (sin squash ni
+> cherry-pick salvo orden explícita del usuario). Esta política de **preautorizaciones
+> queda PROPUESTA y NO ADAPTADA**: las categorías PREAUTORIZADO/REQUIERE ORDEN EXPLÍCITA
+> no están adoptadas; todo merge sigue exigiendo la orden del usuario.
 
 ## Contexto
 
