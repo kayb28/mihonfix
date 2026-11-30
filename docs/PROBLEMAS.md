@@ -3,6 +3,13 @@
 Registro de problemas reportados por el usuario, su estado y quién/cuándo lo confirmó.
 Una fila por problema. Convenciones de fecha y hora en `docs/REGISTRO.md` (UTC).
 
+<!-- compactacion-problemas: solo filas (orden del usuario 2026-12-02, §2/§3) -->
+<!-- SOLO filas: nombre, estado, cómo cierra y ancla. Los diagnósticos largos viven en el
+     REGISTRO/INFORME que los origina y la fila ENLAZA (nada de duplicarlos aquí). Una
+     fila canónica por problema; los reintentos son historia dentro de la fila, nunca
+     trabajo pendiente (regla de la orden 2026-12-02). -->
+
+
 | Problema | Estado | Detalle |
 | --- | --- | --- |
 | Calor del visor | Cerrado | Confirmado por el usuario: sin calor en versiones recientes (2026-11-17). |
