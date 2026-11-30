@@ -240,8 +240,15 @@ No verificado o pendiente:
 
 ## 6. Operativa del entorno del agente
 
-- `gh` no está instalado: push con token y PR/checks vía API REST (scripts de
-  referencia en el workspace: `create_pr.py`, `verify_pr.py`, `ci_diag.py`).
+- `gh` no está instalado: push con token y PR/checks vía API REST. El workspace del
+  agente es EFÍMERO (se recicla entre sesiones): los scripts de referencia que vivían
+  en él (`create_pr.py`, `verify_pr.py`, `ci_diag.py`) NO están garantizados en una
+  sesión nueva. Desde el correctivo I15 (2026-11-30) el repo trae
+  `scripts/check_ci_estado.py`: PRs, checks y runs de CI verificados contra la API
+  autenticada leyendo el token de la variable de entorno `GITHUB_TOKEN` (o `GH_TOKEN`)
+  — nunca del repo, nunca en disco. Nació del hueco del encargo de coherencia
+  documental (REGISTRO, 2026-11-29: «No verificado… API de GitHub rate-limited sin
+  autenticación»).
 - El token va en la variable `GIT_TOKEN` del proceso: nunca en disco, ni en
   `.git/config`, ni en logs; el usuario lo rota tras cada uso.
 - Los logs de CI se descargan en dos pasos: la API responde 302 hacia el blob firmado;
