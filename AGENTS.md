@@ -170,6 +170,9 @@ No verificado o pendiente:
   compila `FetchSession.kt` + `FetchSessionProtocolTest.kt` pero **NO compila
   `WebViewFetchFallbackInterceptor.kt`** ni ningún otro archivo del repo — un commit no
   queda probado solo porque el harness pase; CI decide.
+- Correctivo de auditoría P0/P1 (`fix/p10-auditoria-p0p1`, PROMPT 10): CI verde en el PR;
+  P0 migración (replace=true) y fallback WebView (T-10.7/8/9) **pendientes de validación
+  en dispositivo**; T-10.15 (P1-10) PARCIAL sin parche — ver `docs/INFORME_VERIFICACION_P0P1.md`.
 
 ## 5. Reglas obligatorias
 
