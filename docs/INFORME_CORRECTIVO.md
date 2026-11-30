@@ -474,3 +474,51 @@ tag ancla `pre-corrective-20261130`. 66 refs en total (49 ramas + 17 tags) en el
 `archive/fix-0.21.3`, `archive/fix-build-green`, `archive/fix-repair-links-main`, `archive/integration`,
 `pre-fix-build-green-20261031`, `v0.21.3-fork.1`, `v0.21.3-fork.40`, `v0.21.3-fork.40-test` — el inventario exacto
 sha por sha vive en el bundle y en `backups/tips-refs-precorrective-20261130.txt` del workspace del agente.
+
+## 9. Revisión del usuario (orden firmada 2026-12-01 UTC) — decisiones §6.1–§6.5 y enmiendas E1/E2
+
+> Sección AÑADIDA (el informe es append-only: el cuerpo de §1–§8 no se reescribe). Orden: «ORDEN DEL
+> USUARIO — decisiones §6.1–§6.5 del INFORME_CORRECTIVO + enmiendas de revisión», firmada
+> `[USUARIO | 2026-12-01 UTC | PROMPT CORRECTIVO §6.1–§6.5 — aprobado]`. Los merges (§6.6) siguen
+> SIN ORDEN — nada se mergea sin orden explícita del usuario.
+
+### 9.1 Decisiones aprobadas e implementadas
+
+| Decisión | Opción | Implementación |
+|---|---|---|
+| §6.1 (I1) Ronda 3 en dispositivo | APROBADA tal cual | `docs/VALIDACION_DISPOSITIVO.md` queda como checklist definitivo y ejecutable anclado a `INSTALAR-df543f903…` (nota de estado en la rama `correctivo/informe`, commit `4320291`). Las 2 filas F4 solo cierran con el OK del usuario; un fallo destapado se escala con propuesta, sin parches sin orden |
+| §6.2 (I3) Licencia del fork | **(a) Apache-2.0** | README coherente (upstream Apache-2.0 + fork Apache-2.0, sin placeholders; rama `correctivo/error-material`, commit `271d20e`) + fila de PROBLEMAS CERRADA (rama `correctivo/informe`, commit `a2fa1b3`, marcador 11→10). (b) descartada |
+| §6.3 (I9) Estrategia de integración | **(b) merge-commit único por defecto** | Regla en AGENTS.md §5.9 (rama `correctivo/proceso`, commit `b0d6adf`, una línea): todo lo que se integra a `main`, por commit de merge; squash/cherry-pick solo con orden explícita. `docs/POLITICA_MERGES.md` queda PROPUESTA NO ADAPTADA (nota en su cabecera, commit `7ce568a`). Fila CERRADA (commit `6f4986a`, marcador 10→9) |
+| §6.4 (I10) Plan de colisión #22↔#39 | APROBADO tal cual, SIN ejecución | Los PRs #20–#26 siguen INTOCABLES; cuando el usuario encargue el bugfix se sigue el §6.4: #22 primero (re-reparto del diff según el árbol post-#39: reglas/helper → `fork-core/.../DomainOverride.kt`, store → `core/common/.../DomainOverrideStore.kt`; rebase como alternativa) y después cada fase de T-15.5 sobre el post-merge de su bugfix. Registrado aquí; cero cambios de código |
+| §6.5 (I12) versionCode / releases | **(a) bump de versionCode por merge** | Fila CERRADA (commit `688d0b7`, marcador 9→8): bump de `versionCode` en cada merge a `main` (40 → 41, 42, …), release `v0.21.3-fork.N` por merge, marcador `build-state` en el MISMO commit (Regla 1). Procedimiento operativo en el checklist de cierre de `docs/ESTADO.md` (commit `b875e66`). (b) descartada (exigía tocar workflows); (c) solo por orden aparte |
+
+### 9.2 Enmiendas de fundamentación (E1/E2 — las decisiones se MANTIENEN)
+
+- **E1 (I2):** la fundamentación de §4-I2 decía que el harness «se perdió» con el reciclaje del sandbox:
+  **impreciso**. Sus tests viven en el repo (`core/common/src/main/…/FetchSession.kt` +
+  `core/common/src/test/…/FetchSessionProtocolTest.kt`, verificado con `find`) y corren en CI vía
+  `./gradlew :core:common:testDebugUnitTest`; solo se perdió el script wrapper del sandbox (reconstruible,
+  pero redundante). Corregido con línea añadida en AGENTS.md §2 (rama `correctivo/proceso`, commit
+  `81f33a7`): **el harness histórico queda SUPERADO por `./gradlew :core:common:testDebugUnitTest`
+  (mismos tests, en CI)**. La decisión operativa de I2 (documentar el workspace efímero y el
+  alcance por sesión) se mantiene.
+- **E2 (I11/I6):** las justificaciones «PROBLEMAS.md es solo la tabla de abiertos» y «CHANGELOG solo
+  recibe cambios visibles en build» eran **imprecisas**: PROBLEMAS conserva filas cerradas como
+  historia (Fallos A/B/C/E, falso positivo de la Regla 2…) y CHANGELOG acumula entradas de
+  docs/infraestructura (T-15.2, T-15.8, T-15.10…); lo que aplica de verdad es el **append-only**. Las
+  decisiones (I11: verificación sin fila redundante; I6: nota de rename en los 3 informes y
+  cobertura del CHANGELOG vía ESTADO/informe) se **MANTIENEN**; solo se corrige el fundamento.
+
+### 9.3 Preparación del cierre (verificada)
+
+- **Checklist de cierre listo** en `docs/ESTADO.md` («Cierre del correctivo»): por cada merge en orden
+  #41 → #42 → #43 — CI verde con `scripts/check_ci_estado.py --pr <N>`; conflictos de REGISTRO
+  conservando TODAS las entradas; bump de versionCode + marcadores `build-state` en el mismo commit
+  (§6.5); tras cada push: CI de `main` + release `v0.21.3-fork.N` + `scripts/check_docs_consistency.py
+  --check` (marcador `open-issues`: 9 tras #41/#42, **8 tras #43**).
+- **Espejo verificado PRIVADO**: `kayb28/mihonfix-backup-precorrective` (API, `private=true`, re-verificado
+  el 2026-11-30 18:16 UTC al arrancar esta orden). Bundle `mihonfix-precorrective-20261130.bundle`, espejo
+  y tag `pre-corrective-20261130` se conservan intactos hasta el OK explícito de borrado del usuario.
+- **Nota de rotación del token**: el token de esta sesión del correctivo tuvo alcance ampliado (admin del
+  repo + creación de repos privados — ambos usados: espejo creado). Al cierre se rota y se comprueba que
+  `scripts/check_ci_estado.py` funciona con el nuevo; nunca va a disco del repo.
