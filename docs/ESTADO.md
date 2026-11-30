@@ -1,24 +1,27 @@
 # ESTADO.md — estado del repositorio
 
-## Estado vigente (actualizado 2026-11-29 UTC)
+## Estado vigente (actualizado 2026-11-30 UTC)
 
-> Encargo PROMPT 13 (coherencia documental). Verificado contra **clon fresco de
-> `origin`** (`git ls-remote`, `git merge-base --is-ancestor`, `app/build.gradle.kts`).
-> Verificado TAMBIÉN contra la **API de GitHub** (autenticada) el 2026-11-29:
-> `/pulls?state=open`, `/actions/runs?branch=main` e `/issues`. Ningún dato estimado.
+> Encargo PROMPT 13 (coherencia documental) + PROMPT CORRECTIVO (2026-11-30). Verificado
+> contra **clon fresco de `origin`** (`git ls-remote`, `git merge-base --is-ancestor`,
+> `app/build.gradle.kts`) y contra la **API de GitHub** (autenticada) el 2026-11-30:
+> `/pulls?state=open`, `/actions/runs?branch=main` e `/issues` (vía
+> `scripts/check_ci_estado.py`, correctivo I15). Ningún dato estimado.
 
 | Dato | Valor | Evidencia |
 |---|---|---|
-| Punta de `main` | `c196c915` («docs: REGISTRO — consolidación final», 27/11) | `git ls-remote` + clon, 2026-11-29 |
-| versionCode / versionName / applicationId | 40 / «0.21.3» / `app.mihonfix` | `app/build.gradle.kts:40`, leído el 2026-11-29 |
-| PRs mergeados (27/11) | #15 `5145d3cb0` · #16 `f6638e8be` · #17 `efa411fa6` · #18 `2f4e0b8dc` · #19 `8d7f056d3` | merges en historia de `main` + `git merge-base --is-ancestor` (clon 29/11) |
-| PRs abiertos (7, no mergeados) | ramas `fix/p8-descubribilidad` (#20), `fix/fallo-f-calidad` (#21), `feat/p8-fixes` (#22), `fix/p10-auditoria-p0p1` (#23), `docs/forensics-continuidad-apk-p11` (#24), `fix/t-c-reintento-sin-efecto` (#25), `feat/t-d-actualizar-segun-filtros` (#26) — números, ramas y base verificados por API (`/pulls?state=open`, 29/11); CI de cada punta: ver runs del encargo §5 y PRs | `git merge-base --is-ancestor` (clon 29/11) + API pulls 29/11 |
-| CI de `main` en la build consolidada `2f4e0b8dc` | runs `46018000401` (Build & Test) y `46018002350` (Build APK) — success (27/11) | API `/actions/runs?branch=main`, 29/11 |
-| CI de la punta `c196c915` | runs `46020221580` (Build APK) y `46020221578` (Build & Test) — success (27/11 14:55) | API `/actions/runs?branch=main`, 29/11 |
-| Build instalable vigente | `2f4e0b8dc` → artefacto `INSTALAR-2f4e0b8dcd7cea6bd42e7e98e4eac84062cc7fb1`, APK `MihonFix-0.21.3-build-2f4e0b8-20261127-1448-arm64.apk`, sha256 `eaf9aeb26af19eaa6937c6059d67f3827aa884b14fffd0a02027f525a6948add`, 35.245.426 bytes, cert `DE7889F3…96AD0` (ESTABLE, instala encima) | `docs/REGISTRO.md` (27/11) + `verify_apk_signature.py` |
+| Punta de `main` | `c94c5c71b4` («docs: PROMPT 16-C — cierre de la consolidación (T-16-C.5 + T-16-C.6)», 30/11 02:17 UTC) | API + clon, 2026-11-30 |
+| versionCode / versionName / applicationId | 40 / «0.21.3» / `app.mihonfix` | `app/build.gradle.kts:40`, leído el 2026-11-30 (`check_docs_consistency.py --check`: SIN ERRORES) |
+| PRs mergeados 29–30/11 (consolidación PROMPT 16-C) | #24 `4531469f1a` · #27 `523a9e0e7f` · #28 `50bd93bceb` · #30 `ad38a7f307` · #29 `c00e20668f` (+fix directo `20ddc64e5`) · #40 `a765abc5bc` · #31 `4554a00f91` · #36 `72e5d3079b` · #32 `39c9c727fa` · #35 `ca900b1d46` · #37 `bf50c45613` · #38 `1d1164a399` · #39 `df543f9038` — 13 merges con run ids en `docs/REGISTRO.md` (entrada «CONSOLIDACIÓN 2026-11-29/30») | historia de `main` + REGISTRO 30/11 |
+| PRs abiertos: 6 de bugfix (INTOCABLES, Enmienda A) | ramas `fix/p8-descubribilidad` (#20), `fix/fallo-f-calidad` (#21), `feat/p8-fixes` (#22), `fix/p10-auditoria-p0p1` (#23), `fix/t-c-reintento-sin-efecto` (#25), `feat/t-d-actualizar-segun-filtros` (#26) — números, ramas y base verificados por API | API `/pulls?state=open`, 30/11 |
+| PRs abiertos: 3 del PROMPT CORRECTIVO (SIN MERGE hasta orden del usuario) | `correctivo/error-material` (#41: I3/I4/I6 + nota de alcance I2), `correctivo/proceso` (#42: I2/I7/I8/I14/I15 + `scripts/check_ci_estado.py`), `correctivo/informe` (esta rama: filas de PROBLEMAS, este estado, checklist I1/Ronda 3, INFORME_CORRECTIVO) | API + pushes del correctivo, 30/11 |
+| CI de la punta `c94c5c71b4` | «Build & Test» `46339966125` success (30/11); sin run de «Build APK» en la punta por diseño (push solo-`.md`, T-15.3/PR #31); última «Build APK» de `main`: `df543f903` → `46338078873` success (30/11) | API `/actions/runs?branch=main`, 30/11 |
+| Build instalable vigente | `df543f903` → artefacto `INSTALAR-df543f903…`, APK `MihonFix-0.21.3-build-df543f9-20261130-0159-arm64.apk`, sha256 `512f4f6615c126750ffa7c546139d71b44074dadfe3f6be8ff530e241a659835`, 35.252.254 bytes, cert `DE7889F3…D1296AD0` (ESTABLE, instala encima); release vigente `v0.21.3-fork.40` (triple sha256 verificado 3/3) | `docs/REGISTRO.md` (CONSOLIDACIÓN 2026-11-29/30) + job «Verify Build Output» |
 | Fallo E | **Corregido en código** (T-E, merge `5145d3cb0`); pendiente de validación en dispositivo | `docs/PROBLEMAS.md` + merge en `main` |
 | Fallo D | Abierto (WebP truncado en STOCK/HQ, alcance Bloque B) | `docs/PROBLEMAS.md` |
-| Issues abiertos | 0 | API `/issues?state=open`, 29/11 |
+| Verificación autenticada de CI/PRs (correctivo I15) | `scripts/check_ci_estado.py` (rama `correctivo/proceso`, PR #42): PRs abiertos, runs por rama/sha y checks de un PR contra la API autenticada; token SOLO del entorno (`GITHUB_TOKEN`), nunca del repo ni de disco; testeado en vivo el 30/11 (PR #41 mergeable clean; `main` VERDE) | PR #42 + REGISTRO 30/11 |
+| URLs pre-rename en docs históricos (correctivo I6) | 13 líneas con `github.com/kayb28/mihon/actions…`/`…mihon/releases…` viven en `CHANGELOG.md` y 3 informes; GitHub responde **301** y redirige a `kayb28/mihonfix` (verificado 30/11: funcionan, no canónicas). Nota de rename añadida al final de los 3 informes (PR #41); `CHANGELOG.md` no se toca (solo recibe cambios visibles en build, criterio del PR #27) — sus 4 líneas quedan cubiertas por esta fila | correctivo I6, 30/11 |
+| Issues abiertos | 0 | API `/issues?state=open`, 30/11 |
 
 **Nota sobre la corrección de la cabecera histórica:** el diagnóstico de abajo decía
 que este archivo estaba «sin commit — archivo nuevo sin seguimiento». Eso fue cierto el
