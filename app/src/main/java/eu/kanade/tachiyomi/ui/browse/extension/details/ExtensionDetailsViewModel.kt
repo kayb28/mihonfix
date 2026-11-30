@@ -149,7 +149,11 @@ class ExtensionDetailsViewModel(
         DomainRuleUi.activeRuleLabel(host, domainOverrideStore::targetFor)
 
     fun saveDomainRule(fromHost: String, toHost: String) {
-        domainOverrideStore.upsert(eu.kanade.tachiyomi.network.DomainOverrideRule(fromHost = fromHost, toHost = toHost))
+        // Colisión #20↔#39 (misma clase que la de #22, resuelta al integrar): el piloto
+        // T-15.10 (merge #39) movió DomainOverrideRule a fork.core.network — el FQN viejo
+        // eu.kanade.tachiyomi.network compilaba en la rama de #20 (base pre-#39) pero no
+        // en el árbol fusionado (Unresolved reference, run 46500527035).
+        domainOverrideStore.upsert(fork.core.network.DomainOverrideRule(fromHost = fromHost, toHost = toHost))
     }
 
     fun deleteDomainRule(fromHost: String) {
