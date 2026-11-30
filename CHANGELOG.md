@@ -83,6 +83,16 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 - La firma v2/v3 del APK podría llevar metadatos del firmante dependientes del reloj: si el job saliera rojo con el mismo input, esa es la causa documentada (no se promete más de lo cumplible — AGENTS.md §2).
 # [Mihon Fix — P7: motor web secundario, gatillo «todos los fallos» (W1–W5)] - 2026-11-27
 
+## [Mihon Fix — T-15.8: política de merges preautorizados (PROPUESTA, no aplicada)] - 2026-11-29
+
+> Rama `docs/t15-8-politica-merges`, PR abierto SIN MERGE. BORRADOR: no modifica AGENTS.md
+> ni el proceso; la decisión es del usuario.
+
+### Added
+- **`docs/POLITICA_MERGES.md`:** propuesta con dos categorías (PREAUTORIZADO — CI doble verde, sin comentarios pendientes, REGISTRO al día, sin superficies sensibles, sin tocar otras ramas, puertas propias cerradas / REQUIERE ORDEN EXPLÍCITA — firma, applicationId, versionCode, workflows, migraciones, extensiones, fork-core, cambios estructurales), procedimiento y la lista de los 15 PRs abiertos con su categoría al corte 2026-11-29.
+
+## [Mihon Fix — P7: motor web secundario, gatillo «todos los fallos» (W1–W5)] - 2026-11-27
+
 > Rama `feat/p7-webview-fallback-all-failures`, PR abierto SIN MERGE (puerta: validación en
 > dispositivo del usuario). Ciclo red-green por comportamiento: rojo `682889285`
 > (run 45918320778, 9 FAILED legítimos) → verde final `dcba12e2b`

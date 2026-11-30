@@ -1260,3 +1260,17 @@ instalable nueva (bloque 📲: «Ninguna»).
 - **Veredicto REAL: IDENTICAL** — dos compilaciones del mismo commit `ebc5e5dc6e` (la 2.ª con `:app:clean --rerun-tasks --no-build-cache`) producen el mismo APK byte a byte, en la MISMA run del dispatch. Junto con las dos mediciones previas en pushes de rama `infra/*` (runs 46282597324 sobre `1f7e97e` — build 1 `238e3146…bb68c` — y 46284383367 sobre `ebc5e5d`), son **3 veredictos IDENTICAL consecutivos** con el mismo toolchain de CI.
 
 **Notas honestas:** (1) las 3 mediciones comparten toolchain (JDK 21 temurin, Gradle 9.8.2, mismas actions con SHA pinneado) — la igualdad ENTRE toolchains distintos no está medida y queda como vigilancia en `docs/PROBLEMAS.md` (fila «Dispatch de determinismo»); (2) el job no corre en `main` aún porque la rama `main` no tiene el workflow hasta que este PR se fusione — tras el merge, el PRIMER push a main ejecutará el check sobre main; (3) no difieren → no hay nada que arreglar aquí. **sin build** (encargo de infraestructura).
+
+## 2026-11-29 (PROMPT 15 — T-15.8: propuesta de política de merges preautorizados)
+
+| Hora (UTC) | Rama | Commit | Resultado | Contenido |
+|---|---|---|---|---|
+| ~16:3x | `docs/t15-8-politica-merges` | (este commit) | sin build | docs: `docs/POLITICA_MERGES.md` — PROPUESTA (NO APLICADA): categorías PREAUTORIZADO (6 condiciones verificables por máquina) y REQUIERE ORDEN EXPLÍCITA (superficies sensibles: firma, applicationId, versionCode/versionName, workflows, migraciones, extensiones, fork-core, cambios estructurales), procedimiento con fallback al lado seguro y LISTA de los 15 PRs abiertos con su categoría (corte 2026-11-29, recuento reverificado por API — Enmienda E). No se toca AGENTS.md ni proceso alguno |
+
+**Motivo:** encargo T-15.8 (PROMPT 15, fase 3): 15–16 PRs abiertos con una sola
+mergeadora (el usuario) — cada merge exige hoy su orden explícita incluso para docs con
+CI verde. La propuesta reduce la microgestión sin ceder el control de las superficies que
+sostienen la actualización sin desinstalar ni de la CI.
+
+**Estado:** BORRADOR entregado, sin aplicar — la decisión es del usuario. Sin build
+instalable nueva (bloque 📲: «Ninguna»).
