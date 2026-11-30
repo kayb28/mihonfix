@@ -31,6 +31,7 @@ import eu.kanade.tachiyomi.util.storage.getUriCompat
 import eu.kanade.tachiyomi.util.system.createFileInCacheDir
 import eu.kanade.tachiyomi.util.system.isConnectedToWifi
 import eu.kanade.tachiyomi.util.system.isRunning
+import eu.kanade.tachiyomi.util.system.isUniqueWorkActive
 import eu.kanade.tachiyomi.util.system.setForegroundSafely
 import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.CancellationException
@@ -142,8 +143,26 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
 
         val categoryId = inputData.getLong(KEY_CATEGORY, -1L)
         val sourceId = inputData.getLong(KEY_SOURCE_ID, -1L)
-        isFullPass = categoryId == -1L && sourceId == -1L
-        addMangaToQueue(categoryId, sourceId)
+        // T-X7: the explicit scope either travels inside Data (small batch) or in a
+        // cacheDir file whose PATH travels in Data (oversized batch). A missing or
+        // unreadable scope file runs the pass EMPTY and logs clearly — it must never
+        // degrade into a full-library pass.
+        val scopeFilePath = inputData.getString(KEY_MANGA_IDS_FILE)
+        val mangaIds = inputData.getLongArray(KEY_MANGA_IDS)?.toList() ?: scopeFilePath?.let { path ->
+            val file = File(path)
+            val ids = file.takeIf { it.exists() }
+                ?.useLines { lines -> lines.mapNotNull(String::toLongOrNull).toList() }
+                ?: emptyList<Long>().also {
+                    logcat(LogPriority.ERROR) {
+                        "T-X7: scope file missing or unreadable ($path) — the filtered pass runs EMPTY, not the whole library"
+                    }
+                }
+            file.delete()
+            ids
+        }
+        // T-D (PROMPT 12): a filtered pass is a partial pass — not a full library one.
+        isFullPass = mangaIds == null && categoryId == -1L && sourceId == -1L
+        addMangaToQueue(categoryId, sourceId, mangaIds)
 
         return withContext(Dispatchers.IO) {
             try {
@@ -179,11 +198,18 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
      * Adds list of manga to be updated.
      *
      * @param categoryId the ID of the category to update, or -1 if no category specified.
+     * @param mangaIds explicit scope from the «Actualizar biblioteca según filtros» action
+     * (T-D, PROMPT 12): exactly these titles, no category or filter recomputation here.
      */
-    private suspend fun addMangaToQueue(categoryId: Long, sourceId: Long) {
+    private suspend fun addMangaToQueue(categoryId: Long, sourceId: Long, mangaIds: List<Long>? = null) {
         val libraryManga = getLibraryManga.await()
 
-        val listToUpdate = if (sourceId != -1L) {
+        // T-X7: membership against a Set — the List version was O(n·m).
+        val mangaIdSet = mangaIds?.toHashSet()
+        val listToUpdate = if (mangaIdSet != null) {
+            // T-D: the scope was computed in the UI against the active library filters.
+            libraryManga.filter { it.id in mangaIdSet }
+        } else if (sourceId != -1L) {
             libraryManga.filter { it.manga.source == sourceId }
         } else if (categoryId != -1L) {
             libraryManga.filter { categoryId in it.categories }
@@ -813,6 +839,14 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
         /** Optional source ID for a source-only library update. */
         private const val KEY_SOURCE_ID = "source_id"
 
+        /** T-D (PROMPT 12): explicit title scope for the «Actualizar según filtros» action. */
+        private const val KEY_MANGA_IDS = "manga_ids"
+
+        /** T-X7: oversized scopes travel as a cache file; only its path goes in Data. */
+        private const val KEY_MANGA_IDS_FILE = "manga_ids_file"
+
+        private const val SCOPE_FILE_NAME = "mihon_library_update_scope.txt"
+
         fun setupTask(
             context: Context,
             prefInterval: Int? = null,
@@ -869,13 +903,24 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
             workManager: WorkManager,
             category: Category? = null,
             sourceId: Long? = null,
-        ): Boolean {
+        ): StartResult {
             require(category == null || sourceId == null) {
                 "A library update cannot target both a category and a source"
             }
-            if (workManager.isRunning(TAG)) {
-                // Already running either as a scheduled or manual job
-                return false
+            // T-X8: the verdict comes from the UNIQUE work (WORK_NAME_MANUAL), including
+            // ENQUEUED/BLOCKED — a plain isRunning(TAG) missed queued manual work, so the
+            // new request was silently discarded by ExistingWorkPolicy.KEEP while the UI
+            // claimed the new scope was started.
+            val running = workManager.isUniqueWorkActive(WORK_NAME_MANUAL, WorkInfo.State.RUNNING)
+            val enqueuedOrBlocked = workManager.isUniqueWorkActive(
+                WORK_NAME_MANUAL,
+                WorkInfo.State.ENQUEUED,
+                WorkInfo.State.BLOCKED,
+            )
+            when (ManualStart.decide(scopeSize = 1, running = running, enqueuedOrBlocked = enqueuedOrBlocked)) {
+                StartDecision.ALREADY_RUNNING -> return StartResult.AlreadyRunning
+                StartDecision.EMPTY_SCOPE -> return StartResult.EmptyScope
+                StartDecision.START -> Unit
             }
 
             val inputData = workDataOf(
@@ -889,7 +934,61 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                 .build()
             workManager.enqueueUniqueWork(WORK_NAME_MANUAL, ExistingWorkPolicy.KEEP, request)
 
-            return true
+            return StartResult.Started
+        }
+
+        /**
+         * T-D (PROMPT 12): manual update scoped to an explicit title list — the result of
+         * the active library filters computed in the UI (no category dependence). The
+         * caller must not schedule an empty scope; the notifer's count makes the pass
+         * auditable («X de Y títulos»).
+         */
+        suspend fun startNow(
+            context: Context,
+            workManager: WorkManager,
+            mangaIds: List<Long>,
+        ): StartResult {
+            // T-X8: the verdict includes ENQUEUED/BLOCKED states of the unique manual
+            // work (same helper as the category/source variant), and the returned result
+            // is TRUTHFUL — the old Boolean could not distinguish "it started with this
+            // scope" from "KEEP discarded it because another scope was queued".
+            val running = workManager.isUniqueWorkActive(WORK_NAME_MANUAL, WorkInfo.State.RUNNING)
+            val enqueuedOrBlocked = workManager.isUniqueWorkActive(
+                WORK_NAME_MANUAL,
+                WorkInfo.State.ENQUEUED,
+                WorkInfo.State.BLOCKED,
+            )
+            when (ManualStart.decide(mangaIds.size, running, enqueuedOrBlocked)) {
+                StartDecision.ALREADY_RUNNING -> return StartResult.AlreadyRunning
+                StartDecision.EMPTY_SCOPE -> return StartResult.EmptyScope
+                StartDecision.START -> Unit
+            }
+
+            // T-X7: WorkManager Data has a hard 10 KB limit — a scope bigger than
+            // ~1.270 ids would throw IllegalStateException at enqueue time (exactly the
+            // large-library case). The oversized batch is persisted to a cacheDir file
+            // and only the PATH travels in Data (same pattern as writeErrorFile).
+            val inputData = when (ScopeTransport.transportFor(mangaIds)) {
+                ScopeTransportKind.DATA -> workDataOf(KEY_MANGA_IDS to mangaIds.toLongArray())
+                ScopeTransportKind.CACHE_FILE -> {
+                    val file = context.createFileInCacheDir(SCOPE_FILE_NAME)
+                    file.bufferedWriter().use { out ->
+                        mangaIds.forEach {
+                            out.write(it.toString())
+                            out.write("\n")
+                        }
+                    }
+                    workDataOf(KEY_MANGA_IDS_FILE to file.absolutePath)
+                }
+            }
+            val request = OneTimeWorkRequestBuilder<LibraryUpdateWorker>()
+                .addTag(TAG)
+                .addTag(WORK_NAME_MANUAL)
+                .setInputData(inputData)
+                .build()
+            workManager.enqueueUniqueWork(WORK_NAME_MANUAL, ExistingWorkPolicy.KEEP, request)
+
+            return StartResult.Started
         }
 
         suspend fun stop(context: Context) {

@@ -36,6 +36,7 @@ import eu.kanade.presentation.more.onboarding.GETTING_STARTED_URL
 import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.library.LibraryUpdateWorker
+import eu.kanade.tachiyomi.data.library.StartResult
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
 import eu.kanade.tachiyomi.ui.category.CategoryScreen
 import eu.kanade.tachiyomi.ui.home.HomeScreen
@@ -94,7 +95,8 @@ data object LibraryTab : Tab {
         val snackbarHostState = remember { SnackbarHostState() }
 
         val onClickRefresh: suspend (Category?) -> Boolean = { category ->
-            val started = if (category != null && state.isGroupedBySource) {
+            // T-X8: the truthful StartResult drives both the snackbar and the return value.
+            val result = if (category != null && state.isGroupedBySource) {
                 // Virtual source tab: update by source id, not category id
                 LibraryUpdateWorker.startNow(context.workManager, sourceId = category.id)
             } else {
@@ -102,14 +104,37 @@ data object LibraryTab : Tab {
             }
             scope.launch {
                 val msgRes = when {
-                    !started -> MR.strings.update_already_running
+                    result != StartResult.Started -> MR.strings.update_already_running
                     category != null && state.isGroupedBySource -> MR.strings.updating_library
                     category != null -> MR.strings.updating_category
                     else -> MR.strings.updating_library
                 }
                 snackbarHostState.showSnackbar(context.stringResource(msgRes))
             }
-            started
+            result == StartResult.Started
+        }
+
+        // T-D (PROMPT 12): «Actualizar biblioteca según filtros» — the scope is the titles
+        // matching the active library filters (no categories). Empty scope: clear message,
+        // no empty pass scheduled. T-X8 + menor: a single launch (the lambda is not
+        // suspend and no longer nests a second scope.launch for the snackbar).
+        val onClickUpdateByFilters: () -> Unit = {
+            scope.launch {
+                val ids = viewModel.filteredUpdateMangaIds()
+                val result = LibraryUpdateWorker.startNow(context, context.workManager, ids)
+                val msgRes = when {
+                    result == StartResult.EmptyScope -> MR.strings.update_filtered_empty
+                    result == StartResult.Started -> MR.strings.updating_library_filtered
+                    else -> MR.strings.update_already_running
+                }
+                snackbarHostState.showSnackbar(
+                    if (msgRes == MR.strings.updating_library_filtered) {
+                        context.stringResource(msgRes, ids.size)
+                    } else {
+                        context.stringResource(msgRes)
+                    },
+                )
+            }
         }
 
         Scaffold(
@@ -129,6 +154,7 @@ data object LibraryTab : Tab {
                     onClickFilter = viewModel::showSettingsDialog,
                     onClickRefresh = { scope.launch { onClickRefresh(state.activeCategory) } },
                     onClickGlobalUpdate = { scope.launch { onClickRefresh(null) } },
+                    onClickUpdateByFilters = onClickUpdateByFilters,
                     onClickOpenRandomManga = {
                         scope.launch {
                             val randomItem = viewModel.getRandomLibraryItemForCurrentCategory()

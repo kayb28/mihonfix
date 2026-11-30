@@ -121,6 +121,27 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 - **`docs/ADR-001-aislamiento-fork-core.md`:** decisión (módulo `fork-core` JVM puro + cableado mínimo), las 4 alternativas con razonamiento, los datos medidos contra upstream (merge-base `e588e0435`: 382 commits / 175 ficheros / 13 ficheros y 2012 líneas en core/common / 67 líneas en ficheros upstream-modificados), el mapa de colisiones policies↔PRs-abiertos (prueba a nivel de fichero de la Enmienda A) y el plan por fases con coste de conflicto medido.
 - **PILOTO `fork-core/` (módulo Kotlin JVM puro):** `DomainOverrideRule` (validación D4) y `DomainOverrideHelper` (reescritura D2–D7) movidos SIN cambio de semántica — única adaptación la exigida por el encargo: el helper toma la búsqueda de reglas como función (`(String) -> String?`) y el `DomainOverrideStore` queda en core/common conectado con una línea (`DomainOverrideHelper(domainOverrideStore::targetFor)` en NetworkHelper). `settings.gradle.kts` (+1 línea = cableado en fichero de upstream), `core/common/build.gradle.kts` (`api(projects.forkCore)`).
 - **Tests repartidos (aserciones sin cambios):** 9 de los 12 de `DomainOverrideTest` movidos VERBATIM a `fork-core/src/test/` (D2–D7, construcción adaptada al puerto con un map); los 2 de store (D1) quedan en core/common.
+## [Mihon Fix — PROMPT 12 T-D: actualizar biblioteca según filtros + recuento en la notificación] - 2026-11-28
+
+> Rama `feat/t-d-actualizar-segun-filtros`, PR #26 abierto SIN MERGE. Ciclo red→green:
+> rojo por comportamiento en `evidence/t-d-red` (`efdcb095`, run 46165724412, 8+ FAILED;
+> NUNCA se mergea) → verde final `087df1c95` (doble verde CI, runs 46164147578 /
+> 46164142492).
+
+### Added
+- **Acción «Actualizar biblioteca según filtros»** en el menú de la biblioteca: actualiza
+  SOLO los títulos que cumplen los filtros aplicados (downloaded / sin leer / empezados /
+  con marcadores / completados / con error de actualización, semántica TriState idéntica a
+  la pantalla) — sin depender de categorías (muchos títulos no las tienen).
+  Si el filtro no coge ningún título: aviso claro y NO se programa ninguna pasada vacía.
+- **Recuento en la notificación de progreso:** «X de Y títulos» además del porcentaje,
+  para poder validar el alcance de la pasada.
+
+### Other
+- `LibraryUpdateWorker.startNow(mangaIds)`: nueva sobrecarga con lote explícito
+  (`KEY_MANGA_IDS`); pasada parcial (`isFullPass = false`). Las rutas por categoría,
+  fuente y biblioteca completa quedan intactas (contrato respetado).
+- `LibraryUpdateScope` y `LibraryUpdateProgressPolicy`: policies puras con tests JVM.
 
 ## [Mihon Fix — P7: motor web secundario, gatillo «todos los fallos» (W1–W5)] - 2026-11-27
 

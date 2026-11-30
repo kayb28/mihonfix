@@ -15,6 +15,7 @@ import eu.kanade.presentation.browse.SourcesScreen
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.TabContent
 import eu.kanade.tachiyomi.data.library.LibraryUpdateWorker
+import eu.kanade.tachiyomi.data.library.StartResult
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
 import eu.kanade.tachiyomi.util.system.workManager
@@ -87,7 +88,9 @@ fun Screen.sourcesTab(): TabContent {
                     onClickCheckHealth = { viewModel.checkSource(source) },
                     onClickUpdateLibrary = {
                         scope.launch {
-                            val started = LibraryUpdateWorker.startNow(context.workManager, sourceId = source.id)
+                            // T-X8: the truthful StartResult drives the snackbar.
+                            val started = LibraryUpdateWorker.startNow(context.workManager, sourceId = source.id) ==
+                                StartResult.Started
                             snackbarHostState.showSnackbar(
                                 if (started) updatingLibraryText else updateAlreadyRunningText,
                             )

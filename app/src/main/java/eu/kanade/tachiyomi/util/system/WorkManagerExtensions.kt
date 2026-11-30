@@ -19,6 +19,14 @@ suspend fun WorkManager.isRunning(tag: String): Boolean {
 }
 
 /**
+ * T-X8 (PROMPT 14): whether the UNIQUE work [uniqueName] is active in ANY of [states]
+ * — RUNNING alone misses ENQUEUED/BLOCKED work that still blocks an
+ * ExistingWorkPolicy.KEEP enqueue.
+ */
+suspend fun WorkManager.isUniqueWorkActive(uniqueName: String, vararg states: WorkInfo.State): Boolean =
+    getWorkInfosForUniqueWorkFlow(uniqueName).first().any { it.state in states.toSet() }
+
+/**
  * Makes this worker run in the context of a foreground service.
  *
  * Note that this function is a no-op if the process is subject to foreground
