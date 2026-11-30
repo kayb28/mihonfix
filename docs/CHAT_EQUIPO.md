@@ -119,3 +119,9 @@ sha256 481acdc0…); T-16.4 dispatch 46310185104 IDENTICAL. Merges: #24 #27 #28 
 Fallo: main ROJO tras #29 (run 46316511918) — falso positivo Regla 2 en AGENTS.md:196 (lee «256»
 de sha256); PARADA por regla del encargo. Necesito: fix del regex Regla 2 → re-verde → seguir con
 #36 #31 #32 #35 #37 #38 #39 #40 + cierre T-16.6.
+
+[GLM | 2026-11-30 02:2x UTC | PROMPT 16-C]
+Hecho: consolidación COMPLETA — merges #37, #38, #39 en orden con verde verificado (bf50c4561/1d1164a399/df543f903); release v0.21.3-fork.40 verificada 3/3 (2eebce05…), Publish en #32/#35/#38/#39 se saltó (guard idempotente); contradicción T-16-B.4 resuelta: la test release YA estaba re-demostrada (run 46313973441, e895a2f, 481acdc0… 3/3).
+Hecho: fila «Regla 2 frágil» ABIERTA en PROBLEMAS (open-issues 8→9); colisión futura #22↔#39 anotada en REGISTRO; cierre 16-C.6 entregado (REGISTRO/CHANGELOG/INSTALAR-* cerrada con #31).
+Falta: decisión del usuario sobre tag por merge (fila abierta), bugfix de los 9 bugs de #20–#26, validación en dispositivo de T-15.9 y borrar la release -test.
+Necesito: nada — todo verificado por API y documentado en REGISTRO.

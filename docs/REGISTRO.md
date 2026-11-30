@@ -1327,3 +1327,67 @@ con #22). Pendiente: CI de la rama (compilación no verificada en sandbox).
 | 01:5x | `main` | (este merge) | pendiente CI | Merge PR #39 (T-15.10) por orden del usuario (PROMPT 16-C, T-16-C.2): el piloto fork-core entra en main con docs conservando AMBAS partes. **Nota exigida por el encargo:** DomainOverride.kt YA NO vive en `core/common` — vive en `fork-core/src/main/kotlin/fork/core/network/`. El PR #22 («P8 fixes», ABIERTO, INTOCABLE) todavía modifica `core/common/.../DomainOverride.kt` sobre el árbol viejo: cuando el usuario ordene su merge, #22 tocará un fichero que este merge dejó vacío/movido — **colisión futura #22 ↔ post-#39**: el merge de #22 tendrá que reubicar su diff del helper al nuevo módulo (o rebase de #22 previo). Dejarlo escrito aquí para que el mergeador de #22 no lo descubra en el conflicto. Cero cambio de comportamiento: verbatim move + import (9 tests sin aserciones cambiadas). |
 
 **Cierre previsto:** verde de main tras este push (runs citadas al cierre de la consolidación). **sin build** (nota documental del merge).
+
+## 2026-11-30 (PROMPT 16-C — CONSOLIDACIÓN 2026-11-29/30: los 13 merges a main, cierre)
+
+**Qué se fusionó y en qué orden (todo con verde verificado por API antes/después de cada push):**
+
+| # | PR | Merge sha | Run B&T | Run APK | Contenido |
+|---|---|---|---|---|---|
+| 1 | #24 | `4531469f1a` | 46311533790 | 46311533793 | forensics cadena de custodia APKs |
+| 2 | #27 | `523a9e0e7f` | 46312336088 (cancelada por concurrency) → verde en `37015d821e` 46312350542 | 46312336090 (cancelada) → verde en `37015d821e` 46312350579 | coherencia documental H1–H6 |
+| 3 | #28 | `50bd93bceb` | 46314035389 (cancelada por concurrency) → verde en `abbf720aaf` 46314058256 | 46314035359 (cancelada) → verde en `abbf720aaf` 46314058247 | CHAT_EQUIPO.md + regla §5.5 |
+| 4 | #30 | `ad38a7f307` | 46315234058 | 46315234119 | docs-consistency check (Reglas 1–3) |
+| 5 | #29 | `c00e20668f` | 46316511918 (rojo Regla 2) → fix directo `20ddc64e5` verde 46324840113 | 46316512105 (roja) → `20ddc64e5` verde 46324840115 | job «Verify Build Output» + BUILD-INFO |
+| 6 | #40 | `a765abc5bc` | 46325895238 | 46325895243 | «lo abierto vive en el repo» + Regla 4 open-issues |
+| 7 | #31 | `4554a00f91` | 46326724724 | 46326724738 | paths-ignore md-only + Enmienda D (última run de APK de main que incluyó todos los docs) |
+| 8 | #36 | `72e5d3079b` | 46328084796 | 46328084749 | Publish GitHub Release (crea v0.21.3-fork.40) |
+| 9 | #32 | `39c9c727fa` | 46329525668 | 46329525675 | higiene de ramas (inventario) |
+| 10 | #35 | `ca900b1d46` | 46332324972 | 46332325032 | builds deterministas + determinism check |
+| 11 | #37 | `bf50c45613` | 46334826026 | sin run APK (md-only) | política de merges (PROPUESTA) |
+| 12 | #38 | `1d1164a399` | 46336176486 | 46336176543 | pantalla de diagnóstico |
+| 13 | #39 | `df543f9038` | 46338078996 | 46338078873 | fork-core piloto + colisión #22 anotada |
+
+*Los merges 1–7 son docs/scripts de la fase pre-#31 (21:19–00:04 UTC): AÚN generaban
+run de Build APK (el paths-ignore llegó a main con #31); los merges #24/#27/#28 se
+verificaron con las runs de los pushes de follow-up inmediatos («fix: quitar marcador de
+conflicto huérfano»: `37015d821e` verde doble 46312350542/46312350579 y `abbf720aaf`
+verde doble 46314058256/46314058247) porque las runs del propio sha del merge fueron
+canceladas por concurrency al llegar el push siguiente. La excepción roja documentada:
+main `c00e20668` tras #29 (run 46316511918, falso positivo Regla 2) se corrigió con
+commit directo `20ddc64e5` (verde doble 46324840113/46324840115) — historia íntegra,
+sin rebase. Los merges de código (#36, #35, #38, #39) y #32 corrieron AMBOS workflows.
+Desde #31, los pushes solo-`.md` de main ya no generan run de Build APK: el merge #37
+corrió solo «Build & Test» (46334826026).
+
+**Build consolidada final 📲 (desde Verify Build Output + BUILD-INFO del merge #39, run 46338078873):**
+artefactos `INSTALAR-df543f903…` y `BUILD-INFO-df543f903…` (run 46338078873):
+`MihonFix-0.21.3-build-df543f9-20261130-0159-arm64.apk`, 35.252.254 B, sha256
+`512f4f6615c126750ffa7c546139d71b44074dadfe3f6be8ff530e241a659835`, cert
+`DE7889F3…D1296AD0` (ESTABLE, instala encima). El determinism check de la misma run:
+**IDENTICAL** (build 1 = build 2 = `512f4f66…`, job verde implica S1==S2).
+
+**Release vigente:** `v0.21.3-fork.40` (creada por el job Publish del merge #36, run
+46328084749, job 141554582178): assets BUILD-INFO.txt + APK de convención
+`MihonFix-0.21.3-build-72e5d30-20261130-0027-arm64.apk`, triple sha256 verificado
+cuerpo == BUILD-INFO == APK = `2eebce05f376a109f9b3dc98f42e570763631f75ae2727da7cd487427142f0b6`.
+Los merges posteriores (#32, #35, #37, #38, #39): Publish **se saltó** la creación
+(guard idempotente, versionCode congelado 40 — runs/logs citados: 46329525675 y
+46332325032 con nota «already exists»; sus APKs instalables viven en `INSTALAR-<sha>`).
+La release de TEST `v0.21.3-fork.40-test` (21:53 29/11, re-demo T-16.3) queda vigente
+como prerelease de revisión (assets de convención sobre `e895a2f`, sha256
+`481acdc00d8128ee6aad782bb46c5639e6b818f33f1456477be7f63b04c07c97` 3/3 verificado) —
+borrar tras revisar (decisión del usuario).
+
+**Fila «INSTALAR-* pre-#31» (abierta desde #24): CERRADA con el merge de #31.** Antes de
+#31 (paths-ignore), CADA push a main — incluso los solo-docs — generaba una run de Build
+APK con artefacto `INSTALAR-<sha>` (~342 MB: 131 MB instalable + 211 MB No-R8); tras #31
+los pushes md-only ya no generan run ni artefacto, y con la Enmienda D ninguna run roja
+publica INSTALAR-*. Cierre demostrado por la propia consolidación: los merges #37 (y
+docs de #30/#40/#31 pre-APK) corrieron SOLO «Build & Test» — cero INSTALAR- basura.
+
+**Abiertos conocidos al cierre (9, ver PROBLEMAS.md):** reparador WebView×2 (dispositivo),
+Fallo D (Bloque B), 9 bugs #20–#26 + T-15.5 (Enmienda A), T-15.9 dispositivo, dispatch
+determinismo en main, release por merge (decisión de tags), Regla 2 frágil (fila nueva de
+hoy). PRs abiertos restantes: #20–#26 (INTOCABLES) — 9 bugs pendientes del encargo de
+bugfix del usuario.

@@ -10,6 +10,16 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 - `Fixed` - for any bug fixes.
 - `Other` - for technical stuff.
 
+## [Mihon Fix — CONSOLIDACIÓN 2026-11-29/30 (PROMPT 16-C): los 13 merges a main + release v0.21.3-fork.40] - 2026-11-30
+
+> Encargo PROMPT 16-C (cierre de la consolidación). Los 13 PRs fusionados a `main` en orden con verde verificado por API tras cada push: #24, #27, #28, #30, #29 (fix Regla 2 `20ddc64e5`), #40, #31, #36, #32, #35, #37, #38, #39 — run ids citados en `docs/REGISTRO.md` (entrada «CONSOLIDACIÓN 2026-11-29/30»).
+
+### Other
+- **Build consolidada 📲 (merge #39 `df543f903`, run 46338078873):** `MihonFix-0.21.3-build-df543f9-20261130-0159-arm64.apk` — sha256 `512f4f6615c126750ffa7c546139d71b44074dadfe3f6be8ff530e241a659835`, cert ESTABLE. Determinism check de la misma run: IDENTICAL.
+- **Release `v0.21.3-fork.40`** (creada por el job Publish del merge #36): APK + BUILD-INFO de convención, triple sha256 `2eebce05…` verificado; merges posteriores: Publish se salta (guard idempotente, versionCode congelado).
+- **Fila «INSTALAR-\* pre-#31» CERRADA:** con #31 en main, los pushes solo-docs no generan artefactos (demostrado por el merge #37: solo Build & Test).
+- **PRs #20–#26 intactos (INTOCABLES):** 9 bugs pendientes del encargo de bugfix; colisión futura #22 ↔ #39 (DomainOverride ahora en fork-core) anotada en REGISTRO.
+
 ## [Mihon Fix — T-15.2: coherencia docs ↔ Gradle verificada automáticamente] - 2026-11-29
 
 > Rama `infra/t15-2-docs-consistency`, PR abierto SIN MERGE. Encargo PROMPT 15 (infraestructura del proceso). Sin build instalable nueva: scripts + docs + CI.
