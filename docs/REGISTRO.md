@@ -1418,3 +1418,12 @@ conservando TODAS las entradas (convención de los merges #15/#16/#18).
 local: `scripts/check_docs_consistency.py --check` → SIN ERRORES tras cada commit (6/6).
 Bloque 📲: **Ninguna — encargo sin build nueva** (la instalable vigente sigue siendo
 `INSTALAR-df543f903…` de `main`).
+
+**Cierre de la rama (2026-11-30, append):** PR **#42** abierto contra `main` (mergeable
+clean). CI de la punta `952abda` leída con `scripts/check_ci_estado.py --pr 42`:
+**Spotless & Unit Tests ✅ · Build & Test App ✅ · Build Release APK ✅ · Verify Build
+Output ✅ · extensiones ✅×2 · Detect ✅**; Publish / Unminified / Determinism **skipped
+por diseño** (solo `main`/`infra/*`/dispatch) — VERDE (el veredicto del script se ajustó
+en esta misma rama para no penalizar los skipped por diseño, commit aparte). PRs hermanos
+del correctivo: **#41** (`correctivo/error-material`) y **#43** (`correctivo/informe`),
+ambos SIN checks por diseño (push/PR solo-`.md`, T-15.3/PR #31) — verificado por API.
