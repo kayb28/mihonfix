@@ -91,6 +91,15 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 ### Added
 - **`docs/POLITICA_MERGES.md`:** propuesta con dos categorías (PREAUTORIZADO — CI doble verde, sin comentarios pendientes, REGISTRO al día, sin superficies sensibles, sin tocar otras ramas, puertas propias cerradas / REQUIERE ORDEN EXPLÍCITA — firma, applicationId, versionCode, workflows, migraciones, extensiones, fork-core, cambios estructurales), procedimiento y la lista de los 15 PRs abiertos con su categoría al corte 2026-11-29.
 
+## [Mihon Fix — T-15.9: sección DIAGNÓSTICO en «Acerca de»] - 2026-11-29
+
+> Rama `feat/t15-9-diagnostics-screen`, PR abierto SIN MERGE. Encargo PROMPT 15 (fase 4).
+> Pendiente de validación en dispositivo (checklist en esta entrada).
+
+### Added
+- **Sección «Diagnóstico» plegable en Ajustes → Acerca de (T-15.9):** cinco datos, todos leídos del dispositivo en runtime — nada hardcodeado: `applicationId` entregado, versión (nombre · código) del paquete instalado, **SHA de la build** (`BuildConfig.COMMIT_SHA`, inyectado por `mihon.gradle.getLatestCommitSha()` = `git rev-parse --short HEAD` — el mismo sha corto que nombra el artefacto de CI `MihonFix-0.21.3-build-<sha>-…-arm64.apk`), **huella del certificado de firma** (SHA-256 del bloque de firma del APK instalado — el cert estable del fork es `DE7889F3…D1296AD0`) y **sha256 del APK instalado** — solo bajo botón explícito «Calcular sha256 de esta build» con barra de progreso (streaming en trozos de 1 MiB; nunca al arrancar). Botón «Copiar línea de diagnóstico» con la línea accionable: `MihonFix 0.21.3 (40) · app.mihonfix · build <sha> · <fecha> · cert DE7889F3… · apk sha256 <hash>` (pura, testeada). Cadenas base + es; sección colapsada por defecto.
+- **Tests:** `AboutDiagnosticsLineTest` (3) — el formato de la línea queda fijado: formato completo, prefijo de 8 hex del cert con elipsis, y degradación visible de los null («cert —», «apk sha256 no calculado»).
+
 ## [Mihon Fix — P7: motor web secundario, gatillo «todos los fallos» (W1–W5)] - 2026-11-27
 
 > Rama `feat/p7-webview-fallback-all-failures`, PR abierto SIN MERGE (puerta: validación en

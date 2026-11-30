@@ -211,6 +211,12 @@ object AboutScreen : Screen() {
                         )
                     }
                 }
+
+                // T-15.9 (PROMPT 15): collapsible diagnostics section — collapsed by
+                // default; see AboutDiagnostics.kt for what it shows and why.
+                item {
+                    AboutDiagnosticsSection()
+                }
             }
         }
     }

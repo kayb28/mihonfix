@@ -1243,4 +1243,17 @@
     <string name="source_content_filter_unavailable">This source does not declare content filters.</string>
     <string name="source_content_filter_none">No declared content filters</string>
     <string name="source_content_filter_notice">Filtering only applies when the source declares a supported filter. It is not a complete content-safety guarantee.</string>
+    <string name="about_diagnostic_section">Diagnostics</string>
+    <string name="about_diagnostic_hint">Tap to expand/collapse — data for bug reports</string>
+    <string name="about_diagnostic_package">Application ID</string>
+    <string name="about_diagnostic_version">Version (name · code)</string>
+    <string name="about_diagnostic_build_sha">Build SHA</string>
+    <string name="about_diagnostic_build_time">Build date (commit time)</string>
+    <string name="about_diagnostic_cert">Certificate SHA-256</string>
+    <string name="about_diagnostic_apk_sha">Installed APK sha256</string>
+    <string name="about_diagnostic_calculate">Calculate sha256 of this build</string>
+    <string name="about_diagnostic_copy">Copy diagnostic line</string>
+    <string name="about_diagnostic_copied">Diagnostic line copied</string>
+    <string name="about_diagnostic_unavailable">unavailable</string>
+    <string name="about_diagnostic_not_calculated">not calculated</string>
 </resources>

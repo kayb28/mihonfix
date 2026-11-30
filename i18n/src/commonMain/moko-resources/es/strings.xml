@@ -1003,4 +1003,17 @@
     <string name="pref_webgpu_viewer_mode_stock">Stock</string>
     <string name="pref_webgpu_viewer_mode_hq">Alta calidad (WebGPU)</string>
     <string name="pref_webgpu_viewer_mode_experimental">Experimental (androidx.webgpu)</string>
+    <string name="about_diagnostic_section">Diagnóstico</string>
+    <string name="about_diagnostic_hint">Toca para desplegar/plegar — datos para reportes de fallos</string>
+    <string name="about_diagnostic_package">ID de aplicación</string>
+    <string name="about_diagnostic_version">Versión (nombre · código)</string>
+    <string name="about_diagnostic_build_sha">SHA de la build</string>
+    <string name="about_diagnostic_build_time">Fecha de build (tiempo del commit)</string>
+    <string name="about_diagnostic_cert">SHA-256 del certificado</string>
+    <string name="about_diagnostic_apk_sha">sha256 del APK instalado</string>
+    <string name="about_diagnostic_calculate">Calcular sha256 de esta build</string>
+    <string name="about_diagnostic_copy">Copiar línea de diagnóstico</string>
+    <string name="about_diagnostic_copied">Línea de diagnóstico copiada</string>
+    <string name="about_diagnostic_unavailable">no disponible</string>
+    <string name="about_diagnostic_not_calculated">sin calcular</string>
 </resources>

@@ -1274,3 +1274,13 @@ sostienen la actualización sin desinstalar ni de la CI.
 
 **Estado:** BORRADOR entregado, sin aplicar — la decisión es del usuario. Sin build
 instalable nueva (bloque 📲: «Ninguna»).
+
+## 2026-11-29 (PROMPT 15 — T-15.9: sección DIAGNÓSTICO en «Acerca de»)
+
+| Hora (UTC) | Rama | Commit | Resultado | Contenido |
+|---|---|---|---|---|
+| ~16:4x | `feat/t15-9-diagnostics-screen` | (este commit) | pendiente CI | app: `AboutDiagnosticsSection` plegable en `AboutScreen` (5 datos en runtime: applicationId, versión del paquete, `BuildConfig.COMMIT_SHA` — inyección existente de `BuildInfo.kt` (`git rev-parse --short HEAD`), SHA-256 del certificado desde el bloque de firma del APK instalado, sha256 del APK solo bajo botón con progreso) + botón COPIAR con la línea accionable pura (`AboutDiagnosticsLine.summaryLine`, testeada). Cadenas base+es (13 claves). Sin tocar firma/applicationId/versionCode (los tres solo se MUESTRAN) |
+
+**Inyección del SHA de la build (documentación exigida por el encargo):** `BuildConfig.COMMIT_SHA` / `BUILD_TIME` los genera `gradle/build-logic/src/main/kotlin/mihon/gradle/BuildInfo.kt` con `git rev-parse --short HEAD` / `git log -1 --format=%ct` en tiempo de configuración de Gradle (release: BUILD_TIME = tiempo del commit) — los inyecta `app/build.gradle.kts` vía `onVariants`. El sha corto (7) coincide por construcción con el que la CI usa en el nombre del artefacto (`SHORT_SHA="${STAMP:0:7}"`) y con el BUILD-INFO de T-15.1.
+
+**Checklist de dispositivo (pendiente):** 1) la sección aparece plegada en Acerca de y se despliega al tocar; 2) applicationId `app.mihonfix`, versión `0.21.3 · 40`, SHA de build = el del nombre del APK instalado; 3) cert = `DE7889F3…D1296AD0` (ESTABLE); 4) «Calcular sha256» progresa y completa; 5) la línea copiada coincide con el BUILD-INFO del run de la CI para el mismo commit (sha256 igual al de T-15.1); 6) botón COPIAR auto-calcula si falta el hash. **Estado:** rama lista; PR pendiente; CI pendiente (compilación no verificada en sandbox — CI decide). Sin build instalable nueva aún (bloque 📲: la build de la rama al mergear — pendiente).
