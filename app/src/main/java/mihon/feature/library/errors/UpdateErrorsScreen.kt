@@ -13,10 +13,14 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -56,12 +60,51 @@ class UpdateErrorsScreen : Screen() {
         val viewModel = metroViewModel<UpdateErrorsViewModel>()
         val state by viewModel.state.collectAsStateWithLifecycle()
 
+        val snackbarHostState = remember { SnackbarHostState() }
+
+        // T-C (3) + T-X6: the notice effect is keyed on the summary's IDENTITY (monotonic
+        // seq), not on the rendered text — two consecutive passes with the same numbers
+        // must both notify. The summary is cleared BEFORE showing so a rotation does not
+        // re-show an already shown notice.
+        val summaryEvent by viewModel.lastSummary.collectAsStateWithLifecycle()
+        val summaryIdentity = summaryEvent?.let {
+            RetryErrorsPolicy.summaryIdentity(seq = it.seq, summary = it.summary)
+        }
+        // stringResource is @Composable: resolve the text here, show it in the effect.
+        val summaryText = summaryEvent?.summary?.let {
+            stringResource(
+                MR.strings.update_errors_retry_summary,
+                it.retried,
+                it.ok,
+                it.stillFailing,
+            )
+        }
+        LaunchedEffect(summaryIdentity) {
+            summaryEvent?.let {
+                viewModel.onSummaryShown()
+                snackbarHostState.showSnackbar(summaryText.orEmpty())
+            }
+        }
+
+        // T-X5: an empty-scope press shows an explicit «nada que reintentar» notice.
+        // The seq key is monotonic, so two presses in a row both notify.
+        val nothingToRetrySeq by viewModel.nothingToRetrySeq.collectAsStateWithLifecycle()
+        // stringResource is @Composable: resolve the text here, show it in the effect.
+        val nothingToRetryText = stringResource(MR.strings.update_errors_nothing_to_retry)
+        LaunchedEffect(nothingToRetrySeq) {
+            if (nothingToRetrySeq > 0L) {
+                viewModel.onNothingToRetryShown()
+                snackbarHostState.showSnackbar(nothingToRetryText)
+            }
+        }
+
         if (state.isLoading) {
             LoadingScreen()
             return
         }
 
         Scaffold(
+            snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
                 AppBar(
                     title = stringResource(MR.strings.update_errors_title),

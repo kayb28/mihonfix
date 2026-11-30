@@ -4,6 +4,7 @@ import eu.kanade.tachiyomi.data.library.UpdateError
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import org.junit.jupiter.api.Test
 
 /**
@@ -52,9 +53,13 @@ class RetryErrorsPolicyTest {
     @Test
     fun `5_2 the pass never retries the whole library or a category`() {
         // The policy only ever exposes the pressed snapshot; there is no "all" mode.
-        val pass = RetryErrorsPolicy.beginPass(emptySet())!!
-        pass.targetIds shouldHaveSize 0
+        val pass = RetryErrorsPolicy.beginPass(setOf(10L))!!
+        pass.targetIds shouldContainExactly setOf(10L)
         pass.isWholeLibrary shouldBe false
+        // T-X5 (PROMPT 14): an empty scope does NOT open a pass at all — the OLD version
+        // of this test asserted `beginPass(emptySet())!!` (a Pass with empty targets),
+        // which codified exactly the behavior T-X5 fixes: an empty scope opened a pass.
+        RetryErrorsPolicy.beginPass(emptySet()) shouldBe null
     }
 
     // ---------------------------------------------------------------- 5.3
@@ -100,6 +105,193 @@ class RetryErrorsPolicyTest {
         )
         after.remainingIds shouldHaveSize 0
         after.isEmptyState shouldBe true
+    }
+
+    // ---------------------------------------------------- T-C (PROMPT 12)
+
+    /**
+     * Red T-C: «pulsar no produce efecto visible». El store guarda errores de títulos que
+     * ya NO están en la lista mostrada (la pantalla solo muestra favoritos: el filtro
+     * `takeIf { it.favorite }` de UpdateErrorsViewModel), y hasta T-C el lote reintentaba
+     * el snapshot crudo del store (`getErrorMangaIds()`). Si el store tiene ids invisibles
+     * (no favoritos / borrados), el lote corre sobre títulos que no se ven, la lista no
+     * cambia y el usuario ve una pulsación sin efecto.
+     */
+    @Test
+    fun `tc_2 the pass scope is exactly the visible list, not the raw store`() {
+        // Store: ids 1, 2, 3, 99 — pero en pantalla solo se ven 1 y 2 (favoritos).
+        val scope = RetryErrorsPolicy.passScope(
+            storeIds = setOf(1L, 2L, 3L, 99L),
+            visibleIds = setOf(1L, 2L),
+        )
+        scope shouldContainExactly setOf(1L, 2L)
+        (3L in scope) shouldBe false // no favorito: fuera del lote
+        (99L in scope) shouldBe false // borrado de la biblioteca: fuera del lote
+    }
+
+    @Test
+    fun `tc_2 a press with only invisible ids produces no batch at all`() {
+        // Store con ids que no están en pantalla: el lote no debe existir (nada visible que reintentar).
+        val scope = RetryErrorsPolicy.passScope(
+            storeIds = setOf(99L, 100L),
+            visibleIds = emptySet(),
+        )
+        scope shouldHaveSize 0
+    }
+
+    /**
+     * Red T-C: «no cambia a Reintentando… ni hay aviso con recuento». Al terminar el lote
+     * la UI debe mostrar «N reintentados: M bien, K siguen fallando».
+     */
+    @Test
+    fun `tc_3 the pass ends with a summary of how many retried, ok and still failing`() {
+        val pass = RetryErrorsPolicy.beginPass(setOf(1L, 2L, 3L))!!
+        val summary = RetryErrorsPolicy.summarize(
+            pass = pass,
+            results = mapOf(
+                1L to null, // ok: salió de la lista
+                2L to RetryErrorsPolicy.FreshError(message = "still broken"),
+                3L to RetryErrorsPolicy.FreshError(message = "timeout"),
+            ),
+        )
+        summary.retried shouldBe 3
+        summary.ok shouldBe 1
+        summary.stillFailing shouldBe 2
+    }
+
+    // ---------------------------------------------------- T-X1 (PROMPT 14)
+
+    /**
+     * Red T-X1: «el recuento «ok» siempre dice que todo salió bien». `UpdateMangaFromRemote`
+     * nunca lanza: captura sus excepciones y devuelve `Result.failure`. El código actual
+     * envuelve la llamada en `runCatching`, así que `exceptionOrNull()` es SIEMPRE null y
+     * cada reintento (éxito o fallo) acaba contando como «ok». El fallo real que el
+     * ViewModel pasa a la policy debe convertirse en FreshError (sigue fallando); un
+     * resultado exitoso no produce FreshError (ok).
+     */
+    @Test
+    fun `tx1 a failed update outcome counts as still failing and a successful one as ok`() {
+        val failure = RetryErrorsPolicy.freshErrorOf(IllegalStateException("timeout"))
+        failure shouldNotBe null
+        failure?.message shouldBe "timeout"
+
+        RetryErrorsPolicy.freshErrorOf(null) shouldBe null
+    }
+
+    @Test
+    fun `tx1 a failure without message still counts as still failing`() {
+        RetryErrorsPolicy.freshErrorOf(RuntimeException()) shouldNotBe null
+    }
+
+    @Test
+    fun `tx1 a summary built from real outcomes distinguishes ok from still failing`() {
+        val pass = RetryErrorsPolicy.beginPass(setOf(1L, 2L))!!
+        val summary = RetryErrorsPolicy.summarize(
+            pass = pass,
+            results = mapOf(
+                1L to RetryErrorsPolicy.freshErrorOf(IllegalStateException("broken link")),
+                2L to RetryErrorsPolicy.freshErrorOf(null),
+            ),
+        )
+        summary.ok shouldBe 1
+        summary.stillFailing shouldBe 1
+    }
+
+    // ---------------------------------------------------- T-X4 (PROMPT 14)
+
+    /**
+     * Red T-X4: «el resumen descuenta los títulos saltados». El recuento debe cubrir el
+     * LOTE COMPLETO ([Pass.targetIds]): los ids que no llegan a `results` (saltados por
+     * `getManga.await(mangaId) ?: continue`, p. ej. títulos ya borrados de la BD) cuentan
+     * como «siguen fallando», nunca como éxito ni desaparecen. Hoy `summarize` usa
+     * `results.keys.size` (lote recortado) e ignora el parámetro `pass`.
+     */
+    @Test
+    fun `tx4 skipped ids count as still failing - the summary covers the whole batch`() {
+        val pass = RetryErrorsPolicy.beginPass(setOf(1L, 2L, 3L))!!
+        val summary = RetryErrorsPolicy.summarize(
+            pass = pass,
+            results = mapOf(
+                1L to null, // ok
+                2L to RetryErrorsPolicy.FreshError(message = "boom"), // sigue fallando
+                // 3L ausente de results: saltado (no está en la BD) → sigue fallando
+            ),
+        )
+        summary.retried shouldBe 3
+        summary.ok shouldBe 1
+        summary.stillFailing shouldBe 2
+    }
+
+    @Test
+    fun `tx4 a batch whose every id was skipped reports all still failing`() {
+        val pass = RetryErrorsPolicy.beginPass(setOf(7L, 8L))!!
+        val summary = RetryErrorsPolicy.summarize(pass = pass, results = emptyMap())
+        summary.retried shouldBe 2
+        summary.ok shouldBe 0
+        summary.stillFailing shouldBe 2
+    }
+
+    // ---------------------------------------------------- T-X5 (PROMPT 14)
+
+    /**
+     * Red T-X5: «el botón sigue apareciendo cuando no hay nada visible que reintentar».
+     * La visibilidad debe decidirse sobre el CONJUNTO VISIBLE (el mismo que acota el
+     * lote), no sobre el store crudo: errores de títulos no favoritos o borrados no
+     * deben mantener el botón en pantalla.
+     */
+    @Test
+    fun `tx5 the button is hidden when the store only holds errors that are not visible`() {
+        // Store con SOLO títulos fuera de la lista visible: sin nada visible que
+        // reintentar, el botón no aparece.
+        RetryErrorsPolicy.retryButtonVisible(
+            storeIds = setOf(99L, 100L),
+            visibleIds = emptySet(),
+        ) shouldBe false
+
+        RetryErrorsPolicy.retryButtonVisible(
+            storeIds = setOf(1L, 99L), // 99 invisible, pero 1 sí está en pantalla
+            visibleIds = setOf(1L),
+        ) shouldBe true
+
+        RetryErrorsPolicy.retryButtonVisible(
+            storeIds = emptySet(),
+            visibleIds = emptySet(),
+        ) shouldBe false
+    }
+
+    /**
+     * Red T-X5: un scope vacío NO abre pasada — «nada que reintentar» debe ser un aviso
+     * explícito, no una pasada 0/0/0. Hoy `beginPass(emptySet())` devuelve un `Pass`
+     * con targetIds vacío.
+     */
+    @Test
+    fun `tx5 beginPass with an empty scope does not open a pass`() {
+        RetryErrorsPolicy.beginPass(emptySet()) shouldBe null
+    }
+
+    // ---------------------------------------------------- T-X6 (PROMPT 14)
+
+    /**
+     * Red T-X6: «dos avisos idénticos seguidos → el segundo no se muestra». La clave del
+     * efecto de la pantalla debe ser la IDENTIDAD del resumen (un contador monótono), no
+     * el texto renderizado: dos pasadas consecutivas con los mismos números deben
+     * producir dos avisos distintos.
+     */
+    @Test
+    fun `tx6 two summaries with the same numbers produce two distinct notices`() {
+        val first = RetryErrorsPolicy.PassSummary(retried = 2, ok = 1, stillFailing = 1)
+        val second = RetryErrorsPolicy.PassSummary(retried = 2, ok = 1, stillFailing = 1)
+        RetryErrorsPolicy.summaryIdentity(seq = 1, summary = first) shouldNotBe
+            RetryErrorsPolicy.summaryIdentity(seq = 2, summary = second)
+        // the same event keeps the same identity (no spurious re-notice)
+        RetryErrorsPolicy.summaryIdentity(seq = 1, summary = first) shouldBe
+            RetryErrorsPolicy.summaryIdentity(seq = 1, summary = first.copy())
+    }
+
+    @Test
+    fun `tc_5 a running pass still blocks a second press (double press does not double the batch)`() {
+        val first = RetryErrorsPolicy.beginPass(setOf(1L))!!
+        RetryErrorsPolicy.beginPass(setOf(1L), pass = first) shouldBe null
     }
 
     // ---------------------------------------------------------------- 5.5

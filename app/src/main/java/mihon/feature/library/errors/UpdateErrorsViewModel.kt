@@ -59,25 +59,79 @@ class UpdateErrorsViewModel(
     private val _retryPass = MutableStateFlow<RetryErrorsPolicy.Pass?>(null)
     val retryPass: StateFlow<RetryErrorsPolicy.Pass?> = _retryPass.asStateFlow()
 
+    // T-C (3), T-X6: end-of-pass notice «N reintentados: M bien, K siguen fallando».
+    // The notice travels with a monotonic seq: the screen keys its effect on the IDENTITY
+    // of the summary (RetryErrorsPolicy.summaryIdentity), not on the rendered text, so
+    // two consecutive passes with the same numbers both notify.
+    data class PassSummaryEvent(val seq: Long, val summary: RetryErrorsPolicy.PassSummary)
+
+    private var summarySeq = 0L
+
+    private val _lastSummary = MutableStateFlow<PassSummaryEvent?>(null)
+    val lastSummary: StateFlow<PassSummaryEvent?> = _lastSummary.asStateFlow()
+
+    /** T-C (3): the screen acknowledges the notice so it does not re-show on rotation. */
+    fun onSummaryShown() {
+        _lastSummary.value = null
+    }
+
+    // T-C (2): ids currently shown on screen (favorites only). The pass must retry
+    // exactly this set, not the raw store snapshot. T-X5: @Volatile — written from the
+    // errorsFlow collector on Dispatchers.IO and read from the UI thread.
+    @Volatile
+    private var visibleIds: Set<Long> = emptySet()
+
+    // T-X5: one explicit «nada que reintentar» notice per empty-scope press. The seq is
+    // monotonic so two presses in a row both notify (a Boolean key would collapse them).
+    private val _nothingToRetrySeq = MutableStateFlow(0L)
+    val nothingToRetrySeq: StateFlow<Long> = _nothingToRetrySeq.asStateFlow()
+
+    /** T-X5: the screen acknowledges the notice so it does not re-show on rotation. */
+    fun onNothingToRetryShown() {
+        _nothingToRetrySeq.value = 0L
+    }
+
     fun retryButtonVisible(): Boolean =
-        RetryErrorsPolicy.buttonVisible(updateErrorStore.getErrorMangaIds().size)
+        RetryErrorsPolicy.retryButtonVisible(updateErrorStore.getErrorMangaIds(), visibleIds)
 
     fun retryButtonEnabled(): Boolean =
         RetryErrorsPolicy.buttonEnabled(_retryPass.value)
 
     fun retryErrorMangas() {
-        val pass = RetryErrorsPolicy.beginPass(updateErrorStore.getErrorMangaIds(), _retryPass.value)
-            ?: return // a pass is already running: one batch per press
+        // T-C (2): scope = exactly the visible list. T-X5: an empty scope shows an
+        // explicit «nada que reintentar» notice instead of opening a 0/0/0 pass.
+        val scope = RetryErrorsPolicy.passScope(updateErrorStore.getErrorMangaIds(), visibleIds)
+        if (scope.isEmpty()) {
+            _nothingToRetrySeq.value += 1
+            return
+        }
+        val pass = RetryErrorsPolicy.beginPass(scope, _retryPass.value) ?: return
         _retryPass.value = pass
         viewModelScope.launch(Dispatchers.IO) {
+            val results = mutableMapOf<Long, RetryErrorsPolicy.FreshError?>()
             try {
                 for (mangaId in pass.targetIds) {
                     val manga = getManga.await(mangaId) ?: continue
                     // Success self-cleans the manga's errors inside UpdateMangaFromRemote;
                     // a failure leaves a fresh error in the store (errorsFlow refreshes UI).
-                    runCatching { updateMangaFromRemote(manga = manga, manualFetch = true) }
+                    // T-X1: the interactor never THROWS — it returns Result.failure — so
+                    // the real failure is the exception OF THE RETURNED Result. runCatching
+                    // around it always succeeded and counted every outcome as ok. The
+                    // try/catch stays as a guard so a thrown failure can never pass for ok.
+                    val outcome = try {
+                        updateMangaFromRemote(manga = manga, manualFetch = true).exceptionOrNull()
+                    } catch (e: Exception) {
+                        e
+                    }
+                    results[mangaId] = RetryErrorsPolicy.freshErrorOf(outcome)
                 }
             } finally {
+                // T-C (3): the notice counts every attempted manga, success or failure.
+                summarySeq += 1
+                _lastSummary.value = PassSummaryEvent(
+                    seq = summarySeq,
+                    summary = RetryErrorsPolicy.summarize(pass, results),
+                )
                 _retryPass.value = RetryErrorsPolicy.completePass(pass)
             }
         }
@@ -87,6 +141,7 @@ class UpdateErrorsViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             updateErrorStore.errorsFlow.collectLatest { errors ->
                 if (errors.isEmpty()) {
+                    visibleIds = emptySet()
                     _state.update { UpdateErrorsState(isLoading = false) }
                     return@collectLatest
                 }
@@ -94,6 +149,9 @@ class UpdateErrorsViewModel(
                 val mangaMap = errors.mapNotNull { err ->
                     getManga.await(err.mangaId)?.takeIf { it.favorite }?.let { err.mangaId to it }
                 }.toMap()
+
+                // T-C (2): keep the visible list in sync — the retry pass is scoped to it.
+                visibleIds = mangaMap.keys
 
                 val broken = mutableListOf<ErrorMangaItem>()
                 val temporary = mutableListOf<ErrorMangaItem>()
