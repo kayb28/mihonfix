@@ -49,7 +49,13 @@ se conserva íntegro a continuación, etiquetado como histórico.
    --check` SIN ERRORES (marcador `open-issues` = **9** filas abiertas). Un incidente en
    el camino, con causa raíz y fix: primer push del lote rojo por la colisión #20↔#39
    (FQN viejo de `DomainOverrideRule`) → fix directo `1888789` → verde.
-5. **Pendiente del usuario al cierre**: rotar el token de la sesión (alcance ampliado:
+5. **Regla formal de CI roja en trenes ya pusheados (ratificación R1, orden del usuario
+   2026-12-02 §1):** «para trenes ya pusheados en `main`, la CI roja se resuelve con
+   **fix-forward mínimo documentado + causa raíz** (precedente T-16-B.1 y el fix
+   `1888789` de esta orden); el rollback al tag solo aplica a ramas propias sin
+   mergear». Ratificada porque el protocolo anterior era internamente contradictorio
+   (restaurar `main` exigía force-push, prohibido por §4).
+6. **Pendiente del usuario al cierre**: rotar el token de la sesión (alcance ampliado:
    admin del repo + creación de repos privados) y verificar que
    `scripts/check_ci_estado.py` funciona con el nuevo; el token nunca va a disco del
    repo. El bundle `mihonfix-precorrective-20261130.bundle`, el espejo privado
