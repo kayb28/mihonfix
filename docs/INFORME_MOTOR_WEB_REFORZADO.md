@@ -96,3 +96,9 @@ sitio, la piscina de WebViews calientes — queda como estaba.
 - Verificación de firma (`python3 scripts/verify_apk_signature.py <ruta al apk>`):
   cert SHA-256 `DE7889F34D731EF961794F0837B78B86D025387F20E036F357C94742D1296AD0` —
   **ESTABLE (instala encima de la anterior sin desinstalar)**.
+
+---
+
+## Nota del correctivo (2026-11-30, I6): las URLs de Actions citadas son del repo pre-rename
+
+Este informe cita runs de CI con URLs del nombre ANTIGUO del repo (`github.com/kayb28/mihon/actions/…` — líneas 26, 34 y 90). El repo se renombró `kayb28/mihon` → `kayb28/mihonfix` (T-REB, PR #16); GitHub responde **301** y redirige esas URLs a `kayb28/mihonfix` (redirección verificada el 2026-11-30), así que funcionan pero no son canónicas. Se conservan tal cual como historia (documento fechado, append-only); la forma canónica es `github.com/kayb28/mihonfix/actions/…`.
