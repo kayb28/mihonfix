@@ -71,3 +71,9 @@
   es del usuario.
 - Las rutas WebView y la pasada en calma integrada siguen **pendientes de validación
   en dispositivo** (F4 de la auditoría) — filas abiertas en `docs/PROBLEMAS.md`.
+
+---
+
+## Nota del correctivo (2026-11-30, I6): las URLs de Actions citadas son del repo pre-rename
+
+Este informe cita runs de CI con URLs del nombre ANTIGUO del repo (`github.com/kayb28/mihon/actions/…` — líneas 27, 36 y 43). El repo se renombró `kayb28/mihon` → `kayb28/mihonfix` (T-REB, PR #16); GitHub responde **301** y redirige esas URLs a `kayb28/mihonfix` (redirección verificada el 2026-11-30), así que funcionan pero no son canónicas. Se conservan tal cual como historia (documento fechado, append-only); la forma canónica es `github.com/kayb28/mihonfix/actions/…`.

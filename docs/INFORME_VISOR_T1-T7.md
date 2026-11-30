@@ -96,3 +96,13 @@ La T6 original dejó la máquina de estados «pieza lista, cableado pendiente» 
 **CI de la serie T6 (rama):** verde `c2de25f` (run 45647679860, 15:39 UTC, 197 tests, T6a) → rojo por comportamiento `b44029d`/`2f733e4`/`d3255b6` (R1) hasta el verde `083edad` (run 45672474212, 202 tests) → rojo POR COMPORTAMIENTO `d75b6e4` (run 45695265725, 3/205) → verde final `e3ade9c` (run 45696649989, 20:37 UTC, 205 tests) → build del usuario `ce3db2d` (run 45698019408). STOCK/HQ/migración sin tocar en todo el ciclo.
 
 **Paso siguiente (encargo «Cierre + merge de T6»):** PR `feat/t6-page-state-machine-wiring` → `main` y merge POR COMMIT DE MERGE (sin squash, sin rebase, sin borrar la rama; todas las ramas del ciclo se conservan), solo cuando la CI de la rama esté verde. La build instalable de este cierre sale del artefacto `INSTALAR-<sha-del-merge>` del job «Build Release APK» en `main` (convención §5.4 de AGENTS.md); sus runs se registran en `docs/REGISTRO.md`.
+
+---
+
+## Nota del correctivo (2026-11-30, I6): las URLs de Actions citadas son del repo pre-rename
+
+Este informe cita runs de CI con URLs del nombre ANTIGUO del repo (`github.com/kayb28/mihon/actions/…` — líneas 23, 70 y 71; 7 enlaces). El repo se renombró `kayb28/mihon` → `kayb28/mihonfix` (T-REB, PR #16); GitHub responde **301** y redirige esas URLs a `kayb28/mihonfix` (redirección verificada el 2026-11-30), así que funcionan pero no son canónicas. Se conservan tal cual como historia (documento fechado, append-only); la forma canónica es `github.com/kayb28/mihonfix/actions/…`.
+
+## Nota del correctivo (2026-11-30, I2): alcance y versión del harness de la «Verificación local»
+
+La «Verificación local» del §Resumen técnico («harness JVM (kotlinc 2.0.21 + runner propio, fuera del repo): **17.017 aserciones, 0 fallos**») se hizo con un harness EFÍMERO, fuera del repo, en el workspace de agente de ESA sesión. Alcance exacto: compilaba SOLO las políticas puras del refactor T1–T7 y sus tests — nunca `WebViewFetchFallbackInterceptor.kt` ni ningún otro archivo del repo; «17.017 aserciones» cubre exactamente ese subconjunto, no el commit íntegro (la verificación del commit es la CI citada en el informe). La versión de kotlinc era la de ESA sesión (2.0.21 aquí; 2.4.21 citan AGENTS.md §2 y REGISTRO para los harnesses de fetchsession/migración, sesiones distintas): un harness fuera del repo no garantiza versión ni reproducibilidad — desde el correctivo I2 esto queda escrito así en AGENTS.md §2 y el dato de sesión no se generaliza.
