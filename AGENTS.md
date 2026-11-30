@@ -81,7 +81,12 @@ _La fuente de la verdad para estado y CI es GitHub (convenciones en `docs/REGIST
   «kotlinc 2.4.21» que había aquí era una generalización indebida de un dato de
   sesión). IMPORTANTE: un harness compila SOLO los archivos que declara la entrada
   que lo citó — nunca `WebViewFetchFallbackInterceptor.kt` ni el resto del repo —;
-  un commit no queda probado solo porque el harness pase; CI decide.
+  un commit no queda probado solo porque el harness pase; CI decide. El harness
+  histórico queda SUPERADO por `./gradlew :core:common:testDebugUnitTest` (mismos
+  tests, en CI — enmienda E1 del usuario, 2026-12-01: sus fuentes viven en el repo,
+  `core/common/src/main/…/FetchSession.kt` +
+  `core/common/src/test/…/FetchSessionProtocolTest.kt`; solo se perdió el script
+  wrapper del sandbox, reconstruible pero redundante).
 
 ## 3. Ramas
 
