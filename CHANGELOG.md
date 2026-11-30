@@ -1,5 +1,12 @@
 # Changelog
 
+<!-- compactacion-changelog: releases-only — orden del usuario 2026-12-02 (§2/§3) -->
+<!-- Desde la compactación documental (fecha de corte 2026-12-02), este CHANGELOG SOLO recibe
+     entradas por release publicada, escritas como paso del bump/release (UN bump + release
+     v0.21.3-fork.N por PUSH a main). Cada entrada resume QUÉ trae (sin sha256 ni run ids,
+     verificados por el checker) y enlaza al tramo de docs/REGISTRO.md de ese push. Las
+     entradas anteriores a la corte quedan intactas como historia (docs/infra incluidas). -->
+
 ## [Mihon Fix — CONSOLIDACIÓN 2026-11-29/30 (PROMPT 16-C): los 13 merges a main + release v0.21.3-fork.40] - 2026-11-30
 
 > Encargo PROMPT 16-C (cierre de la consolidación). Los 13 PRs fusionados a `main` en orden con verde verificado por API tras cada push: #24, #27, #28, #30, #29 (fix Regla 2 `20ddc64e5`), #40, #31, #36, #32, #35, #37, #38, #39 — run ids citados en `docs/REGISTRO.md` (entrada «CONSOLIDACIÓN 2026-11-29/30»).
