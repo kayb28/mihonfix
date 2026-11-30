@@ -1425,3 +1425,19 @@ de origin (origin tiene HOY 18 tags: los 17 del corte + el tag ancla
 el cuerpo del PR #41 decía «16 tags» y queda corregido. (2) Actualización — el PR de esta
 rama ya está ABIERTO: **#41** (`correctivo/error-material` → `main`, mergeable clean al
 abrirse, sin check-runs por diseño solo-`.md`).
+
+## 2026-11-30 (PROMPT CORRECTIVO — orden del usuario §6.2: licencia del fork, rama correctivo/error-material)
+
+| Hora (UTC) | Rama | Commit | Resultado | Contenido |
+|---|---|---|---|---|
+| 18:1x | `correctivo/error-material` | `271d20e` | sin build | docs(readme): §6.2 — la licencia del fork es **Apache-2.0** (decisión del usuario, opción (a)); bloque de atribución coherente (upstream Apache-2.0 + fork Apache-2.0, sin placeholders); fila de PROBLEMAS cerrada en `correctivo/informe` |
+
+**Motivo:** orden del usuario «ORDEN DEL USUARIO — decisiones §6.1–§6.5 del
+INFORME_CORRECTIVO + enmiendas de revisión» (firmada **2026-12-01 UTC**, §4): §6.2 —
+opción (a): el fork se publica bajo Apache-2.0 (la del LICENSE incluido); opción (b)
+descartada. Los merges del correctivo (§6.6) siguen SIN ORDEN — nada se mergea.
+
+**Estado:** rama correctiva SIN MERGE (PR #41 abierto; merge solo con orden del
+usuario). Push solo-`.md`: sin run de CI por diseño (T-15.3); verificación local:
+`scripts/check_docs_consistency.py --check` → SIN ERRORES. Bloque 📲: **Ninguna —
+encargo sin build nueva** (la instalable vigente sigue siendo `INSTALAR-df543f903…`).
