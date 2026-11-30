@@ -24,11 +24,14 @@
 ### Fork personal de Mihon — `kayb28/mihonfix`
 
 *Aplicación lectora del fork (applicationId `app.mihonfix`), extendida sobre
-[mihonapp/mihon](https://github.com/mihonapp/mihon) v0.21.3 (AGPL-3.0).*
+[mihonapp/mihon](https://github.com/mihonapp/mihon) v0.21.3 (Apache-2.0, la licencia real de upstream).*
 
 ---
 
-> **Atribución:** este fork deriva de Mihon (upstream) y conserva su licencia AGPL-3.0.
+> **Atribución:** este fork deriva de Mihon (upstream, **Apache-2.0** — su licencia real:
+> LICENSE incluido en la raíz y README de upstream íntegro a continuación; upstream NO usa
+> AGPL-3.0). La licencia bajo la que el fork publica sus builds es decisión pendiente del
+> usuario (fila abierta en `docs/PROBLEMAS.md`; correctivo I3, 2026-11-30).
 > El README original de upstream sigue íntegro a continuación como referencia.
 
 # Mihon [App](#) *(README de upstream, conservado)*
