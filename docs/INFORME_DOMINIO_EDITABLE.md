@@ -1,5 +1,10 @@
 # INFORME P8 — Dominio editable por fuente («Editar dominio», regla from_host→to_host)
 
+> **SNAPSHOT CONGELADO** (compactación documental, orden del usuario 2026-12-02): este
+> informe se publicó una vez y NO se actualiza. Correcciones: nota fechada nueva al final
+> (append-only) o informe v2 nuevo. Novedades y estado vigente: `docs/REGISTRO.md`.
+
+
 Rama: `feat/p8-domain-override` (cortada de `main` DESPUÉS del merge de P7/PR #14, como
 exige la dependencia de zona de red). Encargo: PROMPT 8 y PROMPT 9 (T-P8). Fecha:
 2026-11-27. Agente: GLM.

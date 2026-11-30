@@ -1,5 +1,10 @@
 # MihonFix · Auditoría de la migración asistida con guards (fase B, 2026-11-24)
 
+> **SNAPSHOT CONGELADO** (compactación documental, orden del usuario 2026-12-02): este
+> informe se publicó una vez y NO se actualiza. Correcciones: nota fechada nueva al final
+> (append-only) o informe v2 nuevo. Novedades y estado vigente: `docs/REGISTRO.md`.
+
+
 **Alcance:** auditoría solo lectura del CÓDIGO de la migración asistida con guards — PR #6/#7 (rama `fix/migration-guards`, ya fusionada; commits `4f4b79c..bee9c64`) y los fixes de migración masiva del 15/11 (`3ea881954`, `519c7b4`). No se arregla nada: cada hallazgo queda para un encargo correctivo aparte.
 
 **Código auditado** (pruebas archivo:línea sobre `main` en `cd49eb4`):

@@ -1,5 +1,10 @@
 # INFORME T-G — Fallo G: «Editar dominio» no se encuentra en la UI (descubribilidad)
 
+> **SNAPSHOT CONGELADO** (compactación documental, orden del usuario 2026-12-02): este
+> informe se publicó una vez y NO se actualiza. Correcciones: nota fechada nueva al final
+> (append-only) o informe v2 nuevo. Novedades y estado vigente: `docs/REGISTRO.md`.
+
+
 Rama: `fix/p8-descubribilidad` (cortada de `main` @ `c196c91`, la punta consolidada del
 2026-11-27). Encargo: PROMPT 27, tarea T-G. Fecha: 2026-11-27. Agente: GLM.
 

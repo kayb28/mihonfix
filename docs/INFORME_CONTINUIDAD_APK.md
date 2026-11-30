@@ -1,5 +1,10 @@
 # INFORME — Cadena de custodia de APKs: ¿se perdió algo entre build y build?
 
+> **SNAPSHOT CONGELADO** (compactación documental, orden del usuario 2026-12-02): este
+> informe se publicó una vez y NO se actualiza. Correcciones: nota fechada nueva al final
+> (append-only) o informe v2 nuevo. Novedades y estado vigente: `docs/REGISTRO.md`.
+
+
 _PROMPT 11 · forensics, sin cambios de código · 2026-11-28 (UTC)_
 _Repo: kayb28/mihonfix · workflow «Build APK» (`.github/workflows/build_apk.yml`) · 210 runs exitosos_
 

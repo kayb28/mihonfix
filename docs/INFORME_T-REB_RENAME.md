@@ -1,5 +1,10 @@
 # INFORME T-REB — Rename del repositorio + identidad visual «MihonFix»
 
+> **SNAPSHOT CONGELADO** (compactación documental, orden del usuario 2026-12-02): este
+> informe se publicó una vez y NO se actualiza. Correcciones: nota fechada nueva al final
+> (append-only) o informe v2 nuevo. Novedades y estado vigente: `docs/REGISTRO.md`.
+
+
 Rama: `docs/rebrand-mihonfix` (cortada de `main` @ `bd4aa16e6`). Encargo: PROMPT 9-ADD-2.
 Fecha: 2026-11-27. Agente: GLM. PR: #16.
 

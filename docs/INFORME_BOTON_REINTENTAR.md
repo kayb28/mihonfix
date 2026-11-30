@@ -1,5 +1,10 @@
 # INFORME T-B — Botón «Reintentar títulos con error» (UpdateErrorsScreen)
 
+> **SNAPSHOT CONGELADO** (compactación documental, orden del usuario 2026-12-02): este
+> informe se publicó una vez y NO se actualiza. Correcciones: nota fechada nueva al final
+> (append-only) o informe v2 nuevo. Novedades y estado vigente: `docs/REGISTRO.md`.
+
+
 Rama: `feat/p5-reintentar-titulos-error` (cortada de `main` @ `bd4aa16e6`, post-merge PR #14).
 Encargo: PROMPT 9, tarea T-B. Fecha: 2026-11-27. Agente: GLM.
 

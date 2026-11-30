@@ -1,5 +1,10 @@
 # INFORME T-D1 — Consolidación documental 2026-11-27
 
+> **SNAPSHOT CONGELADO** (compactación documental, orden del usuario 2026-12-02): este
+> informe se publicó una vez y NO se actualiza. Correcciones: nota fechada nueva al final
+> (append-only) o informe v2 nuevo. Novedades y estado vigente: `docs/REGISTRO.md`.
+
+
 Rama: `docs/consolidacion-2026-11-27` (cortada de `main` @ `bd4aa16e6`). Encargo: PROMPT 9
 (T-D1) + PROMPT 9-ADD. Fecha: 2026-11-27. Agente: GLM. PR: #19.
 
