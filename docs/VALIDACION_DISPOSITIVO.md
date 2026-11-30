@@ -114,6 +114,8 @@
 
 # RONDA 3 (pendiente) — rutas WebView del reparador: W1/W2/W4 (correctivo I1, 2026-11-30)
 
+**Estado (orden del usuario, firmada 2026-12-01 UTC, §6.1):** APROBADA tal cual — checklist definitivo y ejecutable, anclado a la build de abajo. El USUARIO la ejecutará en su teléfono y reportará resultados; las 2 filas F4 de `docs/PROBLEMAS.md` se cierran SOLO con su OK explícito. Si la ronda destapa un fallo de código, se escala con propuesta — no se parchea nada sin orden.
+
 **Build de esta ronda:** la consolidada vigente de `main` — `MihonFix-0.21.3-build-df543f9-20261130-0159-arm64.apk` (merge #39, artefacto `INSTALAR-df543f903…`, run 46338078873, sha256 terminación `…1a659835`, 35.252.254 bytes, cert `DE7889F3…D1296AD0` ESTABLE — instala ENCIMA, sin desinstalar). Incluye el PR #1 (rutas del fallback) y el PR #14 (P7, motor web secundario con gatillo «todos los fallos»), ambos mergeados.
 
 **Por qué esta ronda:** las dos filas F4 de `docs/PROBLEMAS.md` — «Reparador: rutas WebView sin validar en dispositivo» y «Reparador: pasada en calma sin validación en dispositivo» — solo cierran con prueba en el teléfono del usuario; el checklist original vivía en `docs/INFORME_MOTOR_WEB_REFORZADO.md` (rama P7) y se repliega aquí sobre la build vigente para ejecutarlo con el dedo, sin leer código. Sin el OK explícito del usuario sobre esta ronda, las filas siguen ABIERTAS (nada queda «verificado» por este documento).
