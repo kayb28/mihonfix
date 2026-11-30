@@ -59,8 +59,9 @@ object LibraryUpdateScope {
 /**
  * T-X7: how the explicit scope travels to [LibraryUpdateWorker]. WorkManager's `Data`
  * has a hard 10 KB limit: serializing the WorkSpec with a large `LongArray` of ids
- * throws `IllegalStateException` at enqueue time — at 8 bytes per id the ceiling is
- * ~1.270 titles, exactly the large-library case this action targets.
+ * throws `IllegalStateException` at enqueue time — at 8 bytes per id plus the
+ * serialization overhead the ceiling is ~1.2xx titles, exactly the large-library case
+ * this action targets.
  */
 enum class ScopeTransportKind {
     /** The ids go inside the WorkManager `inputData` (small scopes only). */
@@ -79,11 +80,21 @@ object ScopeTransport {
     const val BYTES_PER_ID = 8
 
     /**
+     * T-X7 fix (auditoría de la orden del 2026-12-02): the serialized payload is MORE
+     * than the ids alone — the key ("manga_ids" via writeUTF ≈ 11 B), the type byte and
+     * the 4-byte count push a 1280-id batch (10240 B of ids, the OLD boundary) PAST the
+     * real limit, and `Data` throws `IllegalStateException` at enqueue time — exactly
+     * the large-library crash this transport exists to prevent. A conservative
+     * overhead reserve keeps the boundary safely below the real cliff (~1278 ids).
+     */
+    const val SERIALIZATION_OVERHEAD_BYTES = 512
+
+    /**
      * T-X7 (verde): a batch whose serialized LongArray exceeds the 10 KB limit travels
      * as a cacheDir file; only smaller batches go inside Data.
      */
     fun transportFor(ids: List<Long>): ScopeTransportKind =
-        if (ids.size * BYTES_PER_ID <= WORK_DATA_MAX_BYTES) {
+        if (ids.size * BYTES_PER_ID + SERIALIZATION_OVERHEAD_BYTES <= WORK_DATA_MAX_BYTES) {
             ScopeTransportKind.DATA
         } else {
             ScopeTransportKind.CACHE_FILE

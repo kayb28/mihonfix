@@ -25,10 +25,16 @@ class ScopeTransportTest {
     }
 
     @Test
-    fun `tx7 the decision boundary is exactly the 10 KB limit`() {
-        // 1280 ids * 8 bytes = 10240 = the limit: fits exactly.
-        ScopeTransport.transportFor((1L..1280L).toList()) shouldBe ScopeTransportKind.DATA
-        // 1281 ids * 8 bytes = 10248 > the limit: does not fit.
-        ScopeTransport.transportFor((1L..1281L).toList()) shouldBe ScopeTransportKind.CACHE_FILE
+    fun `tx7 the decision boundary stays safely below the real serialized limit`() {
+        // T-X7 fix (auditoría de la orden del 2026-12-02): the real serialized payload
+        // is the ids PLUS the key (writeUTF ≈ 11 B), the type byte and the 4-byte count
+        // — a 1280-id batch (10240 B of ids alone) is already PAST the 10 KB limit and
+        // throws IllegalStateException at enqueue. The old boundary (1280 → DATA)
+        // codified exactly that crash; the reserve keeps the last DATA batch at 1216.
+        ScopeTransport.transportFor((1L..1216L).toList()) shouldBe ScopeTransportKind.DATA
+        // 1217 ids: over the reserved boundary → cache file, never an enqueue crash.
+        ScopeTransport.transportFor((1L..1217L).toList()) shouldBe ScopeTransportKind.CACHE_FILE
+        // The old crash boundary (1280 ids, 10240 B of ids + overhead) must never be DATA.
+        ScopeTransport.transportFor((1L..1280L).toList()) shouldBe ScopeTransportKind.CACHE_FILE
     }
 }
