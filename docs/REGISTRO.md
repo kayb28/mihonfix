@@ -1391,3 +1391,30 @@ Fallo D (Bloque B), 9 bugs #20–#26 + T-15.5 (Enmienda A), T-15.9 dispositivo, 
 determinismo en main, release por merge (decisión de tags), Regla 2 frágil (fila nueva de
 hoy). PRs abiertos restantes: #20–#26 (INTOCABLES) — 9 bugs pendientes del encargo de
 bugfix del usuario.
+
+## 2026-11-30 (PROMPT CORRECTIVO — rama correctivo/proceso: I2, I7, I8, I14, I15 + renumeración §5)
+
+| Hora (UTC) | Rama | Commit | Resultado | Contenido |
+|---|---|---|---|---|
+| 16:40 | `correctivo/proceso` | `de651e7b` | sin build | docs(agents): I2 — §2: el harness JVM es efímero y por-sesión (workspace reciclado entre sesiones; kotlinc = el de ESA sesión, conviven 2.0.21 y 2.4.21 citadas por sesiones distintas; NO hay versión «real» única); §4 alineado (ya no cita la ruta muerta `run_fetchsession_tests.sh`) |
+| 16:41 | `correctivo/proceso` | `43b881a7` | sin build | docs(agents): I7 — nota de atribución en §6: los commits firmados `kayb28` pueden ser sesiones de agente; la referencia de atribución es la tabla de identidades + anotación C3 de `docs/HISTORIA.md`; la historia NO se reescribe, se anota |
+| 16:41 | `correctivo/proceso` | `3f9e73e` | sin build | docs(agents): renumeración de la regla duplicada de §5 — la regla de CHAT_EQUIPO pasa de 5 a 6 (hallazgo del correctivo: colisión «§5.5» entre PR #28 y PR #40/T-16.1) |
+| 16:41 | `correctivo/proceso` | `35544b0` | sin build | docs(agents): I8 — regla §5.7 nueva «árbol limpio antes de cada commit» (git status + git diff --name-only contra lo declarado en el mensaje); check de CI descartado con porqué (parseo de mensajes + workflows sensibles) |
+| 16:41 | `correctivo/proceso` | `f6b2ae2` | sin build | docs(agents): I14 — regla §5.8 nueva «formato de las entradas futuras del CHANGELOG» (nivel 2, patrón único, al inicio de la zona del fork; las pasadas no se reescriben) |
+| 16:43 | `correctivo/proceso` | `0848d09` | pendiente CI | infra(ci-estado): I15 — `scripts/check_ci_estado.py` (stdlib puro): PRs abiertos, runs por rama/sha y checks de un PR contra la API autenticada; token SOLO de `GITHUB_TOKEN`/`GH_TOKEN` (nunca del repo ni disco). AGENTS.md §6 apunta al script del repo en vez de a los efímeros del workspace. **Testeado en vivo contra PR #41 y main**: `--pr 41` → mergeable clean, sin check-runs por diseño (solo-`.md`); default → VERDE (46339966125 Build & Test + 46338078873 Build APK, la más reciente de cada workflow success) |
+
+**Motivo:** encargo PROMPT CORRECTIVO del usuario — bloque de proceso/documentación (§7
+del encargo, paso 4). Con I15 la verificación de CI/PRs con token sale del workspace
+efímero (que se pierde al reciclarse: los `create_pr.py`/`verify_pr.py`/`ci_diag.py`
+citados ya no existen en una sesión nueva) y pasa al repo, cerrando el hueco del 29/11
+(«No verificado… API de GitHub rate-limited sin autenticación», encargo de coherencia
+documental). Nota de merge: esta rama y `correctivo/error-material` añaden cada una su
+entrada al final de este REGISTRO — conflicto de append esperado, se resuelve
+conservando TODAS las entradas (convención de los merges #15/#16/#18).
+
+**Estado:** rama correctiva SIN MERGE (PR pendiente). El push de esta rama SÍ dispara
+«Build APK» (trae `scripts/check_ci_estado.py`, no solo `.md`: T-15.3) y el PR corre
+«Build & Test» (paths `**` menos `**.md`) — runs a anotar al abrir el PR. Verificación
+local: `scripts/check_docs_consistency.py --check` → SIN ERRORES tras cada commit (6/6).
+Bloque 📲: **Ninguna — encargo sin build nueva** (la instalable vigente sigue siendo
+`INSTALAR-df543f903…` de `main`).
