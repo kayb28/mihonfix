@@ -30,9 +30,10 @@
 
 > **Atribución:** este fork deriva de Mihon (upstream, **Apache-2.0** — su licencia real:
 > LICENSE incluido en la raíz y README de upstream íntegro a continuación; upstream NO usa
-> AGPL-3.0). La licencia bajo la que el fork publica sus builds es decisión pendiente del
-> usuario (fila abierta en `docs/PROBLEMAS.md`; correctivo I3, 2026-11-30).
-> El README original de upstream sigue íntegro a continuación como referencia.
+> AGPL-3.0) y **se publica bajo Apache-2.0** (la del LICENSE incluido) — decisión del
+> usuario, orden §6.2 del PROMPT CORRECTIVO (firmada 2026-12-01 UTC; fila cerrada en
+> `docs/PROBLEMAS.md`). El README original de upstream sigue íntegro a continuación
+> como referencia.
 
 # Mihon [App](#) *(README de upstream, conservado)*
 
