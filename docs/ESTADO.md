@@ -1,5 +1,12 @@
 # ESTADO.md — estado del repositorio
 
+<!-- compactacion-estado: máquina + anclas (orden del usuario 2026-12-02, §2/§3) -->
+<!-- SOLO estado verificado por máquina: marcadores build-state/open-issues + tabla de
+     anclas hacia docs/REGISTRO.md. Cero narrativa nueva (la existente más abajo es
+     histórico consolidado, no se actualiza por evento). Las filas nuevas de la tabla
+     ENLAZAN al REGISTRO (tramo del push/release) en vez de copiar sha256/tamaño/run ids —
+     los datos duros de build viven solo en REGISTRO y en el BUILD-INFO de la release. -->
+
 ## Estado vigente (actualizado 2026-11-30 UTC)
 
 > Encargo PROMPT 13 (coherencia documental) + PROMPT CORRECTIVO (2026-11-30). Verificado
