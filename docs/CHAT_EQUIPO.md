@@ -125,3 +125,7 @@ Hecho: consolidación COMPLETA — merges #37, #38, #39 en orden con verde verif
 Hecho: fila «Regla 2 frágil» ABIERTA en PROBLEMAS (open-issues 8→9); colisión futura #22↔#39 anotada en REGISTRO; cierre 16-C.6 entregado (REGISTRO/CHANGELOG/INSTALAR-* cerrada con #31).
 Falta: decisión del usuario sobre tag por merge (fila abierta), bugfix de los 9 bugs de #20–#26, validación en dispositivo de T-15.9 y borrar la release -test.
 Necesito: nada — todo verificado por API y documentado en REGISTRO.
+
+[GLM | 2026-11-30 ~17:0x UTC | PROMPT CORRECTIVO]
+Hecho: correctivo documental I1–I15 completo — salvaguardas (bundle mihonfix-precorrective-20261130 + espejo kayb28/mihonfix-backup-precorrective + tag pre-corrective-20261130), PRs #41/#42/#43 SIN merge (orden sugerido 41→42→43), I15 en el repo (scripts/check_ci_estado.py, token solo del entorno), informe final en docs/INFORME_CORRECTIVO.md.
+Falta: decisiones del usuario — Ronda 3 en dispositivo (I1), licencia del fork (I3), estrategia de merges (I9), secuencia #22↔#39 (I10), versionCode/tags (I12). Necesito: nada — todo en INFORME_CORRECTIVO §6.

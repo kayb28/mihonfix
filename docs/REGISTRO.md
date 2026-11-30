@@ -1391,3 +1391,25 @@ Fallo D (Bloque B), 9 bugs #20–#26 + T-15.5 (Enmienda A), T-15.9 dispositivo, 
 determinismo en main, release por merge (decisión de tags), Regla 2 frágil (fila nueva de
 hoy). PRs abiertos restantes: #20–#26 (INTOCABLES) — 9 bugs pendientes del encargo de
 bugfix del usuario.
+
+## 2026-11-30 (PROMPT CORRECTIVO — rama correctivo/informe: filas, ESTADO, Ronda 3, INFORME_CORRECTIVO)
+
+| Hora (UTC) | Rama | Commit | Resultado | Contenido |
+|---|---|---|---|---|
+| 16:46 | `correctivo/informe` | `3c5ce7a` | sin build | docs(problemas): fila «Licencia del fork sin decidir» (I3) + marcador open-issues de ESTADO 9→10 en el mismo commit (Regla 4) |
+| 16:46 | `correctivo/informe` | `07b693d` | sin build | docs(problemas): fila «Estrategia de integración por tipo de cambio sin decidir» (I9) + marcador 10→11 (Regla 4) |
+| 16:48 | `correctivo/informe` | `16f7b1c` | sin build | docs(estado): bloque «Estado vigente» al 2026-11-30 — punta `c94c5c71b4`, 13 merges de PROMPT 16-C, PRs abiertos (6 INTOCABLES + 3 correctivo), CI de la punta, build instalable vigente `INSTALAR-df543f903…`, filas nuevas (verificación autenticada I15; URLs pre-rename I6) |
+| 16:49 | `correctivo/informe` | `c6800d3` | sin build | docs(validacion): Ronda 3 — checklist W1/W2/W4 de las rutas WebView del reparador sobre la build vigente (I1); filas F4 SIGUEN ABIERTAS hasta validación del usuario |
+| 17:00 | `correctivo/informe` | `7b493f0` | sin build | docs(informe): `docs/INFORME_CORRECTIVO.md` — tabla final I1–I15 (A/B/C/D/E), salvaguardas (bundle sha256 + espejo 49 ramas + 17 tags + tag ancla + rollback ≤2 pasos), ejecución, decisiones del usuario (I1/I3/I9/I10/I12/I15) y abiertos conocidos; apéndice con los tips REALES de las 49 ramas (shas verificados con `git cat-file -e`; la primera redacción de memoria se reemplazó por el inventario real ANTES del commit) |
+
+**Motivo:** cierre del encargo PROMPT CORRECTIVO (bloque de filas/estado/informe, §8 del
+encargo): «lo abierto vive en el repo» (dos decisiones nuevas como filas + marcador al
+día), estado vigente actualizado a lo verificado hoy por API autenticada, checklist de
+dispositivo ejecutable para I1 (Ronda 3) y el informe final con la tabla exigida.
+
+**Estado:** rama correctiva SIN MERGE (PR pendiente de abrir; merge solo con orden del
+usuario). Push 100 % `.md`: sin run de CI por diseño (T-15.3); verificación local:
+`scripts/check_docs_consistency.py --check` → SIN ERRORES tras cada commit (5/5).
+I5/I11/I13 verificadas SIN acción de código (YA-CORREGIDAS/ya documentadas: evidencia en
+INFORME_CORRECTIVO §4). Bloque 📲: **Ninguna — encargo sin build nueva** (la instalable
+vigente sigue siendo `INSTALAR-df543f903…` de `main`).
