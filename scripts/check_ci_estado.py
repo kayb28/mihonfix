@@ -17,7 +17,10 @@ La API se consulta con `Accept: application/vnd.github+json`.
 
 Solo stdlib (urllib), sin dependencias de terceros. Códigos de salida:
 0 = lo pedido quedó verificado y VERDE (para rama/sha: la run MÁS RECIENTE de cada
-workflow está success — las rojas históricas de días pasados no penalizan);
+workflow está success — las rojas históricas de días pasados no penalizan; para un PR:
+todos los checks success o **skipped por diseño** — Publish/Unminified/Determinism solo
+corren en `main`/ramas `infra/*`/dispatch: un skip con el resto verde es el estado
+normal de un PR de rama, igual que en AGENTS.md §2 «checks verdes (o "skipped"…)»);
 1 = algo rojo o sin verificar; 2 = error de herramienta (sin token, sin red,
 repo/PR inexistente).
 
@@ -139,14 +142,23 @@ def main(argv):
                 print("\n   sin check-runs en la punta (PR solo-`.md`: «Build & Test» no corre por diseño, T-15.3/PR #31)")
             bad = 0
             for c in checks:
-                mark = "✅" if c["conclusion"] == "success" else ("⏳" if c["status"] != "completed" else "❌")
-                if c["conclusion"] != "success":
+                concl = c.get("conclusion")
+                if concl == "success":
+                    mark = "✅"
+                elif concl == "skipped":
+                    mark = "⏭️ (por diseño)"
+                elif c["status"] != "completed":
+                    mark = "⏳"
                     bad += 1
-                print(f"   {mark} {c['name']}: {c['status']} / {c.get('conclusion') or '—'}")
+                else:
+                    mark = "❌"
+                    bad += 1
+                print(f"   {mark} {c['name']}: {c['status']} / {concl or '—'}")
             if bad:
-                print(f"\nVEREDICTO: NO VERDE — {bad} check(s) sin success de {len(checks)}")
+                print(f"\nVEREDICTO: NO VERDE — {bad} check(s) fallidos o pendientes de {len(checks)} "
+                      "(los ⏭️ skipped por diseño no penalizan)")
                 return EXIT_NOT_GREEN
-            print(f"\nVEREDICTO: {'VERDE — todos los checks success' if checks else 'SIN RUNS por diseño (solo-.md)'}")
+            print(f"\nVEREDICTO: {'VERDE — todo success o skipped por diseño' if checks else 'SIN RUNS por diseño (solo-.md)'}")
             return EXIT_OK
         if args.sha:
             runs = api_get(
