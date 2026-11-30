@@ -1416,3 +1416,12 @@ orden del usuario). Push 100 % docs (`.md`): sin run de «Build APK» por diseñ
 (`!**.md`) — verificación local: `scripts/check_docs_consistency.py --check` → SIN
 ERRORES tras cada commit (4/4). Bloque 📲: **Ninguna — encargo sin build nueva** (la
 instalable vigente sigue siendo `INSTALAR-df543f903…` de `main`).
+
+**Errata y actualización (2026-11-30, append):** (1) Errata — el Motivo de esta entrada
+dice «49 ramas + 16 tags»: el conteo correcto del corte pre-correctivo es **49 ramas +
+17 tags (66 refs)**, verificado con `for-each-ref` del clon espejo y `ls-remote --tags`
+de origin (origin tiene HOY 18 tags: los 17 del corte + el tag ancla
+`pre-corrective-20261130`, creado DESPUÉS del bundle y del espejo, que no lo incluyen);
+el cuerpo del PR #41 decía «16 tags» y queda corregido. (2) Actualización — el PR de esta
+rama ya está ABIERTO: **#41** (`correctivo/error-material` → `main`, mergeable clean al
+abrirse, sin check-runs por diseño solo-`.md`).
