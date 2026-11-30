@@ -93,10 +93,12 @@ object LongStripFitPolicy {
      * edge snap: the renderer's real clamp is `(scaleY - 1) * sh` with the tall-page
      * `scaleY = fh * fitWidth * z / sh`, which equals `heightAtFitWidth * z - sh`.
      *
-     * RED state: this seam encodes the CURRENT duplicated formula in the viewer
-     * (`tallPagePanRange`), which MISSES the zoom factor — correct only at z = 1; with
-     * z > 1 the viewer believes the range is shorter than the renderer's real clamp, so
-     * the page turn fires before the strip's end and the edge snap stops mid-strip.
+     * History (T-X3 red→green, fixed in this PR): the viewer used to duplicate this
+     * formula WITHOUT the zoom factor (`tallPagePanRange` in `AndroidxWebGpuViewer`) —
+     * correct only at z = 1; with z > 1 the viewer believed the range was shorter than
+     * the renderer's real clamp, so the page turn fired before the strip's end and the
+     * edge snap stopped mid-strip. The viewer now delegates to THIS policy (with zoom),
+     * so the range always matches the renderer's clamp.
      */
     fun panRangePx(
         frameWidth: Float,
