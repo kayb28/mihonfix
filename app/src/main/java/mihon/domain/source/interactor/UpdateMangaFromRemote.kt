@@ -71,7 +71,7 @@ class UpdateMangaFromRemote(
                 fetchDetails = fetchDetails,
                 fetchChapters = fetchChapters,
             )
-            awaitUpdateFromSource(manga, update.manga, manualFetch)
+            awaitUpdateFromSource(manga, update.manga, fetchDetails, manualFetch)
             val newChapters = syncChaptersWithSource.await(
                 rawSourceChapters = update.chapters,
                 manga = manga,
@@ -92,6 +92,7 @@ class UpdateMangaFromRemote(
     private suspend fun awaitUpdateFromSource(
         localManga: Manga,
         remoteManga: SManga,
+        fetchDetails: Boolean,
         manualFetch: Boolean,
     ): Boolean {
         val remoteTitle = try {
@@ -108,22 +109,30 @@ class UpdateMangaFromRemote(
                 null
             }
 
-        val coverLastModified = when {
-            // Never refresh covers if the url is empty to avoid "losing" existing covers
-            remoteManga.thumbnail_url.isNullOrEmpty() -> null
-            !manualFetch && localManga.thumbnailUrl == remoteManga.thumbnail_url -> null
-            localManga.isLocal() -> Clock.System.now()
-            localManga.hasCustomCover(coverCache) -> {
-                coverCache.deleteFromCache(localManga, false)
-                null
-            }
-            else -> {
-                coverCache.deleteFromCache(localManga, false)
-                Clock.System.now()
+        // The cover follows CoverRefreshPolicy: a thumbnail URL that arrives without details
+        // being requested and without a manual fetch is not applied (fix portadas A′).
+        val cover = CoverRefreshPolicy.plan(
+            localUrl = localManga.thumbnailUrl,
+            remoteUrl = remoteManga.thumbnail_url,
+            fetchDetails = fetchDetails,
+            manualFetch = manualFetch,
+            isLocal = localManga.isLocal(),
+            hasCustomCover = localManga.hasCustomCover(coverCache),
+        )
+        if (cover.discarded) {
+            // INFO: in release builds logcat starts at INFO (App.kt), so this reaches `adb logcat`.
+            logcat(LogPriority.INFO) {
+                "CoverRefreshPolicy: ${cover.change} thumbnail URL change not applied for manga " +
+                    "${localManga.id} (\"${localManga.title}\", source ${localManga.source}, host " +
+                    "${CoverRefreshPolicy.hostOf(remoteManga.thumbnail_url)}): metadata auto-update " +
+                    "is off and this is not a manual fetch"
             }
         }
-
-        val thumbnailUrl = remoteManga.thumbnail_url?.takeIf { it.isNotEmpty() }
+        if (cover.deleteCachedCover) {
+            coverCache.deleteFromCache(localManga, cover.deleteCustomCover)
+        }
+        val coverLastModified = if (cover.stampLastModified) Clock.System.now() else null
+        val thumbnailUrl = if (cover.applyRemoteUrl) remoteManga.thumbnail_url?.takeIf { it.isNotEmpty() } else null
 
         val success = mangaRepository.updateRemote(
             MangaRemoteUpdate(
