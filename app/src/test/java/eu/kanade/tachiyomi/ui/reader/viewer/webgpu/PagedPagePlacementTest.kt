@@ -173,6 +173,37 @@ class PagedPagePlacementTest {
         bottom.maxOf { it.offsetY + it.scaleY } shouldBeGreaterThan 1f
     }
 
+    /**
+     * Ciclo 2, red: a tile plan that exceeds one frame's drawable quad budget must fail
+     * LOUD (an [IllegalArgumentException] naming the page, its tile count and the budget)
+     * instead of the pre-ciclo-2 silent truncation — the renderer used to draw the first
+     * 12 quads and silently drop the tail tiles, a page that "rendered fine" minus its
+     * bottom. This is the pure seam's half of the contract; createFromImage enforces the
+     * same check at upload time so the page fails with its error overlay, not a bad draw.
+     */
+    @Test
+    fun `a tile plan over the frame budget fails loud instead of truncating`() {
+        // 800x110000 at the 8192 spec-default ceiling: 14 tiles > the 12-quad budget.
+        val tiles = plan(800, 110000, 8192)
+        tiles.size shouldBe 14
+        val thrown = kotlin.runCatching {
+            PagedPagePlacement.quads(
+                tiles = tiles,
+                frameWidth = 800,
+                frameHeight = 110000,
+                surfaceWidth = 1080,
+                surfaceHeight = 2400,
+                zoom = 1f,
+                panX = 0f,
+                panY = 0f,
+                maxQuads = 12,
+            )
+        }.exceptionOrNull()
+        val error = thrown as? IllegalArgumentException
+        error ?: throw AssertionError("expected IllegalArgumentException for a 14-tile page over a 12-quad budget, got: $thrown")
+        error.message shouldBe "Page 800x110000 needs 14 tiles but one frame draws at most 12"
+    }
+
     /** Pan range is exposed to the viewer's page-turn-at-edge condition (T-X3 seam). */
     @Test
     fun `pan range matches the renderer's clamp for the tall page`() {
