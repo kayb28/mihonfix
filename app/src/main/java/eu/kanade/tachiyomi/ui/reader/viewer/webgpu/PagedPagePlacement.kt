@@ -33,6 +33,10 @@ object PagedPagePlacement {
      * @param panX pan in surface px (the gesture layer's conventions, x right).
      * @param panY pan in surface px (y down; the route flips it into NDC).
      * @param maxQuads the drawable quad budget of one frame (PARAMS_SLOTS).
+     * @throws IllegalArgumentException when the tile plan exceeds [maxQuads] (the page cannot
+     *         be drawn whole in one frame) or is empty: failing LOUD — the page's error
+     *         overlay, with this message — beats the pre-ciclo-2 silent truncation of the
+     *         tail tiles (a page that "rendered" without its bottom).
      */
     fun quads(
         tiles: List<GpuTilePlanPolicy.Tile>,
@@ -45,6 +49,10 @@ object PagedPagePlacement {
         panY: Float,
         maxQuads: Int,
     ): List<GpuTilePlanPolicy.Quad> {
+        require(tiles.isNotEmpty()) { "Page ${frameWidth}x${frameHeight} has no tile plan" }
+        require(tiles.size <= maxQuads) {
+            "Page ${frameWidth}x${frameHeight} needs ${tiles.size} tiles but one frame draws at most $maxQuads"
+        }
         val fit = LongStripFitPolicy.place(
             frameWidth = frameWidth,
             frameHeight = frameHeight,

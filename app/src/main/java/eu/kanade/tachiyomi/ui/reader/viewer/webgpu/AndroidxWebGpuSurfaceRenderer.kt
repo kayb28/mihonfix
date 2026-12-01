@@ -1019,6 +1019,14 @@ class AndroidxWebGpuSurfaceRenderer : GpuImageBackend<AndroidxWebGpuSurfaceRende
             if (plan.isEmpty()) {
                 throw IllegalArgumentException("Invalid frame size ${width}x$height")
             }
+            // Fallo F ciclo 2 (orden 2026-12-02 §1.2): a page whose tile plan exceeds one
+            // frame's drawable quad budget (PARAMS_SLOTS) fails LOUD here — the page's
+            // error overlay, with this message — instead of the paged draw path silently
+            // truncating the tail tiles (a page that "rendered" without its bottom). The
+            // pure seam ([PagedPagePlacement]) enforces the same contract at draw time.
+            require(plan.size <= PARAMS_SLOTS) {
+                "Page ${width}x${height} needs ${plan.size} tiles (device ceiling $maxDimension) but one frame draws at most $PARAMS_SLOTS"
+            }
             val created = ArrayList<PageTile>(plan.size)
             try {
                 plan.forEach { tile ->
