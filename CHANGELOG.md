@@ -1,5 +1,17 @@
 # Changelog
 
+## [Mihon Fix — Portadas: respetar «Actualizar automáticamente los metadatos» al aplicarlas (fix portadas A′)] - 2026-12-01
+
+> Orden del usuario 2026-12-02 «merge #46», sobre el diagnóstico del informe de investigación de portadas. PR #46 (5 commits, rama `fix/portadas-refresco`, CI verde en rama y en main): restaurado el contrato de la era Tachiyomi que J2K y Yokai conservan — la portada solo cambia si se piden detalles (la opción) o si el usuario refresca el título a mano. Serie roja por comportamiento en `evidence/portadas-red` (3 tests; nunca se mergea). Detalle por commit, runs y bloque 📲: tramo «MERGE PR #46: fix portadas A′ → release v0.21.3-fork.43» de `docs/REGISTRO.md`.
+
+### Fixed
+- **Portadas re-descargadas con la opción desactivada** (rojo→verde por comportamiento): `UpdateMangaFromRemote` aplicaba cualquier `thumbnail_url` distinta que una fuente devolviera en la ruta de capítulos — con un CDN que rota URLs, cada actualización de biblioteca borraba el caché y re-descargaba la misma imagen. Ahora decide `CoverRefreshPolicy` (política pura nueva): sin `fetchDetails` ni `manualFetch` un cambio de URL NO se aplica —cosmético (rota el query) o real (otra ruta u host) por igual—; ni URL nueva, ni borrado del caché, ni `coverLastModified`. Con la opción activa o refresco manual, el comportamiento previo se conserva rama a rama (fuente local; portada personalizada nunca se borra). Riesgo aceptado: una portada nueva de verdad no se aplica sin la opción o refresco manual.
+- **Diagnóstico en paralelo**: cada cambio descartado deja un log INFO con prefijo `CoverRefreshPolicy:` (manga, fuente, host y COSMETIC/REAL) — visible con `adb logcat` también en release; sin toasts ni UI. Checklist «PORTADAS» (P1/P2/P3) en `docs/VALIDACION_DISPOSITIVO.md`.
+- **String de la opción** (`es` + `base`): el resumen dice las dos rutas — con la opción activada al actualizar la biblioteca; desactivada, solo al refrescar el título manualmente.
+
+### Build 📲
+- Bump `versionCode` 42→43 + marcadores `build-state` en el MISMO commit de integración (Regla 1). Release `v0.21.3-fork.43` (siguiente libre: la fork.42 la publicó el ciclo 2 del Fallo F) por push a main — 1 push = 1 release (§6.5a). Determinism en main: IDENTICAL. Se instala ENCIMA de fork.42 (firma ESTABLE).
+
 ## [Mihon Fix — Fallo F ciclo 2: ruta real del paginado testeada + techo seguro de spec + degradación visible] - 2026-12-01
 
 > Orden del usuario 2026-12-02 (§1: fallo F persistente en fork.41 → fix + build). PR #45 (9 commits, rama `fix/fallo-f-ciclo2`, CI verde; diagnóstico completo en `docs/INFORME_FALLO_F_CICLO2.md`): el wiring del PR #21 llegó íntegro a la build y la ruta paginada quedó probada correcta por test REAL (`PagedPagePlacement` + `PagedPagePlacementTest`).

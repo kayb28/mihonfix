@@ -1751,3 +1751,21 @@ Verdes en AMBAS ramas (pinan el contrato preexistente): (1) misma URL, (4) opci�
 
 **Estado:** PR #46 abierta SIN MERGE hasta orden expresa del usuario (https://github.com/kayb28/mihonfix/pull/46). Al merge (por orden): merge-commit (AGENTS §5.9) con bump de `versionCode` + marcadores `build-state` en el MISMO commit (Regla 1) → release `v0.21.3-fork.N` (N = siguiente libre tras fork.42, no fijado en la rama) + CHANGELOG I14 + bloque 📲. Después: checklist «PORTADAS» en dispositivo, que es lo que cierra la fila de `docs/PROBLEMAS.md`. `docs/INFORME_INVESTIGACION_PORTADAS.md` intacto (snapshot). 📲 **Ninguna — PR sin merge (por orden).**
 
+## 2026-12-01 (ORDEN DEL USUARIO firmada 2026-12-02 UTC — MERGE PR #46: fix portadas A′ → release v0.21.3-fork.43)
+
+**Merge de PR #46 con merge-commit** `b8a989b09` (padres `98e1e3544` + `fb6c58b4f`: los 5 commits de la rama conservados; GitHub marcó la PR merged a las 22:08:57 UTC). En el MISMO commit de integración (orden §3, Regla 1 del checker): bump `versionCode` 42 → 43 — `v0.21.3-fork.42` ya estaba publicada por el ciclo 2 del Fallo F, así que este merge tomó el SIGUIENTE LIBRE: 43 — más los 5 marcadores `build-state` y los claims vigentes de AGENTS/README/HISTORIA (sustituciones exactas verificadas antes de escribir; `check_docs_consistency.py --check`: SIN ERRORES, marcador `open-issues: 10` sin cambios de filas). Sin force-push; `evidence/portadas-red` intacta (nunca se mergea).
+
+| Hora (UTC) | Rama | Commit | Resultado | Contenido |
+|---|---|---|---|---|
+| 22:17 | `main` | `b8a989b09` | ✅ success — «Build & Test» run 46756626549 | Docs consistency ✓, Check code format ✓, Run unit tests ✓ (los 350 tests, ahora en main), Verify SQLDelight migrations ✓, Build app ✓ |
+| 22:27 | `main` | `b8a989b09` | ✅ success — «Build APK» run 46756626628 | Spotless & Unit Tests ✓, Build Release APK ✓, APK Determinism Check (build twice) ✓ — **IDENTICAL** (el job falla si difiere), Verify Build Output ✓, Publish GitHub Release ✓ → **release `v0.21.3-fork.43`** (publicada 22:22:11 UTC) |
+| (este commit) | `main` | — | docs | CHANGELOG (entrada nueva al inicio de la zona del fork, con su tag y ancla a este tramo) + esta entrada + CHAT_EQUIPO |
+
+**Release `v0.21.3-fork.43`** (permanent, con BUILD-INFO): APK `MihonFix-0.21.3-build-b8a989b-20261201-2208-arm64.apk`, 35.273.058 bytes, sha256 `8fdfcc427afbb7564138663999d40c389fff921e1d67ce48e2ac01d61cb1cca6`, cert ESTABLE `DE7889F3…D1296AD0` (se instala ENCIMA de fork.42), verificado por `scripts/verify_build_output.py` (BUILD-INFO: versionCode 43 = Gradle 43). Qué cambia: fix A′ de portadas — sin re-descarga al actualizar la biblioteca con la opción desactivada + log `CoverRefreshPolicy:` (COSMETIC/REAL) + string de la opción corregido (es/base).
+
+**Verificación post-push (orden §4):** `check_ci_estado.py` → **VEREDICTO: VERDE** (la run más reciente de cada workflow en main está success); `check_docs_consistency.py --check` → SIN ERRORES.
+
+**Motivo:** la orden «merge #46»: releído el estado real (fork.42 publicada → siguiente libre 43), merge-commit conservando los 5 commits, bump + marcadores en el mismo commit de integración, CI verde y release verificada, CHANGELOG/REGISTRO/CHAT_EQUIPO tras verificar.
+
+**Estado:** merge COMPLETO y verificado. Pendiente del usuario: instalar la build de `v0.21.3-fork.43` y ejecutar la ronda «PORTADAS» (P1/P2/P3 de `docs/VALIDACION_DISPOSITIVO.md`); su OK cierra la fila «Portadas se refrescan con la opción desactivada (actualización de biblioteca)» de `docs/PROBLEMAS.md`. Bundle/espejo/tag `pre-corrective` sin cambios (hasta el OK de borrado del usuario). 📲 **Release `v0.21.3-fork.43`** (bloque completo en la entrega de este encargo).
+
