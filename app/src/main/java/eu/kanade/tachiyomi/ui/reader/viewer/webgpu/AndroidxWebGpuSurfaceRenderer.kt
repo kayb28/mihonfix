@@ -360,6 +360,11 @@ class AndroidxWebGpuSurfaceRenderer : GpuImageBackend<AndroidxWebGpuSurfaceRende
     /** Sets the page drawn by the next frame (`null` clears the surface). */
     fun setPage(image: PageImage?) {
         currentPage = image
+        // Fallo F ciclo 2: setPage is the PAGED route's setter, and placedPages (the
+        // continuous route's) wins over currentPage in the next frame — a stale placed
+        // list would silently shadow the paged page. Clear it so the route that pushed
+        // last owns the frame.
+        placedPages = emptyList()
     }
 
     /**
@@ -913,7 +918,11 @@ class AndroidxWebGpuSurfaceRenderer : GpuImageBackend<AndroidxWebGpuSurfaceRende
         // (HQ's readability), never squeezed whole-page into the viewport; pages that
         // fit keep the pre-existing aspect-fit math bit-for-bit (E3). The pan signs and
         // clamps are the same math the inline code used.
-        val fit = LongStripFitPolicy.place(
+        // Fallo F ciclo 2 (orden 2026-12-02 §1.2): the whole route — fit + the page's
+        // real tile plan + one quad per tile — lives in the pure, JVM-tested
+        // [PagedPagePlacement]; this only zips its quads with the live textures.
+        val quads = PagedPagePlacement.quads(
+            tiles = page.tiles.map { GpuTilePlanPolicy.Tile(it.sourceX, it.sourceY, it.width, it.height) },
             frameWidth = page.width,
             frameHeight = page.height,
             surfaceWidth = surfaceWidth,
@@ -921,9 +930,17 @@ class AndroidxWebGpuSurfaceRenderer : GpuImageBackend<AndroidxWebGpuSurfaceRende
             zoom = pageZoom.coerceAtLeast(1f),
             panX = pagePanX,
             panY = pagePanY,
+            maxQuads = maxQuads,
         )
-        val draw = PageDraw(page, fit.scaleX, fit.scaleY, fit.offsetX, fit.offsetY)
-        return expandToTileQuads(listOf(draw), maxQuads)
+        return page.tiles.zip(quads) { tile, quad ->
+            TileQuad(
+                texture = tile.texture,
+                scaleX = quad.scaleX,
+                scaleY = quad.scaleY,
+                offsetX = quad.offsetX,
+                offsetY = quad.offsetY,
+            )
+        }
     }
 
     /** The clear colour every render pass starts from: the reader's background, opaque. */
@@ -1000,12 +1017,25 @@ class AndroidxWebGpuSurfaceRenderer : GpuImageBackend<AndroidxWebGpuSurfaceRende
             // descriptor honor it, the adapter-default fallback reports its own (8192 on
             // some GPUs). Any texture requested below never exceeds the limit, so
             // createTexture cannot throw ValidationException for oversized pages anymore.
+            // Fallo F ciclo 2: when the limits read itself fails, fall back to the SPEC
+            // default (8192), not to the requested 16384 — a device whose real ceiling is
+            // 8192 would fail every tall page's createTexture, trip the page-failure
+            // circuit breaker and silently degrade the reader to the HQ viewer for the
+            // whole session. The spec default is the floor every adapter must support.
             val maxDimension = runCatching {
                 environment.adapter.getLimits().maxTextureDimension2D
-            }.getOrDefault(MAX_TEXTURE_DIMENSION_2D)
+            }.getOrDefault(GpuTilePlanPolicy.SPEC_DEFAULT_TEXTURE_DIMENSION_2D)
             val plan = GpuTilePlanPolicy.planTiles(width = width, height = height, maxDimension = maxDimension)
             if (plan.isEmpty()) {
                 throw IllegalArgumentException("Invalid frame size ${width}x$height")
+            }
+            // Fallo F ciclo 2 (orden 2026-12-02 §1.2): a page whose tile plan exceeds one
+            // frame's drawable quad budget (PARAMS_SLOTS) fails LOUD here — the page's
+            // error overlay, with this message — instead of the paged draw path silently
+            // truncating the tail tiles (a page that "rendered" without its bottom). The
+            // pure seam ([PagedPagePlacement]) enforces the same contract at draw time.
+            require(plan.size <= PARAMS_SLOTS) {
+                "Page ${width}x$height needs ${plan.size} tiles (device ceiling $maxDimension) but one frame draws at most $PARAMS_SLOTS"
             }
             val created = ArrayList<PageTile>(plan.size)
             try {

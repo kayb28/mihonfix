@@ -13,6 +13,15 @@ package eu.kanade.tachiyomi.ui.reader.viewer.webgpu
  */
 object GpuTilePlanPolicy {
 
+    /**
+     * The WebGPU spec's default `maxTextureDimension2D` — every adapter must support it.
+     * The SAFE fallback when the adapter's limits cannot be read (Fallo F, ciclo 2):
+     * falling back to the *requested* 16384 instead could overshoot a device whose real
+     * ceiling is 8192, fail `createTexture` per page, trip the page-failure circuit
+     * breaker and silently degrade the reader onto the HQ viewer for the whole session.
+     */
+    const val SPEC_DEFAULT_TEXTURE_DIMENSION_2D = 8192
+
     /** One tile: a source rectangle of the decoded frame, at ([sourceX], [sourceY]). */
     data class Tile(
         val sourceX: Int = 0,
