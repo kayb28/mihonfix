@@ -913,7 +913,11 @@ class AndroidxWebGpuSurfaceRenderer : GpuImageBackend<AndroidxWebGpuSurfaceRende
         // (HQ's readability), never squeezed whole-page into the viewport; pages that
         // fit keep the pre-existing aspect-fit math bit-for-bit (E3). The pan signs and
         // clamps are the same math the inline code used.
-        val fit = LongStripFitPolicy.place(
+        // Fallo F ciclo 2 (orden 2026-12-02 §1.2): the whole route — fit + the page's
+        // real tile plan + one quad per tile — lives in the pure, JVM-tested
+        // [PagedPagePlacement]; this only zips its quads with the live textures.
+        val quads = PagedPagePlacement.quads(
+            tiles = page.tiles.map { GpuTilePlanPolicy.Tile(it.sourceX, it.sourceY, it.width, it.height) },
             frameWidth = page.width,
             frameHeight = page.height,
             surfaceWidth = surfaceWidth,
@@ -921,9 +925,17 @@ class AndroidxWebGpuSurfaceRenderer : GpuImageBackend<AndroidxWebGpuSurfaceRende
             zoom = pageZoom.coerceAtLeast(1f),
             panX = pagePanX,
             panY = pagePanY,
+            maxQuads = maxQuads,
         )
-        val draw = PageDraw(page, fit.scaleX, fit.scaleY, fit.offsetX, fit.offsetY)
-        return expandToTileQuads(listOf(draw), maxQuads)
+        return page.tiles.zip(quads) { tile, quad ->
+            TileQuad(
+                texture = tile.texture,
+                scaleX = quad.scaleX,
+                scaleY = quad.scaleY,
+                offsetX = quad.offsetX,
+                offsetY = quad.offsetY,
+            )
+        }
     }
 
     /** The clear colour every render pass starts from: the reader's background, opaque. */

@@ -1684,3 +1684,12 @@ original de la auditoría de PROMPT 15/16 no vive en el repo (no versionada) —
 auditando los diffs reales; un incidente de resolución (bloque de REGISTRO sin resolver en el primer
 intento del merge #42, detectado por verificación y rehecho ANTES de ningún push) queda documentado en el
 informe §2.2; Fallo D sigue ABIERTA sin parche (rutas (a)/(b) sin implementar, fuera del mínimo de esta build).
+
+## 2026-12-01 (ORDEN DEL USUARIO firmada 2026-12-02 UTC — fallo F persistente en fork.41: diagnóstico → fix → build fork.42)
+
+La Ronda 3 v2 (prueba de tira larga) dio **FALLA** en la build `1888789` (fork.41, incluye el PR #21/Fallo F): tira comprimida entera SOLO en EXPERIMENTAL paginado; 2/5 normales correctas; HQ y STOCK sin el problema. Encargo §1: diagnóstico (a)–(d) → fix rojo→verde → bump 41→42 + release. Rama `fix/fallo-f-ciclo2` (desde `main` `6ace1da9`). Diagnóstico completo en `docs/INFORME_FALLO_F_CICLO2.md`; una línea por commit de la rama:
+
+| Commit | Contenido |
+|---|---|
+| (ciclo2-1) | **Ruta real del paginado extraída a política pura** `PagedPagePlacement` + test de caracterización JVM (`PagedPagePlacementTest`): la ruta que el renderer camina de verdad (fit de `LongStripFitPolicy` mapeado por el plan REAL de teselas de `GpuTilePlanPolicy`, un quad por tesela) solo era alcanzable tras una superficie GPU — el caso que pide la orden §1.2 (página más alta que el viewport: **colocación fit-ancho + ventana, sin escala global <1**) queda caminado por test: unión de quads = quad de página exacta, ventana fijada arriba (+1 NDC), fondo más allá del viewport, E3 bit a bit, tira que cabe al ancho entera POR DISEÑO, pan clamp al fondo = `panRangePx`. Refactor puro (el renderer delega y solo empareja quads con texturas): cero cambio de comportamiento. Compilación local no verificada (sandbox sin JDK con compilador); verificación numérica de las 6 expectativas en Python (misma matemática) + CI de la rama |
+
