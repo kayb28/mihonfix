@@ -695,6 +695,21 @@ class ReaderActivity : BaseActivity() {
             logcat(LogPriority.WARN) {
                 "viewer backend degraded for this session: $current -> $degraded"
             }
+            // Fallo F ciclo 2 (orden del usuario 2026-12-02, §1.1): the degradation used to
+            // be invisible — the reader kept the user's EXPERIMENTAL setting while drawing
+            // on the HQ/stock pager, whose whole-fit of a tall strip looks exactly like
+            // the reported Fallo F compression, so a degraded session was
+            // indistinguishable from a placement bug. Say it out loud: the notice makes
+            // the user's next device round decisive (compressed strip + notice = the
+            // per-page failure that tripped the breaker, read it in logcat; compressed
+            // strip + NO notice = the placement route itself).
+            toast(
+                when (degraded) {
+                    ReadingModePolicy.Backend.HQ ->
+                        "El visor experimental no puede dibujar en esta sesión; usando HQ"
+                    else -> "El visor HQ no puede dibujar en esta sesión; usando el visor estándar"
+                },
+            )
             sessionBackend = degraded
             updateViewer()
             // updateViewer() alone leaves the rebuilt viewer chapter-less: the viewerChapters
