@@ -360,6 +360,11 @@ class AndroidxWebGpuSurfaceRenderer : GpuImageBackend<AndroidxWebGpuSurfaceRende
     /** Sets the page drawn by the next frame (`null` clears the surface). */
     fun setPage(image: PageImage?) {
         currentPage = image
+        // Fallo F ciclo 2: setPage is the PAGED route's setter, and placedPages (the
+        // continuous route's) wins over currentPage in the next frame — a stale placed
+        // list would silently shadow the paged page. Clear it so the route that pushed
+        // last owns the frame.
+        placedPages = emptyList()
     }
 
     /**
