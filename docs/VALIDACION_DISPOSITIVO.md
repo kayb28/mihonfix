@@ -163,3 +163,40 @@ Con la misma fuente muerta de W4:
 ## Ronda 3 v3 (fork.42) — Fallo F ciclo 2 (pendiente)
 
 Build `MihonFix-0.21.3-build-251b7cf-…-arm64.apk` (release `v0.21.3-fork.42`). Checklist = §4 de `docs/INFORME_FALLO_F_CICLO2.md`: (1) misma tira de LectorTaurus en EXPERIMENTAL paginado — ¿ventana al ancho o comprimida?; (2) si comprimida, ¿apareció el aviso «El visor experimental no puede dibujar…»? (con aviso = sesión degradada → logcat; sin aviso = ruta de colocación → escalar); (3) probar el modo continuo EXPERIMENTAL con la misma tira (pendiente de (c) del diagnóstico); (4) opcional: píxeles alto/ancho de la tira (si cabe en el aspecto de la pantalla ≈2,17, el ajuste-entero es por diseño E3 y la decisión es de producto, §3 del informe).
+
+---
+
+# PORTADAS — actualización de biblioteca con «Actualizar automáticamente los metadatos» desactivada (fix portadas A′, pendiente de build)
+
+**Estado (orden del usuario firmada 2026-12-02 UTC, §3):** el fix vive en la rama `fix/portadas-refresco` (PR SIN MERGE hasta orden); esta checklist se ejecuta sobre la PRIMERA build que incluya ese merge. Hasta entonces queda pendiente, y la fila «Portadas se refrescan con la opción desactivada (actualización de biblioteca)» de `docs/PROBLEMAS.md` solo se cierra con este OK.
+
+**Qué cambia para el usuario:** con la opción desactivada (es el valor por defecto), actualizar la biblioteca ya NO re-descarga portadas aunque la fuente cambie la URL (rotación de tokens de CDN). La portada se refresca solo (a) con la opción activada, al actualizar la biblioteca, o (b) al refrescar el título a mano (deslizar hacia abajo en la pantalla del manga). Cada cambio de URL que se descarta deja una línea INFO en logcat con el prefijo `CoverRefreshPolicy:`.
+
+**Reglas antes de empezar:** instalar sin desinstalar la build anterior (misma firma); cada punto se marca OK o FALLO con notas; un FALLO abre ciclo correctivo aparte — no se parchea sobre la marcha.
+
+## P1 — Opción desactivada: la actualización de biblioteca no toca las portadas
+
+Preparación: Ajustes → Biblioteca → **«Actualizar automáticamente los metadatos» DESACTIVADA**.
+
+- [ ] Abrir la biblioteca y esperar a que todas las portadas estén cargadas (ninguna en «cargando»).
+- [ ] Lanzar **Actualizar biblioteca** con conexión (o esperar a la actualización automática).
+- [ ] Al terminar, NINGUNA portada se ha vuelto a descargar: no aparece el marcador de recarga en ninguna, y las portadas siguen en pantalla al instante. (Opcional: Android → Uso de datos → MihonFix no suma descargas de imágenes de la biblioteca.)
+- [ ] Repetir la actualización 2 veces más: mismo resultado.
+- Notas: ____________
+
+## P2 — El log de diagnóstico (qué fuente rota URLs)
+
+En un PC: `adb logcat | grep CoverRefreshPolicy` mientras se lanza una actualización de biblioteca con la opción desactivada.
+
+- [ ] Si alguna fuente cambia la URL de la portada, aparece una línea `CoverRefreshPolicy: COSMETIC thumbnail URL change not applied for manga <id> ("<título>", source <id>, host <host>): …` (o `REAL` si cambió la ruta o el host). Anotar fuente(s) y host(es): ____________
+- [ ] (Informativo) Si no aparece ninguna línea, ninguna de las fuentes instaladas rotó URLs en esa corrida — la comprobación de P1 sigue siendo válida.
+- Notas: ____________
+
+## P3 — Controles: las dos rutas que SÍ refrescan
+
+- [ ] **Refresco manual:** en la pantalla de un título (mejor uno que haya salido en P2), deslizar hacia abajo → la portada se actualiza aunque la opción siga desactivada.
+- [ ] **Opción activada:** activar «Actualizar automáticamente los metadatos», lanzar una actualización de biblioteca → los cambios de URL se aplican (portadas al día, sin líneas «not applied» en el log). Al terminar, volver a DESACTIVAR.
+- [ ] **Portada personalizada:** en un título con portada elegida por el usuario, tras una actualización de biblioteca la portada personalizada se conserva.
+- Notas: ____________
+
+**Resultado global:** ☐ todo OK · ☐ hay fallos (números de punto) · Fecha de la prueba: ______ · Build probada: sha256 terminación `…______`

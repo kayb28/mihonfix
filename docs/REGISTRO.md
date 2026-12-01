@@ -1711,3 +1711,43 @@ La Ronda 3 v2 (prueba de tira larga) dio **FALLA** en la build `1888789` (fork.4
 - **Ecosistema (acotado, 2026-12-01)**: tachiyomiorg/tachiyomi 404 (su historia vive en forks); keiyoushi/extensions + runtime activos; Suwayomi activo; J2K/Yokai/SY activos (SY rebaseado sobre Mihon; J2K/Yokai conservan la opción dedicada de portadas); Aniyomi y Kotatsu archivados; forks avalados de Aniyomi: Animiru/Animetail.
 - **Propuesta (no aplicada — decide el usuario)**: A (quirúrgica: ignorar cambios de `thumbnail_url` cuando `!fetchDetails && !manualFetch` en `awaitUpdateFromSource`, restaura el contrato Tachiyomi/J2K/Yokai) sobre B (clave por mangaId + migración, no sustituye a A para el síntoma). Decisiones pendientes listadas en §6 del informe.
 
+## 2026-12-01 (ORDEN DEL USUARIO firmada 2026-12-02 UTC — FIX PORTADAS A′: respetar autoUpdateMetadata al aplicar portadas + diagnóstico)
+
+**PR #46 `fix/portadas-refresco` SIN MERGE (orden §4).** Ejecutada sobre el snapshot `docs/INFORME_INVESTIGACION_PORTADAS.md` (`98e1e3544`) sin re-investigar la cadena. Decisiones de la orden §0: Propuesta A′ adoptada, feedback de diagnóstico SÍ (log), dispositivo EN PARALELO, Propuesta B descartada por ahora. Un cambio por commit; la serie roja vive en `evidence/portadas-red` (nunca se mergea). Sin force-push.
+
+| Commit | Rama | Contenido |
+|---|---|---|
+| `0dc65d561` | fix/portadas-refresco | `CoverRefreshPolicy` (policy pura en `mihon.domain.source.interactor`: sin `fetchDetails` ni `manualFetch` un cambio de `thumbnail_url` NO se aplica, cosmético —mismo esquema/host/ruta, rota el query o el fragment— o real —otra ruta u host— por igual; con cualquiera de los dos flags, el comportamiento previo rama a rama: fuente local solo timestamp, portada personalizada nunca se borra) + `CoverRefreshPolicyTest` (14 tests: (1)–(7) de la orden §2, (8) fuente local, clasificación ×3, `hostOf`) |
+| `90a158108` | fix/portadas-refresco | Cableado `awaitUpdateFromSource(fetchDetails, manualFetch)`: la decisión sale de la policy; URL no aplicada → `null` (`coalesce` en `manga.sq:259` conserva la guardada), sin `deleteFromCache`, sin tocar `coverLastModified`. Log INFO con prefijo `CoverRefreshPolicy:` (manga, título, source, host, COSMETIC/REAL) — INFO porque en release el umbral de logcat es INFO (`App.kt:195`). Fila NUEVA en `docs/PROBLEMAS.md` «Portadas se refrescan con la opción desactivada (actualización de biblioteca)» + `<!-- open-issues: 10 -->` en `docs/ESTADO.md` en el MISMO commit (`check_docs_consistency.py --check`: SIN ERRORES) |
+| `a7eaeb437` | fix/portadas-refresco | String `pref_library_update_refresh_metadata_summary` en `es` y `base`: dice las dos rutas (opción activada al actualizar la biblioteca; desactivada, solo refrescando el título a mano). Alcance §1.4: las otras 61 traducciones conservan su texto |
+| `7998bfccc` | fix/portadas-refresco | Checklist «PORTADAS» en `docs/VALIDACION_DISPOSITIVO.md`: P1 sin re-descarga con la opción apagada (3 actualizaciones seguidas), P2 el log (`adb logcat \| grep CoverRefreshPolicy`) anota fuente/host y tipo, P3 controles de las dos rutas que SÍ refrescan + portada personalizada |
+| (este commit) | fix/portadas-refresco | Esta entrada de REGISTRO + CHAT_EQUIPO |
+
+### Serie roja POR COMPORTAMIENTO — `evidence/portadas-red` (nunca se mergea)
+
+| Hora (UTC) | Rama | Commit | Resultado | Contenido |
+|---|---|---|---|---|
+| 21:13 | evidence/portadas-red | `07e9d8127` | ⛔ cancelled (run 46746514344) | **Incidente (error del agente):** `git commit` sin `-a` capturó el ÍNDICE (la policy corregida, idéntica a `0dc65d561`) en lugar del archivo baseline editado en el árbol de trabajo — no servía como evidencia (habría salido verde). Cancelado automáticamente por el push siguiente. Corrección: commit adicional `d5215175c`, sin force-push. Lección: verificar el contenido del índice (`git show :<archivo>`) antes de committear una evidencia. |
+| 21:14 | evidence/portadas-red | `d5215175c` | ❌ failure POR COMPORTAMIENTO — run 46746659848, job «Spotless & Unit Tests» 142998351216: Docs consistency ✓, Spotless check ✓, Unit tests ✗ (**350 tests, 3 fallidos, 0 ignorados**; builds saltados). Artefacto `mihon-unit-test-report-d5215175c…` | Baseline de verdad (decide como el código pre-fix: cualquier URL distinta se aplica, `fetchDetails` ignorado) + `CoverRefreshPolicyTest.kt` byte-idéntico al de `fix/portadas-refresco` |
+
+| Test (`CoverRefreshPolicyTest.kt`) | Línea | Esperado (fix) | Baseline | Run |
+|---|---|---|---|---|
+| (2) cosmético (otro query) + opción apagada | :69 | `kept(plan)`: `applyRemoteUrl=false` | `true` — `expected:<false> but was:<true>` (assert en `kept()` :26) | 46746659848 |
+| (3) real (otra ruta) + opción apagada | :87 | `kept(plan)`: `applyRemoteUrl=false` | `true` — idem | 46746659848 |
+| (3) real (otro host) + opción apagada | :103 | `kept(plan)`: `applyRemoteUrl=false` | `true` — idem | 46746659848 |
+
+Verdes en AMBAS ramas (pinan el contrato preexistente): (1) misma URL, (4) opción activada, (5) manualFetch, (6) URL vacía, (7) portada personalizada, (8) fuente local, classify ×3, hostOf.
+
+### Verde en CI (PR #46, cabeza `7998bfccc`)
+
+| Hora (UTC) | Rama | Commit | Resultado | Contenido |
+|---|---|---|---|---|
+| 21:29 | fix/portadas-refresco | `7998bfccc` | ✅ success — «Build & Test» run 46747969970 (job «Build & Test App» 143002898291) | Check code format ✓ (`:app:spotlessCheck`), Run unit tests ✓ (`:app:testDebugUnitTest` ejecutado, BUILD SUCCESSFUL — los mismos 350 tests de la serie roja, ahora sin fallos; el informe de tests solo se sube al fallar), Verify SQLDelight migrations ✓, Build app ✓ |
+| 21:32 | fix/portadas-refresco | `7998bfccc` | ✅ success — «Build APK» run 46747829829 | Spotless & Unit Tests ✓ (143002389690), Build Release APK ✓, Verify Build Output ✓. Artefacto de rama `INSTALAR-7998bfccc…` — NO es build para instalar (PR sin merge por orden) |
+
+**Alcance real del contrato nuevo** (llamadores sin `fetchDetails`/`manualFetch`): `LibraryUpdateWorker` (objetivo), flujos de migración/enlaces (`RepairLinksViewModel:418`, `MigrationListViewModel:417/461`, `MigrateMangaUseCase:65`, `DeepLinkViewModel:83`) y la carga inicial de la pantalla del manga (`MangaViewModel:326`, `fetchDetails = needRefreshInfo`). Con `fetchDetails = true` (`MetadataUpdateWorker:122`) o refresco manual (`fetchAllFromSource`, pull-to-refresh de la pantalla del manga) nada cambia.
+
+**Motivo:** la orden §1–§3: fix A′ en un solo alcance (`awaitUpdateFromSource`), diagnosticar qué fuente rota URLs, corregir el string de la opción, registrar la deuda como fila de `docs/PROBLEMAS.md` con el marcador en el mismo commit, y checklist de dispositivo — PR sin merge hasta orden (§4).
+
+**Estado:** PR #46 abierta SIN MERGE hasta orden expresa del usuario (https://github.com/kayb28/mihonfix/pull/46). Al merge (por orden): merge-commit (AGENTS §5.9) con bump de `versionCode` + marcadores `build-state` en el MISMO commit (Regla 1) → release `v0.21.3-fork.N` (N = siguiente libre tras fork.42, no fijado en la rama) + CHANGELOG I14 + bloque 📲. Después: checklist «PORTADAS» en dispositivo, que es lo que cierra la fila de `docs/PROBLEMAS.md`. `docs/INFORME_INVESTIGACION_PORTADAS.md` intacto (snapshot). 📲 **Ninguna — PR sin merge (por orden).**
+
