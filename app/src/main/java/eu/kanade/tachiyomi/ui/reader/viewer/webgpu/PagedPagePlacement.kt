@@ -49,9 +49,9 @@ object PagedPagePlacement {
         panY: Float,
         maxQuads: Int,
     ): List<GpuTilePlanPolicy.Quad> {
-        require(tiles.isNotEmpty()) { "Page ${frameWidth}x${frameHeight} has no tile plan" }
+        require(tiles.isNotEmpty()) { "Page ${frameWidth}x$frameHeight has no tile plan" }
         require(tiles.size <= maxQuads) {
-            "Page ${frameWidth}x${frameHeight} needs ${tiles.size} tiles but one frame draws at most $maxQuads"
+            "Page ${frameWidth}x$frameHeight needs ${tiles.size} tiles but one frame draws at most $maxQuads"
         }
         val fit = LongStripFitPolicy.place(
             frameWidth = frameWidth,

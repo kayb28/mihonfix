@@ -200,7 +200,10 @@ class PagedPagePlacementTest {
             )
         }.exceptionOrNull()
         val error = thrown as? IllegalArgumentException
-        error ?: throw AssertionError("expected IllegalArgumentException for a 14-tile page over a 12-quad budget, got: $thrown")
+        error
+            ?: throw AssertionError(
+                "expected IllegalArgumentException for a 14-tile page over a 12-quad budget, got: $thrown",
+            )
         error.message shouldBe "Page 800x110000 needs 14 tiles but one frame draws at most 12"
     }
 

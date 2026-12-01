@@ -1035,7 +1035,7 @@ class AndroidxWebGpuSurfaceRenderer : GpuImageBackend<AndroidxWebGpuSurfaceRende
             // truncating the tail tiles (a page that "rendered" without its bottom). The
             // pure seam ([PagedPagePlacement]) enforces the same contract at draw time.
             require(plan.size <= PARAMS_SLOTS) {
-                "Page ${width}x${height} needs ${plan.size} tiles (device ceiling $maxDimension) but one frame draws at most $PARAMS_SLOTS"
+                "Page ${width}x$height needs ${plan.size} tiles (device ceiling $maxDimension) but one frame draws at most $PARAMS_SLOTS"
             }
             val created = ArrayList<PageTile>(plan.size)
             try {
