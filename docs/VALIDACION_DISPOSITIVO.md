@@ -159,3 +159,7 @@ Con la misma fuente muerta de W4:
 5. Con el botón **«Reintentar títulos con error»** (T-C): el lote cubre EXACTAMENTE la lista visible y el aviso final dice «N reintentados: M bien, K siguen fallando».
 
 **Si por cualquier motivo no procede ejecutarla ahora, se difiere y la fila queda abierta** (orden §3).
+
+## Ronda 3 v3 (fork.42) — Fallo F ciclo 2 (pendiente)
+
+Build `MihonFix-0.21.3-build-251b7cf-…-arm64.apk` (release `v0.21.3-fork.42`). Checklist = §4 de `docs/INFORME_FALLO_F_CICLO2.md`: (1) misma tira de LectorTaurus en EXPERIMENTAL paginado — ¿ventana al ancho o comprimida?; (2) si comprimida, ¿apareció el aviso «El visor experimental no puede dibujar…»? (con aviso = sesión degradada → logcat; sin aviso = ruta de colocación → escalar); (3) probar el modo continuo EXPERIMENTAL con la misma tira (pendiente de (c) del diagnóstico); (4) opcional: píxeles alto/ancho de la tira (si cabe en el aspecto de la pantalla ≈2,17, el ajuste-entero es por diseño E3 y la decisión es de producto, §3 del informe).
