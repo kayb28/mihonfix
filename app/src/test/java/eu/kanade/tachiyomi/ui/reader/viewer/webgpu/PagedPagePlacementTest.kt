@@ -204,6 +204,23 @@ class PagedPagePlacementTest {
         error.message shouldBe "Page 800x110000 needs 14 tiles but one frame draws at most 12"
     }
 
+    /**
+     * Ciclo 2: the safe-spec fallback ceiling (8192) never overshoots any WebGPU device,
+     * and the user's tira class (800x50000) still fits one frame's quad budget under it —
+     * the failure chain this closes: getLimits() throwing -> a 16384 fallback -> a 8192
+     * device's createTexture failing per page -> the circuit breaker -> a silent session
+     * degradation onto the HQ pager (whose whole-fit looks exactly like the reported
+     * compression).
+     */
+    @Test
+    fun `the safe spec-default ceiling keeps the tira class within the frame budget`() {
+        GpuTilePlanPolicy.SPEC_DEFAULT_TEXTURE_DIMENSION_2D shouldBe 8192
+        val tiles = plan(800, 50000, GpuTilePlanPolicy.SPEC_DEFAULT_TEXTURE_DIMENSION_2D)
+        tiles.size shouldBe 7
+        tiles.size shouldBeLessThan 12
+        // And the route still places it fit-width with a top window under that plan (T2).
+    }
+
     /** Pan range is exposed to the viewer's page-turn-at-edge condition (T-X3 seam). */
     @Test
     fun `pan range matches the renderer's clamp for the tall page`() {

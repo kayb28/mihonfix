@@ -1012,9 +1012,14 @@ class AndroidxWebGpuSurfaceRenderer : GpuImageBackend<AndroidxWebGpuSurfaceRende
             // descriptor honor it, the adapter-default fallback reports its own (8192 on
             // some GPUs). Any texture requested below never exceeds the limit, so
             // createTexture cannot throw ValidationException for oversized pages anymore.
+            // Fallo F ciclo 2: when the limits read itself fails, fall back to the SPEC
+            // default (8192), not to the requested 16384 — a device whose real ceiling is
+            // 8192 would fail every tall page's createTexture, trip the page-failure
+            // circuit breaker and silently degrade the reader to the HQ viewer for the
+            // whole session. The spec default is the floor every adapter must support.
             val maxDimension = runCatching {
                 environment.adapter.getLimits().maxTextureDimension2D
-            }.getOrDefault(MAX_TEXTURE_DIMENSION_2D)
+            }.getOrDefault(GpuTilePlanPolicy.SPEC_DEFAULT_TEXTURE_DIMENSION_2D)
             val plan = GpuTilePlanPolicy.planTiles(width = width, height = height, maxDimension = maxDimension)
             if (plan.isEmpty()) {
                 throw IllegalArgumentException("Invalid frame size ${width}x$height")
