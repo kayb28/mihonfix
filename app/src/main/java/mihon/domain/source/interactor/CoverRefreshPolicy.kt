@@ -3,20 +3,17 @@ package mihon.domain.source.interactor
 import java.util.Locale
 
 /**
- * Pure decision layer for the cover of a manga updated from its source (orden del usuario
- * 2026-12-02, fix portadas A′; diagnosis in `docs/INFORME_INVESTIGACION_PORTADAS.md`).
+ * EVIDENCIA — BASELINE del fix portadas A′ (rama `evidence/portadas-red`, NUNCA se mergea).
  *
- * The bug: `UpdateMangaFromRemote` applied ANY different `thumbnail_url` the source returned,
- * whether or not details had been requested. The source contract allows a source to return
- * details on the chapters path (`Source.getMangaUpdate`), so a CDN that rotates URLs made
- * every library update delete the cached cover, stamp `coverLastModified` and download the
- * same image again — with «Actualizar automáticamente los metadatos» off.
+ * Misma firma, misma clasificación y mismo [hostOf] que la policy corregida de
+ * `fix/portadas-refresco`, pero [plan] decide como lo hace hoy
+ * `UpdateMangaFromRemote.awaitUpdateFromSource`: CUALQUIER `thumbnail_url` distinta se aplica
+ * (URL nueva, borrado del caché, `coverLastModified`) aunque no se pidieran detalles — el bug
+ * con «Actualizar automáticamente los metadatos» apagada. `fetchDetails` no se consulta.
  *
- * The contract restored here (the one J2K and Yokai keep from the Tachiyomi era): a cover only
- * changes when the user asked for details (`fetchDetails`, the preference) or refreshed the
- * title by hand (`manualFetch`). A change that arrives otherwise is NOT applied — cosmetic or
- * real alike — and is reported as [Plan.discarded] so the caller can log it. With either flag
- * set, the behavior is the pre-existing one, branch for branch.
+ * Con `CoverRefreshPolicyTest` sin cambios, los casos (2) y (3) fallan POR COMPORTAMIENTO
+ * (compila, Spotless OK); el resto queda verde. Es la serie roja documentada en
+ * `docs/REGISTRO.md`.
  */
 object CoverRefreshPolicy {
 
@@ -66,16 +63,10 @@ object CoverRefreshPolicy {
         // An empty remote URL never refreshes: the existing cover must not be "lost".
         if (remoteUrl.isNullOrEmpty()) return Plan(false, false, false, UrlChange.NONE, false)
 
+        // BASELINE: only the SAME URL is left alone (unless the user refreshed by hand); any
+        // different URL is applied with the option off too — `fetchDetails` is never consulted.
         val change = classifyChange(localUrl, remoteUrl)
-        val apply = when {
-            // Same URL: only a manual fetch downloads it again.
-            change == UrlChange.NONE -> manualFetch
-            // Details were asked for, or the user refreshed by hand: apply whatever arrived.
-            fetchDetails || manualFetch -> true
-            // Otherwise the change is not applied, cosmetic or real alike (A′).
-            else -> return Plan(false, false, false, change, discarded = true)
-        }
-        if (!apply) return Plan(false, false, false, change, false)
+        if (change == UrlChange.NONE && !manualFetch) return Plan(false, false, false, change, false)
 
         return when {
             isLocal -> Plan(true, false, true, change, false)
