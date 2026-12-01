@@ -3,7 +3,6 @@ package eu.kanade.tachiyomi.ui.reader.viewer.webgpu
 import io.kotest.matchers.floats.shouldBeGreaterThan
 import io.kotest.matchers.floats.shouldBeLessThan
 import io.kotest.matchers.ints.shouldBeLessThan
-import io.kotest.matchers.nulls.shouldNotBe
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import kotlin.math.abs
@@ -235,9 +234,8 @@ class PagedPagePlacementTest {
             surfaceWidth = 1080f,
             surfaceHeight = 2400f,
             zoom = 1f,
-        )
-        range shouldNotBe null
-        range!! shouldBeGreaterThan 0f
+        ) ?: throw AssertionError("panRangePx returned null for a page taller than the viewport")
+        range shouldBeGreaterThan 0f
         // The clamp the route enforces: panning by exactly the range lands the window's
         // top at the page's bottom edge (see the pan test above).
         val atRange = PagedPagePlacement.quads(
@@ -248,7 +246,7 @@ class PagedPagePlacementTest {
             surfaceHeight = 2400,
             zoom = 1f,
             panX = 0f,
-            panY = -range!!, // the traversal's end (negative: y-down convention)
+            panY = -range, // the traversal's end (negative: y-down convention)
             maxQuads = 12,
         )
         // The clamp the route enforces: panning by exactly the range lands the page's
