@@ -1,5 +1,19 @@
 # Changelog
 
+## [Mihon Fix — Fallo F ciclo 2: ruta real del paginado testeada + techo seguro de spec + degradación visible] - 2026-12-01
+
+> Orden del usuario 2026-12-02 (§1: fallo F persistente en fork.41 → fix + build). PR #45 (9 commits, rama `fix/fallo-f-ciclo2`, CI verde; diagnóstico completo en `docs/INFORME_FALLO_F_CICLO2.md`): el wiring del PR #21 llegó íntegro a la build y la ruta paginada quedó probada correcta por test REAL (`PagedPagePlacement` + `PagedPagePlacementTest`).
+
+### Fixed
+- **Presupuesto de cuads falla ALTO** (rojo→verde): un plan de teselas que excede lo dibujable en un frame truncaba EN SILENCIO la parte inferior de la página; ahora `IllegalArgumentException` accionable + el mismo chequeo al subir (overlay de error con Retry).
+- **Techo seguro de spec** si `getLimits()` excepciona: 8192 (suelo garantizado por spec), no el 16384 pedido — cierra la cadena createTexture→breaker(3 fallos)→degradación silenciosa al pager HQ.
+- **Hardening**: `setPage` limpia `placedPages` (la ruta que empuja último posee el frame).
+
+### Added
+- **La degradación de sesión del visor se AVISA** (toast): EXPERIMENTAL→HQ→STOCK era invisible y su ajuste-entero de una tira es indistinguible del bug de colocación — el aviso hace decisiva la ronda de dispositivo (checklist §4 del informe).
+
+### Build 📲
+- Bump `versionCode` 41→42 + marcadores `build-state` en el mismo commit (Regla 1). Release `v0.21.3-fork.42` por push a main (§6.5a: tren = 1 push = 1 release). Se instala ENCIMA de fork.41 (firma estable).
 ## [Mihon Fix — CONSOLIDACIÓN 2026-11-29/30 (PROMPT 16-C): los 13 merges a main + release v0.21.3-fork.40] - 2026-11-30
 
 > Encargo PROMPT 16-C (cierre de la consolidación). Los 13 PRs fusionados a `main` en orden con verde verificado por API tras cada push: #24, #27, #28, #30, #29 (fix Regla 2 `20ddc64e5`), #40, #31, #36, #32, #35, #37, #38, #39 — run ids citados en `docs/REGISTRO.md` (entrada «CONSOLIDACIÓN 2026-11-29/30»).
