@@ -55,7 +55,7 @@ class TrackersRefreshPlanPolicyTest {
         val plan = policy.plan(items(1L to 1L, 1L to 2L, 2L to 3L))
         // Tracker 1 → dos lotes (el primero NO es el último: pausa; el segundo sí: 0);
         // tracker 2 → un lote final: 0. La pausa solo aplica ENTRE lotes del MISMO tracker.
-        assertEquals(listOf(1_000, 0, 0), plan.batches.map { it.pauseAfterMs })
+        assertEquals(listOf(1_000L, 0L, 0L), plan.batches.map { it.pauseAfterMs })
         assertEquals(listOf(1L, 1L, 2L), plan.batches.map { it.trackerId })
     }
 
