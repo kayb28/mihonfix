@@ -1,8 +1,8 @@
 package eu.kanade.presentation.reader.appbars
 
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
 
 /**
  * Tests por comportamiento de ReaderBottomAction (adaptado de J2K
