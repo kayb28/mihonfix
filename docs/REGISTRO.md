@@ -1877,3 +1877,5 @@ Nota de operación: la lista REST `/actions/runs` tardó ~40 min en indexar las 
 **Verificación (B.4):** ktlint/spotless LOCAL VERDE; `check_docs_consistency.py --check` SIN ERRORES (fila NUEVA en PROBLEMAS + marcador `open-issues: 11` en el MISMO commit); tests JVM del catálogo: en la CI de la rama (nota de operación: este sandbox no tiene SDK de Android — compilación y `testDebugUnitTest` locales imposibles; spotless sí corrió local).
 
 **Estado:** PR #51 ABIERTA SIN MERGE (hasta orden expresa del usuario, B.4). Pendiente del usuario: ronda «Barra del lector configurable» (configurar la barra; los botones actúan en los 3 visores) sobre una build que incluya el merge.
+
+**CI verde en la rama (verificación post-push del agente):** run 46975076900 («Build & Test App», pull_request) sobre la cabeza final `ab42c2c84` — Docs consistency ✓, Check code format ✓, Run unit tests ✓ (los 6 de `ReaderBottomAction`, entre los 372 del suite), Build app ✓. Fix-ups de compilación/test documentados en los commits de la rama: import StringResource (dev.icerock.moko.resources, no un typealias inexistente), tests a JUnit 5 y formateo spotless de los fix-ups.
