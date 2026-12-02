@@ -47,3 +47,19 @@ Serie roja por comportamiento: `evidence/r1r2-red` (policies en forma baseline +
 ## 6. Ronda de validación (§3 de la orden)
 
 Ronda del visor a 3 puntos (nueva sección en `docs/VALIDACION_DISPOSITIVO.md`): R1 sin líneas · R2 restaura la posición · tira larga sin regresión (REGLA DURA). El OK del usuario cierra las dos filas nuevas de `docs/PROBLEMAS.md`.
+
+---
+
+## Nota (2026-12-02, enmienda v2 a la orden R1/R2): el síntoma es el GAP entre capítulos — FIX 0
+
+**Re-chequeo del usuario (la V4 de la ronda, respondida antes de la build):** las líneas son ENTRE CAPÍTULOS, solo en algunas fronteras (dos títulos comprobados) → PROMUEVE el candidato §2 de este informe (el gap fijo que ignora el ajuste «Gap»). El diagnóstico R1/R2 de arriba no cambia: el truncamiento silencioso del presupuesto (R1) queda como HARDENING — su firma (bandas grandes) no coincide con las rayas finas reportadas — y R2 sigue siendo real.
+
+**Causa con anclas (estado pre-fix, base `e3b95ff78`):** `relayout()` en `AndroidxWebGpuContinuousViewer.kt` pinta el gap SOLO en las transiciones de capítulo — `if (lastChapter != null && page.chapter !== lastChapter) y += gap` (:439-440) — con `val gap = if (useGap) width * CHAPTER_GAP_FRACTION else 0f` (:432) y `CHAPTER_GAP_FRACTION = 0.1f` fijo (:58-59): un 10 % del ancho de superficie ignorando el ajuste «Gap» del usuario (`ReaderPreferences.kt:223`, `webgpu_continuous_gap`, 0..100, default 0 desde `92a71bd0e` — el fix histórico de las «barras negras», TRASPASO §23). Esa franja no pertenece a ninguna página: solo la pinta el clear del frame (color del tema) → la banda/línea negra ENTRE CAPÍTULOS reportada. La reaparición es literal: el visor nuevo endureció como constante fija justo lo que el ajuste del usuario dejaba en 0.
+
+**Condición de visibilidad (POR QUÉ solo en algunas fronteras):**
+1. Solo las transiciones ENTRE capítulos llevan gap (ancla :439-440): las fronteras página-a-página dentro de un capítulo van pegadas (offsets contiguos, sin franja) → sin línea. En la tira solo conviven 2 transiciones (prev→curr y curr→next).
+2. Los anchos/escalados de las vecinas NO explican la variación: la tira es a ancho único (`stripPageWidthPx()`, :621) — todas las páginas comparten ancho y escala; descartado.
+3. Estado de carga: una frontera solo existe cuando ambos capítulos vecinos tienen páginas en la tira (prev/curr/next en `relayout()`); y mientras la primera página del vecino no tiene textura, `drawVisible()` no la coloca (`?: continue`, ~:587) → su extensión también queda en color de fondo y la franja se ve MÁS ANCHA transitoriamente, cerrándose al cargar. → Por eso «solo en algunas fronteras» y con aspecto variable (raya fina o banda más ancha) según qué había cargado a cada lado.
+4. La V4 de la ronda de dispositivo (describir la línea en fronteras con y sin rayas: fija/banda, ancho) cierra esta condición con datos.
+
+**FIX 0 (rama `fix/regresiones-visor-r1r2`, PR #48):** `ContinuousGapPolicy.chapterGapPx(useGap, gapPercent, surfaceWidthPx) = if (useGap) surfaceWidthPx * gapPercent / 100f else 0f` — el gap sigue el ajuste «Gap» (default 0 → sin banda); `CHAPTER_GAP_FRACTION` sale de relayout. El valor se lee de `activity.settingsViewModel.webgpuLongStrip` (la misma lectura del HQ: `continuousGap / 100f`, `WebGpuViewer.kt:998-999`) y un cambio del ajuste re-layouta y redibuja en vivo (`collectChanges`, patrón de `WebGpuViewer.kt:917-921`). REGLA DURA: la colocación fit-ancho+ventana y R2 quedan intactas (la línea del gap en relayout es ortogonal al cálculo de aspects/offsets y al ancla).
