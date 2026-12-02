@@ -1877,3 +1877,5 @@ Nota de operación: la lista REST `/actions/runs` tardó ~40 min en indexar las 
 **Verificación (B.4):** ktlint/spotless LOCAL VERDE; `check_docs_consistency.py --check` SIN ERRORES (fila NUEVA en PROBLEMAS + marcador `open-issues: 11` en el MISMO commit); tests JVM de la política: en la CI de la rama (nota de operación: este sandbox no tiene SDK de Android — compilación y `testDebugUnitTest` locales imposibles; spotless sí corrió local).
 
 **Estado:** PR #49 ABIERTA SIN MERGE (hasta orden expresa del usuario, B.4). Pendiente del usuario: ronda «Atajos de launcher» (A1: los dos atajos abren lo correcto) sobre una build que incluya el merge.
+
+**CI verde en la rama (verificación post-push del agente):** run 46974917073 («Build & Test App», pull_request) sobre la cabeza final `98ededee1` — Docs consistency ✓, Check code format ✓, Run unit tests ✓ (los 9 de `ShortcutDestinationsPolicy`, entre los 372 del suite), Build app ✓. Fix-ups de compilación/test documentados en los commits de la rama: imports (stringResource vive en tachiyomi.core.common.i18n), tests a JUnit 5 (el framework del repo es jupiter) y formateo spotless de los fix-ups.
