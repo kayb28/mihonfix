@@ -216,3 +216,16 @@ En un PC: `adb logcat | grep CoverRefreshPolicy` mientras se lanza una actualiza
 **Notas:** V4 sin observaciones — el usuario no reportó líneas en fronteras ni dentro de los capítulos; la condición de visibilidad documentada en el informe queda como teoría (no se necesitan más datos).
 
 **Resultado global:** ☑ todo OK · Fecha de la prueba: 2026-12-02 · Build probada: `v0.21.3-fork.44` (sha256 terminación `…f803be`)
+
+## Refresco de trackers (A3 — por lotes con anti-ráfaga, PR sin merge)
+
+**Build:** la que incluya el merge de `feat/a3-refresco-trackers` (anunciada en su bloque 📲). **Encargo:** orden del usuario firmada 2026-12-02 UTC, PARTE B tramo 1 (A3). **Estado:** pendiente. Requiere ≥1 tracker logueado (MAL/AniList/Kitsu…).
+
+- [ ] **1. Disparo**: biblioteca → menú de overflow → «Refrescar trackers» → aparece la notificación de progreso (X / Y) y termina con el resultado «ok · fallos · omitidos».
+- [ ] **2. Con conexión**: tras terminar, los contadores de los trackers (web del tracker o pestaña de seguimiento del manga) reflejan el progreso leído en el fork.
+- [ ] **3. Sin conexión**: en modo avión, disparar → termina sin colgarse (fallos en el resultado; sin ráfaga: el backoff se ve en que NO hay avalancha de errores por tracker — los omitidos crecen tras agotar el presupuesto).
+- [ ] **4. Sin ráfagas**: con biblioteca con varios tracks en un mismo tracker, el refresco tarda (pacing entre lotes de 10 con pausa de 1 s) en vez de disparar todas las llamadas seguidas; sin bans/rate-limits visibles del tracker.
+
+**Notas:** ____
+
+**Resultado global:** ☐ todo OK · ☐ hay fallos (listar números de punto) · Fecha de la prueba: ______ · Build probada: sha256 terminación `…`
