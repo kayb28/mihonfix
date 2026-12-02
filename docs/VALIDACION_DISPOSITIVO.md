@@ -206,13 +206,13 @@ En un PC: `adb logcat | grep CoverRefreshPolicy` mientras se lanza una actualiza
 
 ## Regresiones del visor (tras el fix del Fallo F) — ronda del visor a 4 puntos (pendiente; enmienda v2)
 
-**Build:** la que incluya el merge del fix `fix/regresiones-visor-r1r2` (anunciada en su bloque 📲). **Encargo:** orden del usuario firmada 2026-12-02 UTC «regresiones visor R1/R2: fix + build» + enmienda v2 (re-chequeo del usuario: las líneas son ENTRE CAPÍTULOS). **Estado:** pendiente. La ronda del visor pasa a 4 puntos (absorbe la «Ronda 3 v3» de arriba).
+**Build:** la que incluya el merge del fix `fix/regresiones-visor-r1r2` (anunciada en su bloque 📲). **Encargo:** orden del usuario firmada 2026-12-02 UTC «regresiones visor R1/R2: fix + build» + enmienda v2 (re-chequeo del usuario: las líneas son ENTRE CAPÍTULOS). **Estado:** COMPLETADA — OK del usuario (2026-12-02, build `v0.21.3-fork.44`, merge del PR #48). La ronda del visor pasó a 4 puntos (absorbió la «Ronda 3 v3» de arriba).
 
-- [ ] **1. Gap entre capítulos (síntoma principal, enmienda v2)**: en EXPERIMENTAL continuo con el ajuste «Gap» a 0 (default), cruzar las fronteras ENTRE capítulos (los mismos dos títulos comprobados) → SIN banda ni línea negra en ninguna frontera. Subir «Gap» por encima de 0 → aparece la banda del ajuste (no fija).
-- [ ] **2. R2 — restaura la posición**: leer a mitad de una tira (en continuo y en paginado), salir del capítulo y reentrar → el lector vuelve a la PÁGINA guardada (anclada por su tope), NO cae a la primera página.
-- [ ] **3. Tira larga sin regresión (REGLA DURA)**: la tira se sigue leyendo AL ANCHO con ventana y pan, sin compresión — checklist «Tira larga en EXPERIMENTAL — Fallo F con ventana y pan» de arriba, puntos 1-6.
-- [ ] **4. Describir la línea en fronteras (cierra la condición de visibilidad)**: con la build del fix, describir qué queda en las fronteras ENTRE capítulos y entre páginas DENTRO del capítulo, con y sin rayas (¿línea fija o banda? ¿ancho?) — cierra la condición documentada en la nota fechada del informe.
+- [x] **1. Gap entre capítulos (síntoma principal, enmienda v2)**: en EXPERIMENTAL continuo con el ajuste «Gap» a 0 (default), cruzar las fronteras ENTRE capítulos (los mismos dos títulos comprobados) → SIN banda ni línea negra en ninguna frontera. Subir «Gap» por encima de 0 → aparece la banda del ajuste (no fija).
+- [x] **2. R2 — restaura la posición**: leer a mitad de una tira (en continuo y en paginado), salir del capítulo y reentrar → el lector vuelve a la PÁGINA guardada (anclada por su tope), NO cae a la primera página.
+- [x] **3. Tira larga sin regresión (REGLA DURA)**: la tira se sigue leyendo AL ANCHO con ventana y pan, sin compresión — checklist «Tira larga en EXPERIMENTAL — Fallo F con ventana y pan» de arriba, puntos 1-6.
+- [x] **4. Describir la línea en fronteras (cierra la condición de visibilidad)**: con la build del fix, describir qué queda en las fronteras ENTRE capítulos y entre páginas DENTRO del capítulo, con y sin rayas (¿línea fija o banda? ¿ancho?) — cierra la condición documentada en la nota fechada del informe.
 
-**Notas:** ____
+**Notas:** V4 sin observaciones — el usuario no reportó líneas en fronteras ni dentro de los capítulos; la condición de visibilidad documentada en el informe queda como teoría (no se necesitan más datos).
 
-**Resultado global:** ☐ todo OK · ☐ hay fallos (listar números de punto) · Fecha de la prueba: ______ · Build probada: sha256 terminación `…`
+**Resultado global:** ☑ todo OK · Fecha de la prueba: 2026-12-02 · Build probada: `v0.21.3-fork.44` (sha256 terminación `…f803be`)

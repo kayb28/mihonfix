@@ -1859,3 +1859,11 @@ Nota de operación: la lista REST `/actions/runs` tardó ~40 min en indexar las 
 
 **Estado:** merge COMPLETO y verificado. Pendiente del usuario: instalar `v0.21.3-fork.44` y ejecutar la ronda del visor a 4 puntos (V1 gap entre capítulos sin líneas — cierra el síntoma · V2 reentrar conserva la posición · V3 tira larga sin regresión · V4 describir la línea en fronteras — cierra la condición de visibilidad); su OK cierra las filas de PROBLEMAS (gap como síntoma; R1 como hardening; R2). Bundle/espejo/tag `pre-corrective` sin cambios (hasta el OK de borrado del usuario). 📲 **Release `v0.21.3-fork.44`** (bloque completo en la entrega de este encargo).
 
+## 2026-12-02 (ORDEN DEL USUARIO firmada 2026-12-02 UTC — CIERRE ciclo visor R1/R2 + gap: OK de dispositivo)
+
+**Cierre del ciclo del visor.** El usuario instaló `v0.21.3-fork.44` (merge del PR #48, run «Build APK» 46932019804) y confirma SOLUCIONADOS los bugs reportados (gap entre capítulos, caída a la primera página al reentrar). Cierre de filas en `docs/PROBLEMAS.md` (append-only: se cierran, no se borran; marcador `open-issues: 13 → 10` en el MISMO commit): fila del gap entre capítulos (síntoma) CERRADA — OK de dispositivo (ronda V1); fila R2 (restauración) CERRADA — OK (V2); fila R1 (selección de teselas) CERRADA como hardening verificado (V3: tira larga sin regresión del fix del Fallo F; V4: sin observaciones — la condición de visibilidad del informe queda como teoría documentada, sin necesidad de más datos). `docs/VALIDACION_DISPOSITIVO.md`: ronda del visor a 4 puntos marcada COMPLETADA (V1–V4, OK del usuario, 2026-12-02, build `v0.21.3-fork.44`). `check_docs_consistency.py --check`: SIN ERRORES tras el cierre.
+
+**Decisión del usuario (PARTE B de la misma orden):** «Propuesta de reconstrucción modular/políglota (Rust): SUSPENDIDA» — documento archivado, sin ejecución.
+
+**Estado:** ciclo del visor (R1/R2 + gap) CERRADO y verificado. El traspaso de funciones tramo 1 (A1+A3+A4) de la misma orden corre aparte (entrada propia de abajo, misma fecha).
+
