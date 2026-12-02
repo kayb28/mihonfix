@@ -216,3 +216,17 @@ En un PC: `adb logcat | grep CoverRefreshPolicy` mientras se lanza una actualiza
 **Notas:** V4 sin observaciones — el usuario no reportó líneas en fronteras ni dentro de los capítulos; la condición de visibilidad documentada en el informe queda como teoría (no se necesitan más datos).
 
 **Resultado global:** ☑ todo OK · Fecha de la prueba: 2026-12-02 · Build probada: `v0.21.3-fork.44` (sha256 terminación `…f803be`)
+
+## Barra del lector configurable (A4 — botones de la barra inferior, PR sin merge)
+
+**Build:** la que incluya el merge de `feat/a4-barra-lector` (anunciada en su bloque 📲). **Encargo:** orden del usuario firmada 2026-12-02 UTC, PARTE B tramo 1 (A4). **Estado:** pendiente.
+
+- [ ] **1. Sin tocar nada**: sin abrir ajustes, la barra inferior es IGUAL que antes (los 4 botones: modo de lectura, rotación, crop, ajustes) — el default no cambia nada.
+- [ ] **2. Configurar**: Ajustes del lector → General → «Botones de la barra inferior del lector» → quitar «Ajustes» y añadir «Capítulo anterior», «Capítulo siguiente» y «Abrir en WebView» (con un manga de fuente web) → la barra refleja el cambio al volver (en orden fijo: rm/rot/cb/prev/next/wv).
+- [ ] **3. Los botones actúan**: capítulo anterior/siguiente saltan de capítulo; WebView abre el capítulo en WebView.
+- [ ] **4. En los TRES visores**: repetir 2-3 en STOCK, HQ y EXPERIMENTAL — la barra es común; el EXPERIMENTAL (ciclo R1/R2 cerrado) funciona igual y sin regresiones del visor.
+- [ ] **5. Vaciar**: deseleccionar todo → barra sin botones (decisión respetada); reactivar los 4 de siempre.
+
+**Notas:** ____
+
+**Resultado global:** ☐ todo OK · ☐ hay fallos (listar números de punto) · Fecha de la prueba: ______ · Build probada: sha256 terminación `…`
