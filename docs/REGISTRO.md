@@ -1769,3 +1769,18 @@ Verdes en AMBAS ramas (pinan el contrato preexistente): (1) misma URL, (4) opci�
 
 **Estado:** merge COMPLETO y verificado. Pendiente del usuario: instalar la build de `v0.21.3-fork.43` y ejecutar la ronda «PORTADAS» (P1/P2/P3 de `docs/VALIDACION_DISPOSITIVO.md`); su OK cierra la fila «Portadas se refrescan con la opción desactivada (actualización de biblioteca)» de `docs/PROBLEMAS.md`. Bundle/espejo/tag `pre-corrective` sin cambios (hasta el OK de borrado del usuario). 📲 **Release `v0.21.3-fork.43`** (bloque completo en la entrega de este encargo).
 
+## 2026-12-02 (ORDEN DEL USUARIO firmada 2026-12-02 UTC — EXPLORACIÓN: código de otras versiones de Mihon y Tachiyomi → INFORME_EXPLORACION_FORKS)
+
+**Orden «exploración código forks»** (SOLO investigación, cero código; corre en paralelo al merge #46 / ronda PORTADAS): catálogo comparativo de mecanismos/features que J2K, Yokai, SY, Aniyomi y la era-Tachiyomi tienen y MihonFix no, con anclas archivo:línea y «menú de adopción» con coste/riesgo — interés: recuperar lo perdido útil + inspirar mejoras futuras (el fix de portadas salió de este tipo de lectura). Sin filas nuevas de PROBLEMAS (`open-issues` sigue 10): los candidatos del menú NO son bugs; priorizarlos es decisión del usuario (bloque §5 del informe).
+
+**Qué se hizo:** clones shallow de solo lectura en el sandbox (fuera del repo): `tachiyomiJ2k` @ `b83defe` (2026-09-20), `yokai` @ `843a59b` (2026-09-28), `TachiyomiSY` @ `5c77cad` (2026-11-14), `aniyomi` @ `9741444` (2026-09-14); API GitHub 2026-12-02 (aniyomiorg/aniyomi `archived: true`; forks avalados `animiruorg/Animiru` 939★ y `Animetailapp/Animetail` 628★); historia local del fork (8841 commits hasta 2015) para la era rx SIN red. Tres exploraciones dedicadas (una por clon de J2K/Yokai/SY) + verificación por muestreo de anclas (7 muestreadas ✓; 2 no cuadraron → citadas a nivel de fichero). Nada se ejecutó de los clones (código de terceros tratado como datos). Token: solo lectura, salvo el push de ESTA rama docs + PR que la propia orden exige.
+
+| Hora (UTC) | Rama | Commit | Resultado | Contenido |
+|---|---|---|---|---|
+| (este commit) | `docs/exploracion-forks` | — | docs — SIN runs por diseño (T-15.3: solo `.md`) | `docs/INFORME_EXPLORACION_FORKS.md` (snapshot congelado: tabla-resumen + deep-dives J2K/Yokai/SY/Aniyomi/era-rx con anclas + menú de adopción A1–A14 + «perdido» confirmado + decisiones del usuario + pendientes) + esta entrada de REGISTRO |
+
+**Límites verificados:** PR #44 (compactación) intacto y sigue abierto; `evidence/*`, workflows y código sin tocar; sin force-push; PR de esta rama SIN MERGE hasta orden.
+
+**Motivo:** la orden §1–§4 (profundidad sobre amplitud: 3 objetivos a fondo + 2 breves; lo que no cupo anotado como «pendiente de explorar» en §6 del informe).
+
+**Estado:** informe publicado en rama + PR sin merge. Pendiente del usuario: priorizar el menú de adopción (bloque §5 del informe) y dar la orden de merge de este PR. Ronda PORTADAS del fix A′ sigue pendiente de su OK (encargo anterior).
