@@ -32,6 +32,7 @@ import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
+import eu.kanade.tachiyomi.ui.reader.viewer.collectChanges
 import eu.kanade.tachiyomi.ui.webview.WebViewActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -54,9 +55,6 @@ private const val CONTINUOUS_CACHE_SIZE = 1 + CONTINUOUS_PRELOAD_AHEAD + CONTINU
 
 /** Width-over-height assumed for a page whose texture (and shape) is not known yet. */
 private const val DEFAULT_PAGE_ASPECT = 0.7f
-
-/** Gap between chapters as a fraction of the surface width, in the gaps-using mode. */
-private const val CHAPTER_GAP_FRACTION = 0.1f
 
 /**
  * Continuous (webtoon-style) viewer on androidx.webgpu (WebGPU migration, phase 5: the continuous
@@ -98,6 +96,12 @@ class AndroidxWebGpuContinuousViewer(
     override val preloadAhead: Int get() = CONTINUOUS_PRELOAD_AHEAD
 
     override val cacheSize: Int get() = CONTINUOUS_CACHE_SIZE
+
+    /** The user's «Gap» setting in percent (0..100, default 0 since the black-bars fix):
+     *  the band the strip leaves between chapters. Enmienda v2 (orden 2026-12-02): the
+     *  layout follows this setting - never again a fixed fraction of the surface width. */
+    private val gapPercent: Int
+        get() = activity.settingsViewModel.webgpuLongStrip.value.page.continuousGap
 
     /** Document scroll position in surface pixels. The whole strip lives in this float; no
      *  composable is ever measured at the document height, so chapter length cannot overflow
@@ -142,6 +146,17 @@ class AndroidxWebGpuContinuousViewer(
 
     /** Width-over-height of every decoded page; a default until its texture arrives. */
     private val aspects = ConcurrentHashMap<ReaderPage, Float>()
+
+    init {
+        // Enmienda v2 (orden 2026-12-02): the «Gap» setting is live - a change re-lays the
+        // strip out and redraws, mirroring the HQ viewer's settings reconfiguration.
+        activity.settingsViewModel.webgpuLongStrip.collectChanges(viewerScope) { old, new ->
+            if (old != null && old.page.continuousGap != new.page.continuousGap) {
+                relayout()
+                drawVisible()
+            }
+        }
+    }
 
     /** The document: pages in reading order and each one's top offset in surface pixels. */
     @Volatile
@@ -429,7 +444,11 @@ class AndroidxWebGpuContinuousViewer(
             addAll(chapters.currChapter.pages.orEmpty())
             chapters.nextChapter?.let { addAll(it.pages.orEmpty()) }
         }
-        val gap = if (useGap) width * CHAPTER_GAP_FRACTION else 0f
+        val gap = ContinuousGapPolicy.chapterGapPx(
+            useGap = useGap,
+            gapPercent = gapPercent,
+            surfaceWidthPx = width,
+        )
         var y = 0f
         var lastChapter: ReaderChapter? = null
         val newOffsets = ArrayList<Float>(pages.size)
@@ -476,10 +495,23 @@ class AndroidxWebGpuContinuousViewer(
      */
     private fun onPageScrolled() {
         val page = pageAtCenter() ?: return
-        // The restore anchor is done once its page sits at the viewport center on a surface
-        // with its real width: before the first frame the layout's numbers are placeholder
-        // sized (1px pages), so a center match there says nothing about the landing spot.
-        if (page === anchorPending && imageBackend.surfaceWidthPx > 1) anchorPending = null
+        // The restore anchor is done once its page sits at the viewport center on a
+        // surface with its real width AND the anchor page's real aspect arrived (R2,
+        // orden 2026-12-02): before the first frame the layout's numbers are placeholder
+        // sized (1px pages), so a center match there says nothing about the landing
+        // spot - and a real width alone says nothing about the page's SHAPE: a
+        // fit-width strip's real offsets are tens of times the 0.7-placeholder ones, so
+        // releasing early let every later relayout grow the strip under a stale scroll
+        // and the viewport fell to an early page, which the report policy then saved.
+        // [ContinuousRestorePolicy] holds the glue until the anchor's texture lands.
+        if (page === anchorPending && ContinuousRestorePolicy.shouldReleaseAnchor(
+                anchorOnScreen = true,
+                surfaceWidthPx = imageBackend.surfaceWidthPx,
+                anchorAspectKnown = aspects[page] != null,
+            )
+        ) {
+            anchorPending = null
+        }
         // While a restore anchor is pending the scroll numbers are transitional: the page the
         // tracking derives here is not where the reader will land (the layouts it reads predate
         // the real surface width and the real aspects), so neither follow it nor report it —

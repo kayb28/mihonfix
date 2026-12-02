@@ -1769,3 +1769,73 @@ Verdes en AMBAS ramas (pinan el contrato preexistente): (1) misma URL, (4) opci�
 
 **Estado:** merge COMPLETO y verificado. Pendiente del usuario: instalar la build de `v0.21.3-fork.43` y ejecutar la ronda «PORTADAS» (P1/P2/P3 de `docs/VALIDACION_DISPOSITIVO.md`); su OK cierra la fila «Portadas se refrescan con la opción desactivada (actualización de biblioteca)» de `docs/PROBLEMAS.md`. Bundle/espejo/tag `pre-corrective` sin cambios (hasta el OK de borrado del usuario). 📲 **Release `v0.21.3-fork.43`** (bloque completo en la entrega de este encargo).
 
+
+
+## 2026-12-02 (ORDEN DEL USUARIO firmada 2026-12-02 UTC — REGRESIONES visor R1/R2 tras el fix del Fallo F: fix en PR sin merge)
+
+**Orden «regresiones visor R1/R2: fix + build»** (SOLO R1/R2 + proteger el fix del Fallo F): R1 líneas negras ENTRE PÁGINAS + R2 al reentrar cae de la posición guardada a la PRIMERA página (variante del Fallo B), ventana `df543f9` (fork.40, sin síntomas) → build actual (fork.42/fork.43: delta de visor vacío entre ambas). Sin reabrir filas cerradas: las regresiones viven en filas NUEVAS (R1, R2) con marcador 10→12 en el MISMO commit. PR SIN MERGE hasta orden (al mergear: bump + marcadores en el mismo commit, release §6.5a, CHANGELOG Regla 5, 📲 — protocolo citado, no ejecutado).
+
+**Diagnóstico (§1, anclas en `docs/INFORME_REGRESIONES_VISOR_R1R2.md`, snapshot congelado):** ambos síntomas en la ruta CONTINUA del EXPERIMENTAL; NO el mismo commit: R1 la dispara el techo de spec 8192 del ciclo 2 (`f3484e780`, `GpuTilePlanPolicy.kt:23`) — una tira de 800×50000 pasa de 4 a 7 teselas y dos tiras visibles = 14 quads contra el presupuesto compartido `PARAMS_SLOTS = 12` que `expandToTileQuads` recorta EN SILENCIO (`take` + `break@placed`) → las teselas de cola no se dibujan y el color del fondo asoma como bandas entre páginas; R2 es la carrera preexistente del ancla del restore (`d3255b6d5`, familia Fallo B) hecha fatal por las tiras a fit-ancho del fix del Fallo F: el ancla se libera con solo «centrada + ancho real de superficie» mientras el aspecto sigue siendo el placeholder 0.7 → cada textura que llega → `relayout()` sin ancla crece la tira bajo un `scrollPos` huérfano → el viewport cae a una página temprana (típicamente la 1) → `ContinuousPageReportPolicy` la reporta (P1) y `updateChapterProgress` la GUARDA. Paginado protegido (fail-loud por página + unión exacta de teselas). Se le preguntó al usuario SOLO lo que el código no resolvía: nada — el bisect cerró ambas con evidencia de diff.
+
+**Serie roja POR COMPORTAMIENTO — `evidence/r1r2-red` (nunca se mergea):** policies en forma BASELINE (selección que trunca el presupuesto en silencio; ancla que se libera sin aspecto real) + los mismos tests del fix, byte-idénticos. Run 46801096545 (Build APK, push de rama): fallo en el paso «Unit tests» con spotless y compilación en verde; 3 tests fallados por comportamiento (artefacto `mihon-unit-test-report-3f381f3a5…`):
+
+| Test | Línea | Esperado (fix) | Baseline | Run |
+|---|---|---|---|---|
+| `ContinuousRestorePolicyTest` — «R2 anchor with unknown aspect is not released on a real surface width» | :22 | no liberar (`false`) | libera (`true`) | 46801096545 |
+| `ContinuousTileSelectionPolicyTest` — «R1 viewport-intersecting tiles are selected, off-viewport tiles are not» | :27 | `1` (solo la tesela en pantalla) | `12` (trunca en silencio) | 46801096545 |
+| `ContinuousTileSelectionPolicyTest` — «R1 over-budget after culling fails loud instead of truncating» | :39 | lanza `OverBudgetException` | trunca | 46801096545 |
+
+Asserts reales de la run: `expected:<false> but was:<true>`, `expected:<1> but was:<12>`, `expected:<true> but was:<false>`.
+
+**Verde en CI — doble verde:** Build APK (push de rama) run 46801100881 ✅ success — spotless + TODOS los tests en verde: los nuevos R1/R2 y los de `LongStripFitPolicy`/`PagedPagePlacement` INTACTOS (REGLA DURA: la tira larga a fit-ancho+ventana no se toca) + APK de rama sin publicación (rama, no main). Build & Test (PR #48) run 46802757770 ✅ success.
+
+**Fila por commit:**
+
+| Hora (UTC) | Rama | Commit | Resultado | Contenido |
+|---|---|---|---|---|
+| (CI 46801096545) | `evidence/r1r2-red` | `3f381f3a5` | ❌ rojo por comportamiento (3 tests) | policies BASELINE + tests del fix (NUNCA se mergea) |
+| (CI 46801100881) | `fix/regresiones-visor-r1r2` | `1afe44c79` | ✅ verde en CI de rama | R1: `ContinuousTileSelectionPolicy` (recorte al viewport + fail-loud) + wiring en `expandToTileQuads` + tests |
+| (mismo tren) | `fix/regresiones-visor-r1r2` | `67aac8e4b` | ✅ | R2: `ContinuousRestorePolicy` (ancla con aspecto real) + wiring en `onPageScrolled` + tests |
+| (mismo tren) | `fix/regresiones-visor-r1r2` | `dc78b9002` | ✅ | INFORME_REGRESIONES_VISOR_R1R2 — bisect y causas raíz (snapshot congelado) |
+| (mismo tren) | `fix/regresiones-visor-r1r2` | `17cbeecb9` | ✅ | VALIDACION ronda del visor a 3 puntos + PROBLEMAS filas R1/R2 + marcador 10→12 EN EL MISMO commit |
+| (este commit) | `fix/regresiones-visor-r1r2` | — | docs — sin run por diseño (solo .md) | esta entrada de REGISTRO |
+
+**Motivo:** la orden §1–§4 (bisect con evidencia; uno o dos fixes según la causa — fueron dos, un cambio por commit; REGLA DURA sin empeorar lo ganado).
+
+**Estado:** PR #48 ABIERTA SIN MERGE hasta orden del usuario. Al mergear (por orden expresa): bump de versionCode 43→44 + marcadores build-state en el MISMO commit (Regla 1 del checker), release `v0.21.3-fork.44` (§6.5a), CHANGELOG Regla 5 (post-corte) y bloque 📲; después, ronda del visor a 3 puntos (`docs/VALIDACION_DISPOSITIVO.md`): R1 sin líneas · R2 restaura la posición · tira larga sin regresión — el OK del usuario cierra las filas R1/R2. La ronda PORTADAS del fix A′ (fork.43) sigue pendiente de su OK (encargo anterior).
+
+
+## 2026-12-02 (ENMIENDA v2 a la orden R1/R2 — FIX 0: el gap entre capítulos respeta el ajuste «Gap»; R1 pasa a hardening)
+
+**Enmienda v2 (re-chequeo del usuario, 2026-12-02):** las líneas son ENTRE CAPÍTULOS, solo en algunas fronteras (dos títulos comprobados) → PROMUEVE el candidato §2 de `docs/INFORME_REGRESIONES_VISOR_R1R2.md` (nota fechada) a FIX 0 (PRIORIDAD). FIX 1 (R1) se ejecuta igual pero se DECLARA como hardening (su firma — bandas grandes — no coincide con las rayas finas reportadas); FIX 2 (R2) intacto. Ronda del visor a 4 puntos (V1 gap · V2 R2 restaura · V3 tira larga · V4 describir la línea en fronteras — cierra la condición de visibilidad).
+
+**FIX 0:** `ContinuousGapPolicy.chapterGapPx(useGap, gapPercent, surfaceWidthPx) = if (useGap) surfaceWidthPx * gapPercent / 100f else 0f` — el gap sigue el ajuste «Gap» del usuario (`ReaderPreferences.kt:223`, `webgpu_continuous_gap`, 0..100, default 0 desde `92a71bd0e`); `CHAPTER_GAP_FRACTION` (banda fija del 10 %) sale de relayout; el valor se lee de `activity.settingsViewModel.webgpuLongStrip` (misma lectura del HQ: `continuousGap / 100f`, `WebGpuViewer.kt:998-999`) y un cambio del ajuste re-layouta en vivo (`collectChanges`, patrón de `WebGpuViewer.kt:917-921`). Condición de visibilidad investigada y documentada con anclas (nota fechada del informe): solo las transiciones ENTRE capítulos llevan gap (`relayout()` :439-440); ancho único de tira (`stripPageWidthPx()` — descarta anchos/escalados de vecinas); frontera solo si ambos capítulos tienen páginas; ensanchamiento transitorio mientras la vecina no tiene textura (`drawVisible` no coloca páginas sin imagen). REGLA DURA: colocación fit-ancho+ventana y R2 intactas.
+
+**Serie roja POR COMPORTAMIENTO — `evidence/r1r2-red` (append, sin force-push; nunca se mergea):** +`ContinuousGapPolicy` en forma BASELINE (banda fija 10 %, ignora el ajuste) + los mismos tests del fix. Run 46833932302 (Build APK, push de rama): fallo en el paso «Unit tests» — **5 tests fallados por comportamiento** (377 tests): los 3 de R1/R2 de la serie anterior + 2 del gap:
+
+| Test | Línea | Esperado (fix) | Baseline | Run |
+|---|---|---|---|---|
+| `ContinuousGapPolicyTest` — «FIX0 gap follows the user setting, zero means no band» | :17 | `0.0f` (ajuste 0 → sin banda) | `108.0f` (banda fija) | 46833932302 |
+| `ContinuousGapPolicyTest` — «FIX0 a non-zero setting paints that fraction of the surface width» | :24 | `200.0f` (20 % de 1000) | `100.0f` (10 % fijo) | 46833932302 |
+| `ContinuousRestorePolicyTest` — «R2 anchor with unknown aspect is not released on a real surface width» | :22 | no liberar (`false`) | libera (`true`) | 46801096545 |
+| `ContinuousTileSelectionPolicyTest` — «R1 viewport-intersecting tiles are selected, off-viewport tiles are not» | :27 | `1` | `12` | 46801096545 |
+| `ContinuousTileSelectionPolicyTest` — «R1 over-budget after culling fails loud instead of truncating» | :39 | lanza `OverBudgetException` | trunca | 46801096545 |
+
+Asserts reales de la run 46833932302 para el gap: `expected:<0.0f> but was:<108.0f>`, `expected:<200.0f> but was:<100.0f>` (artefacto `mihon-unit-test-report-b691977f3…`).
+
+**Primera run del fix ROJA por compilación** (run 46833936478, paso «Unit tests»: Unresolved reference `collectChanges` en `AndroidxWebGpuContinuousViewer.kt:152` — la extensión vive en el paquete padre `viewer/`) → fix-up `280913f5a` (import), mismo criterio que los fix-up del ciclo 2.
+
+**Verde en CI — doble verde:** Build APK (push de rama) run 46835172100 ✅ success — spotless + TODOS los tests en verde (incluidos `LongStripFitPolicy`/`PagedPagePlacement` intactos, REGLA DURA). Build & Test (PR #48) run 46835178819 ✅ success.
+
+**Fila por commit:**
+
+| Hora (UTC) | Rama | Commit | Resultado | Contenido |
+|---|---|---|---|---|
+| (CI 46833932302) | `evidence/r1r2-red` | `b691977f3` | ❌ rojo por comportamiento (5 tests) | +`ContinuousGapPolicy` BASELINE + tests del gap (append; NUNCA se mergea) |
+| (CI 46833936478) | `fix/regresiones-visor-r1r2` | `135d2cba7` | ❌ compilación (import) | FIX 0: `ContinuousGapPolicy` + wiring en relayout + observer en vivo + tests |
+| (mismo tren) | `fix/regresiones-visor-r1r2` | `08afed84f` | ✅ | INFORME: nota fechada (síntoma = gap + condición de visibilidad con anclas) |
+| (mismo tren) | `fix/regresiones-visor-r1r2` | `95c4ae764` | ✅ | VALIDACION ronda a 4 puntos + PROBLEMAS fila del gap + R1→hardening + marcador 12→13 EN EL MISMO commit |
+| (CI 46835172100) | `fix/regresiones-visor-r1r2` | `280913f5a` | ✅ verde en CI de rama | fix-up de compilación: import de `collectChanges` (paquete padre viewer) |
+| (este commit) | `fix/regresiones-visor-r1r2` | — | docs — sin run por diseño (solo .md) | esta entrada de REGISTRO |
+
+**Estado:** PR #48 ABIERTA SIN MERGE hasta orden del usuario (título y cuerpo ya actualizados a la enmienda v2). Al mergear (por orden expresa): merge-commit, bump de versionCode 43→44 + marcadores `build-state` en el MISMO commit (Regla 1), release `v0.21.3-fork.44` (§6.5a), CHANGELOG Regla 5 y bloque 📲; después, ronda del visor a 4 puntos — el OK del usuario cierra las filas (gap como síntoma; R1 como hardening; R2). La ronda PORTADAS del fix A′ (fork.43) sigue pendiente de su OK (encargo anterior).

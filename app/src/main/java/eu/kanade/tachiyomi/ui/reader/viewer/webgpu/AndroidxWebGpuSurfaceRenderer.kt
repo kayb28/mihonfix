@@ -768,13 +768,18 @@ class AndroidxWebGpuSurfaceRenderer : GpuImageBackend<AndroidxWebGpuSurfaceRende
      * scale' = scale * (tileSize / frameSize), center' = pageCenter + (tileCenter -
      * frameCenter) mapped through the page scale. Single-tile pages (every normal page)
      * reduce to the page's own quad bit-for-bit, so E3 holds by construction.
+     *
+     * R1 (orden 2026-12-02): WHICH of those quads a continuous frame draws is
+     * [ContinuousTileSelectionPolicy]'s decision - only the viewport-intersecting
+     * tiles, failing loud on a real budget overflow. The pre-fix loop added every
+     * tile of every placed page and truncated the shared budget in silence, so two
+     * multi-tile strips (14 quads against 12) left their tail tiles undrawn as
+     * black bands "between pages".
      */
     private fun expandToTileQuads(placed: List<PageDraw>, maxQuads: Int): List<TileQuad> {
-        val quads = ArrayList<TileQuad>(placed.size)
-        placed@ for (draw in placed) {
-            if (draw.image.destroyed) continue
-            draw.image.tiles.forEach { tile ->
-                if (quads.size >= maxQuads) break@placed
+        val pages = placed.mapNotNull { draw ->
+            if (draw.image.destroyed) return@mapNotNull null
+            draw.image.tiles.map { tile ->
                 val quad = GpuTilePlanPolicy.tileQuad(
                     frameWidth = draw.image.width,
                     frameHeight = draw.image.height,
@@ -789,18 +794,24 @@ class AndroidxWebGpuSurfaceRenderer : GpuImageBackend<AndroidxWebGpuSurfaceRende
                     pageOffsetX = draw.offsetX,
                     pageOffsetY = draw.offsetY,
                 )
-                quads.add(
-                    TileQuad(
-                        texture = tile.texture,
-                        scaleX = quad.scaleX,
-                        scaleY = quad.scaleY,
-                        offsetX = quad.offsetX,
-                        offsetY = quad.offsetY,
-                    ),
+                ContinuousTileSelectionPolicy.TileQuad(
+                    handle = tile.texture,
+                    scaleX = quad.scaleX,
+                    scaleY = quad.scaleY,
+                    offsetX = quad.offsetX,
+                    offsetY = quad.offsetY,
                 )
             }
         }
-        return quads
+        return ContinuousTileSelectionPolicy.selectTiles(pages, maxQuads).map { selected ->
+            TileQuad(
+                texture = selected.handle,
+                scaleX = selected.scaleX,
+                scaleY = selected.scaleY,
+                offsetX = selected.offsetX,
+                offsetY = selected.offsetY,
+            )
+        }
     }
 
     /** Draws the paged viewer's single [currentPage] with its zoom/pan transform. */
