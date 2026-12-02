@@ -16,10 +16,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import tachiyomi.core.common.Constants
+import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.history.interactor.GetHistory
 import tachiyomi.i18n.MR
-import tachiyomi.core.common.i18n.stringResource
 
 /**
  * Publica los atajos dinámicos del launcher («Seguir leyendo» / «Última fuente»).
