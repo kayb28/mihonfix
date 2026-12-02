@@ -291,4 +291,4 @@ tabla abajo). Es el estado rojo esperado antes de los commits verdes.
 
 
 <!-- build-state: versionCode=44 versionName=0.21.3 applicationId=app.mihonfix -->
-<!-- open-issues: 10 -->
+<!-- open-issues: 11 -->
