@@ -25,7 +25,8 @@ class TrackersRefreshPlanPolicyTest {
     fun `los items se agrupan por tracker en orden de id`() {
         val policy = TrackersRefreshPlanPolicy()
         val plan = policy.plan(items(20L to 1L, 10L to 2L, 20L to 3L))
-        assertEquals(listOf(10L, 10L, 20L, 20L), plan.batches.flatMap { batch -> batch.items.map { it.trackerId } })
+        // 3 items: el tracker 10 (1 item) primero, luego los 2 del tracker 20.
+        assertEquals(listOf(10L, 20L, 20L), plan.batches.flatMap { batch -> batch.items.map { it.trackerId } })
     }
 
     @Test
@@ -50,9 +51,12 @@ class TrackersRefreshPlanPolicyTest {
 
     @Test
     fun `el ultimo lote de un tracker no pausa aunque el siguiente lote sea de otro tracker`() {
-        val policy = TrackersRefreshPlanPolicy(batchSize = 10)
+        val policy = TrackersRefreshPlanPolicy(batchSize = 1)
         val plan = policy.plan(items(1L to 1L, 1L to 2L, 2L to 3L))
-        assertEquals(listOf(0L, 1_000), plan.batches.map { it.pauseAfterMs })
+        // Tracker 1 → dos lotes (el primero NO es el último: pausa; el segundo sí: 0);
+        // tracker 2 → un lote final: 0. La pausa solo aplica ENTRE lotes del MISMO tracker.
+        assertEquals(listOf(1_000, 0, 0), plan.batches.map { it.pauseAfterMs })
+        assertEquals(listOf(1L, 1L, 2L), plan.batches.map { it.trackerId })
     }
 
     @Test
