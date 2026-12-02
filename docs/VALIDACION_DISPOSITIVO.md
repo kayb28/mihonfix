@@ -160,7 +160,7 @@ Con la misma fuente muerta de W4:
 
 **Si por cualquier motivo no procede ejecutarla ahora, se difiere y la fila queda abierta** (orden §3).
 
-## Ronda 3 v3 (fork.42) — Fallo F ciclo 2 (pendiente)
+## Ronda 3 v3 (fork.42) — Fallo F ciclo 2 (pendiente; ABSORBIDA por la ronda «Regresiones R1/R2 del visor» de abajo: su punto (3) es el punto 3 de esa ronda)
 
 Build `MihonFix-0.21.3-build-251b7cf-…-arm64.apk` (release `v0.21.3-fork.42`). Checklist = §4 de `docs/INFORME_FALLO_F_CICLO2.md`: (1) misma tira de LectorTaurus en EXPERIMENTAL paginado — ¿ventana al ancho o comprimida?; (2) si comprimida, ¿apareció el aviso «El visor experimental no puede dibujar…»? (con aviso = sesión degradada → logcat; sin aviso = ruta de colocación → escalar); (3) probar el modo continuo EXPERIMENTAL con la misma tira (pendiente de (c) del diagnóstico); (4) opcional: píxeles alto/ancho de la tira (si cabe en el aspecto de la pantalla ≈2,17, el ajuste-entero es por diseño E3 y la decisión es de producto, §3 del informe).
 
@@ -200,3 +200,18 @@ En un PC: `adb logcat | grep CoverRefreshPolicy` mientras se lanza una actualiza
 - Notas: ____________
 
 **Resultado global:** ☐ todo OK · ☐ hay fallos (números de punto) · Fecha de la prueba: ______ · Build probada: sha256 terminación `…______`
+
+---
+
+
+## Regresiones R1/R2 del visor (tras el fix del Fallo F) — ronda del visor a 3 puntos (pendiente)
+
+**Build:** la que incluya el merge del fix `fix/regresiones-visor-r1r2` (anunciada en su bloque 📲). **Encargo:** orden del usuario firmada 2026-12-02 UTC «regresiones visor R1/R2: fix + build». **Estado:** pendiente. La ronda del visor pasa a 3 puntos (absorbe la «Ronda 3 v3» de arriba).
+
+- [ ] **1. R1 — sin líneas negras**: en EXPERIMENTAL **continuo (webtoon)**, con tiras largas multitesela (la misma webtoon larguísima ≥30000 px): al menos DOS tiras visibles a la vez → ninguna banda/línea negra entre páginas ni dentro de las tiras. Repetir en EXPERIMENTAL **paginado** con la misma tira: sin líneas entre ventanas.
+- [ ] **2. R2 — restaura la posición**: leer a mitad de una tira (en continuo y en paginado), salir del capítulo y reentrar → el lector vuelve a la PÁGINA guardada (anclada por su tope), NO cae a la primera página.
+- [ ] **3. Tira larga sin regresión (REGLA DURA)**: la tira se sigue leyendo AL ANCHO con ventana y pan, sin compresión — checklist «Tira larga en EXPERIMENTAL — Fallo F con ventana y pan» de arriba, puntos 1-6.
+
+**Notas:** ____
+
+**Resultado global:** ☐ todo OK · ☐ hay fallos (listar números de punto) · Fecha de la prueba: ______ · Build probada: sha256 terminación `…`
