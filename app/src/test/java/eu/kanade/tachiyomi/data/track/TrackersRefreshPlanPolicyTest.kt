@@ -1,9 +1,9 @@
 package eu.kanade.tachiyomi.data.track
 
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertTrue
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
 
 /**
  * Tests por comportamiento de TrackersRefreshPlanPolicy (portado de Yokai,
@@ -98,9 +98,9 @@ class TrackersRefreshPlanPolicyTest {
 
     @Test
     fun `parametros invalidos rechazan la construccion`() {
-        assertFailsWith<IllegalArgumentException> { TrackersRefreshPlanPolicy(batchSize = 0) }
-        assertFailsWith<IllegalArgumentException> { TrackersRefreshPlanPolicy(backoffFactor = 1.0) }
-        assertFailsWith<IllegalArgumentException> { TrackersRefreshPlanPolicy(pauseBetweenBatchesMs = -1) }
-        assertFailsWith<IllegalArgumentException> { TrackersRefreshPlanPolicy(retryBudgetPerTracker = -1) }
+        assertThrows(IllegalArgumentException::class.java) { TrackersRefreshPlanPolicy(batchSize = 0) }
+        assertThrows(IllegalArgumentException::class.java) { TrackersRefreshPlanPolicy(backoffFactor = 1.0) }
+        assertThrows(IllegalArgumentException::class.java) { TrackersRefreshPlanPolicy(pauseBetweenBatchesMs = -1) }
+        assertThrows(IllegalArgumentException::class.java) { TrackersRefreshPlanPolicy(retryBudgetPerTracker = -1) }
     }
 }
