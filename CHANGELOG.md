@@ -1,5 +1,17 @@
 # Changelog
 
+## [Mihon Fix — Visor EXPERIMENTAL: sin líneas entre capítulos con Gap=0 (FIX 0) + viewport-culling (hardening R1) + restore fijo (R2)] - 2026-12-02
+
+> Orden del usuario 2026-12-02 «merge PR #48», sobre la orden «regresiones visor R1/R2» y su enmienda v2 (re-chequeo del usuario: las líneas son ENTRE CAPÍTULOS, dos títulos comprobados). PR #48 (10 commits, rama `fix/regresiones-visor-r1r2`, CI verde en rama y en main): el visor continuo respeta el ajuste «Gap» del usuario (default 0 desde `92a71bd0e` — reaparición de las «barras negras», TRASPASO §23) en lugar de la banda fija del 10 % que lo ignoraba; la selección de teselas se recorta al viewport con fallo alto (hardening — no explica las rayas finas); el ancla del restore no se libera hasta que el aspecto REAL de su página llegó. Serie roja por comportamiento en `evidence/r1r2-red` (5 tests: 2 del gap + 3 de R1/R2; nunca se mergea). Diagnóstico y condición de visibilidad con anclas: `docs/INFORME_REGRESIONES_VISOR_R1R2.md` (nota fechada de la enmienda v2). Detalle por commit, runs y bloque 📲: tramo «MERGE PR #48 → release v0.21.3-fork.44» de `docs/REGISTRO.md`.
+
+### Fixed
+- **Líneas negras ENTRE CAPÍTULOS en el EXPERIMENTAL continuo (FIX 0 — el síntoma)**: `relayout()` pintaba un 10 % del ancho de superficie FIJO en cada frontera de capítulo, ignorando el ajuste «Gap» (0..100, default 0). Ahora el gap sigue el ajuste (`ContinuousGapPolicy`, la misma lectura que el HQ: `continuousGap / 100f`) — con el default 0 no pinta nada — y cambiar el ajuste re-layouta y redibuja en vivo. Condición de visibilidad (por qué solo algunas fronteras): solo las transiciones ENTRE capítulos llevan gap; ancho único de tira (descarta anchos/escalados de vecinas); la franja solo existe si ambos capítulos tienen páginas y se ensancha transitoriamente mientras la vecina no tiene textura.
+- **Restore que caía a la primera página (R2)**: el ancla del restore no se libera hasta que el aspecto REAL de su página llegó (`ContinuousRestorePolicy`); la cola queda pegada a su página mientras la tira crece.
+- **Tira larga sin regresión (REGLA DURA)**: la colocación fit-ancho+ventana (`LongStripFitPolicy`/`PagedPagePlacement`) y sus tests quedan intactos — el fix del Fallo F se conserva.
+
+### Build 📲
+- Bump `versionCode` 43→44 + marcadores `build-state` en el MISMO commit de integración (Regla 1). Release `v0.21.3-fork.44` (siguiente libre: la fork.43 la publicó el merge #46) por push a main — 1 push = 1 release (§6.5a). Determinism en main: IDENTICAL. Se instala ENCIMA de fork.43 (firma ESTABLE). R1 queda declarada como HARDENING asociado (su firma — bandas grandes — no coincide con las rayas finas reportadas); las filas del gap (síntoma), R1 y R2 se cierran con el OK del usuario tras la ronda del visor a 4 puntos.
+
 ## [Mihon Fix — Portadas: respetar «Actualizar automáticamente los metadatos» al aplicarlas (fix portadas A′)] - 2026-12-01
 
 > Orden del usuario 2026-12-02 «merge #46», sobre el diagnóstico del informe de investigación de portadas. PR #46 (5 commits, rama `fix/portadas-refresco`, CI verde en rama y en main): restaurado el contrato de la era Tachiyomi que J2K y Yokai conservan — la portada solo cambia si se piden detalles (la opción) o si el usuario refresca el título a mano. Serie roja por comportamiento en `evidence/portadas-red` (3 tests; nunca se mergea). Detalle por commit, runs y bloque 📲: tramo «MERGE PR #46: fix portadas A′ → release v0.21.3-fork.43» de `docs/REGISTRO.md`.
