@@ -1,7 +1,7 @@
 package eu.kanade.presentation.reader.appbars
 
-import tachiyomi.i18n.MR
 import dev.icerock.moko.resources.StringResource
+import tachiyomi.i18n.MR
 
 /**
  * Catálogo de acciones de la barra inferior del lector (A4 del traspaso tramo 1).
