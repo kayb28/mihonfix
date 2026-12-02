@@ -7,6 +7,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import eu.kanade.presentation.reader.appbars.ReaderBottomAction
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsViewModel
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
@@ -97,6 +98,27 @@ internal fun ColumnScope.GeneralPage(viewModel: ReaderSettingsViewModel) {
             steps = 6,
             onChange = { verticalNavigatorHeightPref.set(it) },
         )
+    }
+
+    // A4 (traspaso tramo 1): botones de la barra inferior del lector; default = barra actual.
+    val bottomActionsPref = viewModel.preferences.readerBottomActions
+    val bottomActions by bottomActionsPref.collectAsState()
+
+    SettingsChipRow(MR.strings.pref_reader_bottom_actions) {
+        ReaderBottomAction.entries.forEach { action ->
+            FilterChip(
+                selected = action.isIn(bottomActions),
+                onClick = {
+                    val newActions = if (action.isIn(bottomActions)) {
+                        bottomActions - action.value
+                    } else {
+                        bottomActions + action.value
+                    }
+                    bottomActionsPref.set(newActions)
+                },
+                label = { Text(stringResource(action.labelRes)) },
+            )
+        }
     }
 
     CheckboxItem(
