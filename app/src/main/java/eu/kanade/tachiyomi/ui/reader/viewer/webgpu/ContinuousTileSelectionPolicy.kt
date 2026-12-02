@@ -1,0 +1,62 @@
+/**
+ * Regresiones visor R1 (orden 2026-12-02): pure selection policy for the continuous
+ * viewer's tile quads. After the Fallo F fix a tall strip at fit-width expands to one
+ * quad per source tile (7+ at the 8192 spec ceiling, [GpuTilePlanPolicy]), and the
+ * shared per-frame quad budget (PARAMS_SLOTS, 12) started truncating whole tiles in
+ * silence: two visible strips = 14 quads > 12 -> the tail tiles (or the next strip)
+ * never drew, and the frame's clear colour showed through as black bands "between
+ * pages". This policy draws ONLY the tile quads intersecting the viewport (a screen
+ * holds parts of a few pages, so the culled selection fits the budget for real
+ * reading) and fails LOUD on a genuine overflow instead of truncating - the same
+ * contract as the paged route's PagedPagePlacement. Pure decision, JVM-testable
+ * (same pattern as ContinuousPageReportPolicy / CoverRefreshPolicy).
+ */
+object ContinuousTileSelectionPolicy {
+
+    /**
+     * One selectable tile quad: [handle] is whatever the wiring draws with (the tile's
+     * GPU texture); the rest is the quad's NDC transform (half-extents + center),
+     * matching GpuTilePlanPolicy.Quad.
+     */
+    data class TileQuad<T>(
+        val handle: T,
+        val scaleX: Float,
+        val scaleY: Float,
+        val offsetX: Float,
+        val offsetY: Float,
+    )
+
+    /** Raised when even the viewport-culled selection exceeds the frame's quad budget. */
+    class OverBudgetException(val visibleQuads: Int, val budget: Int) : IllegalStateException(
+        "continuous frame needs $visibleQuads viewport-intersecting tile quads but the budget is $budget",
+    )
+
+    /**
+     * R1: a quad needs drawing only when its NDC rectangle intersects the viewport
+     * ([-1, 1]^2). Adjacent quads share edges, so edge-touching counts; a quad fully
+     * outside the viewport on any axis is skipped.
+     */
+    fun intersectsViewport(quad: TileQuad<*>): Boolean {
+        if (quad.offsetX + quad.scaleX <= -1f) return false
+        if (quad.offsetX - quad.scaleX >= 1f) return false
+        if (quad.offsetY + quad.scaleY <= -1f) return false
+        if (quad.offsetY - quad.scaleY >= 1f) return false
+        return true
+    }
+
+    /**
+     * FORMA BASELINE (comportamiento actual del renderer, rojo por comportamiento):
+     * toma las teselas EN ORDEN hasta el presupuesto y trunca el resto EN SILENCIO,
+     * sin mirar el viewport y sin fallar alto. NUNCA se mergea.
+     */
+    fun <T> selectTiles(pages: List<List<TileQuad<T>>>, maxQuads: Int): List<TileQuad<T>> {
+        val selected = ArrayList<TileQuad<T>>()
+        outer@ for (page in pages) {
+            for (quad in page) {
+                if (selected.size >= maxQuads) break@outer
+                selected.add(quad)
+            }
+        }
+        return selected
+    }
+}
