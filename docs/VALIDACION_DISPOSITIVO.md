@@ -204,13 +204,14 @@ En un PC: `adb logcat | grep CoverRefreshPolicy` mientras se lanza una actualiza
 ---
 
 
-## Regresiones R1/R2 del visor (tras el fix del Fallo F) — ronda del visor a 3 puntos (pendiente)
+## Regresiones del visor (tras el fix del Fallo F) — ronda del visor a 4 puntos (pendiente; enmienda v2)
 
-**Build:** la que incluya el merge del fix `fix/regresiones-visor-r1r2` (anunciada en su bloque 📲). **Encargo:** orden del usuario firmada 2026-12-02 UTC «regresiones visor R1/R2: fix + build». **Estado:** pendiente. La ronda del visor pasa a 3 puntos (absorbe la «Ronda 3 v3» de arriba).
+**Build:** la que incluya el merge del fix `fix/regresiones-visor-r1r2` (anunciada en su bloque 📲). **Encargo:** orden del usuario firmada 2026-12-02 UTC «regresiones visor R1/R2: fix + build» + enmienda v2 (re-chequeo del usuario: las líneas son ENTRE CAPÍTULOS). **Estado:** pendiente. La ronda del visor pasa a 4 puntos (absorbe la «Ronda 3 v3» de arriba).
 
-- [ ] **1. R1 — sin líneas negras**: en EXPERIMENTAL **continuo (webtoon)**, con tiras largas multitesela (la misma webtoon larguísima ≥30000 px): al menos DOS tiras visibles a la vez → ninguna banda/línea negra entre páginas ni dentro de las tiras. Repetir en EXPERIMENTAL **paginado** con la misma tira: sin líneas entre ventanas.
+- [ ] **1. Gap entre capítulos (síntoma principal, enmienda v2)**: en EXPERIMENTAL continuo con el ajuste «Gap» a 0 (default), cruzar las fronteras ENTRE capítulos (los mismos dos títulos comprobados) → SIN banda ni línea negra en ninguna frontera. Subir «Gap» por encima de 0 → aparece la banda del ajuste (no fija).
 - [ ] **2. R2 — restaura la posición**: leer a mitad de una tira (en continuo y en paginado), salir del capítulo y reentrar → el lector vuelve a la PÁGINA guardada (anclada por su tope), NO cae a la primera página.
 - [ ] **3. Tira larga sin regresión (REGLA DURA)**: la tira se sigue leyendo AL ANCHO con ventana y pan, sin compresión — checklist «Tira larga en EXPERIMENTAL — Fallo F con ventana y pan» de arriba, puntos 1-6.
+- [ ] **4. Describir la línea en fronteras (cierra la condición de visibilidad)**: con la build del fix, describir qué queda en las fronteras ENTRE capítulos y entre páginas DENTRO del capítulo, con y sin rayas (¿línea fija o banda? ¿ancho?) — cierra la condición documentada en la nota fechada del informe.
 
 **Notas:** ____
 
