@@ -1803,3 +1803,39 @@ Asserts reales de la run: `expected:<false> but was:<true>`, `expected:<1> but w
 **Motivo:** la orden §1–§4 (bisect con evidencia; uno o dos fixes según la causa — fueron dos, un cambio por commit; REGLA DURA sin empeorar lo ganado).
 
 **Estado:** PR #48 ABIERTA SIN MERGE hasta orden del usuario. Al mergear (por orden expresa): bump de versionCode 43→44 + marcadores build-state en el MISMO commit (Regla 1 del checker), release `v0.21.3-fork.44` (§6.5a), CHANGELOG Regla 5 (post-corte) y bloque 📲; después, ronda del visor a 3 puntos (`docs/VALIDACION_DISPOSITIVO.md`): R1 sin líneas · R2 restaura la posición · tira larga sin regresión — el OK del usuario cierra las filas R1/R2. La ronda PORTADAS del fix A′ (fork.43) sigue pendiente de su OK (encargo anterior).
+
+
+## 2026-12-02 (ENMIENDA v2 a la orden R1/R2 — FIX 0: el gap entre capítulos respeta el ajuste «Gap»; R1 pasa a hardening)
+
+**Enmienda v2 (re-chequeo del usuario, 2026-12-02):** las líneas son ENTRE CAPÍTULOS, solo en algunas fronteras (dos títulos comprobados) → PROMUEVE el candidato §2 de `docs/INFORME_REGRESIONES_VISOR_R1R2.md` (nota fechada) a FIX 0 (PRIORIDAD). FIX 1 (R1) se ejecuta igual pero se DECLARA como hardening (su firma — bandas grandes — no coincide con las rayas finas reportadas); FIX 2 (R2) intacto. Ronda del visor a 4 puntos (V1 gap · V2 R2 restaura · V3 tira larga · V4 describir la línea en fronteras — cierra la condición de visibilidad).
+
+**FIX 0:** `ContinuousGapPolicy.chapterGapPx(useGap, gapPercent, surfaceWidthPx) = if (useGap) surfaceWidthPx * gapPercent / 100f else 0f` — el gap sigue el ajuste «Gap» del usuario (`ReaderPreferences.kt:223`, `webgpu_continuous_gap`, 0..100, default 0 desde `92a71bd0e`); `CHAPTER_GAP_FRACTION` (banda fija del 10 %) sale de relayout; el valor se lee de `activity.settingsViewModel.webgpuLongStrip` (misma lectura del HQ: `continuousGap / 100f`, `WebGpuViewer.kt:998-999`) y un cambio del ajuste re-layouta en vivo (`collectChanges`, patrón de `WebGpuViewer.kt:917-921`). Condición de visibilidad investigada y documentada con anclas (nota fechada del informe): solo las transiciones ENTRE capítulos llevan gap (`relayout()` :439-440); ancho único de tira (`stripPageWidthPx()` — descarta anchos/escalados de vecinas); frontera solo si ambos capítulos tienen páginas; ensanchamiento transitorio mientras la vecina no tiene textura (`drawVisible` no coloca páginas sin imagen). REGLA DURA: colocación fit-ancho+ventana y R2 intactas.
+
+**Serie roja POR COMPORTAMIENTO — `evidence/r1r2-red` (append, sin force-push; nunca se mergea):** +`ContinuousGapPolicy` en forma BASELINE (banda fija 10 %, ignora el ajuste) + los mismos tests del fix. Run 46833932302 (Build APK, push de rama): fallo en el paso «Unit tests» — **5 tests fallados por comportamiento** (377 tests): los 3 de R1/R2 de la serie anterior + 2 del gap:
+
+| Test | Línea | Esperado (fix) | Baseline | Run |
+|---|---|---|---|---|
+| `ContinuousGapPolicyTest` — «FIX0 gap follows the user setting, zero means no band» | :17 | `0.0f` (ajuste 0 → sin banda) | `108.0f` (banda fija) | 46833932302 |
+| `ContinuousGapPolicyTest` — «FIX0 a non-zero setting paints that fraction of the surface width» | :24 | `200.0f` (20 % de 1000) | `100.0f` (10 % fijo) | 46833932302 |
+| `ContinuousRestorePolicyTest` — «R2 anchor with unknown aspect is not released on a real surface width» | :22 | no liberar (`false`) | libera (`true`) | 46801096545 |
+| `ContinuousTileSelectionPolicyTest` — «R1 viewport-intersecting tiles are selected, off-viewport tiles are not» | :27 | `1` | `12` | 46801096545 |
+| `ContinuousTileSelectionPolicyTest` — «R1 over-budget after culling fails loud instead of truncating» | :39 | lanza `OverBudgetException` | trunca | 46801096545 |
+
+Asserts reales de la run 46833932302 para el gap: `expected:<0.0f> but was:<108.0f>`, `expected:<200.0f> but was:<100.0f>` (artefacto `mihon-unit-test-report-b691977f3…`).
+
+**Primera run del fix ROJA por compilación** (run 46833936478, paso «Unit tests»: Unresolved reference `collectChanges` en `AndroidxWebGpuContinuousViewer.kt:152` — la extensión vive en el paquete padre `viewer/`) → fix-up `280913f5a` (import), mismo criterio que los fix-up del ciclo 2.
+
+**Verde en CI — doble verde:** Build APK (push de rama) run 46835172100 ✅ success — spotless + TODOS los tests en verde (incluidos `LongStripFitPolicy`/`PagedPagePlacement` intactos, REGLA DURA). Build & Test (PR #48) run 46835178819 ✅ success.
+
+**Fila por commit:**
+
+| Hora (UTC) | Rama | Commit | Resultado | Contenido |
+|---|---|---|---|---|
+| (CI 46833932302) | `evidence/r1r2-red` | `b691977f3` | ❌ rojo por comportamiento (5 tests) | +`ContinuousGapPolicy` BASELINE + tests del gap (append; NUNCA se mergea) |
+| (CI 46833936478) | `fix/regresiones-visor-r1r2` | `135d2cba7` | ❌ compilación (import) | FIX 0: `ContinuousGapPolicy` + wiring en relayout + observer en vivo + tests |
+| (mismo tren) | `fix/regresiones-visor-r1r2` | `08afed84f` | ✅ | INFORME: nota fechada (síntoma = gap + condición de visibilidad con anclas) |
+| (mismo tren) | `fix/regresiones-visor-r1r2` | `95c4ae764` | ✅ | VALIDACION ronda a 4 puntos + PROBLEMAS fila del gap + R1→hardening + marcador 12→13 EN EL MISMO commit |
+| (CI 46835172100) | `fix/regresiones-visor-r1r2` | `280913f5a` | ✅ verde en CI de rama | fix-up de compilación: import de `collectChanges` (paquete padre viewer) |
+| (este commit) | `fix/regresiones-visor-r1r2` | — | docs — sin run por diseño (solo .md) | esta entrada de REGISTRO |
+
+**Estado:** PR #48 ABIERTA SIN MERGE hasta orden del usuario (título y cuerpo ya actualizados a la enmienda v2). Al mergear (por orden expresa): merge-commit, bump de versionCode 43→44 + marcadores `build-state` en el MISMO commit (Regla 1), release `v0.21.3-fork.44` (§6.5a), CHANGELOG Regla 5 y bloque 📲; después, ronda del visor a 4 puntos — el OK del usuario cierra las filas (gap como síntoma; R1 como hardening; R2). La ronda PORTADAS del fix A′ (fork.43) sigue pendiente de su OK (encargo anterior).
