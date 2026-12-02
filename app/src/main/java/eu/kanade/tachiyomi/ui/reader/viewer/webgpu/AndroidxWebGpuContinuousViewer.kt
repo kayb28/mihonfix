@@ -476,10 +476,23 @@ class AndroidxWebGpuContinuousViewer(
      */
     private fun onPageScrolled() {
         val page = pageAtCenter() ?: return
-        // The restore anchor is done once its page sits at the viewport center on a surface
-        // with its real width: before the first frame the layout's numbers are placeholder
-        // sized (1px pages), so a center match there says nothing about the landing spot.
-        if (page === anchorPending && imageBackend.surfaceWidthPx > 1) anchorPending = null
+        // The restore anchor is done once its page sits at the viewport center on a
+        // surface with its real width AND the anchor page's real aspect arrived (R2,
+        // orden 2026-12-02): before the first frame the layout's numbers are placeholder
+        // sized (1px pages), so a center match there says nothing about the landing
+        // spot - and a real width alone says nothing about the page's SHAPE: a
+        // fit-width strip's real offsets are tens of times the 0.7-placeholder ones, so
+        // releasing early let every later relayout grow the strip under a stale scroll
+        // and the viewport fell to an early page, which the report policy then saved.
+        // [ContinuousRestorePolicy] holds the glue until the anchor's texture lands.
+        if (page === anchorPending && ContinuousRestorePolicy.shouldReleaseAnchor(
+                anchorOnScreen = true,
+                surfaceWidthPx = imageBackend.surfaceWidthPx,
+                anchorAspectKnown = aspects[page] != null,
+            )
+        ) {
+            anchorPending = null
+        }
         // While a restore anchor is pending the scroll numbers are transitional: the page the
         // tracking derives here is not where the reader will land (the layouts it reads predate
         // the real surface width and the real aspects), so neither follow it nor report it —
