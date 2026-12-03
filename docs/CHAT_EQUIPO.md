@@ -226,3 +226,9 @@ Hecho: merge-commit `788515ec6` (commits conservados; VALIDACION con AMBAS secci
 📲 BUILD PARA INSTALAR: release `v0.21.3-fork.48` — APK `MihonFix-0.21.3-build-13ad254-20261203-1940-arm64.apk` (35.292.626 B = ~33,7 MiB), sha256 `f11de365277c62159189b13c7ca0b039d5d56dce739a114aabbf457ddd8d665c`, run `47187530383`, certSha256 `DE7889F3…D1296AD0` (ESTABLE — instala encima de la fork.47).
 Valida (una sola sesión sobre fork.48 cierra R2b y S1): V5+5b — capítulo a mitad → salir de la app → volver → primer desliz sin salto, posición no se pierde; V6/6b — cap. 373 legible SIN comprimir en AMBOS modos del EXPERIMENTAL, páginas normales sin cambios. Si V6 aún comprimiera: `adb logcat | grep "page 2:"` (o visor de logcat en el móvil) — los 3 valores del observatorio revelan la causa.
 Necesito: nada (tu OK de uso diario cierra las filas R2b y S1).
+
+[GLM | 2026-12-03 21:00 UTC | ORDEN 2026-12-04 (code(53)) — commit del paquete de continuidad]
+Hecho: UN commit docs-only en main con los 7 ficheros de `docs/handoff/` (paquete v2 de la auditoría, TAL CUAL, sin retoques — 14 correcciones E1–E14 a la v1 de MiMo en AUDITORIA_INFORME) + tramo en REGISTRO + esta entrada. Checker SIN ERRORES antes de commitear; marcador 12 = 12 filas intacto (PROBLEMAS sin tocar — no cambian filas).
+Nota: push solo-docs (T-15.3: no dispara el workflow) — excepción §6.5a documentada en el mensaje del commit: sin bump (versionCode sigue 48), sin release (fork.48 sigue Latest). PR #44, textos estancados y restos de salvaguardas intactos (decisiones aparte del usuario).
+Falta: nada del agente — el paquete ya vive en el repo; el arranque de la próxima sesión parte de `docs/handoff/NEXT_SESSION.md`.
+Necesito: nada — pendiente del usuario: V5+5b (R2b) y V6/6b (S1) sobre fork.48 (su OK cierra las filas) y las decisiones de cola (A5 vs A6–A14 vs Rust) / PR #44 / textos estancados.

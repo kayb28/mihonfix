@@ -2059,3 +2059,18 @@ Nota de operación: la lista REST `/actions/runs` tardó ~40 min en indexar las 
 6. **Validación en la build (una sola sesión sobre fork.48 cierra R2b y S1):** V5+5b (capítulo a mitad → salir de la app → volver → primer desliz sin salto; la posición no se pierde) + V6/6b (cap. 373 de «Subiendo de Nivel 10.000 años» legible SIN comprimir en AMBOS modos del EXPERIMENTAL; páginas normales sin cambios). Si V6 aún comprimiera: `adb logcat | grep "page 2:"` (o visor de logcat en el propio móvil) — los 3 valores del observatorio (reales del archivo vs informadas por el decoder vs usadas por la colocación) revelan la causa.
 
 **📲 BUILD PARA INSTALAR:** release **`v0.21.3-fork.48`** — APK `MihonFix-0.21.3-build-13ad254-20261203-1940-arm64.apk` (35.292.626 B = ~33,7 MiB), sha256 `f11de365277c62159189b13c7ca0b039d5d56dce739a114aabbf457ddd8d665c`, run `47187530383`, certSha256 `DE7889F3…D1296AD0` (ESTABLE — se instala ENCIMA de la fork.47 sin desinstalar).
+
+## 2026-12-03 21:00 UTC — PAQUETE DE CONTINUIDAD commiteado (docs/handoff/, commit docs-only)
+
+**Orden del usuario firmada 2026-12-04 UTC «commit paquete continuidad» (code(53)): commitear los 7 ficheros YA AUDITADOS de `docs/handoff/` tal cual salieron de la auditoría (sin retoques), en UN único commit docs-only a `main`; `check_docs_consistency.py --check` SIN ERRORES antes de commitear; entrada de REGISTRO + mensaje de CHAT_EQUIPO (≤5 líneas); marcador de PROBLEMAS sin tocar. Límites: SOLO este commit — sin merges, sin releases, sin tocar código, PROBLEMAS, CHANGELOG ni tags; textos estancados y restos de salvaguardas intactos; PR #44 sin tocar.**
+
+1. **Qué se commitea (byte a byte como salió de la auditoría, sin retoques):** los 7 ficheros v2 de `docs/handoff/` — `PROJECT_STATE.md` · `DECISION_LOG.md` · `OPEN_ISSUES.md` · `HISTORY.md` · `WORKFLOW.md` · `NEXT_SESSION.md` · `AUDITORIA_INFORME.md` — nacidos de la auditoría de continuidad sellada 2026-12-04 (corte 2026-12-03 20:41 UTC sobre main @ `9d6d82f03`; 14 correcciones E1–E14 a la v1 de MiMo, cada una con su evidencia en `docs/handoff/AUDITORIA_INFORME.md` §2).
+2. **Checker antes de commitear:** `check_docs_consistency.py --check` → **SIN ERRORES** (4 docs vivos, 0 errores, 0 avisos); los ficheros nuevos no disparan regla alguna del checker (viven en `docs/handoff/`, sin marcadores `build-state`/`open-issues`).
+3. **Docs-only (excepción §6.5a, documentada en el mensaje del commit):** push que solo toca `.md`/`docs/**` → no dispara el workflow (T-15.3), sin bump de `versionCode` (sigue **48**) y sin release (`v0.21.3-fork.48` sigue siendo la Latest).
+4. **Sin tocar (límites de la orden):** marcador `open-issues: 12` = 12 filas (no cambian filas); PROBLEMAS/CHANGELOG/tags/código intactos; PR #44 sin tocar; textos estancados de filas y restos de salvaguardas (`backups/tips-refs-precorrective-20261130.txt`, `backups/mihonfix-mirror.git`) intactos — decisiones aparte del usuario (§D de `docs/handoff/OPEN_ISSUES.md`).
+
+| Hora (UTC) | Rama | Commit | Resultado | Contenido |
+|---|---|---|---|---|
+| 21:0x | `main` | docs (este commit) | sin build nueva (push solo-docs, T-15.3) | Paquete de continuidad commiteado: 7 ficheros de `docs/handoff/` (auditoría 2026-12-04, sin retoques) + este tramo de REGISTRO + mensaje de CHAT_EQUIPO |
+
+**Estado:** paquete commiteado — la memoria de sesión vive ahora en el repo (arranque de la próxima sesión: `docs/handoff/NEXT_SESSION.md`). Bloque 📲: **Ninguna — encargo sin build nueva** (la instalable vigente sigue siendo la de la release `v0.21.3-fork.48`: APK `MihonFix-0.21.3-build-13ad254-20261203-1940-arm64.apk`, sha256 `f11de365…d8d665c`).
