@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.reader.viewer.webgpu
 
+import android.graphics.BitmapFactory
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.compose.runtime.Composable
@@ -699,18 +700,48 @@ abstract class AndroidxWebGpuBaseViewer(
      * squeezed aspect). Big pages and every divergence leave the three values in logcat:
      * the file's real dimensions (independent header parse), the decoder-reported ones
      * (header and decoded frame), and the ones the placement uses.
+     *
+     * S1 ciclo 2 (orden 2026-12-04 «busca y aplica soluciones + toma en cuenta el repo
+     * base de mihon»): the trust's reference is now the FILE's own header — the
+     * independent parse [ImageHeaderDimensionsPolicy] documents as "the ground truth the
+     * trust check is measured against" — not the decoder's own, which ciclo 1 used: a
+     * decoder that caps its header hands over a matching capped frame and the trust passes
+     * (the squished page). Past the sample ceiling, and on an OutOfMemoryException at it,
+     * a frame that kept the reference's aspect ([FrameDecodeTrustPolicy.acceptsDeliveredFrame])
+     * is still accepted as delivered, but anything else — the Fallo F signature — is
+     * NEVER placed: the page goes to [storeProportionalFallback], a BitmapFactory decode
+     * with a proportional inSampleSize (upstream mihon's own answer to this class of
+     * problem, PR #3190: route the tall page away from the path that cannot hold it).
+     * Only if the fallback fails too does the delivered frame stand (never worse than
+     * today). Normal pages (frame == file header) keep the exact same path, bit for bit.
      */
     private suspend fun decodeAndUpload(page: ReaderPage, input: InputStream) {
         input.use { stream ->
             val dec = ImageDecoder.open(stream)
             try {
                 val realDimensions = readRealHeaderDimensions(page)
+                // S1 ciclo 2: the reference is the file's own header when it parses (the
+                // EXIF quarter turn is allowed in the match below); a header this parser
+                // cannot read (AVIF, HEIF, JXL, JP2…) keeps the decoder's own, as in ciclo 1.
+                val refWidth = realDimensions?.width ?: dec.width
+                val refHeight = realDimensions?.height ?: dec.height
                 var sample = 0
                 while (true) {
                     val frame = try {
                         if (sample == 0) decodeFullFrame(dec) else dec.decode(sampleSize = sample)
                     } catch (e: ImageDecoder.OutOfMemoryException) {
-                        val retry = FrameDecodeTrustPolicy.nextSample(sample) ?: throw e
+                        val retry = FrameDecodeTrustPolicy.nextSample(sample)
+                        if (retry == null) {
+                            logDecodeDimensions(
+                                page,
+                                dec,
+                                realDimensions,
+                                null,
+                                LogPriority.ERROR,
+                            ) { "decode ran out of memory even sampled x$sample; proportional fallback decode" }
+                            if (!storeProportionalFallback(page, refWidth, refHeight)) throw e
+                            return
+                        }
                         logDecodeDimensions(
                             page,
                             dec,
@@ -722,7 +753,7 @@ abstract class AndroidxWebGpuBaseViewer(
                         continue
                     }
                     // The frame the placement will use, unless the trust loop replaces it.
-                    val expected = FrameDecodeTrustPolicy.expectedSampledSize(dec.width, dec.height, sample)
+                    val expected = FrameDecodeTrustPolicy.expectedSampledSize(refWidth, refHeight, sample)
                     val trusted = expected != null && FrameDecodeTrustPolicy.frameMatchesHeader(
                         headerWidth = expected.width,
                         headerHeight = expected.height,
@@ -744,14 +775,39 @@ abstract class AndroidxWebGpuBaseViewer(
                     }
                     val retry = FrameDecodeTrustPolicy.nextSample(sample)
                     if (retry == null) {
+                        val proportional = FrameDecodeTrustPolicy.acceptsDeliveredFrame(
+                            referenceWidth = refWidth,
+                            referenceHeight = refHeight,
+                            frameWidth = frame.width,
+                            frameHeight = frame.height,
+                        )
+                        if (proportional) {
+                            logDecodeDimensions(
+                                page,
+                                dec,
+                                realDimensions,
+                                frame,
+                                LogPriority.ERROR,
+                            ) { "frame does not match the header even sampled x$sample; accepting it as delivered" }
+                            frame.use { full -> storeDecoded(page, full) }
+                            return
+                        }
+                        // S1 ciclo 2: a non-proportional frame is the Fallo F signature — the
+                        // whole strip squeezed into the viewport. It is never placed: the
+                        // page goes to the proportional fallback decode, and only if that
+                        // fails too does the delivered frame stand (never worse than today).
                         logDecodeDimensions(
                             page,
                             dec,
                             realDimensions,
                             frame,
                             LogPriority.ERROR,
-                        ) { "frame does not match the header even sampled x$sample; accepting it as delivered" }
-                        frame.use { full -> storeDecoded(page, full) }
+                        ) { "frame NOT proportional even sampled x$sample; proportional fallback decode" }
+                        frame.use { full ->
+                            if (!storeProportionalFallback(page, refWidth, refHeight)) {
+                                storeDecoded(page, full)
+                            }
+                        }
                         return
                     }
                     logDecodeDimensions(
@@ -782,7 +838,92 @@ abstract class AndroidxWebGpuBaseViewer(
 
     /** Uploads the decoded frame and stores it as the page's image, exactly as before S1. */
     private suspend fun storeDecoded(page: ReaderPage, full: ImageDecoder.Frame) {
-        val image = imageBackend.createFromImage(full.image, full.width, full.height)
+        storeImage(page, imageBackend.createFromImage(full.image, full.width, full.height))
+    }
+
+    /**
+     * S1 ciclo 2: the page's last resort, and the same answer upstream mihon gave this
+     * class of problem (mihon#3190, tall webtoons exceeding the hardware's limits:
+     * decode the page with BitmapFactory instead of the path that cannot hold it) — a
+     * [BitmapFactory] decode with a proportional inSampleSize, so the page can never
+     * enter the placement with a destroyed aspect however the native decoder behaves at
+     * runtime. The starting sample fits the policy's page budget (the stock strips path's
+     * own MAX_PAGE_BYTES philosophy); a runtime OutOfMemoryError doubles it, like the
+     * native loop. Returns false when even this cannot decode the file — the caller then
+     * keeps today's behavior (the delivered frame, or the original error).
+     */
+    private suspend fun storeProportionalFallback(page: ReaderPage, refWidth: Int, refHeight: Int): Boolean {
+        val boundsStream = try {
+            page.stream?.invoke()
+        } catch (_: Exception) {
+            null
+        }
+        if (boundsStream == null) {
+            logcat(LogPriority.ERROR) { "page ${page.number}: proportional fallback has no stream to decode" }
+            return false
+        }
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        boundsStream.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            logcat(LogPriority.ERROR) {
+                "page ${page.number}: proportional fallback cannot read the file's bounds"
+            }
+            return false
+        }
+        var sample = FrameDecodeTrustPolicy.firstSampleFittingBudget(
+            width = bounds.outWidth,
+            height = bounds.outHeight,
+            maxPixels = FrameDecodeTrustPolicy.FALLBACK_BUDGET_PIXELS,
+        )
+        while (true) {
+            val stream = try {
+                page.stream?.invoke()
+            } catch (_: Exception) {
+                null
+            } ?: return false
+            val bitmap = try {
+                stream.use {
+                    BitmapFactory.decodeStream(
+                        it,
+                        null,
+                        BitmapFactory.Options().apply { inSampleSize = sample },
+                    )
+                }
+            } catch (e: OutOfMemoryError) {
+                val retry = FrameDecodeTrustPolicy.nextSample(sample)
+                if (retry == null) {
+                    logcat(LogPriority.ERROR, e) {
+                        "page ${page.number}: proportional fallback out of memory even sampled x$sample"
+                    }
+                    return false
+                }
+                logcat(LogPriority.WARN) {
+                    "page ${page.number}: proportional fallback out of memory; re-decoding sampled x$retry"
+                }
+                sample = retry
+                continue
+            }
+            if (bitmap == null) {
+                logcat(LogPriority.ERROR) {
+                    "page ${page.number}: proportional fallback cannot decode the file sampled x$sample"
+                }
+                return false
+            }
+            logcat(LogPriority.WARN) {
+                "page ${page.number}: proportional fallback decode (BitmapFactory inSampleSize x$sample) — " +
+                    "real ${refWidth}x${refHeight}, placed ${bitmap.width}x${bitmap.height}"
+            }
+            try {
+                storeImage(page, imageBackend.createFromBitmap(bitmap))
+            } finally {
+                bitmap.recycle()
+            }
+            return true
+        }
+    }
+
+    /** Stores [image] as the page's own and reports it — the exit both decode engines share. */
+    private suspend fun storeImage(page: ReaderPage, image: AndroidxWebGpuSurfaceRenderer.PageImage) {
         var rejected: AndroidxWebGpuSurfaceRenderer.PageImage? = null
         val stored = synchronized(gpuImages) {
             when {
