@@ -2,6 +2,8 @@ package mihon.feature.library.errors
 
 import eu.kanade.tachiyomi.data.library.UpdateError
 import fork.core.library.errors.RetryErrorsPolicy
+import fork.core.library.errors.isWholeLibrary
+import fork.core.library.errors.targets
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
