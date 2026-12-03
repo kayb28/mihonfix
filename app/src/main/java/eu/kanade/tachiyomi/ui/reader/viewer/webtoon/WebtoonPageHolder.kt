@@ -77,7 +77,12 @@ class WebtoonPageHolder(
         refreshLayoutParams()
 
         frame.onImageLoaded = { onImageDecoded() }
-        frame.onImageLoadError = { error -> setError(error) }
+        // Fallo D: same recovery as the paged viewers — discard the cached file and fetch once
+        frame.onImageLoadError = { error ->
+            if (page?.recoverFromImageDecodeFailure(error) != true) {
+                setError(error)
+            }
+        }
         frame.onScaleChanged = { viewer.activity.hideMenu() }
     }
 

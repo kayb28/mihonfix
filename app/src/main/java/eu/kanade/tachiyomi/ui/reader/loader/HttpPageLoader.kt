@@ -98,6 +98,30 @@ internal class HttpPageLoader(
         scope.launch { internalLoadPage(page, force = true) }.trackAsDownloadJob(pageIndex)
     }
 
+    /**
+     * Fallo D: a cached image that failed to decode is discarded and fetched again
+     * (route (a): descartar caché + re-descarga única). Without this the half-written
+     * file stays cached and every reopen of the page fails the same way.
+     */
+    override fun retryAfterTruncatedImage(page: ReaderPage) {
+        val imageUrl = page.imageUrl
+        if (imageUrl == null) {
+            retryPage(page)
+            return
+        }
+
+        if (page.status is Page.State.Error) {
+            page.status = Page.State.Queue
+        }
+
+        val pageIndex = page.index
+        downloadJobs.remove(pageIndex)?.cancel()
+        scope.launch {
+            runCatching { chapterCache.removeImage(imageUrl) }
+            internalLoadPage(page, force = true)
+        }.trackAsDownloadJob(pageIndex)
+    }
+
     override fun recycle() {
         super.recycle()
         scope.cancel()

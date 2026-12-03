@@ -15,4 +15,8 @@ open class ReaderPage(
     /** Set by a viewer before the download; filled during [Page.State.DownloadImage]. */
     @Volatile
     var downloadStream: DownloadStream? = null
+
+    /** Fallo D: attempts already spent discarding the cache and re-downloading after a failed decode. */
+    @Volatile
+    var imageRecoveryAttempts: Int = 0
 }

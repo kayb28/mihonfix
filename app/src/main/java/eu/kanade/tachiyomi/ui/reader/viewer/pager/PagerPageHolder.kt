@@ -200,6 +200,8 @@ class PagerPageHolder(
      */
     override fun onImageLoadError(error: Throwable?) {
         super.onImageLoadError(error)
+        // Fallo D: discard the cached half-written file and fetch it once instead of showing the error
+        if (page.recoverFromImageDecodeFailure(error)) return
         setError(error)
     }
 
