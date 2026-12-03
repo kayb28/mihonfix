@@ -2017,3 +2017,5 @@ Nota de operación: la lista REST `/actions/runs` tardó ~40 min en indexar las 
 | (este commit) | `fix/regresion-visor-r2b` | — | docs — checker SIN ERRORES | Fila R2b nueva (misma familia que R2) + marcador `open-issues: 11 → 12` en el MISMO commit + punto V5 (y 5b) de la ronda del visor + esta entrada + CHAT_EQUIPO |
 
 **Estado:** fix COMPLETO en rama; **PR sin merge hasta orden** (la fila y su cierre quedan a uso diario / ronda V5). Al mergear: bump + release §6.5a + CHANGELOG Regla 5 + 📲 BUILD PARA INSTALAR.
+
+**Serie roja demostrada (2026-12-03 16:38 UTC, run 47150885834):** la rama `evidence/r2b-red` (policies en forma BASELINE + los MISMOS tests del fix) falla en «Unit tests» con 399 completados y 4 fallidos — `ContinuousLoadingAnchorPolicyTest`: «el crecimiento en cadena de las de arriba no mueve la página leída» y «la propia página del centro crece y conserva su fracción intra-página»; `ContinuousLoadOrderPolicyTest`: «down-first estricto desde la referencia» y «referencia fuera de rango se clampa». La rama del fix corre los mismos tests en verde (Build & Test + Spotless success).
