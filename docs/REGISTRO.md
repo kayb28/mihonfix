@@ -2005,3 +2005,17 @@ Nota de operación: la lista REST `/actions/runs` tardó ~40 min en indexar las 
 
 **Estado:** oleada COMPLETA y verificada (PRs #52/#53/#55/#56 merged). Pendiente del usuario: USO DIARIO con `v0.21.3-fork.46` — las filas abiertas (D, G, T-15.5 restante con su alcance propuesto, T-15.9, portadas, A1/A3/A4, reparador, Fallo F) se cierran con su veredicto («sin quejas» o el reporte); la checklist de rotación del token queda en su mano. 📲 **Release `v0.21.3-fork.46`** (bloque completo en la entrega de este encargo).
 
+## 2026-12-03 (ORDEN DEL USUARIO firmada 2026-12-04 UTC — S1: páginas largas comprimidas en EXPERIMENTAL — fix en rama SIN MERGE)
+
+**S1 + enmienda v3 + repro.** Reporte: JPEG 800×49740 («Subiendo de Nivel 10.000 años», cap. 373, pág. 2, archivo INTACTO) — HQ/stock BIEN, solo EXPERIMENTAL comprime. Diagnóstico con anclas (`docs/INFORME_S1_PAGINAS_LARGAS.md`): (1.0) bisect fork.44→main — la ruta EXPERIMENTAL no cambió (imports + Fallo D aditivo stock/HQ) → caso no cubierto; (1.0b) mapeo — HQ y EXPERIMENTAL usan el MISMO `decodeNext` full-frame; el HQ funciona en dispositivo → el decoder puede entregar el frame completo; sin tramo fit-ventana en la ruta; 1.1a/1.1b descartadas con anclas; la vía abierta es runtime-only (dimensiones entregadas en contexto 39.8MP) — el log decide.
+
+**Qué se hizo** (rama `fix/fallo-s1-paginas-largas`, commits uno por cambio): informe · `ImageHeaderDimensionsPolicy` (parse de cabecera independiente, pura, + fixtures REALES de la clase de la repro — JPEG 800×49740 baseline y progresivo, PNG, WebP VP8/VP8L, GIF — + tests sobre los bytes reales; el decoder real no corre en JVM: librería Android-only, documentado) · `FrameDecodeTrustPolicy` (pura + tests: match exacto o cuarto de vuelta EXIF; degradado → re-decode proporcional ×2…×32; nunca peor que hoy) · wiring en `decodeAndUpload` (bucle de confianza + `OutOfMemoryException` → re-decode proporcional, el contrato del HQ + los 3 VALORES en logcat: reales vs informadas por decoder vs usadas por la colocación; páginas normales bit a bit). REGLA DURA intacta: F, V1, V2, V3/V4 y las policies de R2b en espera. Serie roja: `evidence/s1-red`.
+
+**Registro:** fila NUEVA «S1» (familia Fallo F, caso no cubierto) + la fila F pasa a Corregido (ronda del visor V3, fork.44, OK 2026-12-02 — reaparición como caso NUEVO, NO se reabre) → filas abiertas 12−1 = **11: el marcador queda en 11** (sin cambio neto, en el mismo commit que la fila). Ronda del visor: punto **V6** (y 6b) — V1–V5 vigentes.
+
+| Hora (UTC) | Rama | Commit | Resultado | Contenido |
+|---|---|---|---|---|
+| (5 commits) | `fix/fallo-s1-paginas-largas` | `0196523ce`…`bb9690c9d` | compilación, ktlint y tests los valida la CI de la rama (sandbox solo JRE) | Informe + parse de cabecera (fixtures reales) + policy de confianza + wiring con re-decode proporcional y log de 3 valores |
+| (este commit) | `fix/fallo-s1-paginas-largas` | — | docs — checker SIN ERRORES | Fila S1 nueva + fila F a Corregido + marcador 11 (sin cambio neto) mismo commit + punto V6/6b + esta entrada + CHAT_EQUIPO |
+
+**Estado:** fix COMPLETO en rama; **PR sin merge hasta orden**. Al mergear: bump + release §6.5a + CHANGELOG Regla 5 + 📲 BUILD PARA INSTALAR. La PR #57 (R2b) sigue en espera — se integra después de S1, junto o en secuencia (§5 de la orden).
