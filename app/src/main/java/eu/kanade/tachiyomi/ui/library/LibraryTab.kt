@@ -37,6 +37,7 @@ import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.library.LibraryUpdateWorker
 import eu.kanade.tachiyomi.data.library.StartResult
+import eu.kanade.tachiyomi.data.track.TrackersRefreshWorker
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
 import eu.kanade.tachiyomi.ui.category.CategoryScreen
 import eu.kanade.tachiyomi.ui.home.HomeScreen
@@ -155,6 +156,8 @@ data object LibraryTab : Tab {
                     onClickRefresh = { scope.launch { onClickRefresh(state.activeCategory) } },
                     onClickGlobalUpdate = { scope.launch { onClickRefresh(null) } },
                     onClickUpdateByFilters = onClickUpdateByFilters,
+                    // A3 (traspaso tramo 1): refresco de trackers por lotes (job propio del fork).
+                    onClickRefreshTrackers = { TrackersRefreshWorker.schedule(context) },
                     onClickOpenRandomManga = {
                         scope.launch {
                             val randomItem = viewModel.getRandomLibraryItemForCurrentCategory()

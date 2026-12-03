@@ -36,6 +36,7 @@ fun LibraryToolbar(
     onClickRefresh: () -> Unit,
     onClickGlobalUpdate: () -> Unit,
     onClickUpdateByFilters: () -> Unit,
+    onClickRefreshTrackers: () -> Unit,
     onClickOpenRandomManga: () -> Unit,
     searchQuery: String?,
     onSearchQueryChange: (String?) -> Unit,
@@ -56,6 +57,7 @@ fun LibraryToolbar(
         onClickRefresh = onClickRefresh,
         onClickGlobalUpdate = onClickGlobalUpdate,
         onClickUpdateByFilters = onClickUpdateByFilters,
+        onClickRefreshTrackers = onClickRefreshTrackers,
         onClickOpenRandomManga = onClickOpenRandomManga,
         scrollBehavior = scrollBehavior,
     )
@@ -71,6 +73,7 @@ private fun LibraryRegularToolbar(
     onClickRefresh: () -> Unit,
     onClickGlobalUpdate: () -> Unit,
     onClickUpdateByFilters: () -> Unit,
+    onClickRefreshTrackers: () -> Unit,
     onClickOpenRandomManga: () -> Unit,
     scrollBehavior: TopAppBarScrollBehavior?,
 ) {
@@ -117,6 +120,11 @@ private fun LibraryRegularToolbar(
                     AppBar.OverflowAction(
                         title = stringResource(MR.strings.action_update_category),
                         onClick = onClickRefresh,
+                    ),
+                    // A3 (traspaso tramo 1): refresco de trackers por lotes, job propio del fork.
+                    AppBar.OverflowAction(
+                        title = stringResource(MR.strings.action_refresh_trackers),
+                        onClick = onClickRefreshTrackers,
                     ),
                     AppBar.OverflowAction(
                         title = stringResource(MR.strings.action_open_random_manga),

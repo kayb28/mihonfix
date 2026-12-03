@@ -127,6 +127,9 @@
     <string name="action_remove_bookmark">Unbookmark chapter</string>
     <string name="action_delete">Delete</string>
     <string name="action_update_library">Update library</string>
+    <string name="action_refresh_trackers">Refresh trackers</string>
+    <string name="trackers_refresh_progress_title">Refreshing trackers</string>
+    <string name="trackers_refresh_result">%1$d ok · %2$d failed · %3$d skipped (rate limit)</string>
     <string name="action_update_filtered">Update library by filters</string>
     <string name="action_enable_all">Enable all</string>
     <string name="action_disable_all">Disable all</string>

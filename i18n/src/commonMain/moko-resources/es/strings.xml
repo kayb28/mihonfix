@@ -60,6 +60,9 @@
     <string name="action_download">Descargar</string>
     <string name="action_delete">Borrar</string>
     <string name="action_update_library">Actualizar biblioteca</string>
+    <string name="action_refresh_trackers">Refrescar trackers</string>
+    <string name="trackers_refresh_progress_title">Refrescando trackers</string>
+    <string name="trackers_refresh_result">%1$d ok · %2$d fallidos · %3$d omitidos (rate limit)</string>
     <string name="action_update_filtered">Actualizar biblioteca según filtros</string>
     <string name="action_edit">Editar</string>
     <string name="action_add_category">Añadir categoría</string>

@@ -203,7 +203,6 @@ En un PC: `adb logcat | grep CoverRefreshPolicy` mientras se lanza una actualiza
 
 ---
 
-
 ## Regresiones del visor (tras el fix del Fallo F) — ronda del visor a 4 puntos (pendiente; enmienda v2)
 
 **Build:** la que incluya el merge del fix `fix/regresiones-visor-r1r2` (anunciada en su bloque 📲). **Encargo:** orden del usuario firmada 2026-12-02 UTC «regresiones visor R1/R2: fix + build» + enmienda v2 (re-chequeo del usuario: las líneas son ENTRE CAPÍTULOS). **Estado:** COMPLETADA — OK del usuario (2026-12-02, build `v0.21.3-fork.44`, merge del PR #48). La ronda del visor pasó a 4 puntos (absorbió la «Ronda 3 v3» de arriba).
@@ -226,6 +225,15 @@ En un PC: `adb logcat | grep CoverRefreshPolicy` mientras se lanza una actualiza
 - [ ] **3. Se actualiza solo**: leer otro manga (o navegar otra fuente), salir de la app y reabrirla → los atajos apuntan al nuevo destino sin reinstalar.
 - [ ] **4. Sin historial/fuente**: tras vaciar el historial (o con fuente desinstalada) el atajo correspondiente DESAPARECE del long-press (no queda un atajo muerto).
 - [ ] **5. Presupuesto del launcher (nota)**: el launcher limita los atajos totales (estáticos + dinámicos); si solo aparece «Seguir leyendo», anotarlo (es el presupuesto del sistema, no un fallo).
+
+## Refresco de trackers (A3 — por lotes con anti-ráfaga, PR sin merge)
+
+**Build:** la que incluya el merge de `feat/a3-refresco-trackers` (anunciada en su bloque 📲). **Encargo:** orden del usuario firmada 2026-12-02 UTC, PARTE B tramo 1 (A3). **Estado:** pendiente. Requiere ≥1 tracker logueado (MAL/AniList/Kitsu…).
+
+- [ ] **1. Disparo**: biblioteca → menú de overflow → «Refrescar trackers» → aparece la notificación de progreso (X / Y) y termina con el resultado «ok · fallos · omitidos».
+- [ ] **2. Con conexión**: tras terminar, los contadores de los trackers (web del tracker o pestaña de seguimiento del manga) reflejan el progreso leído en el fork.
+- [ ] **3. Sin conexión**: en modo avión, disparar → termina sin colgarse (fallos en el resultado; sin ráfaga: el backoff se ve en que NO hay avalancha de errores por tracker — los omitidos crecen tras agotar el presupuesto).
+- [ ] **4. Sin ráfagas**: con biblioteca con varios tracks en un mismo tracker, el refresco tarda (pacing entre lotes de 10 con pausa de 1 s) en vez de disparar todas las llamadas seguidas; sin bans/rate-limits visibles del tracker.
 
 **Notas:** ____
 
