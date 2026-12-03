@@ -225,6 +225,15 @@ En un PC: `adb logcat | grep CoverRefreshPolicy` mientras se lanza una actualiza
 
 **Notas:** el disparo es el gesto (cancela el ancla de restauración) con las páginas de arriba aún placeholder — el informe (`docs/INFORME_REGRESION_VISOR_R2B.md`) detalla las dos rutas de reentrada y la gravedad (el salto guardaba la posición mala).
 
+## S1 — cap. 373 de «Subiendo de Nivel 10.000 años» legible sin comprimir (ronda del visor punto V6; PR sin merge)
+
+**Build:** la que incluya el merge del fix `fix/fallo-s1-paginas-largas` (anunciada en su bloque 📲). **Encargo:** orden del usuario firmada 2026-12-04 UTC «S1: páginas largas comprimidas» + enmienda v3 + repro (JPEG 800×49740, archivo fuente INTACTO verificado; HQ/stock BIEN, solo EXPERIMENTAL comprime). **Estado:** PENDIENTE — el OK del usuario cierra la fila (uso diario / V6). V1–V4 (+V5 con R2b) siguen vigentes.
+
+- [ ] **6. S1 — la página larga legible, sin comprimir, en AMBOS modos del EXPERIMENTAL**: cap. 373, pág. 2 (JPEG 800×49740) — en paginado Y en continuo: fit-ancho con ventana y pan (la página descargada sirve de referencia de tamaños), JAMÁS la tira entera encajada en la ventana. Si sale comprimida: capturar `adb logcat | grep "page 2:"` — el fix deja los 3 valores (reales del archivo vs informadas por el decoder vs usadas por la colocación) en cada página grande y en cada divergencia.
+- [ ] **6b. Páginas normales bit a bit**: el resto del capítulo y un capítulo normal (páginas ~800×1200) sin cambios de conducta ni logs por página.
+
+**Notas:** el diagnóstico (mapeo de pipelines HQ/EXPERIMENTAL/stock con anclas) está en `docs/INFORME_S1_PAGINAS_LARGAS.md`; la divergencia exacta entre «el que funciona» y «el que falla» la decide el log en dispositivo — el fix la instala.
+
 ## Atajos de launcher (A1 — «Seguir leyendo» / «Última fuente», PR sin merge)
 
 **Build:** la que incluya el merge de `feat/a1-atajos-launcher` (anunciada en su bloque 📲). **Encargo:** orden del usuario firmada 2026-12-02 UTC, PARTE B tramo 1 (A1). **Estado:** pendiente.

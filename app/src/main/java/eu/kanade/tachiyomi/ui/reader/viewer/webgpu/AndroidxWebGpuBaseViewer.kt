@@ -63,6 +63,14 @@ private const val PRELOAD_AHEAD = 3
  *  preloaded; the same range the stock trackers use. */
 private const val NEXT_CHAPTER_PRELOAD_PAGES = 5
 
+/** S1: bytes read from a reopened page stream for the independent header parse — the SOF /
+ *  IHDR / VP8 chunks always live at the front, EXIF segments included. */
+private const val HEADER_PARSE_BYTES = 256 * 1024
+
+/** S1: a page whose largest dimension clears the WebGPU spec's texture ceiling is "big": its
+ *  decode gets a logcat line on success too, not only on divergence. */
+private const val BIG_PAGE_DIMENSION = 8192
+
 /**
  * Shared page lifecycle for the androidx.webgpu viewers (WebGPU migration phases 4-8): owning the
  * render surface and the GPU environment behind it, presenting the pages around the current one
@@ -677,49 +685,184 @@ abstract class AndroidxWebGpuBaseViewer(
         }
     }
 
-    /** Decodes [input] and uploads the first full frame's image into the page cache. */
+    /**
+     * Decodes [input] and uploads the first full frame's image into the page cache.
+     *
+     * S1 (orden 2026-12-04 + enmienda v3): every frame is checked against the decoder's own
+     * header parse before the placement trusts it. The HQ viewer hands the same decoder a
+     * full 800x49740 strip on the same device, so a tall page the decode reports SHORT is
+     * a degraded decode — and placing it as delivered is the Fallo F signature: the whole
+     * strip squeezed into the viewport. A frame that does not match the header (or an
+     * [ImageDecoder.OutOfMemoryException]: the frame does not fit the decoder's budget) is
+     * re-decoded with the decoder's native proportional subsampling ([ImageDecoder.decode]
+     * with sampleSize 2…32 — the HQ contract: legible at a lower resolution, never a
+     * squeezed aspect). Big pages and every divergence leave the three values in logcat:
+     * the file's real dimensions (independent header parse), the decoder-reported ones
+     * (header and decoded frame), and the ones the placement uses.
+     */
     private suspend fun decodeAndUpload(page: ReaderPage, input: InputStream) {
         input.use { stream ->
             val dec = ImageDecoder.open(stream)
             try {
-                var frame = dec.decodeNext()
-                while (frame.partial) {
-                    frame.use { }
-                    frame = dec.decodeNext()
-                }
-                frame.use { full ->
-                    val image = imageBackend.createFromImage(full.image, full.width, full.height)
-                    var rejected: AndroidxWebGpuSurfaceRenderer.PageImage? = null
-                    val stored = synchronized(gpuImages) {
-                        when {
-                            // Torn down, or the chapters swapped while this page decoded and it
-                            // is gone for good: reject the upload.
-                            destroyed || readingOrder[page] == null -> {
-                                rejected = image
-                                false
-                            }
-
-                            imageBackend.isDestroyed(image) -> false
-
-                            else -> {
-                                gpuImages[page] = image
-                                pageMachine.ready(page, presentation)
-                                pageFailureBreaker.onPageSuccess()
-                                true
-                            }
+                val realDimensions = readRealHeaderDimensions(page)
+                var sample = 0
+                while (true) {
+                    val frame = try {
+                        if (sample == 0) decodeFullFrame(dec) else dec.decode(sampleSize = sample)
+                    } catch (e: ImageDecoder.OutOfMemoryException) {
+                        val retry = FrameDecodeTrustPolicy.nextSample(sample) ?: throw e
+                        logDecodeDimensions(
+                            page,
+                            dec,
+                            realDimensions,
+                            null,
+                            LogPriority.WARN,
+                        ) { "decode ran out of memory; re-decoding sampled x$retry" }
+                        sample = retry
+                        continue
+                    }
+                    // The frame the placement will use, unless the trust loop replaces it.
+                    val expected = FrameDecodeTrustPolicy.expectedSampledSize(dec.width, dec.height, sample)
+                    val trusted = expected != null && FrameDecodeTrustPolicy.frameMatchesHeader(
+                        headerWidth = expected.width,
+                        headerHeight = expected.height,
+                        frameWidth = frame.width,
+                        frameHeight = frame.height,
+                    )
+                    if (trusted) {
+                        if (isBigPage(dec, realDimensions)) {
+                            logDecodeDimensions(
+                                page,
+                                dec,
+                                realDimensions,
+                                frame,
+                                LogPriority.INFO,
+                            ) { "big page decoded; placement uses the frame's dimensions" }
                         }
+                        frame.use { full -> storeDecoded(page, full) }
+                        return
                     }
-                    // destroy() drains through the WebGPU dispatcher: keep that blocking wait
-                    // off the gpuImages monitor, like trimCache does.
-                    rejected?.let(imageBackend::destroy)
-                    if (stored) {
-                        onPageStored(page)
-                        trimCache()
+                    val retry = FrameDecodeTrustPolicy.nextSample(sample)
+                    if (retry == null) {
+                        logDecodeDimensions(
+                            page,
+                            dec,
+                            realDimensions,
+                            frame,
+                            LogPriority.ERROR,
+                        ) { "frame does not match the header even sampled x$sample; accepting it as delivered" }
+                        frame.use { full -> storeDecoded(page, full) }
+                        return
                     }
+                    logDecodeDimensions(
+                        page,
+                        dec,
+                        realDimensions,
+                        frame,
+                        LogPriority.WARN,
+                    ) { "frame does not match the header; re-decoding sampled x$retry" }
+                    frame.use { }
+                    sample = retry
                 }
             } finally {
                 dec.close()
             }
+        }
+    }
+
+    /** The pre-S1 full-frame decode: consume progressive steps until the whole frame. */
+    private fun decodeFullFrame(dec: ImageDecoder): ImageDecoder.Frame {
+        var frame = dec.decodeNext()
+        while (frame.partial) {
+            frame.use { }
+            frame = dec.decodeNext()
+        }
+        return frame
+    }
+
+    /** Uploads the decoded frame and stores it as the page's image, exactly as before S1. */
+    private suspend fun storeDecoded(page: ReaderPage, full: ImageDecoder.Frame) {
+        val image = imageBackend.createFromImage(full.image, full.width, full.height)
+        var rejected: AndroidxWebGpuSurfaceRenderer.PageImage? = null
+        val stored = synchronized(gpuImages) {
+            when {
+                // Torn down, or the chapters swapped while this page decoded and it
+                // is gone for good: reject the upload.
+                destroyed || readingOrder[page] == null -> {
+                    rejected = image
+                    false
+                }
+
+                imageBackend.isDestroyed(image) -> false
+
+                else -> {
+                    gpuImages[page] = image
+                    pageMachine.ready(page, presentation)
+                    pageFailureBreaker.onPageSuccess()
+                    true
+                }
+            }
+        }
+        // destroy() drains through the WebGPU dispatcher: keep that blocking wait
+        // off the gpuImages monitor, like trimCache does.
+        rejected?.let(imageBackend::destroy)
+        if (stored) {
+            onPageStored(page)
+            trimCache()
+        }
+    }
+
+    /**
+     * S1: the file's own dimensions, parsed independently of the decoder — the "real" value
+     * of the three the log shows. The page's stream factory re-opens the file, so the
+     * decoder's own stream is not touched; a stream that will not open parses as null (the
+     * decode's own failure surfaces it right after).
+     */
+    private fun readRealHeaderDimensions(page: ReaderPage): ImageHeaderDimensionsPolicy.Dimensions? {
+        val bytes = ByteArray(HEADER_PARSE_BYTES)
+        val length = try {
+            val stream = page.stream?.invoke() ?: return null
+            stream.use {
+                var total = 0
+                while (total < bytes.size) {
+                    val read = it.read(bytes, total, bytes.size - total)
+                    if (read < 0) break
+                    total += read
+                }
+                total
+            }
+        } catch (_: Exception) {
+            return null
+        }
+        return ImageHeaderDimensionsPolicy.parse(bytes, length)
+    }
+
+    /** S1: a page big enough that its decode is worth a line in logcat on success too. */
+    private fun isBigPage(
+        dec: ImageDecoder,
+        real: ImageHeaderDimensionsPolicy.Dimensions?,
+    ): Boolean {
+        val realMax = maxOf(real?.width ?: 0, real?.height ?: 0)
+        return maxOf(dec.width, dec.height, realMax) > BIG_PAGE_DIMENSION
+    }
+
+    /**
+     * S1 (enmienda v3): the three values, one line — the file's real dimensions, the
+     * decoder-reported ones (header and decoded frame), and the frame the placement would
+     * use (null: the decode threw). The exact divergence IS the cause, visible in logcat.
+     */
+    private inline fun logDecodeDimensions(
+        page: ReaderPage,
+        dec: ImageDecoder,
+        real: ImageHeaderDimensionsPolicy.Dimensions?,
+        frame: ImageDecoder.Frame?,
+        priority: LogPriority,
+        note: () -> String,
+    ) {
+        logcat(priority) {
+            val realText = real?.let { "${it.width}x${it.height}" } ?: "unparsed"
+            val frameText = frame?.let { "${it.width}x${it.height}" } ?: "none"
+            "page ${page.number}: ${note()} — real $realText, decoder header ${dec.width}x${dec.height}, frame $frameText"
         }
     }
 
