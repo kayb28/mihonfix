@@ -227,12 +227,12 @@ En un PC: `adb logcat | grep CoverRefreshPolicy` mientras se lanza una actualiza
 
 ## S1 — cap. 373 de «Subiendo de Nivel 10.000 años» legible sin comprimir (ronda del visor punto V6; PR sin merge)
 
-**Build:** la que incluya el merge del fix `fix/fallo-s1-paginas-largas` (anunciada en su bloque 📲). **Encargo:** orden del usuario firmada 2026-12-04 UTC «S1: páginas largas comprimidas» + enmienda v3 + repro (JPEG 800×49740, archivo fuente INTACTO verificado; HQ/stock BIEN, solo EXPERIMENTAL comprime). **Estado:** PENDIENTE — el OK del usuario cierra la fila (uso diario / V6). V1–V4 (+V5 con R2b) siguen vigentes.
+**Build:** la que incluya el merge de `fix/fallo-s1-ciclo2` (PR #59, anunciada en su bloque 📲). El ciclo 1 (PR #58 → fork.48) quedó en la historia: re-reporte del usuario tras fork.48 (con las capturas de la repro original, tomadas antes del release) → ciclo 2. **Encargo:** orden del usuario firmada 2026-12-04 UTC «S1: páginas largas comprimidas» + enmienda v3 + repro (JPEG 800×49740, archivo fuente INTACTO verificado; HQ/stock BIEN, solo EXPERIMENTAL comprime); **ciclo 2:** orden 2026-12-04 «busca y aplica soluciones + toma en cuenta el trabajo del repo base de mihon» (upstream #3183 / PR #3190). **Estado:** PENDIENTE — el OK del usuario cierra la fila (uso diario / V6). V1–V4 (+V5 con R2b) siguen vigentes.
 
 - [ ] **6. S1 — la página larga legible, sin comprimir, en AMBOS modos del EXPERIMENTAL**: cap. 373, pág. 2 (JPEG 800×49740) — en paginado Y en continuo: fit-ancho con ventana y pan (la página descargada sirve de referencia de tamaños), JAMÁS la tira entera encajada en la ventana. Si sale comprimida: capturar `adb logcat | grep "page 2:"` — el fix deja los 3 valores (reales del archivo vs informadas por el decoder vs usadas por la colocación) en cada página grande y en cada divergencia.
 - [ ] **6b. Páginas normales bit a bit**: el resto del capítulo y un capítulo normal (páginas ~800×1200) sin cambios de conducta ni logs por página.
 
-**Notas:** el diagnóstico (mapeo de pipelines HQ/EXPERIMENTAL/stock con anclas) está en `docs/INFORME_S1_PAGINAS_LARGAS.md`; la divergencia exacta entre «el que funciona» y «el que falla» la decide el log en dispositivo — el fix la instala.
+**Notas:** el diagnóstico (mapeo de pipelines HQ/EXPERIMENTAL/stock con anclas) está en `docs/INFORME_S1_PAGINAS_LARGAS.md`; la divergencia exacta entre «el que funciona» y «el que falla» la decide el log en dispositivo — el fix la instala. Ciclo 2 (informe §4): la confianza ahora se mide contra la cabecera REAL del archivo y un frame NO proporcional JAMÁS se coloca (guarda de proporcionalidad + fallback BitmapFactory proporcional) — si aún comprimiera, el logcat de «page 2:» mostraría además la línea del fallback con sus valores.
 
 ## Atajos de launcher (A1 — «Seguir leyendo» / «Última fuente», PR sin merge)
 
