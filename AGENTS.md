@@ -88,6 +88,15 @@ _La fuente de la verdad para estado y CI es GitHub (convenciones en `docs/REGIST
   `core/common/src/test/…/FetchSessionProtocolTest.kt`; solo se perdió el script
   wrapper del sandbox, reconstruible pero redundante).
 
+- **Regla de policies (T-15.5, ADR-001, ejecutada el 2026-12-02):** toda DECISIÓN del
+  fork es una policy pura en `fork-core/` (Kotlin JVM, sin Android), testeable en JVM;
+  los ficheros de upstream solo llevan la línea de cableado. Migradas: LongStripFitPolicy
+  (`fork/core/reader/`), LibraryUpdateProgressPolicy (`fork/core/library/`), RetryErrorsPolicy
+  (`fork/core/library/errors/`) + el piloto DomainOverride (helper+rule,
+  `fork/core/network/`). Escaladas por su puerto (types del domain / PreferenceStore de
+  upstream): LibraryUpdateScope, MigrationGuardPolicy, DomainOverrideStore — alcance
+  propuesto en `docs/ADR-001-aislamiento-fork-core.md`.
+
 ## 3. Ramas
 
 ### Convención de higiene de ramas (T-15.4, 2026-11-29; herramienta `scripts/archive_branch.py`)
