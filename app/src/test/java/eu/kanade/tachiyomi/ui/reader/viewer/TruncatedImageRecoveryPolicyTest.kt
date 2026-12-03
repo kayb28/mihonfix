@@ -45,7 +45,7 @@ class TruncatedImageRecoveryPolicyTest {
     }
 
     @Test
-    fun `cancelaciones y OOM no se recuperan: otra descarga no los arregla`() {
+    fun `cancelaciones y OOM no se recuperan — otra descarga no los arregla`() {
         assertFalse(
             TruncatedImageRecoveryPolicy.shouldRecoverFromCache(
                 "kotlinx.coroutines.JobCancellationException",
@@ -61,7 +61,7 @@ class TruncatedImageRecoveryPolicyTest {
     }
 
     @Test
-    fun `otro fallo de decodificación también recupera: la señal es el archivo a medias`() {
+    fun `otro fallo de decodificación también recupera — la señal es el archivo a medias`() {
         assertTrue(
             TruncatedImageRecoveryPolicy.shouldRecoverFromCache(
                 "java.io.EOFException",
