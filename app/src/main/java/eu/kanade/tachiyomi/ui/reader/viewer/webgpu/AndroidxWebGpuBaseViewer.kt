@@ -911,7 +911,7 @@ abstract class AndroidxWebGpuBaseViewer(
             }
             logcat(LogPriority.WARN) {
                 "page ${page.number}: proportional fallback decode (BitmapFactory inSampleSize x$sample) — " +
-                    "real ${refWidth}x${refHeight}, placed ${bitmap.width}x${bitmap.height}"
+                    "real ${refWidth}x$refHeight, placed ${bitmap.width}x${bitmap.height}"
             }
             try {
                 storeImage(page, imageBackend.createFromBitmap(bitmap))
