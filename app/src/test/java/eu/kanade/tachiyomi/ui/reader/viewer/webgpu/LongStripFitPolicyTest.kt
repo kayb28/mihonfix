@@ -1,5 +1,6 @@
-package fork.core.reader
+package eu.kanade.tachiyomi.ui.reader.viewer.webgpu
 
+import fork.core.reader.LongStripFitPolicy
 import io.kotest.matchers.floats.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
