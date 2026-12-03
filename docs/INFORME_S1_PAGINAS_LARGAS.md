@@ -169,15 +169,18 @@ vigentes. El OK del usuario (uso diario / V6) cierra la fila.
   altísimos (22.000 px+) cargados como UN bitmap vía Coil exceden el máximo de textura OpenGL
   (≈8.192 px) y el hardware renderer descarta el draw en silencio → página NEGRA (su síntoma; el
   nuestro es achatado: otro renderer, la misma frontera imagen-enorme vs. límites del hardware).
-- **Su fix (PR #3190, ya en la base v0.21.3 del fork):** `ImageUtil.canUseHardwareBitmap(data)`
-  — un peek de las dimensiones REALES antes de decodificar — y cuando exceden los límites, la
-  página se enruta a SubsamplingScaleImageView (teselas de BitmapFactory) en vez del camino del
-  bitmap único. Principio: **medir las dimensiones reales antes de confiar, y apartar la página
+- **Su intento (PR #3190, CERRADO SIN MERGE por AntsyLich el 16-ago-2026 — NO está en la base
+  v0.21.3 del fork; hallazgo de la revisión del usuario 2026-12-04, atribución corregida):**
+  `ImageUtil.canUseHardwareBitmap(data)` — un peek de las dimensiones REALES antes de decodificar
+  — y cuando exceden los límites, la página se enrutaría a SubsamplingScaleImageView (teselas de
+  BitmapFactory) en vez del camino del bitmap único. La LECCIÓN que este fix aplica es del PR
+  (cerrado sin aterrizar): **medir las dimensiones reales antes de confiar, y apartar la página
   del camino que no puede sostenerla.**
 - Upstream tiene además «Split tall images» (ajuste de DESCARGAS: parte la tira en páginas al
   descargar; issues #3871/#4205/#556/#3117) — no aplica a la lectura online.
-- El STOCK de ESTE fork ya aplica el mismo principio con más radicalidad: el lector webtoon
-  decodifica la página como PILA DE STRIPS (`WebtoonStripImageView` + `decodeStrips`, presupuesto
+- Lo que protege al STOCK de ESTE fork es su PROPIO decoder de strips — ya en la base v0.21.3
+  (del upstream base), NO herencia del PR #3190, que nunca aterrizó: el lector webtoon decodifica
+  la página como PILA DE STRIPS (`WebtoonStripImageView` + `decodeStrips`, presupuesto
   MAX_PAGE_BYTES = 128MiB) — la página nunca existe como bitmap gigante único. Por eso STOCK
   pinta bien ESTA página en ESTE dispositivo.
 
@@ -195,8 +198,8 @@ vigentes. El OK del usuario (uso diario / V6) cierra la fila.
    re-decodifica con `inSampleSize` proporcional — arranque
    `firstSampleFittingBudget` (32Mi px ≈ 128MiB ARGB, la filosofía del MAX_PAGE_BYTES del STOCK;
    OutOfMemoryError dobla el sample, como el bucle nativo). Es la MISMA respuesta que el upstream
-   dio a esta clase (PR #3190: BitmapFactory) y el único motor a mano proporcional POR
-   CONSTRUCCIÓN e independiente del comportamiento runtime del decoder nativo. El OOM al techo
+   PROPUSO a esta clase (PR #3190, cerrado sin merge: BitmapFactory) y el único motor a mano
+   proporcional POR CONSTRUCCIÓN e independiente del comportamiento runtime del decoder nativo. El OOM al techo
    también cae al fallback antes de rendirse. Solo si el fallback también falla se mantiene la
    conducta de hoy (el frame entregado, o el error original).
 4. **Consecuencia estructural:** con la cabecera del decoder probada sana en este dispositivo

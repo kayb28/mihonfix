@@ -26,9 +26,10 @@ package eu.kanade.tachiyomi.ui.reader.viewer.webgpu
  * independent parse; without it, the decoder's), and past the sample ceiling only a frame
  * that kept the reference's aspect ([acceptsDeliveredFrame]) is accepted as delivered —
  * anything else is routed to a proportional BitmapFactory fallback decode
- * ([firstSampleFittingBudget] picks its starting sample), the same answer upstream mihon
- * gave this class of problem (mihon#3190: peek the real dimensions, decode the tall page
- * with BitmapFactory tiles instead of the path that cannot hold it).
+ * ([firstSampleFittingBudget] picks its starting sample), the answer upstream mihon's PR
+ * #3190 proposed for this class (closed unmerged — the lesson, not the base: peek the real
+ * dimensions, decode the tall page with BitmapFactory tiles instead of the path that
+ * cannot hold it).
  *
  * Pure JVM (same pattern as the Continuous* / GpuTilePlanPolicy family).
  */

@@ -710,8 +710,8 @@ abstract class AndroidxWebGpuBaseViewer(
      * a frame that kept the reference's aspect ([FrameDecodeTrustPolicy.acceptsDeliveredFrame])
      * is still accepted as delivered, but anything else — the Fallo F signature — is
      * NEVER placed: the page goes to [storeProportionalFallback], a BitmapFactory decode
-     * with a proportional inSampleSize (upstream mihon's own answer to this class of
-     * problem, PR #3190: route the tall page away from the path that cannot hold it).
+     * with a proportional inSampleSize (the lesson of upstream mihon's PR #3190, closed
+     * unmerged: route the tall page away from the path that cannot hold it).
      * Only if the fallback fails too does the delivered frame stand (never worse than
      * today). Normal pages (frame == file header) keep the exact same path, bit for bit.
      */
@@ -842,9 +842,9 @@ abstract class AndroidxWebGpuBaseViewer(
     }
 
     /**
-     * S1 ciclo 2: the page's last resort, and the same answer upstream mihon gave this
-     * class of problem (mihon#3190, tall webtoons exceeding the hardware's limits:
-     * decode the page with BitmapFactory instead of the path that cannot hold it) — a
+     * S1 ciclo 2: the page's last resort, and the answer upstream mihon's PR #3190
+     * proposed (closed unmerged) for tall webtoons exceeding the hardware's limits
+     * (decode the page with BitmapFactory instead of the path that cannot hold it) — a
      * [BitmapFactory] decode with a proportional inSampleSize, so the page can never
      * enter the placement with a destroyed aspect however the native decoder behaves at
      * runtime. The starting sample fits the policy's page budget (the stock strips path's
