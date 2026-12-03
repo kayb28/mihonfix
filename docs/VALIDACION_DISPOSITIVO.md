@@ -216,6 +216,15 @@ En un PC: `adb logcat | grep CoverRefreshPolicy` mientras se lanza una actualiza
 
 **Resultado global:** ☑ todo OK · Fecha de la prueba: 2026-12-02 · Build probada: `v0.21.3-fork.44` (sha256 terminación `…f803be`)
 
+## R2b — salto al primer desliz tras volver a la app (ronda del visor punto V5; PR sin merge)
+
+**Build:** la que incluya el merge del fix `fix/regresion-visor-r2b` (anunciada en su bloque 📲). **Encargo:** orden del usuario firmada 2026-12-02 UTC «R2b (variante de R2, disparador app-reentry)» + enmienda v2 (teoría del usuario + repro «solo ocurre una vez»). **Estado:** PENDIENTE — el OK del usuario cierra la fila (uso diario / ronda V5). V1–V4 siguen vigentes (no regresar).
+
+- [ ] **5. R2b — primer desliz tras volver a la app**: en EXPERIMENTAL continuo, dejar un capítulo a MITAD (tiras largas idealmente) → SALIR de la app (barrida de memoria ideal; también vale ir a inicio y volver) → volver a entrar y abrir el capítulo (abre en la página guardada, como hasta ahora) → **el PRIMER DESLIZ de pantalla NO salta a las primeras páginas**: se queda donde estaba, y las páginas de arriba van creciendo SIN mover lo que se lee.
+- [ ] **5b. La posición no se pierde**: tras varios deslices (arriba y abajo, durante la carga), salir del capítulo y reentrar → vuelve a la página guardada, no a la primera (el salto ya no reporta páginas tempranas).
+
+**Notas:** el disparo es el gesto (cancela el ancla de restauración) con las páginas de arriba aún placeholder — el informe (`docs/INFORME_REGRESION_VISOR_R2B.md`) detalla las dos rutas de reentrada y la gravedad (el salto guardaba la posición mala).
+
 ## Atajos de launcher (A1 — «Seguir leyendo» / «Última fuente», PR sin merge)
 
 **Build:** la que incluya el merge de `feat/a1-atajos-launcher` (anunciada en su bloque 📲). **Encargo:** orden del usuario firmada 2026-12-02 UTC, PARTE B tramo 1 (A1). **Estado:** pendiente.

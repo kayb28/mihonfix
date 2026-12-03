@@ -2005,3 +2005,17 @@ Nota de operación: la lista REST `/actions/runs` tardó ~40 min en indexar las 
 
 **Estado:** oleada COMPLETA y verificada (PRs #52/#53/#55/#56 merged). Pendiente del usuario: USO DIARIO con `v0.21.3-fork.46` — las filas abiertas (D, G, T-15.5 restante con su alcance propuesto, T-15.9, portadas, A1/A3/A4, reparador, Fallo F) se cierran con su veredicto («sin quejas» o el reporte); la checklist de rotación del token queda en su mano. 📲 **Release `v0.21.3-fork.46`** (bloque completo en la entrega de este encargo).
 
+## 2026-12-03 (ORDEN DEL USUARIO firmada 2026-12-02 UTC — R2b: salto al primer desliz tras volver a la app — fix en rama SIN MERGE)
+
+**R2b (variante de R2, disparador app-reentry) + enmienda v2.** Diagnóstico con anclas (informe `docs/INFORME_REGRESION_VISOR_R2B.md`): la hipótesis del usuario CONFIRMADA — el gesto cancela el ancla de restauración por la fuerza (`ScrollableState`, `AndroidxWebGpuContinuousViewer.kt:115-121`) y, con el ancla liberada, cada `onPageStored` de las páginas de ARRIBA (placeholder 0.7 → aspecto real 60+ de tira) relayouta bajo un `scrollPos` huérfano: el crecimiento en cadena empuja el viewport a páginas tempranas. Gravedad: el salto GUARDA la posición mala (`onPageSelected` → `updateChapterProgress`). «Solo una vez»: el `ChapterCache` en disco hace la 2.ª decodificación rápida (los aspects son un mapa en memoria por viewer). El paginado no está afectado.
+
+**Qué se hizo** (rama `fix/regresion-visor-r2b`, 6 commits uno por cambio): informe del diagnóstico · **FIX A** `ContinuousLoadingAnchorPolicy` (pura + 6 tests) + wiring en `relayout()` (campo `heights` + rama `else`: mientras quede CUALQUIER placeholder, la página bajo el CENTRO del viewport conserva su fracción intra-página; sin placeholders, scroll libre bit a bit) · **FIX B** `ContinuousLoadOrderPolicy` (pura + 5 tests) + wiring en `HttpPageLoader.loadByRollingChunked` (down-first estricto `[ref, +1…última, −1…0]`, contrato del visor antiguo). REGLA DURA intacta: fit-ancho+ventana (F), gap (V1), R2 de entrada (V2), hardening R1 (V3/V4) con sus tests. Serie roja: `evidence/r2b-red` (policies en forma baseline + los mismos tests → fallan).
+
+| Hora (UTC) | Rama | Commit | Resultado | Contenido |
+|---|---|---|---|---|
+| (5 commits) | `fix/regresion-visor-r2b` | `751c94bb3`…`778254b0e` | compilación, ktlint y tests los valida la CI de la rama (sandbox solo JRE) | Informe + FIX A (policy + wiring) + FIX B (policy + wiring) |
+| (este commit) | `fix/regresion-visor-r2b` | — | docs — checker SIN ERRORES | Fila R2b nueva (misma familia que R2) + marcador `open-issues: 11 → 12` en el MISMO commit + punto V5 (y 5b) de la ronda del visor + esta entrada + CHAT_EQUIPO |
+
+**Estado:** fix COMPLETO en rama; **PR sin merge hasta orden** (la fila y su cierre quedan a uso diario / ronda V5). Al mergear: bump + release §6.5a + CHANGELOG Regla 5 + 📲 BUILD PARA INSTALAR.
+
+**Serie roja demostrada (2026-12-03 16:38 UTC, run 47150885834):** la rama `evidence/r2b-red` (policies en forma BASELINE + los MISMOS tests del fix) falla en «Unit tests» con 399 completados y 4 fallidos — `ContinuousLoadingAnchorPolicyTest`: «el crecimiento en cadena de las de arriba no mueve la página leída» y «la propia página del centro crece y conserva su fracción intra-página»; `ContinuousLoadOrderPolicyTest`: «down-first estricto desde la referencia» y «referencia fuera de rango se clampa». La rama del fix corre los mismos tests en verde (Build & Test + Spotless success).
