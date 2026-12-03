@@ -92,6 +92,7 @@ import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import eu.kanade.tachiyomi.ui.more.NewUpdateScreen
 import eu.kanade.tachiyomi.ui.more.OnboardingScreen
 import eu.kanade.tachiyomi.ui.setting.SettingsScreen
+import eu.kanade.tachiyomi.util.manga.MangaShortcutManager
 import eu.kanade.tachiyomi.util.system.dpToPx
 import eu.kanade.tachiyomi.util.system.isBenchmarkBuildType
 import eu.kanade.tachiyomi.util.system.isNavigationBarNeedsScrim
@@ -99,6 +100,7 @@ import eu.kanade.tachiyomi.util.system.updaterEnabled
 import eu.kanade.tachiyomi.util.view.setComposeContent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -151,6 +153,10 @@ class MainActivity : BaseActivity() {
 
     @Inject private lateinit var databaseRepository: DatabaseRepository
 
+    @Inject private lateinit var mangaShortcutManager: MangaShortcutManager
+
+    private var shortcutsJob: Job? = null
+
     private val isAppMigrating = MutableStateFlow(Migrator.isRunning)
 
     @Inject private lateinit var getIncognitoState: GetIncognitoState
@@ -164,6 +170,17 @@ class MainActivity : BaseActivity() {
 
     init {
         registerSecureActivity(this)
+    }
+
+    // Mínimo upstream documentado (estilo ADR-001) para los atajos dinámicos de A1:
+    // onStart cubre arranque, vuelta del lector (el historial cambió) y vuelta de
+    // background, sin tocar LibraryUpdateWorker (el J2K disparaba desde su update job).
+    override fun onStart() {
+        super.onStart()
+        shortcutsJob?.cancel()
+        shortcutsJob = lifecycleScope.launch(Dispatchers.IO) {
+            mangaShortcutManager.updateShortcuts(this@MainActivity)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -617,6 +634,13 @@ class MainActivity : BaseActivity() {
             Constants.SHORTCUT_UPDATE_ERRORS -> {
                 navigator.popUntilRoot()
                 navigator.push(mihon.feature.library.errors.UpdateErrorsScreen())
+                null
+            }
+            MangaShortcutManager.ACTION_OPEN_LAST_SOURCE -> {
+                val sourceId = intent.extras?.getLong(MangaShortcutManager.EXTRA_SOURCE_ID)
+                    ?: return false
+                navigator.popUntilRoot()
+                navigator.push(BrowseSourceScreen(sourceId, null))
                 null
             }
             Intent.ACTION_APPLICATION_PREFERENCES -> {

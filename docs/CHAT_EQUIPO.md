@@ -159,3 +159,8 @@ Necesito: nada — `evidence/r1r2-red` intacta (nunca se mergea) y sin force-pus
 Hecho: filas del gap (síntoma), R2 y R1 (hardening) CERRADAS en `docs/PROBLEMAS.md` con el OK de dispositivo del usuario sobre `v0.21.3-fork.44` (ronda del visor V1–V4 marcada COMPLETADA en `docs/VALIDACION_DISPOSITIVO.md`; marcador `open-issues: 13 → 10` en el MISMO commit; checker SIN ERRORES) + decisión registrada: «Propuesta de reconstrucción modular/políglota (Rust): SUSPENDIDA» — documento archivado, sin ejecución (PARTE B de la orden).
 Falta: (nada de esta parte) — el traspaso tramo 1 (A1+A3+A4) corre aparte en esta misma orden: 3 ramas/PRs por feature, SIN MERGE por diseño hasta orden del usuario.
 Necesito: nada — sin build nueva (la vigente sigue siendo `v0.21.3-fork.44`). 📲 Ninguna.
+
+[GLM | 2026-12-02 21:06 UTC | ORDEN 2026-12-02 traspaso tramo 1 — A1: atajos de launcher]
+Hecho: rama `feat/a1-atajos-launcher` (PR #49, 3 commits uno por cambio + docs) — `ShortcutDestinationsPolicy` (pura + 9 tests, portado de J2K @ b83defe42b2, Apache-2.0, adaptada: presupuesto con estáticos = hueco libre) + `MangaShortcutManager` («Seguir leyendo» por enrutado existente SHORTCUT_MANGA; «Última fuente» con acción propia; iconos de recurso sin Coil) + disparo en `MainActivity.onStart` + enrutado mínimo documentado (estilo ADR-001). spotless local VERDE, checker SIN ERRORES, fila PROBLEMAS + `open-issues: 11` en el MISMO commit; PR SIN MERGE (por orden).
+Falta: CI verde en la rama (compilación + tests JVM — sin SDK local en el sandbox, nota en REGISTRO) y, cuando toque build, la ronda «Atajos de launcher» del usuario; merge solo con orden expresa.
+Necesito: nada — A3 y A4 del tramo 1 siguen en marcha en ramas propias. 📲 Ninguna (PR sin merge).

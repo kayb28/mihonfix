@@ -216,3 +216,17 @@ En un PC: `adb logcat | grep CoverRefreshPolicy` mientras se lanza una actualiza
 **Notas:** V4 sin observaciones — el usuario no reportó líneas en fronteras ni dentro de los capítulos; la condición de visibilidad documentada en el informe queda como teoría (no se necesitan más datos).
 
 **Resultado global:** ☑ todo OK · Fecha de la prueba: 2026-12-02 · Build probada: `v0.21.3-fork.44` (sha256 terminación `…f803be`)
+
+## Atajos de launcher (A1 — «Seguir leyendo» / «Última fuente», PR sin merge)
+
+**Build:** la que incluya el merge de `feat/a1-atajos-launcher` (anunciada en su bloque 📲). **Encargo:** orden del usuario firmada 2026-12-02 UTC, PARTE B tramo 1 (A1). **Estado:** pendiente.
+
+- [ ] **1. «Seguir leyendo»**: long-press del icono de la app → el atajo «Seguir leyendo» abre los DETALLES del último manga leído (con su título en el label largo).
+- [ ] **2. «Última fuente»**: navegar un catálogo de una fuente (p. ej. MHScans), salir, long-press del icono → el atajo «Última fuente» abre el CATÁLOGO de ESA fuente (no la pestaña genérica).
+- [ ] **3. Se actualiza solo**: leer otro manga (o navegar otra fuente), salir de la app y reabrirla → los atajos apuntan al nuevo destino sin reinstalar.
+- [ ] **4. Sin historial/fuente**: tras vaciar el historial (o con fuente desinstalada) el atajo correspondiente DESAPARECE del long-press (no queda un atajo muerto).
+- [ ] **5. Presupuesto del launcher (nota)**: el launcher limita los atajos totales (estáticos + dinámicos); si solo aparece «Seguir leyendo», anotarlo (es el presupuesto del sistema, no un fallo).
+
+**Notas:** ____
+
+**Resultado global:** ☐ todo OK · ☐ hay fallos (listar números de punto) · Fecha de la prueba: ______ · Build probada: sha256 terminación `…`
