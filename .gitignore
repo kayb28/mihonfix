@@ -15,3 +15,7 @@ local.properties
 
 # macOS specific files
 .DS_Store
+
+# bytecode del checker (T-15.5/checker: nunca al repo)
+__pycache__/
+*.pyc
