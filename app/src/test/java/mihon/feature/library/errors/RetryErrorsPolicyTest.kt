@@ -1,5 +1,6 @@
-package fork.core.library.errors
+package mihon.feature.library.errors
 
+import fork.core.library.errors.RetryErrorsPolicy
 import eu.kanade.tachiyomi.data.library.UpdateError
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldHaveSize
