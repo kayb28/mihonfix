@@ -57,7 +57,15 @@ HISTORICAL_DOCS = ["docs/REGISTRO.md", "CHANGELOG.md", "docs/TRASPASO.md"]
 
 MARKER_RE = re.compile(r"<!--\s*build-state:\s*(?P<body>[^>]*?)\s*-->")
 OPEN_ISSUES_MARKER_RE = re.compile(r"<!--\s*open-issues:\s*(?P<n>\d+)\s*-->")
-CLAIM_RE = re.compile(r"versionCode\D{0,30}?(\d+)")
+# Regla 2 (endurecida, tablero §4 del 2026-12-02): una afirmación de versionCode es un
+# número PEGADO a la palabra (≤10 no-palabra, opcionalmente «hoy»/«actual» con su
+# puntuación) y CORTO (1-3 dígitos, sin carácter de palabra justo detrás). El viejo
+# `versionCode\D{0,30}?(\d+)` saltaba letras y capturaba dígitos de tokens vecinos
+# (el «sha256» de AGENTS.md:196 se leyó como «versionCode 256»): con \W las letras de
+# «sha256», «run», «del build b8a989b09» o «el commit 214866d» ya no se pueden saltar,
+# y (\d{1,3})(?!\w) veta números que son parte de un token más largo (fechas
+# 20261203, tamaños, run ids de Actions). Fixture rojo→verde: scripts/tests/
+CLAIM_RE = re.compile(r"versionCode\W{0,10}?(?:(?:hoy|actual)\W{0,4})?(\d{1,3})(?!\w)")
 HISTORICAL_CONTEXT_RE = re.compile(r"(de\s+\d+\s+a\s+\d+|\d+\s*(?:→|->)\s*\d+|versionCode\s*=)")
 SHA_LINE_RE = re.compile(r"(?i)\b(main|punta|tip)\b")
 # sha de git candidato: hex de 7-40 que contenga AL MENOS UNA letra a-f. Los tokens
