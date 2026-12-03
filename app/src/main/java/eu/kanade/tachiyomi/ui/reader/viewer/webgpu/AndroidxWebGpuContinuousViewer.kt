@@ -165,6 +165,10 @@ class AndroidxWebGpuContinuousViewer(
     @Volatile
     private var offsets: List<Float> = emptyList()
 
+    /** Page heights of the last [relayout] (surface px) - the loading anchor's old layout. */
+    @Volatile
+    private var heights: List<Float> = emptyList()
+
     @Volatile
     private var totalHeight = 0f
 
@@ -452,14 +456,22 @@ class AndroidxWebGpuContinuousViewer(
         var y = 0f
         var lastChapter: ReaderChapter? = null
         val newOffsets = ArrayList<Float>(pages.size)
+        val newHeights = ArrayList<Float>(pages.size)
         pages.forEach { page ->
             if (lastChapter != null && page.chapter !== lastChapter) y += gap
             newOffsets.add(y)
-            y += pageWidth / (aspects[page] ?: DEFAULT_PAGE_ASPECT).coerceAtLeast(0.05f)
+            val pageHeight = pageWidth / (aspects[page] ?: DEFAULT_PAGE_ASPECT).coerceAtLeast(0.05f)
+            newHeights.add(pageHeight)
+            y += pageHeight
             lastChapter = page.chapter
         }
+        // R2b FIX A (orden 2026-12-02): the layout this caller rendered last, so the loading
+        // anchor can measure where the viewport's center was before this growth.
+        val oldOffsets = offsets
+        val oldHeights = heights
         layoutPages = pages
         offsets = newOffsets
+        heights = newHeights
         totalHeight = y
         layoutVersion++
         // Keep the viewport glued to a pending restore target: each relayout moves the strip
@@ -474,6 +486,25 @@ class AndroidxWebGpuContinuousViewer(
             } else {
                 anchorPending = null
             }
+        } else if (pages.isNotEmpty()) {
+            // R2b FIX A: the restore anchor only covers the ENTRY. After the first swipe
+            // cancels it (ScrollableState) or the policy releases it once the anchor page's
+            // own aspect arrived, the pages ABOVE can still be placeholder-shaped: every
+            // later onPageStored grew the strip under an orphan scrollPos and the viewport
+            // fell to the early pages on the first swipe after an app re-entry. While
+            // anything is still placeholder-shaped, every relayout holds the page under the
+            // viewport's CENTER with its intra-page fraction; fully loaded, the scroll
+            // stays free (bit-for-bit with the pre-existing behavior).
+            ContinuousLoadingAnchorPolicy.reanchorScroll(
+                oldOffsets = oldOffsets,
+                oldHeights = oldHeights,
+                newOffsets = newOffsets,
+                newHeights = newHeights,
+                scrollPos = scrollPos,
+                viewportHeight = (viewportSize.height.takeIf { it > 0 }
+                    ?: imageBackend.surfaceHeightPx).coerceAtLeast(0).toFloat(),
+                placeholdersPending = pages.any { aspects[it] == null },
+            )?.let { scrollPos = it.coerceIn(0f, maxScrollPx()) }
         }
     }
 
