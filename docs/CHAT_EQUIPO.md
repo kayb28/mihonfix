@@ -199,3 +199,8 @@ Hecho: (§3) Fallo G verificado íntegro en main con anclas — nada que restaur
 Falta: nada del agente — merges de la oleada y uso diario del usuario.
 
 Necesito: nada.
+
+[GLM | 2026-12-03 02:35 UTC | ORDEN 2026-12-02 — TABLERO completo: oleada merged + release fork.46]
+Hecho: UNA SOLA push (4 merge-commits + bump 45→46 con marcadores en el mismo commit, Regla 1; checker SIN ERRORES, open-issues 13→11: Regla 2 y dispatch cerradas) → doble verde en main («Build & Test» 47018645094 + «Build APK» 47018645158, Determinism IDENTICAL) → release v0.21.3-fork.46 (APK `MihonFix-0.21.3-build-46fecb0-20261203-0218-arm64.apk`, sha256 `f50ceacf…fce93c9d`, cert ESTABLE — instala encima). PRs #52/#53/#55/#56 merged; #54 cerrada en favor de la #56 (rama mal basada + .pyc).
+Falta: nada del agente — el usuario usa la build a DIARIO: filas (D, G, T-15.5 restante, T-15.9, portadas, A1/A3/A4, reparador, Fallo F) se cierran con su veredicto.
+Necesito: nada — rotación del token en su mano (checklist en la entrada §5 del REGISTRO). 📲 Release v0.21.3-fork.46 (bloque completo en la entrega).

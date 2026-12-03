@@ -1,5 +1,16 @@
 # Changelog
 
+## [Mihon Fix — TABLERO 2026-12-02: Fallo D degradación limpia + T-15.5 policies a fork-core + checker Regla 2 endurecido + Fallo G verificado + casa pre-corrective borrada] - 2026-12-02
+
+> Orden del usuario 2026-12-02 «tablero completo (inventario 1→5) + cierre por uso diario». Cuatro PRs mergeadas con merge-commit (commits conservados) en un ÚNICO push con bump; las filas se cierran por USO DIARIO del usuario. Detalle por merge, resolución de conflictos, fix-ups de compilación, runs y bloque 📲: tramos «TABLERO §2/§4/§5» de `docs/REGISTRO.md`.
+
+- **Fallo D — DecodeException Truncated WebP en STOCK/HQ** (PR #52): el bug está en la frontera del caller — un archivo a medias queda en el caché y cada reapertura falla igual; ahora el visor descarta el caché y re-descarga UNA vez (TruncatedImageRecoveryPolicy, pura + 5 tests) y si persiste, degradación limpia al Error normal con Retry, sin crash.
+- **T-15.5 fase 2 — policies a `fork-core`** (PR #53): 3 policies JVM-puras migradas con tests verbatim (LongStripFitPolicy, LibraryUpdateProgressPolicy, RetryErrorsPolicy; los tests de consumo quedan en app); regla de policies recogida en AGENTS.md §2. Escaladas con alcance propuesto (LibraryUpdateScope, MigrationGuardPolicy, DomainOverrideStore: puerto de tipos del domain / PreferenceStore) para orden aparte.
+- **Checker Regla 2 endurecido** (PR #56): CLAIM_RE pegado y corto (`versionCode\W{0,10}?(?:(?:hoy|actual)\W{0,4})?(\d{1,3})(?!\w)`) — sha256/run ids/fechas ya no se leen como claims — con fixture rojo→verde (10 tests en `scripts/tests/`). Fila CERRADA.
+- **Fallo G — «Editar dominio»** (PR #55): verificado ÍNTEGRO en main con anclas (G1 en los detalles de la extensión + G2 en la pestaña Fuentes + D6 long-press); nada que restaurar; fila abierta a uso diario. Fila del dispatch de determinismo CERRADA por decisión de auditoría (el job corre en cada push con código a main).
+- **Casa** (PR #55): borrado con registro del pack pre-corrective (espejo kayb28/mihonfix-backup-precorrective por API, GET 404 confirmado · tag pre-corrective-20261130 remoto+local · bundle local de 79,8 MB) + checklist de rotación del token (la rotación la hace el usuario). Nota Manga Crab: `SourceUpdateStat.failures` cuenta títulos fallidos, no intentos.
+- Bump `versionCode` 45→46 + marcadores `build-state` en el mismo commit del push único (Regla 1). Release `v0.21.3-fork.46` (siguiente libre: la fork.45 la publicó el tramo 1) — 1 push = 1 release (§6.5a). Determinism en main: IDENTICAL. Se instala ENCIMA de fork.45 (firma ESTABLE). El marcador pasa a 11 (Regla 2 y dispatch cerradas; D, G, T-15.5 restante y compañía quedan a uso diario).
+
 ## [Mihon Fix — TRASPASO tramo 1: A1 atajos de launcher · A3 refresco de trackers por lotes · A4 barra del lector configurable (+ docs de exploración)] - 2026-12-02
 
 > Orden del usuario 2026-12-02 «merge integrado traspaso tramo 1 (#47 + #49 + #50 + #51) + release», sobre la orden «traspaso de funciones, tramo 1» (menú §3 de `INFORME_EXPLORACION_FORKS`). Cuatro PRs mergeadas SECUENCIALMENTE con merge-commit (commits conservados), en un ÚNICO push con el bump. Detalle por merge-commit, resolución de conflictos de append, runs y bloque 📲: tramos «MERGE PR #47/#49/#50/#51» de `docs/REGISTRO.md`.
