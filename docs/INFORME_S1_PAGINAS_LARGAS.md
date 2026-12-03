@@ -127,3 +127,96 @@ Punto **V6**: cap. 373 de «Subiendo de Nivel 10.000 años» legible SIN comprim
 EXPERIMENTAL (paginado y continuo), fit-ancho con ventana y pan — la página descargada
 (archivo fuente INTACTO verificado por el usuario) sirve de referencia de tamaños. V1–V5 siguen
 vigentes. El OK del usuario (uso diario / V6) cierra la fila.
+
+## 4. Ciclo 2 (orden 2026-12-04 «busca y aplica soluciones + toma en cuenta el repo base de mihon»)
+
+### 4.0 Re-reporte del usuario (sin interpretar)
+
+- «El problema de las páginas largas sigue en la versión más reciente. Está vez te pediré a ti
+  directamente que busques y apliques soluciones; también te pediré que tomes en cuenta el trabajo
+  del repo base de mihon — si este problema también les pasa a ellos y cómo o si lo solucionaron.»
+- Dos capturas (18:26:20 y 18:26:39, hora del dispositivo): la pág. **2/5** (la tira) con sus
+  cuatro viñetas y márgenes visibles EN UNA SOLA pantalla, caras y globos achatados
+  horizontalmente (la firma del Fallo F); la pág. **1/5** con proporciones normales.
+- Nota honesta de cronología: las capturas se tomaron a las 18:26 hora del dispositivo; el sello
+  local del usuario va ADELANTADO a UTC (sus órdenes de ejecuciones del 2026-12-03 UTC van
+  firmadas «2026-12-04 UTC»), y fork.48 — la PRIMERA build con el fix del ciclo 1 — se publicó a
+  las 19:53 UTC: las capturas son de ANTES de ese release (repro original, subidas con el
+  re-reporte a las 21:27 UTC). El re-reporte se toma como válido; el log del observatorio
+  (`adb logcat | grep "page 2:"`) sigue sin llegar — sigue siendo el dato que decidiría la causa
+  nativa runtime.
+
+### 4.1 Auditoría del wiring del ciclo 1 (lo que fork.48 realmente embarca)
+
+- **La brecha:** el bucle de confianza del ciclo 1 contrasta el frame contra la cabecera del
+  PROPIO decoder (`expectedSampledSize(dec.width, dec.height, sample)`, wiring del commit
+  `bb9690c9d`), mientras el diseño de este informe (§2.1) y el contrato documentado de la policy
+  («the ground truth the trust check is measured against», `ImageHeaderDimensionsPolicy.kt:7-9`)
+  dicen la cabecera del ARCHIVO. El parse independiente solo llegaba al LOG, nunca a la decisión.
+- **Dos escapatorias que aún podían colocar un frame achatado:** (a) un decoder que capa su
+  propia cabecera a `open()` entrega un frame que CASA con esa cabecera capada → «confiable» →
+  colocado; (b) el techo de muestreo («accepting it as delivered») aceptaba CUALQUIER frame,
+  proporcional o no. La captura 2/5 del re-reporte es exactamente ese resultado.
+- El contrato público de la librería (ca.mpreg:imagedecoder:18, fuentes de Maven Central
+  inspeccionadas para este ciclo) dice que `decode(region=null, sampleSize=N)` devuelve
+  exactamente ceil(w/N)×ceil(h/N) — proporcional por contrato — y `decodeNext()` el frame
+  completo. Todo camino que honra el contrato termina proporcional: el síntoma exige un frame
+  que VIOLA el contrato, y las escapatorias (a)/(b) eran por donde pasaba.
+
+### 4.2 Upstream (lo que pidió el usuario): ¿les pasa? ¿cómo lo solucionaron?
+
+- **SÍ les pasa (la clase del problema): mihon #3183 «Black space instead of image»** — webtoons
+  altísimos (22.000 px+) cargados como UN bitmap vía Coil exceden el máximo de textura OpenGL
+  (≈8.192 px) y el hardware renderer descarta el draw en silencio → página NEGRA (su síntoma; el
+  nuestro es achatado: otro renderer, la misma frontera imagen-enorme vs. límites del hardware).
+- **Su fix (PR #3190, ya en la base v0.21.3 del fork):** `ImageUtil.canUseHardwareBitmap(data)`
+  — un peek de las dimensiones REALES antes de decodificar — y cuando exceden los límites, la
+  página se enruta a SubsamplingScaleImageView (teselas de BitmapFactory) en vez del camino del
+  bitmap único. Principio: **medir las dimensiones reales antes de confiar, y apartar la página
+  del camino que no puede sostenerla.**
+- Upstream tiene además «Split tall images» (ajuste de DESCARGAS: parte la tira en páginas al
+  descargar; issues #3871/#4205/#556/#3117) — no aplica a la lectura online.
+- El STOCK de ESTE fork ya aplica el mismo principio con más radicalidad: el lector webtoon
+  decodifica la página como PILA DE STRIPS (`WebtoonStripImageView` + `decodeStrips`, presupuesto
+  MAX_PAGE_BYTES = 128MiB) — la página nunca existe como bitmap gigante único. Por eso STOCK
+  pinta bien ESTA página en ESTE dispositivo.
+
+### 4.3 Fix del ciclo 2 (rama `fix/fallo-s1-ciclo2`, un cambio por commit)
+
+1. **La referencia de la confianza es la cabecera REAL del archivo** (el parse independiente,
+   giro EXIF permitido); cabeceras que el parser no lee (AVIF/HEIF/JXL/JP2…) conservan la del
+   decoder, como en ciclo 1. Cierra la escapatoria 4.1(a): un frame capado ya no casa con la
+   referencia.
+2. **Guarda de proporcionalidad en el techo** (`FrameDecodeTrustPolicy.acceptsDeliveredFrame`,
+   tolerancia 1.25× con giro EXIF): un frame que conservó el aspecto se acepta como entregado
+   (jamás peor que hoy); uno que NO lo conservó (la firma del Fallo F: ~28× desviado) JAMÁS se
+   coloca.
+3. **Fallback proporcional BitmapFactory** (`storeProportionalFallback`): la página se
+   re-decodifica con `inSampleSize` proporcional — arranque
+   `firstSampleFittingBudget` (32Mi px ≈ 128MiB ARGB, la filosofía del MAX_PAGE_BYTES del STOCK;
+   OutOfMemoryError dobla el sample, como el bucle nativo). Es la MISMA respuesta que el upstream
+   dio a esta clase (PR #3190: BitmapFactory) y el único motor a mano proporcional POR
+   CONSTRUCCIÓN e independiente del comportamiento runtime del decoder nativo. El OOM al techo
+   también cae al fallback antes de rendirse. Solo si el fallback también falla se mantiene la
+   conducta de hoy (el frame entregado, o el error original).
+4. **Consecuencia estructural:** con la cabecera del decoder probada sana en este dispositivo
+   (el STOCK la usa y pinta bien), TODOS los caminos terminan proporcional: frame completo
+   confiable · muestreado confiable · proporcional al techo aceptado · NO proporcional →
+   BitmapFactory. Una página achatada en el EXPERIMENTAL queda estructuralmente imposible, sea
+   cual sea el comportamiento runtime del decoder nativo.
+5. **REGLA DURA:** páginas normales bit a bit (frame == cabecera del archivo → el MISMO camino
+   del ciclo 1, sin logs nuevos); F (fit-ancho+ventana), gap (V1), R2 (V2), hardening R1 (V3/V4)
+   y las policies de R2b intactas con sus tests. Serie roja `evidence/s1-ciclo2-red`: las dos
+   decisiones nuevas en forma baseline (aceptar-siempre / presupuesto siempre 1 = conducta
+   fork.48) + los MISMOS tests → fallan.
+6. **Límite documentado del fallback:** BitmapFactory no aplica el giro EXIF (el camino nativo
+   sí cuando está sano — el mismo trade-off que asumió el upstream en su ruta SSIV, que tampoco
+   gira). El observatorio intacto: divergencias y fallback dejan los 3 valores en logcat.
+
+### 4.4 Qué NO afirma este ciclo
+
+Sin el log del dispositivo, la causa nativa runtime sigue [I] (¿decoder que capa su cabecera a
+`open()`? ¿`decodeNext` que degrada en esta ventana de memoria?): este fix elimina TODAS las
+vías por las que ese comportamiento desconocido podía acabar en página achatada — cualquiera de
+ellas termina ahora en la guarda o en el fallback. `adb logcat | grep "page 2:"` sobre la build
+que incluya este merge sigue siendo el instrumento que decide la causa raíz nativa (ronda V6).
