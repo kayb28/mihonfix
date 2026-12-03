@@ -1,4 +1,4 @@
-package eu.kanade.tachiyomi.data.library
+package fork.core.library
 
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
