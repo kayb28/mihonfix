@@ -106,6 +106,7 @@
     <string name="pref_fullscreen">Pantalla completa</string>
     <string name="pref_page_transitions">Transiciones de página animadas</string>
     <string name="pref_show_page_number">Mostrar el número de página</string>
+    <string name="pref_reader_bottom_actions">Botones de la barra inferior del lector</string>
     <string name="pref_custom_brightness">Utilizar brillo personalizado</string>
     <string name="pref_keep_screen_on">Mantener la pantalla encendida</string>
     <string name="pref_reader_navigation">Navegación</string>

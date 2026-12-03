@@ -6,6 +6,7 @@ import dev.icerock.moko.resources.StringResource
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import eu.kanade.presentation.reader.appbars.ReaderBottomAction
 import eu.kanade.tachiyomi.ui.reader.viewer.webgpu.WebGpuShader
 import eu.kanade.tachiyomi.ui.reader.viewer.webgpu.WebGpuShaders
 import tachiyomi.core.common.preference.Preference
@@ -54,6 +55,12 @@ class ReaderPreferences(
     val verticalNavigatorHeight: Preference<Int> = preferenceStore.getInt(
         "pref_vertical_navigator_height",
         65,
+    )
+
+    /** A4 (traspaso tramo 1): botones de la barra inferior del lector; default = barra actual. */
+    val readerBottomActions: Preference<Set<String>> = preferenceStore.getStringSet(
+        "reader_bottom_actions",
+        ReaderBottomAction.DEFAULT_VALUES,
     )
 
     val showReadingMode: Preference<Boolean> = preferenceStore.getBoolean("pref_show_reading_mode", true)

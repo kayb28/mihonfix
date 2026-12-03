@@ -247,7 +247,6 @@ rama P7 es la roja intencional del commit `682889285`.
 | 45906664786 | 11-26 22:44 | Build APK | main | 7d1092685 | success |
 | 45918320778 | 11-27 00:42 | Build APK | feat/p7-webview-fallback-all-failures | 682889285 | failure (ROJO P7 por comportamiento: 9 tests W1-W5; Spotless OK; APK release OK) |
 
-
 ## 5) Rama `feat/p5-reintentar-titulos-error`
 
 **No existe** en el remoto (`git branch -a` y API no la listan). Tampoco existe localmente
@@ -289,6 +288,6 @@ tabla abajo). Es el estado rojo esperado antes de los commits verdes.
 | W4 distinct hosts do not share the cooldown | 189 | esperaba `true` para otro host con código 500 | W4 |
 | W5 the aggregator summarizes attempts per host | 205 | esperaba informe de 2 hosts — baseline: informe vacío (tracker no-op) | W5 |
 
-
 <!-- build-state: versionCode=44 versionName=0.21.3 applicationId=app.mihonfix -->
-<!-- open-issues: 12 -->
+
+<!-- open-issues: 13 -->
