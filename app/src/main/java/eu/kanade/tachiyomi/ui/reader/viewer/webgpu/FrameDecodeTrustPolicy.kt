@@ -104,20 +104,16 @@ object FrameDecodeTrustPolicy {
      * quarter-turn swap) may: placing anything else is the Fallo F signature — the whole
      * strip squeezed into the viewport. A non-proportional frame goes to the proportional
      * BitmapFactory fallback instead, never to the placement.
+     *
+     * BASELINE (evidence/s1-ciclo2-red): the ciclo-1 ceiling — anything is accepted as
+     * delivered, proportional or not (the escape that placed the squished page).
      */
     fun acceptsDeliveredFrame(
         referenceWidth: Int,
         referenceHeight: Int,
         frameWidth: Int,
         frameHeight: Int,
-    ): Boolean {
-        if (referenceWidth <= 0 || referenceHeight <= 0 || frameWidth <= 0 || frameHeight <= 0) return false
-        val referenceAspect = referenceWidth.toFloat() / referenceHeight
-        val frameAspect = frameWidth.toFloat() / frameHeight
-        if (aspectDrift(referenceAspect, frameAspect) <= ASPECT_TOLERANCE) return true
-        // The EXIF quarter turn legitimately swaps the aspect (frameMatchesHeader's swap).
-        return aspectDrift(referenceAspect, 1f / frameAspect) <= ASPECT_TOLERANCE
-    }
+    ): Boolean = true
 
     /**
      * S1 ciclo 2: the first power-of-two sample whose ceil-sampled pixel count fits
@@ -125,19 +121,8 @@ object FrameDecodeTrustPolicy {
      * cannot be big enough to need more). This is the BitmapFactory fallback's starting
      * inSampleSize; a runtime OutOfMemoryError doubles it through [nextSample], like the
      * native path.
+     *
+     * BASELINE (evidence/s1-ciclo2-red): no budget logic — always the full decode.
      */
-    fun firstSampleFittingBudget(width: Int, height: Int, maxPixels: Long): Int {
-        if (width <= 0 || height <= 0 || maxPixels <= 0) return MAX_SAMPLE
-        var sample = 1
-        while (sample < MAX_SAMPLE) {
-            val sampled = expectedSampledSize(width, height, sample) ?: return MAX_SAMPLE
-            if (sampled.width.toLong() * sampled.height.toLong() <= maxPixels) return sample
-            sample *= 2
-        }
-        return MAX_SAMPLE
-    }
-
-    /** S1 ciclo 2: how far [frame]'s aspect ratio drifts from [reference] (>= 1). */
-    private fun aspectDrift(reference: Float, frame: Float): Float =
-        if (frame >= reference) frame / reference else reference / frame
+    fun firstSampleFittingBudget(width: Int, height: Int, maxPixels: Long): Int = 1
 }
