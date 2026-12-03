@@ -1,4 +1,4 @@
-package eu.kanade.tachiyomi.ui.reader.viewer.webgpu
+package fork.core.reader
 
 /**
  * Fallo F (PROMPT 27, T-F): pure placement policy for the paged EXPERIMENTAL viewer.

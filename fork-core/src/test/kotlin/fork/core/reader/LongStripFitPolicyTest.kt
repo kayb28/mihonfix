@@ -1,4 +1,4 @@
-package eu.kanade.tachiyomi.ui.reader.viewer.webgpu
+package fork.core.reader
 
 import io.kotest.matchers.floats.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe

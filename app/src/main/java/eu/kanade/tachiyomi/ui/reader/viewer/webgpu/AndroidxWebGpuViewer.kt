@@ -18,6 +18,7 @@ import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.viewer.ViewerGesturePolicy
 import eu.kanade.tachiyomi.ui.webview.WebViewActivity
+import fork.core.reader.LongStripFitPolicy
 import tachiyomi.presentation.core.components.CombinedCircularProgressIndicator
 
 // Zoom caps and gestures come from the shared gesture policy so every viewer answers

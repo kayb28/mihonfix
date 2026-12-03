@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.ui.reader.viewer.webgpu
 
+import fork.core.reader.LongStripFitPolicy
+
 /**
  * Fallo F, ciclo 2 (orden del usuario 2026-12-02, §1.2): the REAL paged route of
  * [AndroidxWebGpuSurfaceRenderer], extracted whole as pure math so it is JVM-testable.
