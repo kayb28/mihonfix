@@ -5,6 +5,7 @@ import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
+import eu.kanade.tachiyomi.ui.reader.viewer.webgpu.ContinuousLoadOrderPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -185,18 +186,11 @@ internal class HttpPageLoader(
         val items = this
         // When loading ahead isn't allowed, only the pages around the one being read load
         val window = if (canLoadAhead()) items.indices else (index - 1)..(index + LIMITED_PAGES_AHEAD)
-        val chunks = buildList {
-            items.getOrNull(index)?.let(::add)
-            items.getOrNull(index - 1)?.let(::add)
-            items.getOrNull(index + 1)?.let(::add)
-            // `items.lastIndex`, not the list being built, whose lastIndex is at most 2 here
-            if (index < items.lastIndex - 1) {
-                items.subList(index + 2, items.size).let(::addAll)
-            }
-            if (index > 1) {
-                items.subList(0, index - 1).reversed().let(::addAll)
-            }
-        }
+        // R2b FIX B (orden 2026-12-02 + enmienda v2): the OLD viewer's contract - load from the
+        // reference page DOWNWARD first, the pages above AFTER (strictly; the page above the
+        // reference used to be interleaved second). The restored spot gets its real shape sooner
+        // and the loading anchor holds a mostly-grown document.
+        val chunks = ContinuousLoadOrderPolicy.loadQueue(items, index)
             .filter { it.index in window }
             .rollingChunked(chunkStartSize, chunkEndSize)
             .also(onNewChunks)
