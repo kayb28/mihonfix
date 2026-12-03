@@ -1924,3 +1924,16 @@ Nota de operación: la lista REST `/actions/runs` tardó ~40 min en indexar las 
 
 **Estado:** merges COMPLETOS y verificados. Pendiente del usuario: instalar `v0.21.3-fork.45` y ejecutar las 3 rondas de `docs/VALIDACION_DISPOSITIVO.md` — «Atajos de launcher» (los dos atajos abren lo correcto) · «Refresco de trackers» (con y sin conexión; sin ráfagas visibles — validar los valores de pacing/backoff contra MAL/AniList reales) · «Barra del lector» (configurar la barra; los botones actúan en los 3 visores); su OK cierra las 3 filas. B.5 (tramo 2 = A5, edición de metadatos/portada por manga) NO se ejecuta — pendiente de decisión del usuario tras validar el tramo 1 en su teléfono. Bundle/espejo/tag `pre-corrective` sin cambios (hasta el OK explícito de borrado). 📲 **Release `v0.21.3-fork.45`** (bloque completo en la entrega de este encargo).
 
+## 2026-12-03 (ORDEN DEL USUARIO firmada 2026-12-02 UTC — TABLERO §2: Fallo D en rama SIN MERGE)
+
+**Fallo D — DecodeException: Truncated WebP (tiras altas) en STOCK/HQ.** Diagnóstico con anclas: el EXPERIMENTAL tolera el WebP truncado porque decodifica con `ca.mpreg.imagedecoder`; STOCK/HQ decodifican con el decoder de Coil sobre `android.graphics.ImageDecoder`, que lanza `DecodeException` ante un stream a medias; el caller (`PagerPageHolder.onImageLoadError`) solo mostraba el error y `HttpPageLoader.kt:228` seguía sirviendo el archivo a medias desde el caché en cada reapertura (`ChapterCache.putImage` copia hasta EOF y cachea lo que el servidor sirvió). El bug está en la frontera del caller, no dentro de la caja negra .so: fix = ruta (a) aprobada (descartar caché + re-descarga única), no un fix del decodificador.
+
+**Qué se hizo** (rama `fix/fallo-d-webp-truncado`, 3 commits uno por cambio): `TruncatedImageRecoveryPolicy` (pura + 5 tests: una recuperación por página, por clase del error — CancellationException/OutOfMemoryError no se recuperan) + `ReaderPage.imageRecoveryAttempts` (contador volátil) + `PageLoader.retryAfterTruncatedImage` (base) / `HttpPageLoader.retryAfterTruncatedImage` (`ChapterCache.removeImage` + re-descarga `force=true`) + wiring en `PagerPageHolder` y `WebtoonPageHolder` (los visores STOCK paginado/continuo y HQ inician la recuperación en `onImageLoadError`; si ya se agotó o no aplica, degradación limpia al Error normal con Retry — sin crash). Ruta (b) (respaldo al decoder ca.mpreg) sigue aplazada al rebase v0.21.4.
+
+| Hora (UTC) | Rama | Commit | Resultado | Contenido |
+|---|---|---|---|---|
+| (este commit) | `fix/fallo-d-webp-truncado` | — | docs — compilación, ktlint y tests los valida la CI de la rama (el sandbox solo tiene JRE, sin javac) | Fila D de PROBLEMAS actualizada con el diagnóstico anclado + esta entrada + CHAT_EQUIPO |
+
+**Motivo:** la orden del 2026-12-02 §2 (tablero completo): diagnóstico con ancla de dónde se truena + fix en rama propia + tests donde la lógica sea pura + fila abierta hasta uso diario.
+
+**Estado:** fix COMPLETO en rama; pendiente de merge por la oleada de esta orden y del uso diario del usuario para cerrar la fila.
