@@ -1,4 +1,4 @@
-package mihon.feature.library.errors
+package fork.core.library.errors
 
 import eu.kanade.tachiyomi.data.library.UpdateError
 import io.kotest.matchers.collections.shouldContainExactly

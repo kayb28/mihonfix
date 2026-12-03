@@ -1,4 +1,4 @@
-package mihon.feature.library.errors
+package fork.core.library.errors
 
 /**
  * Pure decision layer for the "Reintentar títulos con error" button (PROMPT 9, T-B).
