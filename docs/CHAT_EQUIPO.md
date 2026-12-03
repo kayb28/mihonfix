@@ -184,3 +184,8 @@ Necesito: nada — B.5 (tramo 2 = A5) queda pendiente de decisión del usuario t
 Hecho: diagnóstico con anclas — el bug está en la frontera del caller (STOCK/HQ decodifican con Coil sobre android.graphics.ImageDecoder y no descartaban el archivo a medias; el EXPERIMENTAL usa ca.mpreg y tolera el mismo WebP). Rama `fix/fallo-d-webp-truncado` (PR #52): TruncatedImageRecoveryPolicy (pura + 5 tests) + retryAfterTruncatedImage (removeImage + re-descarga force única) + wiring en PagerPageHolder y WebtoonPageHolder; degradación limpia al Error con Retry si persiste.
 Falta: nada del agente — la fila D se cierra por USO DIARIO del usuario (páginas truncadas → re-descarga automática una vez; si el server sigue truncando → Error visible con Retry, sin crash).
 Necesito: nada. Nota de operación: el sandbox solo tiene JRE (sin javac) — compilación, ktlint y tests los valida la CI de la rama.
+
+[GLM | 2026-12-03 01:32 UTC | ORDEN 2026-12-02 §4 — TABLERO: T-15.5 en rama]
+Hecho: 3 policies JVM-puras migradas a fork-core VERBATIM (tests sin cambiar aserciones, cableado = 8 líneas de import): LongStripFitPolicy, LibraryUpdateProgressPolicy, RetryErrorsPolicy — rama `infra/t15-5-policies-fork-core`, un commit por policy + docs (regla de policies en AGENTS.md §2, nota de ejecución en ADR-001).
+Falta: nada del agente — 3 policies escaladas por puerto mayor (LibraryUpdateScope/MigrationGuardPolicy/DomainOverrideStore: types del domain o PreferenceStore): alcance propuesto en la nota del ADR-001, quedan para orden aparte (cláusula de escalar de la orden).
+Necesito: nada. Nota: sandbox solo JRE — compilación/ktlint/tests los valida la CI de la rama.

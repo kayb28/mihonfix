@@ -1,4 +1,4 @@
-package eu.kanade.tachiyomi.data.library
+package fork.core.library
 
 /**
  * T-D (PROMPT 12): the library-update progress notification must show the count

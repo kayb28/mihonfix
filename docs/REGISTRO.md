@@ -1937,3 +1937,16 @@ Nota de operación: la lista REST `/actions/runs` tardó ~40 min en indexar las 
 **Motivo:** la orden del 2026-12-02 §2 (tablero completo): diagnóstico con ancla de dónde se truena + fix en rama propia + tests donde la lógica sea pura + fila abierta hasta uso diario.
 
 **Estado:** fix COMPLETO en rama; pendiente de merge por la oleada de esta orden y del uso diario del usuario para cerrar la fila.
+
+## 2026-12-03 (ORDEN DEL USUARIO firmada 2026-12-02 UTC — TABLERO §4: T-15.5 en rama SIN MERGE)
+
+**T-15.5 fase 2 — migración de policies a `fork-core`** (desbloqueada por la Enmienda A: #20–#26 mergeados; regla de la orden: sin cambio de comportamiento, tests intactos). Ejecución parcial 3/6: las policies JVM-puras se movieron VERBATIM (solo cambia la línea `package`) con sus tests; el cableado son 8 líneas de import en `app/`. Escalado (cláusula de la orden): LibraryUpdateScope (`TriState`/`applyFilter` del domain), MigrationGuardPolicy (`Chapter`/`Track` del domain) y `DomainOverrideStore` (`PreferenceStore` de upstream) exigen puerto de tipos en módulos no puros — mayor de lo previsto; alcance propuesto en la nota de ejecución del ADR-001 (interfaz mínima tipo piloto + adapter de una línea, tres PRs pequeñas para orden aparte).
+
+| Hora (UTC) | Rama | Commit | Resultado | Contenido |
+|---|---|---|---|---|
+| (3 commits) | `infra/t15-5-policies-fork-core` | `339f2c9b3`/`482a0efc3`/`906dc1f1d` | un commit por policy — compilación, ktlint y tests los valida la CI de la rama (sandbox solo JRE) | LongStripFitPolicy + test (224 líneas) → `fork/core/reader/` · LibraryUpdateProgressPolicy + test → `fork/core/library/` · RetryErrorsPolicy + test (310 líneas, extensiones incluidas) → `fork/core/library/errors/` |
+| (este commit) | `infra/t15-5-policies-fork-core` | — | docs | Regla de policies en AGENTS.md §2 (la recoge T-15.5 al ejecutarse, ADR-001) + nota de ejecución en ADR-001 + fila T-15.5 + esta entrada + CHAT_EQUIPO |
+
+**Verificación de cero cambio de comportamiento:** tests de cada policy movidos SIN cambiar aserciones (como el piloto DomainOverride); `git diff main --stat` del cableado: 8 insertions / 864 deletions en `app/` (todo lo que sale vive en `fork-core/`, zona sin conflicto con upstream); la CI de la rama corre `:fork-core:test` como parte del `testDebugUnitTest` de raíz (módulo JVM del proyecto).
+
+**Estado:** migración PARCIAL COMPLETA en rama (3/6); pendiente de merge en la oleada. Las 3 escaladas quedan para encargo aparte del usuario con el alcance propuesto.

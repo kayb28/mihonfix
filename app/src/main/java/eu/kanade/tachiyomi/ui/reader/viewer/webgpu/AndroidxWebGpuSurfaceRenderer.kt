@@ -49,6 +49,7 @@ import androidx.webgpu.UncapturedErrorCallback
 import androidx.webgpu.WebGpuRuntimeException
 import androidx.webgpu.helper.WebGpu
 import androidx.webgpu.helper.createWebGpu
+import fork.core.reader.LongStripFitPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

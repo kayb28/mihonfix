@@ -132,3 +132,23 @@ diff de cableado revisado por el usuario en cada PR — cada migración es un PR
   el análisis de puerto que hizo el piloto.
 - AGENTS.md §2 recogerá la regla de policies al ejecutarse T-15.5 (no antes: el borrador
   de regla no modifica proceso, como T-15.8).
+
+
+## Nota de ejecución (2026-12-02, T-15.5 fase 2)
+
+Desbloqueada la Enmienda A (los PRs #20–#26 ya mergeados), se ejecutó la migración de las
+policies JVM-puras con tests VERBATIM (solo cambia la línea `package`; cableado = 8 líneas de
+import en app/): LongStripFitPolicy → `fork/core/reader/`, LibraryUpdateProgressPolicy →
+`fork/core/library/`, RetryErrorsPolicy → `fork/core/library/errors/`.
+
+**Escaladas (mayores de lo previsto — quedan para orden aparte):** LibraryUpdateScope
+(importa `TriState`/`applyFilter` de tachiyomi.core/domain), MigrationGuardPolicy (importa
+`Chapter`/`Track` del domain) y el `DomainOverrideStore` (`PreferenceStore` de upstream).
+Su migración exige un puerto de tipos que viven en módulos no puros: moverlos hoy significa
+duplicar esos modelos o inyectar adapters por cada firma pública y reescribir sus tests
+(no verbatim). **Alcance propuesto:** para cada una, definir en fork-core una interfaz mínima
+con las operaciones que la policy usa (como el piloto hizo con `(String) -> String?`), mover
+policy + tests con ese seam y dejar el adapter de UNA línea en el módulo que ya tiene los
+tipos — tres PRs pequeñas, una por policy, cada una con su verificación de cero cambio de
+comportamiento. Las zonas `app/` del reparador/visor NO van a fork-core en esta fase (punto 3
+del plan de arriba, sin cambios).
