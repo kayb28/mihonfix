@@ -2096,3 +2096,25 @@ Nota de operación: la lista REST `/actions/runs` tardó ~40 min en indexar las 
 | 22:0x | `fix/fallo-s1-ciclo2` | (este commit) | docs — checker SIN ERRORES | Fila S1 al día (ciclo 2, PR #59) + nota V6/VALIDACION + esta entrada + CHAT_EQUIPO |
 
 **Estado:** fix COMPLETO en rama con CI VERDE (doble verde: Build & Test 47213907472 + Build APK 47213895482, ambas success sobre `607b6301c`); **PR #59 ABIERTA SIN MERGE hasta orden del usuario**. Al mergear: bump + release §6.5a + CHANGELOG Regla 5 + 📲 BUILD PARA INSTALAR. La causa nativa runtime sigue [I] sin el log del dispositivo — el fix la vuelve irrelevante para el síntoma (todos los caminos terminan proporcionales); el observatorio la dejaría visible.
+
+## 2026-12-03 23:17 UTC — MERGE PR #59 (S1 ciclo 2) → release v0.21.3-fork.49
+
+**Orden del usuario 2026-12-04 «merge #59 → fork.49» (7 puntos + límites: SOLO este merge · evidence/* intactas · sin force-push · token nunca a disco · nada de Rust/colas).**
+
+1. **Relectura del estado real (regla):** main @ `64bc34517` (fork.48 + docs/handoff commiteado), PR #59 mergeable clean @ `b7949c871`, `versionCode = 48`, siguiente release libre `v0.21.3-fork.49`/49.
+2. **Corrección de atribución (hallazgo de la revisión, punto 6 de la orden) — VERIFICADO contra la API antes de corregir:** el PR upstream mihon **#3190** está `state: closed, merged: false`, cerrado por **AntsyLich** el **2026-08-16T15:34:09Z**; y `WebtoonStripImageView` YA existe en la base v0.21.3 del upstream (el decoder de strips es de la base, no del PR). Corregidos los **9 spots** que decían «ya en la base»/«resuelto en PR #3190»: informe §4.2 (×2) + §4.3 + fila S1 + REGISTRO tramo ciclo 2 (punto 3) + CHAT_EQUIPO + KDoc ×3 (`FrameDecodeTrustPolicy` + `AndroidxWebGpuBaseViewer` ×2) + cuerpo de la PR #59 (PATCH). La verdad exacta: la lección (peek de dimensiones + ruta BitmapFactory/SSIV) es del PR cerrado; al STOCK del fork lo protege su PROPIO decoder de strips. Commit de corrección en la rama: `5db8264e6`; CI de la rama re-verde (Build & Test `47224159733` · Build APK `47224149254`, success sobre `5db8264e6`).
+3. **Merge (§5.9):** merge-commit **`66a84894a`** (`git merge --no-ff`), padres `64bc34517` + `5db8264e6` — los commits de la PR quedan conservados; **sin conflictos** (main no se movió desde la base de la rama). GitHub cerró la PR #59 como merged al detectar el merge-commit.
+4. **Bump EN el commit de integración (como pide ESTA orden; en #58 fue commit aparte):** `bump_pr59.py` aplicó versionCode 48→49 + marcadores `build-state` (AGENTS.md ×2 · README.md · docs/ESTADO.md · docs/HISTORIA.md) + las claims de prosa — todo DENTRO del merge-commit (Regla 1). Marcador `open-issues: 12` = 12 filas reales, SIN cambio neto (la fila S1 sigue Abierta hasta la ronda V6 — cierra con el OK del usuario). Checker SIN ERRORES antes de commitear.
+5. **Push + CI + release:** push única `64bc34517..66a84894a`. **Doble verde en main**: Build & Test run `47225661559` success · Build APK run `47225661597` success — todos los jobs, incluido **APK Determinism Check (build twice): verdict IDENTICAL**. Release **`v0.21.3-fork.49`** publicada a las 2026-12-03T23:26:16Z.
+6. **Bloque 📲** (en CHAT_EQUIPO y en la entrega) con nombre completo, sha256, tamaño, run y cert — instala ENCIMA de fork.48 (cert ESTABLE).
+7. **Ronda de validación sobre fork.49 (una sola sesión, punto 7 de la orden):** V6/6b (S1 ciclo 2) + V5+5b (R2b) — checklist en `docs/VALIDACION_DISPOSITIVO.md` (secciones S1 y R2b actualizadas a esta build); el punto 6 pide ANOTAR si la página larga se ve más SUAVE (degradación diseñada: el fallback BitmapFactory entró porque el decoder nativo no colaboró) o NÍTIDA como HQ (el decoder entregó bien) — ese dato decide la causa nativa runtime SIN logcat. Si algo falla: `adb logcat | grep "page 2:"` (los 3 valores + la línea del fallback).
+
+| Hora (UTC) | Rama | Commit | Resultado | Contenido |
+|---|---|---|---|---|
+| 22:44 | `fix/fallo-s1-ciclo2` | `5db8264e6` | CI rama VERDE (B&T `47224159733` · APK `47224149254`) | Corrección de atribución #3190 (9 spots + cuerpo de la PR #59) |
+| 23:17 | `main` | `66a84894a` (merge, padres `64bc34517`+`5db8264e6`) | CI DOBLE VERDE (B&T `47225661559` · APK `47225661597`) + Determinism IDENTICAL + release `v0.21.3-fork.49` | Merge PR #59 + bump 48→49 + marcadores build-state DENTRO del commit de integración |
+| 23:3x | `main` | (este commit) | docs-only (T-15.3, sin build nueva) | CHANGELOG Regla 5 + este tramo + CHAT_EQUIPO + VALIDACION (V5+V6 sobre fork.49, nota suave/nítida) |
+
+**Estado:** merge de la PR #59 COMPLETO y release `v0.21.3-fork.49` publicada (1 push = 1 release, §6.5a). Pendiente del usuario: la ronda **V6/6b + V5+5b** sobre fork.49 (su OK cierra las filas S1 y R2b) — el punto «suave vs nítida» decide la causa nativa; `adb logcat | grep "page 2:"` si algo falla.
+
+📲 BUILD PARA INSTALAR: release `v0.21.3-fork.49` — APK `MihonFix-0.21.3-build-66a8489-20261203-2315-arm64.apk` (35.292.626 B = ~33,7 MiB), sha256 `773b92a971320428b4760affd51d7e8e8e60a3eb80bd5f7a98cf6b4dbfc04228`, run `47225661597`, certSha256 `DE7889F3…D1296AD0` (ESTABLE — instala encima de la fork.48).
