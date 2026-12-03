@@ -189,3 +189,8 @@ Necesito: nada. Nota de operación: el sandbox solo tiene JRE (sin javac) — co
 Hecho: 3 policies JVM-puras migradas a fork-core VERBATIM (tests sin cambiar aserciones, cableado = 8 líneas de import): LongStripFitPolicy, LibraryUpdateProgressPolicy, RetryErrorsPolicy — rama `infra/t15-5-policies-fork-core`, un commit por policy + docs (regla de policies en AGENTS.md §2, nota de ejecución en ADR-001).
 Falta: nada del agente — 3 policies escaladas por puerto mayor (LibraryUpdateScope/MigrationGuardPolicy/DomainOverrideStore: types del domain o PreferenceStore): alcance propuesto en la nota del ADR-001, quedan para orden aparte (cláusula de escalar de la orden).
 Necesito: nada. Nota: sandbox solo JRE — compilación/ktlint/tests los valida la CI de la rama.
+
+[GLM | 2026-12-03 01:36 UTC | ORDEN 2026-12-02 §4 — TABLERO: checker Regla 2 endurecida en rama]
+Hecho: CLAIM_RE endurecido en `scripts/check_docs_consistency.py` (número pegado ≤10 no-palabra + opcional «hoy/actual» + 1-3 dígitos sin palabra detrás: sha256/run ids/fechas/shas ya no se leen como claims) + fixture rojo→verde en `scripts/tests/test_check_docs_consistency.py` (10/10 OK: el viejo regex capturaba «256» y run ids enteros — documentado en la parte ROJA —; el nuevo no matchea, claims válidas e incoherentes siguen comportándose igual). Checker sobre el repo real: SIN ERRORES. Fila Regla 2 CERRADA (marcador 13→12 en el mismo commit).
+Falta: nada — rama `infra/checker-regla2-endurecida` (PR #54) pendiente de merge en la oleada.
+Necesito: nada.
