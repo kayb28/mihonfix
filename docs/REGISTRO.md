@@ -15,7 +15,6 @@ Diario operativo de la rama `feature/webgpu-clean`: **todo** cambio queda anotad
 
 > Reconstruido el 2026-11-17 a partir del historial completo de GitHub Actions (171 runs, 29/10–17/11). Cada fila: fecha UTC de la run, rama, commit, resultado y contenido. «instalable» = run exitosa que produce el APK arm64 `MihonFix-0.21.3-build-<sha>-arm64.apk` (firma estable desde `ef0ece3`, 06/11; antes de esa fecha cada build firmaba distinto y exigía desinstalar). Las runs canceladas y fallidas se listan porque también son historia — de cada fallida salió la corrección de la fila siguiente.
 
-
 ## 2026-11-25
 
 | Hora (UTC) | Rama | Commit | Resultado | Contenido |
@@ -111,7 +110,6 @@ _Sin actividad: 0 commits y 0 runs de CI (verificado igual que los días 20–23
 
 _2026-11-17: 1 runs, 1 exitosas._
 
-
 ### 2026-11-16
 
 | Hora (UTC) | Rama | Commit | Resultado | Contenido |
@@ -137,7 +135,6 @@ _2026-11-17: 1 runs, 1 exitosas._
 
 _2026-11-16: 18 runs, 13 exitosas._
 
-
 ### 2026-11-15
 
 | Hora (UTC) | Rama | Commit | Resultado | Contenido |
@@ -159,7 +156,6 @@ _2026-11-16: 18 runs, 13 exitosas._
 | 23:44 | `fix/webgpu-viewer-modes` | `5edb057eb` | ✅ success | fix(webgpu): destroy en coroutine (renderScope.launch) |
 
 _2026-11-15: 16 runs, 7 exitosas._
-
 
 ### 2026-11-12
 
@@ -184,7 +180,6 @@ _2026-11-15: 16 runs, 7 exitosas._
 
 _2026-11-12: 16 runs, 13 exitosas._
 
-
 ### 2026-11-11
 
 | Hora (UTC) | Rama | Commit | Resultado | Contenido |
@@ -203,7 +198,6 @@ _2026-11-12: 16 runs, 13 exitosas._
 
 _2026-11-11: 11 runs, 8 exitosas._
 
-
 ### 2026-11-10
 
 | Hora (UTC) | Rama | Commit | Resultado | Contenido |
@@ -212,7 +206,6 @@ _2026-11-11: 11 runs, 8 exitosas._
 | 11:36 | `feature/webgpu-clean` | `14ec98072` | ✅ success | docs: revision de issues upstream 09/11 - #4240 e-ink ripple no aplica al fork |
 
 _2026-11-10: 2 runs, 1 exitosas._
-
 
 ### 2026-11-06
 
@@ -231,7 +224,6 @@ _2026-11-10: 2 runs, 1 exitosas._
 
 _2026-11-06: 10 runs, 8 exitosas._
 
-
 ### 2026-11-05
 
 | Hora (UTC) | Rama | Commit | Resultado | Contenido |
@@ -241,7 +233,6 @@ _2026-11-06: 10 runs, 8 exitosas._
 | 17:31 | `feature/webgpu-clean` | `978c710c9` | ✅ success | docs: ciclo del 05/11 - barras negras, frame pacing y CI solo-app |
 
 _2026-11-05: 3 runs, 3 exitosas._
-
 
 ### 2026-11-04
 
@@ -261,7 +252,6 @@ _2026-11-05: 3 runs, 3 exitosas._
 
 _2026-11-04: 11 runs, 10 exitosas._
 
-
 ### 2026-11-03
 
 | Hora (UTC) | Rama | Commit | Resultado | Contenido |
@@ -277,7 +267,6 @@ _2026-11-04: 11 runs, 10 exitosas._
 | 23:54 | `feature/webgpu-clean` | `4a0079241` | ✅ success | docs: notas de la sesion del 04/11 tarde (APK entregado, explicaciones de actualizacion... |
 
 _2026-11-03: 9 runs, 8 exitosas._
-
 
 ### 2026-11-02
 
@@ -302,7 +291,6 @@ _2026-11-03: 9 runs, 8 exitosas._
 | 23:44 | `feature/webgpu-clean` | `33f5b2c41` | ✅ success | fix: forzar Float en la viewport de maxScrollPx (la cadena ?: mezclaba Int y Float) |
 
 _2026-11-02: 17 runs, 12 exitosas._
-
 
 ### 2026-11-01
 
@@ -343,7 +331,6 @@ _2026-11-02: 17 runs, 12 exitosas._
 
 _2026-11-01: 32 runs, 25 exitosas._
 
-
 ### 2026-10-31
 
 | Hora (UTC) | Rama | Commit | Resultado | Contenido |
@@ -366,7 +353,6 @@ _2026-11-01: 32 runs, 25 exitosas._
 
 _2026-10-31: 15 runs, 5 exitosas._
 
-
 ### 2026-10-30
 
 | Hora (UTC) | Rama | Commit | Resultado | Contenido |
@@ -380,7 +366,6 @@ _2026-10-31: 15 runs, 5 exitosas._
 | 17:24 | `integration` | `7fb14b591` | ✅ success | Port library group-by-source onto integration |
 
 _2026-10-30: 7 runs, 6 exitosas._
-
 
 ### 2026-10-29
 
@@ -413,7 +398,6 @@ _2026-10-29: 3 runs, 3 exitosas._
   - Estado tras publicación: **CI VERDE DOBLE** sobre `2e8c9f94d` (Build APK run 44149512999 en `main` y 44149519123 en `feature/webgpu-clean` — success; Build & Test run 44149512875 — Check code format ✓, Run unit tests ✓ incluidos los 17 del protocolo de `FetchSession` que nunca habían podido correr en CI por el error de compilación del PR #1). Artefacto APK release: `mihon-release-apks-2e8c9f94d` (125 MB, arm64-v8a, firma estable `CN=MihonFix`). La build `MihonFix-0.21.3-build-2e8c9f94d-arm64.apk` es **la versión final consolidada recomendada** — se instala encima de la `3ea8819` sin desinstalar.
 
 - **19:35 UTC — fix: tests del protocolo del fallback WebView en verde por fin (`2e8c9f94d`).** Tras el fix de compilación del PR #1 (`2222d6ca0`), los 14 tests de `FetchSessionProtocolTest` que llaman a `onMessage` fallaban en CI con `RuntimeException` (los 3 que no usaban `onMessage` pasaban). Causa raíz: `FetchSession` usa `org.json.JSONObject`, que en el Android SDK es un **stub** cuyos métodos lanzan `RuntimeException("Stub!")` en `testDebugUnitTest` (tests JVM, no instrumentados). El harness aislado del PR usaba un `org.json` real; la CI de Android usaba el stub. Solución canónica: `testImplementation("org.json:json:20240303")` en `core/common/build.gradle.kts` — los tests JVM ahora cargan una implementación real de `JSONObject`/`optString`/`optInt`/`optJSONObject`. Adicional: dos fixes de formato spotless (`a92a81a95` partió la lambda de `head()` en `FetchSessionProtocolTest`; `33b3483c3` partió la firma de `buildFetchScript` en el interceptor por `max-line-length` 120). **Build `2e8c9f94d`** · Estado: **confirmado** (CI verde doble, 17/17 tests del protocolo + 88 del módulo de matchers en CI).
-
 
 - **04:38 — chore: rama `fix/viewer-y-migracion` — cherry-pick de viewer-modes y migration-guards sobre `feature/webgpu-clean` (`4f4b79c46`).** Motivo: encargo del usuario — reunir en una sola rama los commits de `fix/webgpu-viewer-modes` (9: selector único de visor STOCK/HQ/EXPERIMENTAL con migración de claves, swipe en el experimental solo con zoom=1, destroy de texturas no bloqueante en coroutine, formato spotless de 3 archivos) y los de `fix/migration-guards` (22: validación de metadatos 2-de-4, criterio de capítulos, veto por autor, respaldo por título desactivado por defecto, romanizador hangul/kana, identidad vs viabilidad con una petición por candidato, anclas distintivas y viabilidad dura — fase 3 confirmada 12/12 en dispositivo), ninguno de los dos bloques presente en la base `4f4b79c`. Ejecución: `git cherry-pick` en orden topológico de cada rama; 30 de 31 aplicaron limpios y 1 conflicto (`docs/REGISTRO.md`, commit `e28d733ec`) se resolvió archivo por archivo conservando ambas secciones cronológicas (la `2026-11-16` de la entrada entrante arriba, la `2026-11-15` del bloque viewer debajo). Docs propios de la rama: creado `docs/PROBLEMAS.md` con la fila «calor del visor — cerrado — confirmado por el usuario: sin calor en versiones recientes». PR abierto hacia `feature/webgpu-clean`; sin fusionar, sin borrar ramas, sin force push. `sin build` (los commits portados no producen APK hasta que CI corra sobre el PR) · Estado: **pendiente CI del PR**.
 
@@ -650,7 +634,6 @@ comunidad #4309/#3017/#4305/#3882/#4188/#4220/#4272/#4106/#4147/#4310/#4301/#424
 **AGENTS.md §3:** tabla de ramas refrescada a la realidad del 2026-11-27 (main punta
 `bd4aa16e`, merge PR #14 de P7; T6 mergeada vía PR #13; ramas vivas P8/T-D1/T-E/T-B).
 
-
 ## 2026-11-27 (T-REB — PROMPT 9-ADD-2)
 
 **R0 — rename del repositorio:** `kayb28/mihon` → `kayb28/mihonfix` vía API (PATCH
@@ -677,7 +660,6 @@ REGISTRO (7), HISTORIA (título) y AGENTS (cabecera). Ya no queda «pendiente de
 
 Checklist de dispositivo (usuario): icono y nombre nuevos en el launcher; instalación
 encima de la build previa sin desinstalar; firma intacta (verify_apk_signature.py).
-
 
 ## 2026-11-27 (T-E — PROMPT 9)
 
@@ -745,7 +727,6 @@ BOTON_REINTENTAR, DOMINIO_EDITABLE, T-D1_CONSOLIDACION en su rama, T-REB_RENAME 
 rama). Pendiente del usuario: checklist de dispositivo por tarea + logo SVG del rebrand
 + orden explícita de merge.
 
-
 ## 2026-11-27 (T-B — PROMPT 9)
 
 | Hora (UTC) | Rama | Commit | Resultado | Contenido |
@@ -760,7 +741,6 @@ rama). Pendiente del usuario: checklist de dispositivo por tarea + logo SVG del 
 pantalla — replaceForManga no hizo falta. No se usa LibraryUpdateWorker (fuera de
 alcance: sería por fuente/categoría). Informe:
 docs/INFORME_BOTON_REINTENTAR.md. Checklist de dispositivo en el informe.
-
 
 ## 2026-11-27 (P8/T-P8 — PROMPT 8 + 9, tras merge de P7/PR #14)
 
@@ -1297,7 +1277,6 @@ instalable nueva (bloque 📲: «Ninguna»).
 
 **Medición antes → después:** ANTES (contra `e588e0435`, main): DomainOverride.kt = 136 líneas bajo `core/common` + DomainOverrideTest 190 + NetworkHelper +18 de cableado. DESPUÉS: se anota en el cierre al empujar la rama (compare API). Sin build instalable nueva (bloque 📲: la build de la rama al mergear — pendiente).
 
-
 **Cierre de T-15.10 con medición (compare API `e588e0435...infra/t15-10-fork-core-pilot`):**
 `DomainOverride.kt` bajo core/common 136 → **49 líneas**; `DomainOverrideTest.kt` 190 →
 **48** (D1 de store); `NetworkHelper.kt` +18 → **+21** (coste del cableado: 3 líneas);
@@ -1769,7 +1748,21 @@ Verdes en AMBAS ramas (pinan el contrato preexistente): (1) misma URL, (4) opci�
 
 **Estado:** merge COMPLETO y verificado. Pendiente del usuario: instalar la build de `v0.21.3-fork.43` y ejecutar la ronda «PORTADAS» (P1/P2/P3 de `docs/VALIDACION_DISPOSITIVO.md`); su OK cierra la fila «Portadas se refrescan con la opción desactivada (actualización de biblioteca)» de `docs/PROBLEMAS.md`. Bundle/espejo/tag `pre-corrective` sin cambios (hasta el OK de borrado del usuario). 📲 **Release `v0.21.3-fork.43`** (bloque completo en la entrega de este encargo).
 
+## 2026-12-02 (ORDEN DEL USUARIO firmada 2026-12-02 UTC — EXPLORACIÓN: código de otras versiones de Mihon y Tachiyomi → INFORME_EXPLORACION_FORKS)
 
+**Orden «exploración código forks»** (SOLO investigación, cero código; corre en paralelo al merge #46 / ronda PORTADAS): catálogo comparativo de mecanismos/features que J2K, Yokai, SY, Aniyomi y la era-Tachiyomi tienen y MihonFix no, con anclas archivo:línea y «menú de adopción» con coste/riesgo — interés: recuperar lo perdido útil + inspirar mejoras futuras (el fix de portadas salió de este tipo de lectura). Sin filas nuevas de PROBLEMAS (`open-issues` sigue 10): los candidatos del menú NO son bugs; priorizarlos es decisión del usuario (bloque §5 del informe).
+
+**Qué se hizo:** clones shallow de solo lectura en el sandbox (fuera del repo): `tachiyomiJ2k` @ `b83defe` (2026-09-20), `yokai` @ `843a59b` (2026-09-28), `TachiyomiSY` @ `5c77cad` (2026-11-14), `aniyomi` @ `9741444` (2026-09-14); API GitHub 2026-12-02 (aniyomiorg/aniyomi `archived: true`; forks avalados `animiruorg/Animiru` 939★ y `Animetailapp/Animetail` 628★); historia local del fork (8841 commits hasta 2015) para la era rx SIN red. Tres exploraciones dedicadas (una por clon de J2K/Yokai/SY) + verificación por muestreo de anclas (7 muestreadas ✓; 2 no cuadraron → citadas a nivel de fichero). Nada se ejecutó de los clones (código de terceros tratado como datos). Token: solo lectura, salvo el push de ESTA rama docs + PR que la propia orden exige.
+
+| Hora (UTC) | Rama | Commit | Resultado | Contenido |
+|---|---|---|---|---|
+| (este commit) | `docs/exploracion-forks` | — | docs — SIN runs por diseño (T-15.3: solo `.md`) | `docs/INFORME_EXPLORACION_FORKS.md` (snapshot congelado: tabla-resumen + deep-dives J2K/Yokai/SY/Aniyomi/era-rx con anclas + menú de adopción A1–A14 + «perdido» confirmado + decisiones del usuario + pendientes) + esta entrada de REGISTRO |
+
+**Límites verificados:** PR #44 (compactación) intacto y sigue abierto; `evidence/*`, workflows y código sin tocar; sin force-push; PR de esta rama SIN MERGE hasta orden.
+
+**Motivo:** la orden §1–§4 (profundidad sobre amplitud: 3 objetivos a fondo + 2 breves; lo que no cupo anotado como «pendiente de explorar» en §6 del informe).
+
+**Estado:** informe publicado en rama + PR sin merge. Pendiente del usuario: priorizar el menú de adopción (bloque §5 del informe) y dar la orden de merge de este PR. Ronda PORTADAS del fix A′ sigue pendiente de su OK (encargo anterior).
 
 ## 2026-12-02 (ORDEN DEL USUARIO firmada 2026-12-02 UTC — REGRESIONES visor R1/R2 tras el fix del Fallo F: fix en PR sin merge)
 
@@ -1803,7 +1796,6 @@ Asserts reales de la run: `expected:<false> but was:<true>`, `expected:<1> but w
 **Motivo:** la orden §1–§4 (bisect con evidencia; uno o dos fixes según la causa — fueron dos, un cambio por commit; REGLA DURA sin empeorar lo ganado).
 
 **Estado:** PR #48 ABIERTA SIN MERGE hasta orden del usuario. Al mergear (por orden expresa): bump de versionCode 43→44 + marcadores build-state en el MISMO commit (Regla 1 del checker), release `v0.21.3-fork.44` (§6.5a), CHANGELOG Regla 5 (post-corte) y bloque 📲; después, ronda del visor a 3 puntos (`docs/VALIDACION_DISPOSITIVO.md`): R1 sin líneas · R2 restaura la posición · tira larga sin regresión — el OK del usuario cierra las filas R1/R2. La ronda PORTADAS del fix A′ (fork.43) sigue pendiente de su OK (encargo anterior).
-
 
 ## 2026-12-02 (ENMIENDA v2 a la orden R1/R2 — FIX 0: el gap entre capítulos respeta el ajuste «Gap»; R1 pasa a hardening)
 
@@ -1866,4 +1858,3 @@ Nota de operación: la lista REST `/actions/runs` tardó ~40 min en indexar las 
 **Decisión del usuario (PARTE B de la misma orden):** «Propuesta de reconstrucción modular/políglota (Rust): SUSPENDIDA» — documento archivado, sin ejecución.
 
 **Estado:** ciclo del visor (R1/R2 + gap) CERRADO y verificado. El traspaso de funciones tramo 1 (A1+A3+A4) de la misma orden corre aparte (entrada propia de abajo, misma fecha).
-
