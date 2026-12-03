@@ -193,4 +193,9 @@ Necesito: nada. Nota: sandbox solo JRE — compilación/ktlint/tests los valida 
 [GLM | 2026-12-03 01:36 UTC | ORDEN 2026-12-02 §4 — TABLERO: checker Regla 2 endurecida en rama]
 Hecho: CLAIM_RE endurecido en `scripts/check_docs_consistency.py` (número pegado ≤10 no-palabra + opcional «hoy/actual» + 1-3 dígitos sin palabra detrás: sha256/run ids/fechas/shas ya no se leen como claims) + fixture rojo→verde en `scripts/tests/test_check_docs_consistency.py` (10/10 OK: el viejo regex capturaba «256» y run ids enteros — documentado en la parte ROJA —; el nuevo no matchea, claims válidas e incoherentes siguen comportándose igual). Checker sobre el repo real: SIN ERRORES. Fila Regla 2 CERRADA (marcador 13→12 en el mismo commit).
 Falta: nada — rama `infra/checker-regla2-endurecida` (PR #54) pendiente de merge en la oleada.
+
+[GLM | 2026-12-03 01:39 UTC | ORDEN 2026-12-02 §3/§4/§5/§6 — TABLERO docs (rama docs/tablero-cierre)]
+Hecho: (§3) Fallo G verificado íntegro en main con anclas — nada que restaurar, fila abierta a uso diario; (§4) fila del dispatch CERRADA por decisión de auditoría (el determinism ya corre en cada push de código a main — 3 mediciones IDENTICAL citadas; hueco restante = toolchain nuevo, re-apertura prevista) · fila T-15.5 y fila D tratadas en SUS ramas (PRs #53/#52); (§5) pack pre-corrective BORRADO con registro (espejo 404, tag Deleted, bundle rm; tips-refs y mirror.git quedan fuera del OK literal) + checklist de rotación del token (acción del usuario); (§6) nota Manga Crab: failures = TÍTULOS fallidos (la calma acumula: un título puede sumar 2).
+Falta: nada del agente — merges de la oleada y uso diario del usuario.
+
 Necesito: nada.
