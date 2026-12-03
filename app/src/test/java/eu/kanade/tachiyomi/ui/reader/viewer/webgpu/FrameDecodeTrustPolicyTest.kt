@@ -20,8 +20,10 @@ class FrameDecodeTrustPolicyTest {
     fun `frame igual a la cabecera — confianza bit a bit`() {
         assertTrue(
             FrameDecodeTrustPolicy.frameMatchesHeader(
-                headerWidth = 800, headerHeight = 49740,
-                frameWidth = 800, frameHeight = 49740,
+                headerWidth = 800,
+                headerHeight = 49740,
+                frameWidth = 800,
+                frameHeight = 49740,
             ),
         )
     }
@@ -30,8 +32,10 @@ class FrameDecodeTrustPolicyTest {
     fun `cuarto de vuelta EXIF — el intercambio legítimo también es confianza`() {
         assertTrue(
             FrameDecodeTrustPolicy.frameMatchesHeader(
-                headerWidth = 800, headerHeight = 49740,
-                frameWidth = 49740, frameHeight = 800,
+                headerWidth = 800,
+                headerHeight = 49740,
+                frameWidth = 49740,
+                frameHeight = 800,
             ),
         )
     }
@@ -41,8 +45,10 @@ class FrameDecodeTrustPolicyTest {
         // 800×1777 en vez de 800×49740: la página entera cabría en la ventana (compresión).
         assertFalse(
             FrameDecodeTrustPolicy.frameMatchesHeader(
-                headerWidth = 800, headerHeight = 49740,
-                frameWidth = 800, frameHeight = 1777,
+                headerWidth = 800,
+                headerHeight = 49740,
+                frameWidth = 800,
+                frameHeight = 1777,
             ),
         )
     }
