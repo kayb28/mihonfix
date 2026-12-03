@@ -14,6 +14,7 @@ import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageErrorView
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageImageView
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderProgressIndicator
 import eu.kanade.tachiyomi.ui.reader.viewer.processStripImage
+import eu.kanade.tachiyomi.ui.reader.viewer.recoverFromImageDecodeFailure
 import eu.kanade.tachiyomi.util.system.dpToPx
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -77,7 +78,12 @@ class WebtoonPageHolder(
         refreshLayoutParams()
 
         frame.onImageLoaded = { onImageDecoded() }
-        frame.onImageLoadError = { error -> setError(error) }
+        // Fallo D: same recovery as the paged viewers — discard the cached file and fetch once
+        frame.onImageLoadError = { error ->
+            if (page?.recoverFromImageDecodeFailure(error) != true) {
+                setError(error)
+            }
+        }
         frame.onScaleChanged = { viewer.activity.hideMenu() }
     }
 

@@ -36,6 +36,16 @@ abstract class PageLoader {
     open fun retryPage(page: ReaderPage) {}
 
     /**
+     * Fallo D: the image failed to decode, so the loader discards the cached file (when it has
+     * one) and fetches the page again. Called by the viewers at most
+     * [eu.kanade.tachiyomi.ui.reader.viewer.TruncatedImageRecoveryPolicy.MAX_RECOVERY_ATTEMPTS]
+     * times per page.
+     */
+    open fun retryAfterTruncatedImage(page: ReaderPage) {
+        retryPage(page)
+    }
+
+    /**
      * Recycles this loader. Implementations must override this method to clean up any active
      * resources.
      */
