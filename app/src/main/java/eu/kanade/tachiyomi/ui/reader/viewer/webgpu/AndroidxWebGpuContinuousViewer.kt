@@ -501,8 +501,10 @@ class AndroidxWebGpuContinuousViewer(
                 newOffsets = newOffsets,
                 newHeights = newHeights,
                 scrollPos = scrollPos,
-                viewportHeight = (viewportSize.height.takeIf { it > 0 }
-                    ?: imageBackend.surfaceHeightPx).coerceAtLeast(0).toFloat(),
+                viewportHeight = (
+                    viewportSize.height.takeIf { it > 0 }
+                        ?: imageBackend.surfaceHeightPx
+                    ).coerceAtLeast(0).toFloat(),
                 placeholdersPending = pages.any { aspects[it] == null },
             )?.let { scrollPos = it.coerceIn(0f, maxScrollPx()) }
         }
