@@ -3,7 +3,7 @@
 _Fork de Mihon («MihonFix», repo kayb28/mihonfix). Última actualización de esta guía: 2026-11-27._
 _La fuente de la verdad para estado y CI es GitHub (convenciones en `docs/REGISTRO.md`)._
 
-<!-- build-state: versionCode=44 versionName=0.21.3 applicationId=app.mihonfix -->
+<!-- build-state: versionCode=45 versionName=0.21.3 applicationId=app.mihonfix -->
 
 ## 1. Qué es este proyecto
 
@@ -106,7 +106,7 @@ run ids reales; pertenencia de cada rama a `main` con `git merge-base --is-ances
   final», 27/11; antes `bd4aa16e`, merge PR #14 de P7; antes `7d10926`, PR #13 de T6).
   Integra los PRs **#15–#19** mergeados el 27/11 (`#15` T-E → `5145d3cb0`, `#16` T-REB →
   `f6638e8be`, `#17` T-B → `efa411fa6`, `#18` T-P8 → `2f4e0b8dc`, `#19` T-D1 →
-  `8d7f056d3`). Las builds de `main` se instalan encima (firma estable, versionCode 44 — bump 2026-12-02, orden «merge #48: fix regresiones visor R1/R2 + FIX 0 gap»).
+  `8d7f056d3`). Las builds de `main` se instalan encima (firma estable, versionCode 45 — bump 2026-12-02, orden «merge integrado traspaso tramo 1 (#47+#49+#50+#51)»).
   CI verde (API actions, re-verificada 29/11): punta `2f4e0b8dc` runs `46018000401`
   (Build & Test) / `46018002350` (Build APK); punta `c196c915` runs `46020221580`
   (Build APK) / `46020221578` (Build & Test) — todas success 27/11.
@@ -292,7 +292,7 @@ Desde `ef0ece3` (06/11/2026) cada build se instala encima de la anterior en el t
 
 ### 3. versionCode nunca baja
 
-- `versionCode` (hoy **44**, bump de la orden «merge #48: fix regresiones visor R1/R2 + FIX 0 gap» del 2026-12-02, `app/build.gradle.kts:40`) debe ser siempre **≥** al de cualquier build que el usuario tenga instalada. Al subir `versionName`, no reducir `versionCode`.
+- `versionCode` (hoy **45**, bump de la orden «merge integrado traspaso tramo 1 (#47+#49+#50+#51)» del 2026-12-02, `app/build.gradle.kts:40`) debe ser siempre **≥** al de cualquier build que el usuario tenga instalada. Al subir `versionName`, no reducir `versionCode`.
 
 ### Verificación antes de entregar una build (automática en CI desde T-15.1, 2026-11-29)
 
@@ -316,7 +316,7 @@ Descartar la firma con evidencia antes de asumirla. Forense del 16/11: **todas**
 Los documentos que hablan del estado *vigente* — `AGENTS.md`, `docs/HISTORIA.md`, `docs/ESTADO.md`, `README.md` — llevan este marcador HTML (en `docs/ESTADO.md`, al final del fichero: su cabecera está en reestructuración por el PR #27):
 
 ```
-<!-- build-state: versionCode=44 versionName=0.21.3 applicationId=app.mihonfix -->
+<!-- build-state: versionCode=45 versionName=0.21.3 applicationId=app.mihonfix -->
 ```
 
 - `scripts/check_docs_consistency.py` (stdlib puro) compara el marcador y las afirmaciones de `versionCode` **actual** de esos documentos contra `app/build.gradle.kts` (`--check` en CI, `--warn` por defecto en local; < 5 s, sin red ni Android SDK). También verifica con `git cat-file -e` los shas citados en líneas que hablen de `main`/`punta`/`tip`: en un clon completo (el del agente) un sha inexistente es error; en repos superficiales (la CI hace checkout depth=1) es AVISO, no fallo.
