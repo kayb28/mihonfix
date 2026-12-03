@@ -34,8 +34,13 @@ class ContinuousLoadingAnchorPolicyTest {
 
         // Centro del viewport en la mitad de la página 5 (offset 500 + 50) con viewport 600.
         val reanchored = ContinuousLoadingAnchorPolicy.reanchorScroll(
-            oldOffsets = oldO, oldHeights = oldH, newOffsets = newO, newHeights = newH,
-            scrollPos = 550f - 300f, viewportHeight = 600f, placeholdersPending = true,
+            oldOffsets = oldO,
+            oldHeights = oldH,
+            newOffsets = newO,
+            newHeights = newH,
+            scrollPos = 550f - 300f,
+            viewportHeight = 600f,
+            placeholdersPending = true,
         )!!
         // La página bajo el centro sigue siendo la 5 al 50 %: nuevo centro 5000 + 50 = 5050.
         assertEquals(5050f - 300f, reanchored, 0.01f)
@@ -49,8 +54,13 @@ class ContinuousLoadingAnchorPolicyTest {
         val newO = offsetsOf(newH)
 
         val reanchored = ContinuousLoadingAnchorPolicy.reanchorScroll(
-            oldOffsets = oldO, oldHeights = oldH, newOffsets = newO, newHeights = newH,
-            scrollPos = 550f - 300f, viewportHeight = 600f, placeholdersPending = true,
+            oldOffsets = oldO,
+            oldHeights = oldH,
+            newOffsets = newO,
+            newHeights = newH,
+            scrollPos = 550f - 300f,
+            viewportHeight = 600f,
+            placeholdersPending = true,
         )!!
         // Página 5 al 50 %, ahora de 1000 px: nuevo centro 500 + 500 = 1000.
         assertEquals(1000f - 300f, reanchored, 0.01f)
@@ -62,8 +72,13 @@ class ContinuousLoadingAnchorPolicyTest {
         val o = offsetsOf(h)
         assertNull(
             ContinuousLoadingAnchorPolicy.reanchorScroll(
-                oldOffsets = o, oldHeights = h, newOffsets = o, newHeights = h,
-                scrollPos = 250f, viewportHeight = 600f, placeholdersPending = false,
+                oldOffsets = o,
+                oldHeights = h,
+                newOffsets = o,
+                newHeights = h,
+                scrollPos = 250f,
+                viewportHeight = 600f,
+                placeholdersPending = false,
             ),
         )
     }
@@ -73,9 +88,13 @@ class ContinuousLoadingAnchorPolicyTest {
         val h = List(10) { 100f }
         assertNull(
             ContinuousLoadingAnchorPolicy.reanchorScroll(
-                oldOffsets = emptyList(), oldHeights = emptyList(),
-                newOffsets = offsetsOf(h), newHeights = h,
-                scrollPos = 0f, viewportHeight = 600f, placeholdersPending = true,
+                oldOffsets = emptyList(),
+                oldHeights = emptyList(),
+                newOffsets = offsetsOf(h),
+                newHeights = h,
+                scrollPos = 0f,
+                viewportHeight = 600f,
+                placeholdersPending = true,
             ),
         )
     }
@@ -86,9 +105,13 @@ class ContinuousLoadingAnchorPolicyTest {
         val newH = List(12) { 100f }
         assertNull(
             ContinuousLoadingAnchorPolicy.reanchorScroll(
-                oldOffsets = offsetsOf(oldH), oldHeights = oldH,
-                newOffsets = offsetsOf(newH), newHeights = newH,
-                scrollPos = 250f, viewportHeight = 600f, placeholdersPending = true,
+                oldOffsets = offsetsOf(oldH),
+                oldHeights = oldH,
+                newOffsets = offsetsOf(newH),
+                newHeights = newH,
+                scrollPos = 250f,
+                viewportHeight = 600f,
+                placeholdersPending = true,
             ),
         )
     }
@@ -99,8 +122,13 @@ class ContinuousLoadingAnchorPolicyTest {
         val o = offsetsOf(h)
         assertNull(
             ContinuousLoadingAnchorPolicy.reanchorScroll(
-                oldOffsets = o, oldHeights = h, newOffsets = o, newHeights = h,
-                scrollPos = 500f, viewportHeight = 600f, placeholdersPending = true,
+                oldOffsets = o,
+                oldHeights = h,
+                newOffsets = o,
+                newHeights = h,
+                scrollPos = 500f,
+                viewportHeight = 600f,
+                placeholdersPending = true,
             ),
         )
     }
