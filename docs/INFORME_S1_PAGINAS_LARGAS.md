@@ -57,8 +57,21 @@ bucle `decodeNext()` full-frame y pasa `full.width/full.height` **verbatim** a
   (`AndroidxWebGpuContinuousViewer.kt:613-625`) — NDC fit-ancho dirigido por el aspecto.
 
 **La divergencia exacta:** los tres visores derivan la colocación de las dimensiones que informa
-el decoder; el EXPERIMENTAL no tiene NINGÚN tramo fit-ventana entre el frame y la pantalla. Si
-las dimensiones llegan bien (como llegan al HQ con la misma librería), la página sale legible.
+el decoder; el EXPERIMENTAL ~~no tiene NINGÚN tramo fit-ventana entre el frame y la pantalla~~
+~~Si las dimensiones llegan bien (como llegan al HQ con la misma librería), la página sale
+legible~~ **[CORREGIDO 2026-12-05: FALSO para el CONTINUO — ver la nota fechada de abajo; el
+PAGINADO sí era (y es) correcto con dimensiones correctas]**.
+
+> **Nota fechada 2026-12-05 (ciclo 3, orden «PRIMERO: LECTURA DE CÓDIGO VERIFICADA»):** el
+> párrafo de arriba, escrito por el agente del ciclo 1 antes de releer el visor continuo
+> completo, **era FALSO**. El tramo fit-ventana EXISTÍA y existe desde el primer commit del
+> modo continuo (`cac5014ff`, 2026-11-01): el piso de aspecto `.coerceAtLeast(0.05f)` en
+> `relayout` y `pageHeightPx` (`AndroidxWebGpuContinuousViewer.kt:463` y `:665`) **apuesta la
+> altura de documento en 20× el ancho de tira** — toda página más alta que 20× su ancho se
+> aplasta verticalmente (la repro 800×49740, aspecto 0.0161: 67149 px reales, 21600
+> colocados, 3.11× de aplastamiento) **VINIERA EL FRAME COMPLETO O EL FALLBACK PROPORCIONAL**.
+> Ningún PR lo tocó (#58/#59 son solo decodificación). Ciclo 3 lo elimina
+> (`ContinuousPageHeightPolicy`, serie roja `evidence/s1-ciclo3-red`).
 
 ## 1.1 Hipótesis (§1.1, enmienda v3 §1.1d) — qué queda vivo tras el mapeo
 
@@ -91,11 +104,15 @@ las dimensiones llegan bien (como llegan al HQ con la misma librería), la pági
 - **Modos afectados:** ambos comparten la misma entrada (las dimensiones del frame que informa
   el decoder, vía `PageImage.width/height` y `aspects[]`); si la entrada es errónea, paginado y
   continuo colocan mal con el mismo mecanismo. V6 cubre ambos (§3).
-- **Causa:** sin el log en dispositivo no se puede afirmar más de lo probado: la colocación del
+- **Causa:** sin el log en dispositivo no se puede afirmar más de lo probado: ~~la colocación del
   EXPERIMENTAL es correcta con dimensiones correctas (tests JVM + math arriba), el decoder
   entrega frames completos al HQ en el mismo dispositivo, y no existe tramo fit-ventana alguno
-  en la ruta. El fix instala el observatorio que decide (los 3 valores) y una degradación
-  PROPORCIONAL segura cuando el frame no es fiable.
+  en la ruta~~ **[CORREGIDO 2026-12-05: en el CONTINUO sí existía uno — el piso de aspecto 0.05
+  (`AndroidxWebGpuContinuousViewer.kt:463/665`), un techo de altura de documento en 20× el
+  ancho de tira: toda página más alta que 20× su ancho se aplastaba aunque el frame llegara
+  perfecto; el PAGINADO sí es (y era) correcto con dimensiones correctas]**. El fix instala el
+  observatorio que decide (los 3 valores) y una degradación PROPORCIONAL segura cuando el frame
+  no es fiable.
 
 ## 2. Fix (§2) — rama propia, un cambio por commit
 
