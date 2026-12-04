@@ -230,6 +230,11 @@ class AndroidxWebGpuSurfaceRenderer : GpuImageBackend<AndroidxWebGpuSurfaceRende
         internal val sourceY: Int,
         internal val width: Int,
         internal val height: Int,
+        /** The texture's own size: the source rect's when the band decoded unsampled, a
+         *  smaller one when the region decode had to sample (proportionally). The placement
+         *  always samples the whole texture over the tile's source rectangle. */
+        internal val textureWidth: Int = width,
+        internal val textureHeight: Int = height,
     )
 
     /**
@@ -266,6 +271,15 @@ class AndroidxWebGpuSurfaceRenderer : GpuImageBackend<AndroidxWebGpuSurfaceRende
     @Volatile
     var surfaceHeightPx: Int = 1
         private set
+
+    /**
+     * S1 ciclo 3 (region route): the adapter's texture dimension ceiling, cached per
+     * environment — the decode side plans its region bands against it. The WebGPU spec's
+     * default 8192 when the adapter's limits cannot be read (the same fallback
+     * [createFromImage] applies per call there).
+     */
+    @Volatile
+    private var cachedMaxTextureDimension: Int? = null
 
     // Only touched from the WebGPU dispatcher thread.
     private var surfaceFormat: Int = TextureFormat.RGBA8Unorm
@@ -568,6 +582,7 @@ class AndroidxWebGpuSurfaceRenderer : GpuImageBackend<AndroidxWebGpuSurfaceRende
             drawingJob = null
             pacingScope?.cancel()
             pacingScope = null
+            cachedMaxTextureDimension = null
         }
         runBlocking {
             environment.execute {
@@ -581,6 +596,23 @@ class AndroidxWebGpuSurfaceRenderer : GpuImageBackend<AndroidxWebGpuSurfaceRende
         // Note: WebGpu.close() deliberately skips device.close() (upstream b/428866400); the
         // per-image and pipeline resources above are still released explicitly.
         environment.close()
+    }
+
+    /**
+     * S1 ciclo 3 (region route): the adapter's texture dimension ceiling, cached per
+     * environment (reset by [stop]) — the decode side plans its region bands against it.
+     * The spec's default 8192 while the renderer is down (no decode runs then anyway).
+     */
+    suspend fun maxTextureDimension(): Int {
+        cachedMaxTextureDimension?.let { return it }
+        val environment = synchronized(lock) { webgpu }
+            ?: return GpuTilePlanPolicy.SPEC_DEFAULT_TEXTURE_DIMENSION_2D
+        val value = environment.execute {
+            runCatching { environment.adapter.getLimits().maxTextureDimension2D }
+                .getOrDefault(GpuTilePlanPolicy.SPEC_DEFAULT_TEXTURE_DIMENSION_2D)
+        }
+        cachedMaxTextureDimension = value
+        return value
     }
 
     /** Closes every non-environment GPU object; runs on the WebGPU dispatcher. */
@@ -1132,6 +1164,135 @@ class AndroidxWebGpuSurfaceRenderer : GpuImageBackend<AndroidxWebGpuSurfaceRende
             data = AndroidxWebGpuBufferOps.confine(staging),
             writeSize = writeSize,
             dataLayout = GPUTexelCopyBufferLayout(bytesPerRow = rowBytes, rowsPerImage = tile.height),
+        )
+    }
+
+    /**
+     * S1 ciclo 3 (region route, orden 2026-12-05 Paso 4): uploads ONE tile band's own decoded
+     * pixels to a texture of exactly [pixelWidth]x[pixelHeight] — the band decoded alone via
+     * the decoder's `decode(region, sampleSize)`, so the full frame never exists in CPU
+     * memory. [tile] is the band's SOURCE rectangle in the page's frame (the placement maps
+     * the texture over it whole, however small the sample shrank the pixels); the texture's
+     * size may legitimately be smaller than the source rectangle when the band decoded
+     * proportionally sampled (OOM ladder). [pixels] is only read here — the caller may close
+     * the band's frame as soon as this returns.
+     */
+    suspend fun uploadRegionTile(
+        tile: GpuTilePlanPolicy.Tile,
+        pixels: ByteBuffer,
+        pixelWidth: Int,
+        pixelHeight: Int,
+    ): PageTile {
+        val environment = synchronized(lock) { webgpu }
+            ?: throw IllegalStateException("WebGPU renderer is not running")
+        return environment.execute {
+            if (stopped) throw IllegalStateException("WebGPU renderer stopped during upload")
+            val maxDimension = runCatching {
+                environment.adapter.getLimits().maxTextureDimension2D
+            }.getOrDefault(GpuTilePlanPolicy.SPEC_DEFAULT_TEXTURE_DIMENSION_2D)
+            require(pixelWidth in 1..maxDimension && pixelHeight in 1..maxDimension) {
+                "Region tile ${pixelWidth}x$pixelHeight exceeds the device texture ceiling $maxDimension"
+            }
+            val texture = environment.device.createTexture(
+                GPUTextureDescriptor(
+                    usage = TextureUsage.TextureBinding or TextureUsage.CopyDst,
+                    size = GPUExtent3D(width = pixelWidth, height = pixelHeight),
+                    format = TextureFormat.RGBA8Unorm,
+                ),
+            )
+            try {
+                uploadTileBufferPixels(environment.device, texture, pixels, pixelWidth, pixelHeight)
+                PageTile(texture, tile.sourceX, tile.sourceY, tile.width, tile.height, pixelWidth, pixelHeight)
+            } catch (e: Throwable) {
+                runCatching { texture.close() }
+                throw e
+            }
+        }
+    }
+
+    /**
+     * S1 ciclo 3 (region route): assembles the page image from tiles already uploaded by
+     * [uploadRegionTile], with the same acceptance createFromImage applies (the live-image
+     * registry and its stop-race rejection — rejected tiles are closed here, like
+     * createFromImage closes its own on rejection).
+     */
+    suspend fun createPageFromTiles(frameWidth: Int, frameHeight: Int, tiles: List<PageTile>): PageImage {
+        if (frameWidth <= 0 || frameHeight <= 0 || tiles.isEmpty()) {
+            throw IllegalArgumentException("Invalid frame size ${frameWidth}x$frameHeight")
+        }
+        require(tiles.size <= PARAMS_SLOTS) {
+            "Page ${frameWidth}x$frameHeight needs ${tiles.size} tiles but one frame draws at most $PARAMS_SLOTS"
+        }
+        val environment = synchronized(lock) { webgpu }
+            ?: throw IllegalStateException("WebGPU renderer is not running")
+        return environment.execute {
+            if (stopped) {
+                tiles.forEach { runCatching { it.texture.close() } }
+                throw IllegalStateException("WebGPU renderer stopped during upload")
+            }
+            val page = PageImage(tiles, frameWidth, frameHeight)
+            val accepted = synchronized(lock) {
+                if (stopped) {
+                    false
+                } else {
+                    liveImages.add(page)
+                    true
+                }
+            }
+            if (!accepted) {
+                tiles.forEach { runCatching { it.texture.close() } }
+                throw IllegalStateException("WebGPU renderer stopped during upload")
+            }
+            page
+        }
+    }
+
+    /**
+     * S1 ciclo 3 (region route): releases the tiles of an abandoned build — a band that
+     * failed mid-way. Already-assembled pages go through [destroy]; this is the loose-tile
+     * exit (fire-and-forget on the dispatcher, same as destroy releases per-image tiles).
+     */
+    suspend fun releaseRegionTiles(tiles: List<PageTile>) {
+        if (tiles.isEmpty()) return
+        val environment = synchronized(lock) { webgpu } ?: return
+        environment.execute {
+            tiles.forEach { runCatching { it.texture.close() } }
+        }
+    }
+
+    /**
+     * Uploads tightly packed RGBA8 [pixels] — one tile band's OWN buffer, exactly
+     * [width]x[height] — into [texture]; the same 256-byte-stride staging repack
+     * [uploadTilePixels] applies to full-frame bands, without the source-rect slicing.
+     */
+    private fun uploadTileBufferPixels(
+        device: GPUDevice,
+        texture: GPUTexture,
+        pixels: ByteBuffer,
+        width: Int,
+        height: Int,
+    ) {
+        val rowBytes = width * BYTES_PER_PIXEL
+        val writeSize = GPUExtent3D(width = width, height = height)
+        val source = pixels.duplicate().order(ByteOrder.nativeOrder())
+        if (source.remaining() < rowBytes * height) {
+            // Some decoder buffers arrive positioned at 0 without remaining() set.
+            source.rewind()
+        }
+        require(source.remaining() >= rowBytes * height) {
+            "Tile buffer holds ${source.remaining()} bytes, need ${rowBytes * height} for ${width}x$height"
+        }
+        val staging = scratch(rowBytes * height)
+        repeat(height) {
+            source.limit(source.position() + rowBytes)
+            staging.put(source)
+        }
+        staging.flip()
+        device.queue.writeTexture(
+            destination = GPUTexelCopyTextureInfo(texture = texture),
+            data = AndroidxWebGpuBufferOps.confine(staging),
+            writeSize = writeSize,
+            dataLayout = GPUTexelCopyBufferLayout(bytesPerRow = rowBytes, rowsPerImage = height),
         )
     }
 }
