@@ -226,6 +226,35 @@ class PagedPagePlacementTest {
         // And the route still places it fit-width with a top window under that plan (T2).
     }
 
+    /**
+     * S1 ciclo 5 + ENMIENDA v1 (orden 2026-12-05): the region route's REAL plan for the
+     * repro p2 (800x49740, cap. 373) at the HQ effective ceiling — 13 bands — fits the
+     * AMENDED quad budget (PARAMS_SLOTS 16). At the pre-amendment budget of 12 this exact
+     * plan failed loud at upload (createPageFromTiles), which would have routed p2 to the
+     * BitmapFactory fallback and foreclosed the cycle's whole question: the ceiling fix and
+     * the budget raise land together on the order's own split (p2: 13 bands, p3: 12).
+     */
+    @Test
+    fun `the repro p2 at the HQ ceiling fits the amended 16-quad budget`() {
+        val ceiling = DeviceTextureLimitPolicy.regionBandCeiling(deviceLimit = 16384)
+        val tiles = plan(800, 49740, ceiling)
+        tiles.size shouldBe 13
+        val quads = PagedPagePlacement.quads(
+            tiles = tiles,
+            frameWidth = 800,
+            frameHeight = 49740,
+            surfaceWidth = 1080,
+            surfaceHeight = 2400,
+            zoom = 1f,
+            panX = 0f,
+            panY = 0f,
+            maxQuads = 16,
+        )
+        quads.size shouldBe 13
+        // Fit-width: the 13 bands tile the page's full drawn height in reading order.
+        quads.forEach { assertClose(1f, it.scaleX) }
+    }
+
     /** Pan range is exposed to the viewer's page-turn-at-edge condition (T-X3 seam). */
     @Test
     fun `pan range matches the renderer's clamp for the tall page`() {

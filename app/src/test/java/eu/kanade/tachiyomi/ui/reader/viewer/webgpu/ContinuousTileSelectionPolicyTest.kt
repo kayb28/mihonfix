@@ -72,4 +72,18 @@ class ContinuousTileSelectionPolicyTest {
         ContinuousTileSelectionPolicy.intersectsViewport(quad(4, 0f, 1f, 1f, 1f)) shouldBe true
         ContinuousTileSelectionPolicy.intersectsViewport(quad(5, 0f, 2f, 1f, 1f)) shouldBe false
     }
+
+    // S1 ciclo 5 + ENMIENDA v1: the repro p2's region-route plan at the HQ effective
+    // ceiling (4096) is 13 bands — at the pre-amendment budget of 12 the frame could not
+    // hold them; the amended budget (PARAMS_SLOTS 16) holds the WHOLE page on screen at
+    // once, so the paged and continuous routes agree on the same repro without truncation.
+    @Test
+    fun `the repro's 13 bands at the HQ ceiling fit the amended 16-quad budget`() {
+        val ceiling = DeviceTextureLimitPolicy.regionBandCeiling(deviceLimit = 16384)
+        val tiles = GpuTilePlanPolicy.planTiles(width = 800, height = 49740, maxDimension = ceiling)
+        tiles.size shouldBe 13
+        val pages = tiles.map { listOf(quad(it.hashCode(), 0f, 0f, 1f, 1f)) }
+        val selected = ContinuousTileSelectionPolicy.selectTiles(pages, maxQuads = 16)
+        selected.size shouldBe 13
+    }
 }

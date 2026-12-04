@@ -25,6 +25,27 @@ package eu.kanade.tachiyomi.ui.reader.viewer.webgpu
 object DeviceTextureLimitPolicy {
 
     /**
+     * S1 ciclo 5 (orden 2026-12-05 + ENMIENDA v1 «techo efectivo de banda = default del HQ»):
+     * the HQ's EFFECTIVE slicing default — [GpuTilePlanPolicy]-independent, the ceiling
+     * ca.mpreg:webgpuviewer's WebGpuRenderer actually slices giant pages at and DRAWS them
+     * with on the user's device (its `maxTextureDimension2D` field's default is 4096 before
+     * init). The fork.51 S1DIAG dump proved the EXPERIMENTAL's 800x16384 bands (planned at
+     * the device's real 16384) get created «texture ok» but never rendered, while the HQ
+     * renders these same pages — so the region route's bands are planned at the real limit
+     * CAPPED at this default, never above it.
+     */
+    const val HQ_EFFECTIVE_BAND_CEILING = 4096
+
+    /**
+     * SERIE ROJA (forma baseline — el comportamiento de la ruta por regiones HOY, sin el
+     * ciclo 5): the region route's band ceiling is the real device limit UNCAPPED —
+     * `slicingCeiling(deviceLimit)`, this device's 16384, whose bands never render. The
+     * ciclo-5 contract (`regionBandCeiling` == min(real limit, [HQ_EFFECTIVE_BAND_CEILING]))
+     * lives in the fix branch; these red-series tests demand exactly that and fail here.
+     */
+    fun regionBandCeiling(deviceLimit: Int?): Int = slicingCeiling(deviceLimit)
+
+    /**
      * The tile-slicing ceiling for a page frame on this device: [deviceLimit] — the REAL
      * limit of the device that actually exists (`device.getLimits().maxTextureDimension2D`)
      * — never [adapterClaim] (what `adapter.getLimits()` claims: the input this mechanism
