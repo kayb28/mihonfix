@@ -48,7 +48,7 @@ class PagedPagePlacementTest {
             zoom = 1f,
             panX = 0f,
             panY = 0f,
-            maxQuads = 12,
+            maxQuads = 16,
         )
         quads.size shouldBe 4
 
@@ -80,7 +80,7 @@ class PagedPagePlacementTest {
             zoom = 1f,
             panX = 0f,
             panY = 0f,
-            maxQuads = 12,
+            maxQuads = 16,
         )
         quads.size shouldBe 7
         // Reading order = top-to-bottom in NDC: each quad's top edge == the previous one's
@@ -111,7 +111,7 @@ class PagedPagePlacementTest {
             zoom = 1f,
             panX = 0f,
             panY = 0f,
-            maxQuads = 12,
+            maxQuads = 16,
         )
         // The pre-T-F inline formula, recomputed here: the old whole-page aspect fit.
         val fit = min(1080f / 800f, 2400f / 1200f)
@@ -142,7 +142,7 @@ class PagedPagePlacementTest {
             zoom = 1f,
             panX = 0f,
             panY = 0f,
-            maxQuads = 12,
+            maxQuads = 16,
         )
         val fit = min(1080f / 1600f, 2400f / 2000f)
         quads.size shouldBe 1
@@ -165,7 +165,7 @@ class PagedPagePlacementTest {
             zoom = 1f,
             panX = 0f,
             panY = -100000f, // panned far past the strip's end
-            maxQuads = 12,
+            maxQuads = 16,
         )
         // Clamped at the page's bottom edge: the page's lowest edge sits at the viewport
         // bottom (NDC -1), and the page's top edge now sits ABOVE the viewport top
@@ -185,9 +185,10 @@ class PagedPagePlacementTest {
      */
     @Test
     fun `a tile plan over the frame budget fails loud instead of truncating`() {
-        // 800x110000 at the 8192 spec-default ceiling: 14 tiles > the 12-quad budget.
-        val tiles = plan(800, 110000, 8192)
-        tiles.size shouldBe 14
+        // 800x135000 at the 8192 spec-default ceiling: 17 tiles > the 16-quad budget
+        // (ENMIENDA v1 raised the budget 12->16; a plan past 16 still fails loud).
+        val tiles = plan(800, 135000, 8192)
+        tiles.size shouldBe 17
         val thrown = kotlin.runCatching {
             PagedPagePlacement.quads(
                 tiles = tiles,
@@ -198,15 +199,15 @@ class PagedPagePlacementTest {
                 zoom = 1f,
                 panX = 0f,
                 panY = 0f,
-                maxQuads = 12,
+                maxQuads = 16,
             )
         }.exceptionOrNull()
         val error = thrown as? IllegalArgumentException
         error
             ?: throw AssertionError(
-                "expected IllegalArgumentException for a 14-tile page over a 12-quad budget, got: $thrown",
+                "expected IllegalArgumentException for a 17-tile page over a 16-quad budget, got: $thrown",
             )
-        error.message shouldBe "Page 800x110000 needs 14 tiles but one frame draws at most 12"
+        error.message shouldBe "Page 800x135000 needs 17 tiles but one frame draws at most 16"
     }
 
     /**
@@ -222,7 +223,7 @@ class PagedPagePlacementTest {
         GpuTilePlanPolicy.SPEC_DEFAULT_TEXTURE_DIMENSION_2D shouldBe 8192
         val tiles = plan(800, 50000, GpuTilePlanPolicy.SPEC_DEFAULT_TEXTURE_DIMENSION_2D)
         tiles.size shouldBe 7
-        tiles.size shouldBeLessThan 12
+        tiles.size shouldBeLessThan 16
         // And the route still places it fit-width with a top window under that plan (T2).
     }
 
@@ -277,7 +278,7 @@ class PagedPagePlacementTest {
             zoom = 1f,
             panX = 0f,
             panY = -range, // the traversal's end (negative: y-down convention)
-            maxQuads = 12,
+            maxQuads = 16,
         )
         // The clamp the route enforces: panning by exactly the range lands the page's
         // bottom edge at the viewport bottom (NDC -1).
