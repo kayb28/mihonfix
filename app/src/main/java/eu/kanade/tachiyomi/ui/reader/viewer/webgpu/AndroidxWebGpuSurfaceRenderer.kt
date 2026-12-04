@@ -599,17 +599,24 @@ class AndroidxWebGpuSurfaceRenderer : GpuImageBackend<AndroidxWebGpuSurfaceRende
     }
 
     /**
-     * S1 ciclo 3 (region route): the adapter's texture dimension ceiling, cached per
-     * environment (reset by [stop]) — the decode side plans its region bands against it.
-     * The spec's default 8192 while the renderer is down (no decode runs then anyway).
+     * S1 ciclo 4 (port del mecanismo del HQ, orden 2026-12-05): the REAL limit of the device
+     * that actually exists — `device.getLimits().maxTextureDimension2D`, the same read the
+     * HQ's own library takes for its ceiling (ca.mpreg.webgpuviewer's WebGpuRenderer) —
+     * cached per environment (reset by [stop]); the decode side plans its region bands
+     * against it. Never the ADAPTER's claim (`adapter.getLimits()`): on the user's device it
+     * claims 16384 while the giant pages' bands planned at the claim (800x16384, S1DIAG
+     * 2026-12-04) were created and placed but never rendered — black pages. The spec's
+     * default 8192 while the renderer is down (no decode runs then anyway) and when the
+     * read itself fails (the floor every adapter must support).
      */
     suspend fun maxTextureDimension(): Int {
         cachedMaxTextureDimension?.let { return it }
         val environment = synchronized(lock) { webgpu }
             ?: return GpuTilePlanPolicy.SPEC_DEFAULT_TEXTURE_DIMENSION_2D
         val value = environment.execute {
-            runCatching { environment.adapter.getLimits().maxTextureDimension2D }
-                .getOrDefault(GpuTilePlanPolicy.SPEC_DEFAULT_TEXTURE_DIMENSION_2D)
+            DeviceTextureLimitPolicy.slicingCeiling(
+                deviceLimit = runCatching { environment.device.getLimits().maxTextureDimension2D }.getOrNull(),
+            )
         }
         cachedMaxTextureDimension = value
         return value
@@ -1055,20 +1062,23 @@ class AndroidxWebGpuSurfaceRenderer : GpuImageBackend<AndroidxWebGpuSurfaceRende
         return environment.execute {
             if (stopped) throw IllegalStateException("WebGPU renderer stopped during upload")
             val device = environment.device
-            // Fallo E (T-E): the adapter's real texture ceiling decides the tiling.
-            // GPUAdapter.getLimits() reports maxTextureDimension2D (GPUDevice exposes no
-            // limits accessor in androidx.webgpu); devices created with the 16384
-            // descriptor honor it, the adapter-default fallback reports its own (8192 on
-            // some GPUs). Any texture requested below never exceeds the limit, so
-            // createTexture cannot throw ValidationException for oversized pages anymore.
-            // Fallo F ciclo 2: when the limits read itself fails, fall back to the SPEC
-            // default (8192), not to the requested 16384 — a device whose real ceiling is
-            // 8192 would fail every tall page's createTexture, trip the page-failure
-            // circuit breaker and silently degrade the reader to the HQ viewer for the
-            // whole session. The spec default is the floor every adapter must support.
-            val maxDimension = runCatching {
-                environment.adapter.getLimits().maxTextureDimension2D
-            }.getOrDefault(GpuTilePlanPolicy.SPEC_DEFAULT_TEXTURE_DIMENSION_2D)
+            // Fallo E (T-E): the device's real texture ceiling decides the tiling.
+            // S1 ciclo 4 (port del mecanismo del HQ): the ceiling is the REAL limit of the
+            // device that exists — device.getLimits().maxTextureDimension2D, exactly the
+            // read the HQ's library takes (GPUDevice.getLimits() exists in androidx.webgpu
+            // 1.0.0-alpha06 — ca.mpreg:webgpuviewer compiles and runs it; the pre-ciclo-4
+            // comment claiming there is no device limits accessor was wrong). The
+            // ADAPTER's claim (adapter.getLimits()) stays out of the ceiling: it claimed
+            // 16384 on the user's device while the giant pages' 800x16384 bands planned at
+            // the claim never rendered (S1DIAG 2026-12-04). Fallo F ciclo 2: when the
+            // limits read itself fails, fall back to the SPEC default (8192), not to any
+            // claim — a device whose real ceiling is lower would fail every tall page's
+            // createTexture, trip the page-failure circuit breaker and silently degrade
+            // the reader to the HQ viewer for the whole session. The spec default is the
+            // floor every adapter must support.
+            val maxDimension = DeviceTextureLimitPolicy.slicingCeiling(
+                deviceLimit = runCatching { device.getLimits().maxTextureDimension2D }.getOrNull(),
+            )
             val plan = GpuTilePlanPolicy.planTiles(width = width, height = height, maxDimension = maxDimension)
             if (plan.isEmpty()) {
                 throw IllegalArgumentException("Invalid frame size ${width}x$height")
@@ -1187,9 +1197,12 @@ class AndroidxWebGpuSurfaceRenderer : GpuImageBackend<AndroidxWebGpuSurfaceRende
             ?: throw IllegalStateException("WebGPU renderer is not running")
         return environment.execute {
             if (stopped) throw IllegalStateException("WebGPU renderer stopped during upload")
-            val maxDimension = runCatching {
-                environment.adapter.getLimits().maxTextureDimension2D
-            }.getOrDefault(GpuTilePlanPolicy.SPEC_DEFAULT_TEXTURE_DIMENSION_2D)
+            // S1 ciclo 4 (port del HQ): the band's guard reads the REAL device limit too —
+            // the same ceiling the plan sliced at (device.getLimits(), never the adapter's
+            // claim), so a band that passed the plan always passes its guard.
+            val maxDimension = DeviceTextureLimitPolicy.slicingCeiling(
+                deviceLimit = runCatching { environment.device.getLimits().maxTextureDimension2D }.getOrNull(),
+            )
             require(pixelWidth in 1..maxDimension && pixelHeight in 1..maxDimension) {
                 "Region tile ${pixelWidth}x$pixelHeight exceeds the device texture ceiling $maxDimension"
             }

@@ -1,6 +1,6 @@
 > ### MihonFix — fork personal de Mihon · **versión final consolidada (17/11/2026)** · repo: `kayb28/mihonfix`
 >
-> Este fork (`kayb28/mihonfix`) extiende [mihonapp/mihon](https://github.com/mihonapp/mihon) (base v0.21.3) con: **reparador de enlaces** robusto (resolvedor secundario, motor web de respaldo vía WebView, pasada en calma anti-ráfaga), **migración asistida con guards** (validación de metadatos 2-de-4, criterio de capítulos, veto por autor — validada 12/12 en dispositivo), **gestión de fuentes** con clasificación propia y biblioteca agrupada por fuente, **selector único de visor** STOCK/HQ/EXPERIMENTAL y extensiones embebidas (MHScans, Emperor Scan). `applicationId` **`app.mihonfix`** — puede convivir instalada junto a la app oficial; sin Firebase ni telemetría. Desde el **17/11/2026** todo el trabajo del fork vive consolidado en `main` (versionCode 50 tras el bump del 2026-12-05 — merge PR #60 (S1 ciclo 3): la tira continua ya no aplasta páginas altas (colocación fit-ancho para cualquier aspecto) y las páginas gigantes se decodifican por franjas (regiones); diagnóstico S1 consultable en la app del visor EXPERIMENTAL; el índice cronológico completo de las 171 builds de CI está en [`docs/REGISTRO.md`](docs/REGISTRO.md).
+> Este fork (`kayb28/mihonfix`) extiende [mihonapp/mihon](https://github.com/mihonapp/mihon) (base v0.21.3) con: **reparador de enlaces** robusto (resolvedor secundario, motor web de respaldo vía WebView, pasada en calma anti-ráfaga), **migración asistida con guards** (validación de metadatos 2-de-4, criterio de capítulos, veto por autor — validada 12/12 en dispositivo), **gestión de fuentes** con clasificación propia y biblioteca agrupada por fuente, **selector único de visor** STOCK/HQ/EXPERIMENTAL y extensiones embebidas (MHScans, Emperor Scan). `applicationId` **`app.mihonfix`** — puede convivir instalada junto a la app oficial; sin Firebase ni telemetría. Desde el **17/11/2026** todo el trabajo del fork vive consolidado en `main` (versionCode 51 tras el bump del 2026-12-05 — merge PR #61 (S1 ciclo 4: port del mecanismo del HQ): el techo de teselas del EXPERIMENTAL sigue el límite REAL del dispositivo (la lectura del HQ), las páginas gigantes se ven con píxeles reales como en HQ y jamás en negro (kill-switch al estado fork.49); el índice cronológico completo de las 171 builds de CI está en [`docs/REGISTRO.md`](docs/REGISTRO.md).
 >
 > | Documento | Contenido |
 > |---|---|
@@ -9,11 +9,11 @@
 > | [`CHANGELOG.md`](CHANGELOG.md) | Cambios por build (secciones «Mihon Fix») |
 > | [`docs/TRASPASO.md`](docs/TRASPASO.md) | Traspaso técnico detallado |
 >
-> **Builds**: artefactos de la CI «Build APK» — `MihonFix-0.21.3-build-<sha>-arm64.apk`, firma estable desde `ef0ece3` (se instalan encima sin desinstalar). La build de la punta de `main` instala encima (versionCode 50 desde el bump del 2026-12-05; antes 49).
+> **Builds**: artefactos de la CI «Build APK» — `MihonFix-0.21.3-build-<sha>-arm64.apk`, firma estable desde `ef0ece3` (se instalan encima sin desinstalar). La build de la punta de `main` instala encima (versionCode 51 desde el bump del 2026-12-05; antes 50).
 >
 > El texto a continuación es el README de upstream, conservado como referencia.
 
-<!-- build-state: versionCode=50 versionName=0.21.3 applicationId=app.mihonfix -->
+<!-- build-state: versionCode=51 versionName=0.21.3 applicationId=app.mihonfix -->
 
 <div align="center">
 

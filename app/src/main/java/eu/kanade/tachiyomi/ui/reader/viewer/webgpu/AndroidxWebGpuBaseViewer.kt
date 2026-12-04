@@ -743,19 +743,20 @@ abstract class AndroidxWebGpuBaseViewer(
                 // reach the placement: it fails loud (the error overlay, retryable). A decoder
                 // header that disagrees with the file's stays on the full-frame route below,
                 // where the file's header remains the trust reference (PR #59's ladder).
+                val deviceLimit = imageBackend.maxTextureDimension()
                 val tiles = RegionDecodePolicy.tilesFor(
                     frameWidth = dec.width,
                     frameHeight = dec.height,
-                    maxTextureDimension = imageBackend.maxTextureDimension(),
+                    maxTextureDimension = deviceLimit,
                 )
                 val byRegions = RegionDecodePolicy.shouldDecodeByRegion(tiles, realDimensions, dec.width, dec.height)
                 S1Diag.record {
                     "p${page.number} decode route=${if (byRegions) "region" else "full-frame"} tiles=${tiles.size} " +
                         "file=${realDimensions?.let { "${it.width}x${it.height}" } ?: "unparsed"} " +
-                        "dec=${dec.width}x${dec.height}"
+                        "dec=${dec.width}x${dec.height} deviceLimit=$deviceLimit"
                 }
                 if (byRegions) {
-                    if (decodeAndUploadByRegions(page, dec, tiles)) return
+                    if (decodeAndUploadByRegions(page, dec, tiles, deviceLimit)) return
                     // S1 ciclo 3, never worse than fork.49: the region route aborted — the
                     // decoder misbehaved on region decodes (a non-proportional band, or out
                     // of memory even at the sample ceiling). The full-frame loop below is
@@ -883,23 +884,46 @@ abstract class AndroidxWebGpuBaseViewer(
      * its rectangle, or out of memory even sampled): the caller then takes the full-frame
      * route — fork.49's own ladder and BitmapFactory fallback — so the region route is never
      * worse than today, only lighter.
+     *
+     * S1 ciclo 4 (orden 2026-12-05 §2.3, kill-switch): the GPU phase too — a band's texture
+     * upload or the tile assembly failing hands the page to the same full-frame exit instead
+     * of the error overlay. The absolute criterion is what is SEEN: a visible page is never
+     * left black by an aborted region route.
      */
     private suspend fun decodeAndUploadByRegions(
         page: ReaderPage,
         dec: ImageDecoder,
         tiles: List<GpuTilePlanPolicy.Tile>,
+        deviceLimit: Int,
     ): Boolean {
         val uploaded = ArrayList<AndroidxWebGpuSurfaceRenderer.PageTile>(tiles.size)
         try {
             for (tile in tiles) {
                 val band = decodeRegionBand(page, dec, tile) ?: return false
                 band.use {
-                    uploaded.add(
-                        imageBackend.uploadRegionTile(tile, it.image, it.width, it.height),
-                    )
+                    val uploadedTile = try {
+                        imageBackend.uploadRegionTile(tile, it.image, it.width, it.height)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        // S1 ciclo 4 kill-switch: the band's GPU upload failed — the page
+                        // falls to the full-frame route (fork.49's own ladder + BitmapFactory
+                        // fallback), never to the error overlay, never black.
+                        S1Diag.record {
+                            "p${page.number} region band ${tile.width}x${tile.height} texture failed " +
+                                "(${e.message}); device limit $deviceLimit — full-frame route takes over"
+                        }
+                        logcat(LogPriority.WARN, e) {
+                            "page ${page.number}: region band ${tile.width}x${tile.height} texture upload " +
+                                "failed; the full-frame route takes over"
+                        }
+                        return false
+                    }
+                    uploaded.add(uploadedTile)
                     S1Diag.record {
                         "p${page.number} region band ${tile.width}x${tile.height} -> ${it.width}x${it.height} " +
-                            "at ${tile.sourceX},${tile.sourceY} (${uploaded.size}/${tiles.size})"
+                            "at ${tile.sourceX},${tile.sourceY} (${uploaded.size}/${tiles.size}) " +
+                            "texture ok, device limit $deviceLimit"
                     }
                 }
             }
@@ -909,7 +933,23 @@ abstract class AndroidxWebGpuBaseViewer(
                         "(${tiles.size} tiles) — the full frame never sat in memory"
                 }
             }
-            storeImage(page, imageBackend.createPageFromTiles(dec.width, dec.height, uploaded))
+            val assembled = try {
+                imageBackend.createPageFromTiles(dec.width, dec.height, uploaded)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                // S1 ciclo 4 kill-switch: the same exit for the assembly — createPageFromTiles
+                // closed the tiles it rejected, the finally below releases the rest.
+                S1Diag.record {
+                    "p${page.number} region assembly failed (${e.message}); device limit $deviceLimit " +
+                        "— full-frame route takes over"
+                }
+                logcat(LogPriority.WARN, e) {
+                    "page ${page.number}: region tile assembly failed; the full-frame route takes over"
+                }
+                return false
+            }
+            storeImage(page, assembled)
             // Ownership moved to the page.
             uploaded.clear()
             return true
