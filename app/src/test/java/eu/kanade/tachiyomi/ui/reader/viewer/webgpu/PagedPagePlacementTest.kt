@@ -193,7 +193,7 @@ class PagedPagePlacementTest {
             PagedPagePlacement.quads(
                 tiles = tiles,
                 frameWidth = 800,
-                frameHeight = 110000,
+                frameHeight = 135000,
                 surfaceWidth = 1080,
                 surfaceHeight = 2400,
                 zoom = 1f,
