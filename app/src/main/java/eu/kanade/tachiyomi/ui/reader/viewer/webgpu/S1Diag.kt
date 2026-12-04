@@ -2,7 +2,7 @@ package eu.kanade.tachiyomi.ui.reader.viewer.webgpu
 
 import android.content.Context
 import logcat.LogPriority
-import tachiyomi.core.common.util.system.logcat
+import logcat.logcat
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
