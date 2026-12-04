@@ -57,8 +57,21 @@ bucle `decodeNext()` full-frame y pasa `full.width/full.height` **verbatim** a
   (`AndroidxWebGpuContinuousViewer.kt:613-625`) — NDC fit-ancho dirigido por el aspecto.
 
 **La divergencia exacta:** los tres visores derivan la colocación de las dimensiones que informa
-el decoder; el EXPERIMENTAL no tiene NINGÚN tramo fit-ventana entre el frame y la pantalla. Si
-las dimensiones llegan bien (como llegan al HQ con la misma librería), la página sale legible.
+el decoder; el EXPERIMENTAL ~~no tiene NINGÚN tramo fit-ventana entre el frame y la pantalla~~
+~~Si las dimensiones llegan bien (como llegan al HQ con la misma librería), la página sale
+legible~~ **[CORREGIDO 2026-12-05: FALSO para el CONTINUO — ver la nota fechada de abajo; el
+PAGINADO sí era (y es) correcto con dimensiones correctas]**.
+
+> **Nota fechada 2026-12-05 (ciclo 3, orden «PRIMERO: LECTURA DE CÓDIGO VERIFICADA»):** el
+> párrafo de arriba, escrito por el agente del ciclo 1 antes de releer el visor continuo
+> completo, **era FALSO**. El tramo fit-ventana EXISTÍA y existe desde el primer commit del
+> modo continuo (`cac5014ff`, 2026-11-01): el piso de aspecto `.coerceAtLeast(0.05f)` en
+> `relayout` y `pageHeightPx` (`AndroidxWebGpuContinuousViewer.kt:463` y `:665`) **apuesta la
+> altura de documento en 20× el ancho de tira** — toda página más alta que 20× su ancho se
+> aplasta verticalmente (la repro 800×49740, aspecto 0.0161: 67149 px reales, 21600
+> colocados, 3.11× de aplastamiento) **VINIERA EL FRAME COMPLETO O EL FALLBACK PROPORCIONAL**.
+> Ningún PR lo tocó (#58/#59 son solo decodificación). Ciclo 3 lo elimina
+> (`ContinuousPageHeightPolicy`, serie roja `evidence/s1-ciclo3-red`).
 
 ## 1.1 Hipótesis (§1.1, enmienda v3 §1.1d) — qué queda vivo tras el mapeo
 
@@ -91,11 +104,15 @@ las dimensiones llegan bien (como llegan al HQ con la misma librería), la pági
 - **Modos afectados:** ambos comparten la misma entrada (las dimensiones del frame que informa
   el decoder, vía `PageImage.width/height` y `aspects[]`); si la entrada es errónea, paginado y
   continuo colocan mal con el mismo mecanismo. V6 cubre ambos (§3).
-- **Causa:** sin el log en dispositivo no se puede afirmar más de lo probado: la colocación del
+- **Causa:** sin el log en dispositivo no se puede afirmar más de lo probado: ~~la colocación del
   EXPERIMENTAL es correcta con dimensiones correctas (tests JVM + math arriba), el decoder
   entrega frames completos al HQ en el mismo dispositivo, y no existe tramo fit-ventana alguno
-  en la ruta. El fix instala el observatorio que decide (los 3 valores) y una degradación
-  PROPORCIONAL segura cuando el frame no es fiable.
+  en la ruta~~ **[CORREGIDO 2026-12-05: en el CONTINUO sí existía uno — el piso de aspecto 0.05
+  (`AndroidxWebGpuContinuousViewer.kt:463/665`), un techo de altura de documento en 20× el
+  ancho de tira: toda página más alta que 20× su ancho se aplastaba aunque el frame llegara
+  perfecto; el PAGINADO sí es (y era) correcto con dimensiones correctas]**. El fix instala el
+  observatorio que decide (los 3 valores) y una degradación PROPORCIONAL segura cuando el frame
+  no es fiable.
 
 ## 2. Fix (§2) — rama propia, un cambio por commit
 
@@ -223,3 +240,156 @@ Sin el log del dispositivo, la causa nativa runtime sigue [I] (¿decoder que cap
 vías por las que ese comportamiento desconocido podía acabar en página achatada — cualquiera de
 ellas termina ahora en la guarda o en el fallback. `adb logcat | grep "page 2:"` sobre la build
 que incluya este merge sigue siendo el instrumento que decide la causa raíz nativa (ronda V6).
+
+## 5. Ciclo 3 (orden del usuario 2026-12-05 «PRIMERO: LECTURA DE CÓDIGO VERIFICADA (obligatorio antes de diagnosticar)»)
+
+### 5.0 Re-reporte del usuario (sin interpretar)
+
+- «El problema de las páginas largas sigue» tras fork.49; borrar la caché de la app tampoco
+  cambió nada. Hipótesis del usuario a verificar: «si el decoder devuelve el frame completo y
+  correcto, el código nuevo no se ejecuta, y la compresión viene de la COLOCACIÓN o de la
+  ESCALA MÍNIMA, que ningún PR tocó».
+- Fallo NUEVO reportado (fuera de alcance de esta fila): al cambiar varias veces el modo de
+  lectura dentro del mismo capítulo, la app bloquea los gestos de retroceso, la interfaz del
+  sistema se reinicia (widgets recargados, pantalla negra momentánea) y la app queda cerrada
+  del todo → **fila propia nueva en `docs/PROBLEMAS.md`** (no se arregla en este ciclo).
+
+### 5.1 Lectura verificada (el paso «PRIMERO» de la orden — todo leído en ESTA sesión)
+
+**Verificado (archivo:línea, leído íntegro en main `d241355ed` / fork.49):**
+
+1. **El piso de aspecto es real y está en la COLOCACIÓN del continuo:**
+   `AndroidxWebGpuContinuousViewer.kt:463` (`relayout`) y `:665` (`pageHeightPx`) —
+   `pageWidth / (aspects[page] ?: DEFAULT_PAGE_ASPECT).coerceAtLeast(0.05f)`. Piso 0.05 =
+   techo de altura de documento en **20× el ancho de tira**. La repro 800×49740 (aspecto
+   0.0161 < 0.05) se coloca en 21600 px en vez de 67149 px → **aplastada 3.11×** aunque el
+   frame llegue perfecto o el fallback BitmapFactory entregue su marco proporcional.
+   Introducido en `cac5014ff` (2026-11-01, primer commit del modo continuo). **Ningún PR lo
+   tocó: los diffs de #58 y #59 (leídos completos) solo tocan `AndroidxWebGpuBaseViewer.kt` +
+   policies + tests + docs — CERO archivos de colocación.** La hipótesis del usuario queda
+   CONFIRMADA para el modo continuo.
+2. **El PAGINADO no tiene piso ni ajuste-entero:** `fork-core/src/main/kotlin/fork/core/
+   reader/LongStripFitPolicy.kt:37-87` — rama `tallPage` (`:53` `fh·fitWidth > sh`): fit-ancho
+   (`scaleX=z`, `:60`), ventana anclada arriba (`:64`) y pan acotado (`:80-85`), con su test
+   real (`PagedPagePlacementTest`); ruta cableada en `AndroidxWebGpuSurfaceRenderer.kt`
+   `pageToTileQuads`→`PagedPagePlacement.quads`→`place`. Con dimensiones correctas, el
+   paginado SIEMPRE coloca fit-ancho.
+3. **El continuo deriva TODO de `aspects[]`** (`AndroidxWebGpuContinuousViewer.kt:387-397`
+   `onPageStored`: `image.width/image.height`; `:442-476` `relayout`; `:631-665` `drawVisible`
+   y `pageHeightPx`): sin otro punto de escala. `DEFAULT_PAGE_ASPECT=0.7` (`:57`) solo es
+   placeholder mientras no llega la textura.
+4. **La ruta de decodificación fork.49** (`AndroidxWebGpuBaseViewer.kt:718-827`): frame
+   completo (`decodeFullFrame` `:830-837`, bucle `decodeNext`), confianza contra la cabecera
+   REAL del archivo (`:722-727`), re-muestreo 2…32 (`FrameDecodeTrustPolicy.nextSample`),
+   guarda de proporcionalidad al techo (`acceptsDeliveredFrame`) y fallback BitmapFactory
+   (`storeProportionalFallback` `:855+`). La página 2/5 CON UN DECODER QUE RESPETA SU
+   CONTRATO ejecuta la rama confiable → `storeDecoded` → `createFromImage(full.image, 800,
+   49740)` — y AUN ASÍ el continuo la aplasta por (1).
+5. **Teselas GPU:** `AndroidxWebGpuSurfaceRenderer.kt` — techo pedido 16384 (`:106`), lectura
+   real del adapter con fallback spec 8192 (`createFromImage:1037-1040`), `planTiles`
+   (`GpuTilePlanPolicy.kt:74-89`): 800×49740 = 7 teselas a 8192 / 4 a 16384, ≤
+   `PARAMS_SLOTS=12` (`:80`) con fallo-alto (`:1049`).
+6. **Firmas reales del decoder (fuentes vendorizadas leídas, ca.mpreg:imagedecoder:18 ==
+   versión del build, `gradle/libs.versions.toml:44`):** `decodeNext(): Frame`
+   (`ImageDecoder.kt:245`), `decode(region: Rect?, sampleSize: Int)` (`:307` — región en
+   coordenadas ORIENTADAS, `:347-358` la valida dentro de ancho×alto; sampleSize nativo JPEG
+   `:289-297`), `OutOfMemoryException` en vez de `OutOfMemoryError` (`:141`). El visor HQ del
+   repo usa el MISMO `decodeNext` full-frame (`WebGpuViewer.kt:1247/1404-1418/1521-1532`) y su
+   librería (`ca.mpreg:webgpuviewer:58`, `Image.kt:37-39`) toma los píxeles+dims verbatim.
+7. **Upstream mihonapp/mihon main (leído directo, no de memoria):**
+   `WebtoonPageHolder.setImage` → `ReaderPageImageView.Config(minimumScaleType =
+   SCALE_TYPE_FIT_WIDTH)` (WebtoonPageHolder.kt L174-178) + `processStripImage` (L166); el
+   lector webtoon de coils va por strips: `ReaderPageImageView.kt` L195-197/L337-371
+   (`webtoonStrips(true)` → `WebtoonStripImageView`); el DECODER de strips de Coil ES
+   ca.mpreg.imagedecoder (`data/coil/ImageDecoder.kt` L5): `decodeStrips` (L97-150) decodifica
+   el frame nativo completo UNA vez con sample proporcional (`dec.decode(null, decodeSample)`
+   L116; presupuesto `MAX_PAGE_BYTES=128MiB` L177, strips de `STRIP_BYTES=4MiB` L176, ancho
+   ≤`MAX_STRIP_WIDTH=4096` L178) y copia bandas — upstream rechazó la región por banda por
+   CPU («per-strip regions would re-decode the rows above each», L91). El paged NO-tira usa
+   `SubsamplingScaleImageView` + `ImageSource.inputStream` (ReaderPageImageView.kt L322) y su
+   escala mínima por defecto es CENTER_INSIDE (L446) — el ajuste-entero existe PERO solo en
+   modo página. El stock de ESTE fork es idéntico en todo lo citado (WebtoonPageHolder.kt:195/
+   :205, data/coil/ImageDecoder.kt:106-136/192-196 del repo).
+
+**Hipótesis NO verificada (no puede decidirse desde el código):**
+
+- [I] **Qué entrega `decodeNext` en ESTE JPEG en ESTE dispositivo en el contexto del
+  EXPERIMENTAL** (el decoder es nativo; el observatorio de #58/#59 dejó líneas en logcat pero
+  Ken no tiene PC y nadie las leyó). Las capturas pre-fork.48 (VLM: tira entera en una sola
+  pantalla, globos elípticos) SON compatibles con un frame entregado aplastado
+  (~800×1777, la firma del Fallo F) — pero también con otros modos/anchos de pantalla; sin
+  S1DIAG no se afirma. Lo verificable del código: con frame completo, #59 no se ejecuta
+  (rama confiable) y la página sale aplastada IGUAL por (1) — la observación «sin cambios»
+  del usuario en TIRA CONTINUA queda explicada por la COLOCACIÓN, sin necesidad de la
+  hipótesis [I].
+
+### 5.2 Respuestas directas (lo que pide el ENTREGABLE)
+
+1. **Paso 1 — ¿dónde puede quedar la escala por debajo del fit-ancho?** SOLO en el continuo:
+   `AndroidxWebGpuContinuousViewer.kt:463` y `:665` (`.coerceAtLeast(0.05f)`). Condición
+   exacta: página con aspecto (ancho/alto) < 0.05, es decir, más alta que 20× su ancho — la
+   repro (0.0161, 62.2×) cae de lleno. El techo de altura = 20× el ancho de tira equivale a
+   una escala mínima implícita ABAJO del fit-ancho (3.11× menos para la repro). El paginado
+   no tiene ninguna (LongStripFitPolicy, apartado 5.1-2).
+2. **Paso 2 — qué rama ejecuta la página 2:** con el decoder respetando su contrato
+   (documentado y demostrado por el HQ en el mismo dispositivo con el mismo `decodeNext`):
+   la rama CONFIABLE del bucle full-frame (`storeDecoded` → frame 800×49740 → teselas 4-7) —
+   las ramas de #58/#59 (re-muestreo, guarda, fallback) SOLO se activan si el decoder falla o
+   entrega dimensiones que no casan. Y en TIRA CONTINUA el resultado visual es aplastado
+   IGUAL en todas las ramas (5.1-1). Qué ejecutó REALMENTE en el teléfono de Ken: no decidible
+   sin instrumentación → S1DIAG (5.4) es el instrumento.
+3. **Paso 3 — tabla upstream:** apartado 5.3.
+
+### 5.3 Tabla de diferencias con upstream (leído de mihonapp/mihon main)
+
+| Punto | Upstream (mihonapp/mihon main) | EXPERIMENTAL de este fork (fork.49) | Ciclo 3 |
+| --- | --- | --- | --- |
+| (a) Escala mínima en tira | `SCALE_TYPE_FIT_WIDTH` (WebtoonPageHolder L174-178); SSIV nunca reduce por debajo de fit-ancho: la página alta se RECORRE | Continuo: PISO de aspecto 0.05 = techo de altura 20× el ancho → aplasta 3.11× la repro (5.1-1). Paginado: fit-ancho+ventana propio (`LongStripFitPolicy`), paridad | **Arreglado**: policy pura `ContinuousPageHeightPolicy`, fit-ancho para CUALQUIER aspecto, misma forma que el `onMeasure` del stock (WebtoonStripImageView.kt:88) |
+| (b) Decodificación por regiones vs frame completo | Tira: UNA decodificación nativa completa del frame (`decode(null, decodeSample)`, L116) + copia por bandas a strips de 4MiB — el frame nativo completo SÍ existe una vez; eligió CPU sobre memoria. Página: SSIV tiles por región | SIEMPRE frame completo (159MB ARGB para la repro) + teselas GPU; #59 añadió fallback BitmapFactory (frame ~40MB) | **Nueva ruta por regiones**: bandas = las propias teselas GPU, `decode(region, sampleSize)` por banda (26-52MB máx en CPU), el frame completo jamás existe; la banda infiel CEDA al bucle full-frame de fork.49 (jamás peor) |
+| (c) Cómo se recorre la página alta | Tira: RecyclerView con strips apilados (WRAP_CONTENT por aspecto; `WebtoonStripImageView.onMeasure` = fit-ancho exacto). Página: pan de SSIV | Continuo: documento propio (floats, sin medir Compose) + anclajes R2/R2b. Paginado: ventana superior + pan con pase solo en el borde | Sin cambios de recorrido en ciclo 3 (ya era correcto); solo la FORMA de la página (a) y la memoria (b) cambian |
+
+### 5.4 Fix del ciclo 3 (rama `fix/fallo-s1-ciclo3`, PR SIN MERGE hasta orden)
+
+1. **Colocación continua = fit-ancho para cualquier aspecto** (commit `fix(s1)`): policy pura
+   `ContinuousPageHeightPolicy.pageHeightPx` (piso ELIMINADO; aspecto degenerado → placeholder
+   0.7) cableada en `relayout` y `pageHeightPx`; el overlay MEDIBLE clampea a
+   `MAX_OVERLAY_PX=262143` (el límite de Constraints del crash de la build 39) sin tocar el
+   documento GPU. Serie roja: `evidence/s1-ciclo3-red` (la policy en forma baseline —el piso—
+   + los tests del CONTRATO; los MISMOS tests, ver run en el cuerpo de la PR).
+2. **Decodificación por regiones** (commit `feat(s1)`): páginas que necesitan >1 tesela GPU con
+   cabecera del decoder consistente con la del archivo (`RegionDecodePolicy` pura, tests con
+   los BYTES REALES de los fixtures 800×49740 baseline+progresivo) decodifican banda por
+   banda (`decode(region, sampleSize)` — la firma verificada de 5.1-6) y suben cada banda a
+   su textura ANTES de cerrar su frame: 26-52MB máx en CPU en vez de 159MB. Escalera de
+   confianza POR BANDA (re-muestreo proporcional en OOM); banda NO proporcional al techo →
+   cede al bucle full-frame.
+3. **Fallback BitmapFactory (#59): retirado DONDE la ruta por regiones lo sustituye, y SOLO
+   ahí** (justificación de la orden): en la ruta por regiones el frame completo jamás se
+   decodifica, así que el fallback (que existe para rescatar un frame full-frame no
+   proporcional) es inalcanzable por construcción — y ejecutarlo ahí reabriría la ventana de
+   159MB que la ruta existe para evitar. DONDE la ruta por regiones no corre (cabecera del
+   decoder INCONSISTENTE con la del archivo — el escenario de cabecera capada de 4.1 — o
+   formatos sin parse independiente), el bucle full-frame de fork.49 con su escalera Y su
+   fallback BitmapFactory queda INTACTO: jamás peor que fork.49 en ningún caso.
+4. **S1DIAG — el observatorio EN la app** (commit `feat(s1)`): preferencia «Diagnóstico S1
+   (páginas largas)» en los ajustes del lector de tira, **DESACTIVADA por defecto** (apagada =
+   cero líneas nuevas: páginas normales bit a bit). Encendida: cada rama deja UNA línea
+   (`decode route=region|full-frame`, bandas, trusted/accepted/fallback, `continuo
+   aspect/pageHeight/surface`, `paginado frame/fit/offset`) al tag **S1DIAG** de logcat Y a
+   `filesDir/s1diag.log`, compartible con la fila «Compartir diagnóstico S1» (ACTION_SEND) —
+   **Ken comparte el archivo desde el propio teléfono, sin PC**.
+5. **REGLAS DURAS respetadas:** F/gap/R2/R1/R2b intactos con sus tests (F = LongStripFitPolicy
+   intocado; el cambio de (1) es SOLO el continuo y para aspectos <0.05, páginas normales bit
+   a bit); sin mezclar el fallo de cambio de modo (fila nueva aparte); un cambio por commit.
+
+### 5.5 Qué NO afirma este ciclo
+
+- La causa [I] nativa runtime (qué entrega el decoder en el dispositivo) sigue sin decidir —
+  pero YA NO HACE FALTA para la corrección visual: (1) arregla la colocación viniera el frame
+  como viniera, y la ruta por regiones (2) hace infiel-al-rectángulo al decoder en la ruta de
+  páginas altas. S1DIAG (4) es el instrumento que la cerraría si Ken comparte el archivo.
+- La validación V6 (Paso 3 de la orden): sobre una build que incluya este merge, AMBOS modos
+  del EXPERIMENTAL, con la página 2 del cap. 373 — y ahora también: abrir la fila de ajustes
+  del lector de tira → «Diagnóstico S1» ON → leer la página → «Compartir diagnóstico S1» y
+  pegar el texto compartido en el chat (esa línea `decode route=…` y las de colocación
+  RESPONDEN el [I] sin PC).

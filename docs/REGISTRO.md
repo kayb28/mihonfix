@@ -2118,3 +2118,12 @@ Nota de operación: la lista REST `/actions/runs` tardó ~40 min en indexar las 
 **Estado:** merge de la PR #59 COMPLETO y release `v0.21.3-fork.49` publicada (1 push = 1 release, §6.5a). Pendiente del usuario: la ronda **V6/6b + V5+5b** sobre fork.49 (su OK cierra las filas S1 y R2b) — el punto «suave vs nítida» decide la causa nativa; `adb logcat | grep "page 2:"` si algo falla.
 
 📲 BUILD PARA INSTALAR: release `v0.21.3-fork.49` — APK `MihonFix-0.21.3-build-66a8489-20261203-2315-arm64.apk` (35.292.626 B = ~33,7 MiB), sha256 `773b92a971320428b4760affd51d7e8e8e60a3eb80bd5f7a98cf6b4dbfc04228`, run `47225661597`, certSha256 `DE7889F3…D1296AD0` (ESTABLE — instala encima de la fork.48).
+
+### 2026-12-05 — S1 ciclo 3 (lectura verificada + fix en rama, PR ABIERTA)
+
+| UTC | Ref | Commit | CI | Acción |
+| --- | --- | --- | --- | --- |
+| 16:47 | `evidence/s1-ciclo3-red` | `8eb8b1b9b` | serie roja: run `47379250163` — fallan EXACTAMENTE los 4 casos bajo el piso (800×49740→67149, aspecto 0.02, aspecto 0.01, «más alta que el tope de 20×»); frontera 0.05/normales/overlay PASAN | la policy de altura en forma baseline (el piso 0.05 real del visor) + los tests del CONTRATO fit-ancho |
+| 17:22 | `fix/fallo-s1-ciclo3` | `7a42b451d` (punta) | DOBLE VERDE (Build & Test `47386139956` · Build APK `47386128029` — Spotless/Unit tests + APK + Verify; Determinism solo corre en main/infra por diseño del workflow) | fit-ancho para cualquier aspecto + regiones + S1DIAG + docs — PR #60 ABIERTA SIN MERGE hasta orden expresa de Ken |
+
+**Estado:** rama `fix/fallo-s1-ciclo3` lista con serie roja + PR abierta; merge SOLO con orden. `main` sigue en fork.49 (`d241355ed`). Fallo H (cambio de modo ↔ SystemUI) registrado en fila aparte, sin fix.

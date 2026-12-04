@@ -53,9 +53,6 @@ private const val CONTINUOUS_PRELOAD_AHEAD = 5
 /** Page texture cap: the window, the visible pages and the chapter gap in between. */
 private const val CONTINUOUS_CACHE_SIZE = 1 + CONTINUOUS_PRELOAD_AHEAD + CONTINUOUS_PRELOAD_BEHIND + 2
 
-/** Width-over-height assumed for a page whose texture (and shape) is not known yet. */
-private const val DEFAULT_PAGE_ASPECT = 0.7f
-
 /**
  * Continuous (webtoon-style) viewer on androidx.webgpu (WebGPU migration, phase 5: the continuous
  * mode). Extends [AndroidxWebGpuBaseViewer] for the surface lifecycle, the windowed page
@@ -249,7 +246,12 @@ class AndroidxWebGpuContinuousViewer(
                     if (pageTop + pageHeight <= scroll || pageTop >= viewportBottom) {
                         return@forEachIndexed
                     }
-                    val heightDp = with(density) { pageHeight.toInt().coerceAtLeast(1).toDp() }
+                    val heightDp = with(density) {
+                        // S1 ciclo 3: only the MEASURED overlay clamps (Compose's Constraints
+                        // cannot represent ~262143px+; build 39 crashed at 274869) — the GPU
+                        // document and the scroll math keep the page's true height.
+                        ContinuousPageHeightPolicy.overlayHeightPx(pageHeight).toInt().coerceAtLeast(1).toDp()
+                    }
                     val topDp = with(density) { (pageTop - scroll).toInt().toDp() }
                     when (state) {
                         is PagePresentation.Failed -> Box(
@@ -389,6 +391,14 @@ class AndroidxWebGpuContinuousViewer(
             ?.let { image -> image.width.toFloat() / image.height }
             ?: return
         aspects[page] = aspect
+        // S1 ciclo 3: the observatory records the continuous placement's own numbers — the
+        // aspect the layout uses and the height it lays the page out at (fit-width for any
+        // aspect since this ciclo; the 0.05 floor is gone).
+        S1Diag.record {
+            "p${page.number} continuo aspect=$aspect " +
+                "surface=${imageBackend.surfaceWidthPx}x${imageBackend.surfaceHeightPx} " +
+                "pageHeight=${ContinuousPageHeightPolicy.pageHeightPx(stripPageWidthPx(), aspect)}"
+        }
         // The strip's shapes changed: re-measure and redraw on the main thread.
         viewerScope.launch {
             relayout()
@@ -460,7 +470,13 @@ class AndroidxWebGpuContinuousViewer(
         pages.forEach { page ->
             if (lastChapter != null && page.chapter !== lastChapter) y += gap
             newOffsets.add(y)
-            val pageHeight = pageWidth / (aspects[page] ?: DEFAULT_PAGE_ASPECT).coerceAtLeast(0.05f)
+            // S1 ciclo 3: the height is the pure policy's — fit-width for ANY aspect (the
+            // 0.05 aspect floor that capped the document at 20x the strip width is gone;
+            // it squashed every page taller than 20x its width below width-fit scale).
+            val pageHeight = ContinuousPageHeightPolicy.pageHeightPx(
+                pageWidth,
+                aspects[page] ?: ContinuousPageHeightPolicy.DEFAULT_PAGE_ASPECT,
+            )
             newHeights.add(pageHeight)
             y += pageHeight
             lastChapter = page.chapter
@@ -662,7 +678,11 @@ class AndroidxWebGpuContinuousViewer(
     }
 
     private fun pageHeightPx(index: Int, width: Float = stripPageWidthPx()): Float {
-        return width / (aspects[layoutPages[index]] ?: DEFAULT_PAGE_ASPECT).coerceAtLeast(0.05f)
+        // S1 ciclo 3: the same pure policy the layout uses — fit-width for ANY aspect.
+        return ContinuousPageHeightPolicy.pageHeightPx(
+            width,
+            aspects[layoutPages[index]] ?: ContinuousPageHeightPolicy.DEFAULT_PAGE_ASPECT,
+        )
     }
 
     /** Webtoon side padding preference (percent), cached - [stripPageWidthPx] runs per page per scroll tick. */

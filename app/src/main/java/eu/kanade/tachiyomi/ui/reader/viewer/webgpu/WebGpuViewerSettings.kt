@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.reader.viewer.webgpu
 
 import android.content.ActivityNotFoundException
+import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.ColumnScope
@@ -123,6 +124,34 @@ internal fun WebGpuViewerSettings(viewModel: ReaderSettingsViewModel) {
             label = stringResource(MR.strings.pref_webtoon_disable_zoom_out),
             pref = viewModel.preferences.webtoonDisableZoomOut,
         )
+
+        // S1 ciclo 3 (orden 2026-12-05): the long-page diagnosis observatory, OFF by default.
+        // While on, the experimental viewer's decode and placement paths record their branch,
+        // the three dimension values and the scale used (logcat tag S1DIAG) to an in-app file;
+        // the row below shares it — Ken has no PC, so adb logcat is not an option.
+        CheckboxItem(
+            label = stringResource(MR.strings.pref_s1_long_strip_diag),
+            pref = viewModel.preferences.s1LongStripDiag,
+        )
+        val s1DiagContext = LocalContext.current
+        TextButton(
+            onClick = {
+                val text = S1Diag.dump().ifEmpty {
+                    "s1diag: nothing recorded yet — open a chapter with a long page and the switch on"
+                }
+                s1DiagContext.startActivity(
+                    Intent.createChooser(
+                        Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, text)
+                        },
+                        null,
+                    ),
+                )
+            },
+        ) {
+            Text(stringResource(MR.strings.share_s1_diag))
+        }
     }
 
     val orientation = remember(manga) { ReaderOrientation.fromPreference(manga?.readerOrientation?.toInt()) }

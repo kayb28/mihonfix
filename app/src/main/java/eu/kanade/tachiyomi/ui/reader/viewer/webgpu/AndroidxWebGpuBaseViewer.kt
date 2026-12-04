@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.reader.viewer.webgpu
 
 import android.graphics.BitmapFactory
+import android.graphics.Rect
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.compose.runtime.Composable
@@ -96,6 +97,14 @@ private const val BIG_PAGE_DIMENSION = 8192
 abstract class AndroidxWebGpuBaseViewer(
     val activity: ReaderActivity,
 ) : Viewer {
+
+    init {
+        // S1 ciclo 3: the diagnosis observatory is wired from the viewer (its preference is
+        // re-read live on every record, and it is OFF by default — a no-op when disabled).
+        S1Diag.attach(activity) {
+            activity.appGraph.readerPreferences.s1LongStripDiag.get()
+        }
+    }
 
     protected var loadedChapters: ViewerChapters? = null
     protected var current by mutableStateOf<ReaderPage?>(null)
@@ -725,6 +734,35 @@ abstract class AndroidxWebGpuBaseViewer(
                 // cannot read (AVIF, HEIF, JXL, JP2…) keeps the decoder's own, as in ciclo 1.
                 val refWidth = realDimensions?.width ?: dec.width
                 val refHeight = realDimensions?.height ?: dec.height
+                // S1 ciclo 3 (orden 2026-12-05, Paso 4): a page that needs more than one GPU
+                // tile decodes REGION BY REGION when the decoder's own header is consistent
+                // with the file's — each tile's band decodes alone via the decoder's
+                // `decode(region, sampleSize)`, so the page never exists as one huge full-frame
+                // buffer in CPU memory (the 800x49740 repro is 159MB of ARGB at sample 1).
+                // The region's output rectangle is the contract, so a squashed band cannot
+                // reach the placement: it fails loud (the error overlay, retryable). A decoder
+                // header that disagrees with the file's stays on the full-frame route below,
+                // where the file's header remains the trust reference (PR #59's ladder).
+                val tiles = RegionDecodePolicy.tilesFor(
+                    frameWidth = dec.width,
+                    frameHeight = dec.height,
+                    maxTextureDimension = imageBackend.maxTextureDimension(),
+                )
+                val byRegions = RegionDecodePolicy.shouldDecodeByRegion(tiles, realDimensions, dec.width, dec.height)
+                S1Diag.record {
+                    "p${page.number} decode route=${if (byRegions) "region" else "full-frame"} tiles=${tiles.size} " +
+                        "file=${realDimensions?.let { "${it.width}x${it.height}" } ?: "unparsed"} " +
+                        "dec=${dec.width}x${dec.height}"
+                }
+                if (byRegions) {
+                    if (decodeAndUploadByRegions(page, dec, tiles)) return
+                    // S1 ciclo 3, never worse than fork.49: the region route aborted — the
+                    // decoder misbehaved on region decodes (a non-proportional band, or out
+                    // of memory even at the sample ceiling). The full-frame loop below is
+                    // fork.49's own ladder with its BitmapFactory fallback: the page falls
+                    // back to exactly today's behavior instead of a loud error.
+                    S1Diag.record { "p${page.number} region route aborted; full-frame route takes over" }
+                }
                 var sample = 0
                 while (true) {
                     val frame = try {
@@ -770,6 +808,9 @@ abstract class AndroidxWebGpuBaseViewer(
                                 LogPriority.INFO,
                             ) { "big page decoded; placement uses the frame's dimensions" }
                         }
+                        S1Diag.record {
+                            "p${page.number} full-frame trusted frame=${frame.width}x${frame.height} sample=$sample"
+                        }
                         frame.use { full -> storeDecoded(page, full) }
                         return
                     }
@@ -789,6 +830,9 @@ abstract class AndroidxWebGpuBaseViewer(
                                 frame,
                                 LogPriority.ERROR,
                             ) { "frame does not match the header even sampled x$sample; accepting it as delivered" }
+                            S1Diag.record {
+                                "p${page.number} full-frame accepted-as-delivered frame=${frame.width}x${frame.height}"
+                            }
                             frame.use { full -> storeDecoded(page, full) }
                             return
                         }
@@ -823,6 +867,134 @@ abstract class AndroidxWebGpuBaseViewer(
             } finally {
                 dec.close()
             }
+        }
+    }
+
+    /**
+     * S1 ciclo 3 (orden 2026-12-05, Paso 4): the region route for tall pages. Each GPU tile's
+     * band decodes ALONE through the per-band trust ladder ([decodeRegionBand]) and uploads
+     * right away, so at most one band's pixels (26-52MB for the 800x49740 repro, not the
+     * 159MB full frame) is alive in CPU memory at any moment. The placement is unchanged:
+     * the assembled [AndroidxWebGpuSurfaceRenderer.PageImage] carries the same full-frame
+     * dimensions and the same tile rectangles the full-frame route plans, so the paged fit
+     * ([LongStripFitPolicy]) and the continuous layout place it exactly as before.
+     *
+     * Returns false when the decoder misbehaves on REGION decodes (a band that never matches
+     * its rectangle, or out of memory even sampled): the caller then takes the full-frame
+     * route — fork.49's own ladder and BitmapFactory fallback — so the region route is never
+     * worse than today, only lighter.
+     */
+    private suspend fun decodeAndUploadByRegions(
+        page: ReaderPage,
+        dec: ImageDecoder,
+        tiles: List<GpuTilePlanPolicy.Tile>,
+    ): Boolean {
+        val uploaded = ArrayList<AndroidxWebGpuSurfaceRenderer.PageTile>(tiles.size)
+        try {
+            for (tile in tiles) {
+                val band = decodeRegionBand(page, dec, tile) ?: return false
+                band.use {
+                    uploaded.add(
+                        imageBackend.uploadRegionTile(tile, it.image, it.width, it.height),
+                    )
+                    S1Diag.record {
+                        "p${page.number} region band ${tile.width}x${tile.height} -> ${it.width}x${it.height} " +
+                            "at ${tile.sourceX},${tile.sourceY} (${uploaded.size}/${tiles.size})"
+                    }
+                }
+            }
+            if (isBigPage(dec, null)) {
+                logcat(LogPriority.INFO) {
+                    "page ${page.number}: tall page ${dec.width}x${dec.height} decoded by regions " +
+                        "(${tiles.size} tiles) — the full frame never sat in memory"
+                }
+            }
+            storeImage(page, imageBackend.createPageFromTiles(dec.width, dec.height, uploaded))
+            // Ownership moved to the page.
+            uploaded.clear()
+            return true
+        } finally {
+            if (uploaded.isNotEmpty()) imageBackend.releaseRegionTiles(uploaded)
+        }
+    }
+
+    /**
+     * S1 ciclo 3: one tile band through the per-band trust ladder — the same decisions the
+     * full-frame loop applies to a whole page, applied to the band's rectangle: exact at
+     * sample 1, re-decoded proportionally on an OutOfMemoryException or a mismatch, a
+     * proportional-but-different band accepted at the sample ceiling (the HQ contract: the
+     * placement maps the smaller texture over the band's whole source rectangle). Anything
+     * else — a NON-proportional band, or memory out even sampled — returns null: the Fallo F
+     * signature never reaches the placement on this route, and the caller falls back to
+     * the full-frame route (fork.49's own ladder + BitmapFactory), never worse than today.
+     */
+    private fun decodeRegionBand(
+        page: ReaderPage,
+        dec: ImageDecoder,
+        tile: GpuTilePlanPolicy.Tile,
+    ): ImageDecoder.Frame? {
+        val region = Rect(tile.sourceX, tile.sourceY, tile.sourceX + tile.width, tile.sourceY + tile.height)
+        var sample = 1
+        while (true) {
+            val frame = try {
+                dec.decode(region = region, sampleSize = sample)
+            } catch (e: ImageDecoder.OutOfMemoryException) {
+                val retry = FrameDecodeTrustPolicy.nextSample(sample)
+                if (retry == null) {
+                    logcat(LogPriority.WARN) {
+                        "page ${page.number}: region ${tile.width}x${tile.height} ran out of memory " +
+                            "even sampled x$sample; the full-frame route takes over"
+                    }
+                    return null
+                }
+                logcat(LogPriority.WARN) {
+                    "page ${page.number}: region ${tile.width}x${tile.height} ran out of memory; " +
+                        "re-decoding sampled x$retry"
+                }
+                sample = retry
+                continue
+            }
+            val expected = FrameDecodeTrustPolicy.expectedSampledSize(tile.width, tile.height, sample)
+            if (expected != null && FrameDecodeTrustPolicy.frameMatchesHeader(
+                    headerWidth = expected.width,
+                    headerHeight = expected.height,
+                    frameWidth = frame.width,
+                    frameHeight = frame.height,
+                )
+            ) {
+                return frame
+            }
+            val retry = FrameDecodeTrustPolicy.nextSample(sample)
+            val gotWidth = frame.width
+            val gotHeight = frame.height
+            if (retry == null) {
+                val proportional = FrameDecodeTrustPolicy.acceptsDeliveredFrame(
+                    referenceWidth = tile.width,
+                    referenceHeight = tile.height,
+                    frameWidth = gotWidth,
+                    frameHeight = gotHeight,
+                )
+                if (proportional) {
+                    logcat(LogPriority.WARN) {
+                        "page ${page.number}: region ${tile.width}x${tile.height} kept the aspect but " +
+                            "not the size (${gotWidth}x$gotHeight) at sample x$sample; uploading as delivered"
+                    }
+                    return frame
+                }
+                frame.use { }
+                logcat(LogPriority.WARN) {
+                    "page ${page.number}: region ${tile.width}x${tile.height} came back " +
+                        "${gotWidth}x$gotHeight (not proportional) at sample x$sample; " +
+                        "the full-frame route takes over"
+                }
+                return null
+            }
+            logcat(LogPriority.WARN) {
+                "page ${page.number}: region ${tile.width}x${tile.height} mismatched (${gotWidth}x$gotHeight, " +
+                    "expected ${expected?.width}x${expected?.height}); re-decoding sampled x$retry"
+            }
+            frame.use { }
+            sample = retry
         }
     }
 
@@ -912,6 +1084,10 @@ abstract class AndroidxWebGpuBaseViewer(
             logcat(LogPriority.WARN) {
                 "page ${page.number}: proportional fallback decode (BitmapFactory inSampleSize x$sample) — " +
                     "real ${refWidth}x$refHeight, placed ${bitmap.width}x${bitmap.height}"
+            }
+            S1Diag.record {
+                "p${page.number} BitmapFactory fallback ref=${refWidth}x$refHeight " +
+                    "placed=${bitmap.width}x${bitmap.height} sample=$sample"
             }
             try {
                 storeImage(page, imageBackend.createFromBitmap(bitmap))
