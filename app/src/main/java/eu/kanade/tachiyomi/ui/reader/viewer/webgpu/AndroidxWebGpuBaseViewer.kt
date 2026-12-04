@@ -744,10 +744,18 @@ abstract class AndroidxWebGpuBaseViewer(
                 // header that disagrees with the file's stays on the full-frame route below,
                 // where the file's header remains the trust reference (PR #59's ladder).
                 val deviceLimit = imageBackend.maxTextureDimension()
+                // S1 ciclo 5 (orden + ENMIENDA v1): the region route's bands are planned at
+                // the HQ's EFFECTIVE ceiling — the real device limit capped at 4096 (the
+                // default ca.mpreg's WebGpuRenderer slices and DRAWS these pages with; the
+                // uncapped 800x16384 bands were created but never drawn on this device).
+                // The device's real limit stays the reference: this line still reads it,
+                // the S1DIAG line logs it, and the per-band guard + full-frame route are
+                // untouched.
+                val bandCeiling = DeviceTextureLimitPolicy.regionBandCeiling(deviceLimit)
                 val tiles = RegionDecodePolicy.tilesFor(
                     frameWidth = dec.width,
                     frameHeight = dec.height,
-                    maxTextureDimension = deviceLimit,
+                    maxTextureDimension = bandCeiling,
                 )
                 val byRegions = RegionDecodePolicy.shouldDecodeByRegion(tiles, realDimensions, dec.width, dec.height)
                 S1Diag.record {
