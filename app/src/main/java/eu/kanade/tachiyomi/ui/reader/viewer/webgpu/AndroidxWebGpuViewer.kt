@@ -180,8 +180,28 @@ class AndroidxWebGpuViewer(
         // The shader applies the reader's grayscale/inverted settings; push them per draw so a
         // settings change mid-read is honored by the very next frame.
         applyColorFilter()
-        val image = current?.let { page -> synchronized(gpuImages) { gpuImages[page] } }
+        val page = current
+        val image = page?.let { synchronized(gpuImages) { gpuImages[it] } }
         imageBackend.setPage(image)
+        // S1 ciclo 3: the observatory records the paged placement's own numbers — the frame
+        // dims, the surface and the fit LongStripFitPolicy places at (tall pages at width-fit
+        // with a top-pinned pannable window, normal pages whole-page aspect-fit).
+        if (page != null && image != null) {
+            S1Diag.record {
+                val fit = LongStripFitPolicy.place(
+                    frameWidth = image.width,
+                    frameHeight = image.height,
+                    surfaceWidth = imageBackend.surfaceWidthPx,
+                    surfaceHeight = imageBackend.surfaceHeightPx,
+                    zoom = zoom,
+                    panX = panX,
+                    panY = panY,
+                )
+                "p${page.number} paginado frame=${image.width}x${image.height} " +
+                    "surface=${imageBackend.surfaceWidthPx}x${imageBackend.surfaceHeightPx} " +
+                    "fit=(${fit.scaleX},${fit.scaleY}) offset=(${fit.offsetX},${fit.offsetY})"
+            }
+        }
         imageBackend.requestRender()
     }
 

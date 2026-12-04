@@ -391,6 +391,14 @@ class AndroidxWebGpuContinuousViewer(
             ?.let { image -> image.width.toFloat() / image.height }
             ?: return
         aspects[page] = aspect
+        // S1 ciclo 3: the observatory records the continuous placement's own numbers — the
+        // aspect the layout uses and the height it lays the page out at (fit-width for any
+        // aspect since this ciclo; the 0.05 floor is gone).
+        S1Diag.record {
+            "p${page.number} continuo aspect=$aspect " +
+                "surface=${imageBackend.surfaceWidthPx}x${imageBackend.surfaceHeightPx} " +
+                "pageHeight=${ContinuousPageHeightPolicy.pageHeightPx(stripPageWidthPx(), aspect)}"
+        }
         // The strip's shapes changed: re-measure and redraw on the main thread.
         viewerScope.launch {
             relayout()

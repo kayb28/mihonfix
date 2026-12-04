@@ -122,6 +122,15 @@ class ReaderPreferences(
 
     val webtoonDisableZoomOut: Preference<Boolean> = preferenceStore.getBoolean("webtoon_disable_zoom_out", false)
 
+    /**
+     * S1 ciclo 3 (orden 2026-12-05): the long-page diagnosis observatory — OFF by default.
+     * While on, the EXPERIMENTAL viewer's decode and placement paths record their branch,
+     * the three dimension values and the scale used (tag S1DIAG) to logcat AND to an
+     * in-app file shareable from the reader settings («Compartir diagnóstico S1») — Ken has
+     * no PC, so adb logcat can never answer which branch runs on his device.
+     */
+    val s1LongStripDiag: Preference<Boolean> = preferenceStore.getBoolean("s1_long_strip_diag", false)
+
     // endregion
 
     // region Split two-page spread

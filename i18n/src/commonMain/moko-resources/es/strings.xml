@@ -812,6 +812,8 @@
     <string name="manga_interval_expected_update_soon">Pronto</string>
     <string name="ext_revoke_trust">Dejar de marcar todas la extensiones desconocidas como de confianza</string>
     <string name="pref_webtoon_disable_zoom_out">Desactivar alejar</string>
+    <string name="pref_s1_long_strip_diag">Diagnóstico S1: páginas largas (escribe un registro que puedes compartir)</string>
+    <string name="share_s1_diag">Compartir diagnóstico S1</string>
     <string name="pref_display_profile">Perfil de visualización personalizado</string>
     <string name="action_add_anyway">Añadir de todos modos</string>
     <string name="label_upcoming">Próximamente</string>

@@ -98,6 +98,14 @@ abstract class AndroidxWebGpuBaseViewer(
     val activity: ReaderActivity,
 ) : Viewer {
 
+    init {
+        // S1 ciclo 3: the diagnosis observatory is wired from the viewer (its preference is
+        // re-read live on every record, and it is OFF by default — a no-op when disabled).
+        S1Diag.attach(activity) {
+            activity.appGraph.readerPreferences.s1LongStripDiag.get()
+        }
+    }
+
     protected var loadedChapters: ViewerChapters? = null
     protected var current by mutableStateOf<ReaderPage?>(null)
 
@@ -740,7 +748,13 @@ abstract class AndroidxWebGpuBaseViewer(
                     frameHeight = dec.height,
                     maxTextureDimension = imageBackend.maxTextureDimension(),
                 )
-                if (RegionDecodePolicy.shouldDecodeByRegion(tiles, realDimensions, dec.width, dec.height)) {
+                val byRegions = RegionDecodePolicy.shouldDecodeByRegion(tiles, realDimensions, dec.width, dec.height)
+                S1Diag.record {
+                    "p${page.number} decode route=${if (byRegions) "region" else "full-frame"} tiles=${tiles.size} " +
+                        "file=${realDimensions?.let { "${it.width}x${it.height}" } ?: "unparsed"} " +
+                        "dec=${dec.width}x${dec.height}"
+                }
+                if (byRegions) {
                     decodeAndUploadByRegions(page, dec, tiles)
                     return
                 }
@@ -789,6 +803,9 @@ abstract class AndroidxWebGpuBaseViewer(
                                 LogPriority.INFO,
                             ) { "big page decoded; placement uses the frame's dimensions" }
                         }
+                        S1Diag.record {
+                            "p${page.number} full-frame trusted frame=${frame.width}x${frame.height} sample=$sample"
+                        }
                         frame.use { full -> storeDecoded(page, full) }
                         return
                     }
@@ -808,6 +825,9 @@ abstract class AndroidxWebGpuBaseViewer(
                                 frame,
                                 LogPriority.ERROR,
                             ) { "frame does not match the header even sampled x$sample; accepting it as delivered" }
+                            S1Diag.record {
+                                "p${page.number} full-frame accepted-as-delivered frame=${frame.width}x${frame.height}"
+                            }
                             frame.use { full -> storeDecoded(page, full) }
                             return
                         }
@@ -866,6 +886,10 @@ abstract class AndroidxWebGpuBaseViewer(
                     uploaded.add(
                         imageBackend.uploadRegionTile(tile, band.image, band.width, band.height),
                     )
+                    S1Diag.record {
+                        "p${page.number} region band ${tile.width}x${tile.height} -> ${band.width}x${band.height} " +
+                            "at ${tile.sourceX},${tile.sourceY} (${uploaded.size}/${tiles.size})"
+                    }
                 }
             }
             if (isBigPage(dec, null)) {
@@ -905,7 +929,8 @@ abstract class AndroidxWebGpuBaseViewer(
                 val retry = FrameDecodeTrustPolicy.nextSample(sample)
                 if (retry == null) throw e
                 logcat(LogPriority.WARN) {
-                    "page ${page.number}: region ${tile.width}x${tile.height} ran out of memory; re-decoding sampled x$retry"
+                    "page ${page.number}: region ${tile.width}x${tile.height} ran out of memory; " +
+                        "re-decoding sampled x$retry"
                 }
                 sample = retry
                 continue
@@ -1038,6 +1063,10 @@ abstract class AndroidxWebGpuBaseViewer(
             logcat(LogPriority.WARN) {
                 "page ${page.number}: proportional fallback decode (BitmapFactory inSampleSize x$sample) — " +
                     "real ${refWidth}x$refHeight, placed ${bitmap.width}x${bitmap.height}"
+            }
+            S1Diag.record {
+                "p${page.number} BitmapFactory fallback ref=${refWidth}x$refHeight " +
+                    "placed=${bitmap.width}x${bitmap.height} sample=$sample"
             }
             try {
                 storeImage(page, imageBackend.createFromBitmap(bitmap))
