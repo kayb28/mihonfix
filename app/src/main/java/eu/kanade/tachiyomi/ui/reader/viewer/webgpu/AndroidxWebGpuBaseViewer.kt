@@ -761,7 +761,7 @@ abstract class AndroidxWebGpuBaseViewer(
                 S1Diag.record {
                     "p${page.number} decode route=${if (byRegions) "region" else "full-frame"} tiles=${tiles.size} " +
                         "file=${realDimensions?.let { "${it.width}x${it.height}" } ?: "unparsed"} " +
-                        "dec=${dec.width}x${dec.height} deviceLimit=$deviceLimit"
+                        "dec=${dec.width}x${dec.height} deviceLimit=$deviceLimit bandCeiling=$bandCeiling"
                 }
                 if (byRegions) {
                     if (decodeAndUploadByRegions(page, dec, tiles, deviceLimit)) return
