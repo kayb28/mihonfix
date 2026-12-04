@@ -753,7 +753,7 @@ abstract class AndroidxWebGpuBaseViewer(
                 S1Diag.record {
                     "p${page.number} decode route=${if (byRegions) "region" else "full-frame"} tiles=${tiles.size} " +
                         "file=${realDimensions?.let { "${it.width}x${it.height}" } ?: "unparsed"} " +
-                        "dec=${dec.width}x${dec.height}"
+                        "dec=${dec.width}x${dec.height} deviceLimit=$deviceLimit"
                 }
                 if (byRegions) {
                     if (decodeAndUploadByRegions(page, dec, tiles, deviceLimit)) return
@@ -922,7 +922,8 @@ abstract class AndroidxWebGpuBaseViewer(
                     uploaded.add(uploadedTile)
                     S1Diag.record {
                         "p${page.number} region band ${tile.width}x${tile.height} -> ${it.width}x${it.height} " +
-                            "at ${tile.sourceX},${tile.sourceY} (${uploaded.size}/${tiles.size})"
+                            "at ${tile.sourceX},${tile.sourceY} (${uploaded.size}/${tiles.size}) " +
+                            "texture ok, device limit $deviceLimit"
                     }
                 }
             }
