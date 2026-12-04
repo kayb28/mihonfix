@@ -977,20 +977,20 @@ abstract class AndroidxWebGpuBaseViewer(
                 if (proportional) {
                     logcat(LogPriority.WARN) {
                         "page ${page.number}: region ${tile.width}x${tile.height} kept the aspect but " +
-                            "not the size (${gotWidth}x${gotHeight}) at sample x$sample; uploading as delivered"
+                            "not the size (${gotWidth}x$gotHeight) at sample x$sample; uploading as delivered"
                     }
                     return frame
                 }
                 frame.use { }
                 logcat(LogPriority.WARN) {
                     "page ${page.number}: region ${tile.width}x${tile.height} came back " +
-                        "${gotWidth}x${gotHeight} (not proportional) at sample x$sample; " +
+                        "${gotWidth}x$gotHeight (not proportional) at sample x$sample; " +
                         "the full-frame route takes over"
                 }
                 return null
             }
             logcat(LogPriority.WARN) {
-                "page ${page.number}: region ${tile.width}x${tile.height} mismatched (${gotWidth}x${gotHeight}, " +
+                "page ${page.number}: region ${tile.width}x${tile.height} mismatched (${gotWidth}x$gotHeight, " +
                     "expected ${expected?.width}x${expected?.height}); re-decoding sampled x$retry"
             }
             frame.use { }
