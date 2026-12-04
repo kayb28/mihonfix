@@ -76,8 +76,15 @@ private const val PARAMS_STRUCT_SIZE = 32L
 /** Uniform buffer slots are 256 bytes apart: uniform bind group offsets align to 256. */
 private const val PARAMS_SLOT = 256
 
-/** Pages drawable in one frame: the continuous viewer never shows more than this at once. */
-private const val PARAMS_SLOTS = 12
+/**
+ * Tile quads drawable in one frame, one uniform slot per quad (since Fallo E a tall page
+ * expands to one quad per source tile). S1 ciclo 5, ENMIENDA v1 (orden 2026-12-05):
+ * 12→16 — the HQ band ceiling (4096) plans the 800x49740 repro as 13 bands, one past the
+ * old budget, so the loud requires would have rejected exactly the page the fix exists
+ * for; 16 gives headroom to a ~65k px band stack (16 x 4096). The loud-fail contracts
+ * (the upload requires and the two selection policies) stay intact at 16.
+ */
+private const val PARAMS_SLOTS = 16
 
 private const val BYTES_PER_PIXEL = 4
 

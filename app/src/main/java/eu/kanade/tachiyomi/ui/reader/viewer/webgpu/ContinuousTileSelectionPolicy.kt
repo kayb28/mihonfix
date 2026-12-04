@@ -8,7 +8,9 @@
  * pages". This policy draws ONLY the tile quads intersecting the viewport (a screen
  * holds parts of a few pages, so the culled selection fits the budget for real
  * reading) and fails LOUD on a genuine overflow instead of truncating - the same
- * contract as the paged route's PagedPagePlacement. Pure decision, JVM-testable
+ * contract as the paged route's PagedPagePlacement. S1 ciclo 5 (ENMIENDA v1): the
+ * frame's budget is 16 (was 12 since the R1 fix) — the HQ band ceiling (4096) plans
+ * the 800x49740 repro at 13 bands. Pure decision, JVM-testable
  * (same pattern as ContinuousPageReportPolicy / CoverRefreshPolicy).
  */
 object ContinuousTileSelectionPolicy {

@@ -20,14 +20,15 @@ class ContinuousTileSelectionPolicyTest {
     ) = ContinuousTileSelectionPolicy.TileQuad(handle, scaleX, scaleY, offsetX, offsetY)
 
     // R1: two 7-tile strips on screen - only the on-screen window of each intersects the
-    // viewport; the frame draws JUST those, within the 12-quad budget. The pre-fix
+    // viewport; the frame draws JUST those, within the 16-quad budget (ENMIENDA v1 del
+    // ciclo 5: 12->16). The pre-fix
     // selection returned the first 12 tiles in document order, so the second strip's
     // on-screen tile was truncated away and the background showed as a black band.
     @Test
     fun `R1 viewport-intersecting tiles are selected, off-viewport tiles are not`() {
         val stripA = (0..6).map { i -> quad(i, 0f, 31f - (i + 0.5f) * 4f, 1f, 2f) }
         val stripB = (0..6).map { i -> quad(100 + i, 0f, 3f - (i + 0.5f) * 4f, 1f, 2f) }
-        val selected = ContinuousTileSelectionPolicy.selectTiles(listOf(stripA, stripB), maxQuads = 12)
+        val selected = ContinuousTileSelectionPolicy.selectTiles(listOf(stripA, stripB), maxQuads = 16)
         selected.size shouldBe 1
         selected.single().handle shouldBe 100
     }
@@ -37,13 +38,13 @@ class ContinuousTileSelectionPolicyTest {
     // the black bands between pages.
     @Test
     fun `R1 over-budget after culling fails loud instead of truncating`() {
-        val onScreen = (0..12).map { i -> quad(i, 0f, 0f, 1f, 0.5f) }
+        val onScreen = (0..16).map { i -> quad(i, 0f, 0f, 1f, 0.5f) }
         val threw = try {
-            ContinuousTileSelectionPolicy.selectTiles(listOf(onScreen), maxQuads = 12)
+            ContinuousTileSelectionPolicy.selectTiles(listOf(onScreen), maxQuads = 16)
             false
         } catch (e: ContinuousTileSelectionPolicy.OverBudgetException) {
-            e.visibleQuads shouldBe 13
-            e.budget shouldBe 12
+            e.visibleQuads shouldBe 17
+            e.budget shouldBe 16
             true
         }
         threw shouldBe true
@@ -57,7 +58,7 @@ class ContinuousTileSelectionPolicyTest {
             listOf(quad(0, 0f, 0f, 1f, 1f)),
             listOf(quad(1, 0f, 0f, 1f, 1f)),
         )
-        val selected = ContinuousTileSelectionPolicy.selectTiles(pages, maxQuads = 12)
+        val selected = ContinuousTileSelectionPolicy.selectTiles(pages, maxQuads = 16)
         selected.map { it.handle } shouldBe listOf(0, 1)
     }
 
@@ -71,5 +72,19 @@ class ContinuousTileSelectionPolicyTest {
         ContinuousTileSelectionPolicy.intersectsViewport(quad(3, 5f, 0f, 1f, 1f)) shouldBe false
         ContinuousTileSelectionPolicy.intersectsViewport(quad(4, 0f, 1f, 1f, 1f)) shouldBe true
         ContinuousTileSelectionPolicy.intersectsViewport(quad(5, 0f, 2f, 1f, 1f)) shouldBe false
+    }
+
+    // S1 ciclo 5 + ENMIENDA v1: the repro p2's region-route plan at the HQ effective
+    // ceiling (4096) is 13 bands — at the pre-amendment budget of 12 the frame could not
+    // hold them; the amended budget (PARAMS_SLOTS 16) holds the WHOLE page on screen at
+    // once, so the paged and continuous routes agree on the same repro without truncation.
+    @Test
+    fun `the repro's 13 bands at the HQ ceiling fit the amended 16-quad budget`() {
+        val ceiling = DeviceTextureLimitPolicy.regionBandCeiling(deviceLimit = 16384)
+        val tiles = GpuTilePlanPolicy.planTiles(width = 800, height = 49740, maxDimension = ceiling)
+        tiles.size shouldBe 13
+        val pages = tiles.map { listOf(quad(it.hashCode(), 0f, 0f, 1f, 1f)) }
+        val selected = ContinuousTileSelectionPolicy.selectTiles(pages, maxQuads = 16)
+        selected.size shouldBe 13
     }
 }
