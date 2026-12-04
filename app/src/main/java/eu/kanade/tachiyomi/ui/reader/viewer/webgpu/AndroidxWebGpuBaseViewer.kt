@@ -968,13 +968,13 @@ abstract class AndroidxWebGpuBaseViewer(
             val gotWidth = frame.width
             val gotHeight = frame.height
             if (retry == null) {
-                if (FrameDecodeTrustPolicy.acceptsDeliveredFrame(
-                        referenceWidth = tile.width,
-                        referenceHeight = tile.height,
-                        frameWidth = gotWidth,
-                        frameHeight = gotHeight,
-                    )
-                ) {
+                val proportional = FrameDecodeTrustPolicy.acceptsDeliveredFrame(
+                    referenceWidth = tile.width,
+                    referenceHeight = tile.height,
+                    frameWidth = gotWidth,
+                    frameHeight = gotHeight,
+                )
+                if (proportional) {
                     logcat(LogPriority.WARN) {
                         "page ${page.number}: region ${tile.width}x${tile.height} kept the aspect but " +
                             "not the size (${gotWidth}x${gotHeight}) at sample x$sample; uploading as delivered"
