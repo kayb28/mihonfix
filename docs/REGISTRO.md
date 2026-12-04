@@ -2123,7 +2123,7 @@ Nota de operación: la lista REST `/actions/runs` tardó ~40 min en indexar las 
 
 | UTC | Ref | Commit | CI | Acción |
 | --- | --- | --- | --- | --- |
-| — | `evidence/s1-ciclo3-red` | `e52a998ad`→`8eb8b1b9b` | serie roja (ver cuerpo de la PR) | la policy de altura en forma baseline (el piso 0.05 real del visor) + los tests del CONTRATO fit-ancho |
-| — | `fix/fallo-s1-ciclo3` | `4cd28b319`+ | (CI en la PR) | fit-ancho para cualquier aspecto + regiones + S1DIAG + docs — PR ABIERTA SIN MERGE hasta orden expresa de Ken |
+| 16:47 | `evidence/s1-ciclo3-red` | `8eb8b1b9b` | serie roja: run `47379250163` — fallan EXACTAMENTE los 4 casos bajo el piso (800×49740→67149, aspecto 0.02, aspecto 0.01, «más alta que el tope de 20×»); frontera 0.05/normales/overlay PASAN | la policy de altura en forma baseline (el piso 0.05 real del visor) + los tests del CONTRATO fit-ancho |
+| 17:22 | `fix/fallo-s1-ciclo3` | `7a42b451d` (punta) | DOBLE VERDE (Build & Test `47386139956` · Build APK `47386128029` — Spotless/Unit tests + APK + Verify; Determinism solo corre en main/infra por diseño del workflow) | fit-ancho para cualquier aspecto + regiones + S1DIAG + docs — PR #60 ABIERTA SIN MERGE hasta orden expresa de Ken |
 
 **Estado:** rama `fix/fallo-s1-ciclo3` lista con serie roja + PR abierta; merge SOLO con orden. `main` sigue en fork.49 (`d241355ed`). Fallo H (cambio de modo ↔ SystemUI) registrado en fila aparte, sin fix.
