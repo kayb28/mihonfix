@@ -1,5 +1,14 @@
 # Changelog
 
+## [Mihon Fix — S1 ciclo 4: las páginas gigantes se ven con píxeles reales en el EXPERIMENTAL (port del mecanismo del HQ: techo de teselas = límite REAL del dispositivo + kill-switch)] - 2026-12-05
+
+> Orden del usuario 2026-12-05 «S1 CICLO 4: PORT DEL MECANISMO DEL VISOR HQ AL EXPERIMENTAL (páginas gigantes → píxeles reales)». PR #61 mergeada con merge-commit (commits conservados); fila Fallo I ABIERTA hasta el OK del usuario, fila S1 sigue ABIERTA (V6/6b/6c). Serie roja por comportamiento: `evidence/s1-ciclo4-red` (nunca se mergea). Detalle por commit, resolución del merge, runs, determinism y bloque 📲: tramo «MERGE PR #61 → release v0.21.3-fork.51» de `docs/REGISTRO.md`.
+
+### Fixed
+- **Fallo I / S1 ciclo 4 — páginas gigantes EN NEGRO en el EXPERIMENTAL tras fork.50 (solo la ruta por regiones):** los TRES sitios de troceado leían la RECLAMACIÓN del adaptador (`adapter.getLimits()` — 16384 en el dispositivo del usuario) y ninguno el límite REAL del dispositivo; el HQ lee `device.getLimits()` (su propia librería, la misma androidx.webgpu alpha06) y trocea a ese límite real, más bajo — por eso el HQ las pintaba y el EXPERIMENTAL las dejaba negras (texturas creadas sin error pero jamás renderizadas). Port: `DeviceTextureLimitPolicy` (pura) + wiring en `maxTextureDimension()`/`createFromImage()`/`uploadRegionTile()`.
+- **Kill-switch de la fase GPU de la ruta por regiones:** cualquier aborto (subida de una banda, ensamblado) entrega la página a la ruta full-frame de fork.49 (su escalera + fallback BitmapFactory) — nunca el overlay de error, nunca una página visible en negro.
+- **S1DIAG por banda:** la línea de ruta registra el `deviceLimit` real del dispositivo y cada banda su «texture ok/failed, device limit N» (preferencia OFF por defecto; páginas normales bit a bit).
+
 ## [Mihon Fix — S1 ciclo 3: la tira continua ya no aplasta las páginas altas; las páginas gigantes se decodifican por franjas] - 2026-12-05
 
 > Orden del usuario 2026-12-05 «MERGE PR #60 + RELEASE v0.21.3-fork.50» (integración del ciclo 3 — colocación + regiones + S1DIAG), tras la orden de lectura verificada y la revisión del histórico del repo + verificación externa de la PR #60. PR #60 mergeada con merge-commit (13 commits conservados; auto-merge limpio, 0 conflictos). Serie roja por comportamiento: `evidence/s1-ciclo3-red` (nunca se mergea). Detalle por commit, runs, determinism y bloque 📲: tramo «MERGE PR #60 → release v0.21.3-fork.50» de `docs/REGISTRO.md`.

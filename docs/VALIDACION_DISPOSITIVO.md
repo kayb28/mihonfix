@@ -238,6 +238,8 @@ En un PC: `adb logcat | grep CoverRefreshPolicy` mientras se lanza una actualiza
 
 **Notas:** el diagnóstico (mapeo de pipelines HQ/EXPERIMENTAL/stock con anclas) está en `docs/INFORME_S1_PAGINAS_LARGAS.md`; la divergencia exacta entre «el que funciona» y «el que falla» la decide el log en dispositivo — el fix la instala. Ciclo 2 (informe §4): la confianza ahora se mide contra la cabecera REAL del archivo y un frame NO proporcional JAMÁS se coloca (guarda de proporcionalidad + fallback BitmapFactory proporcional) — si aún comprimiera, el logcat de «page 2:» mostraría además la línea del fallback con sus valores.
 
+**Ciclo 4 (orden 2026-12-05 «port del mecanismo del visor HQ», MERGEADO — PR #61 → `v0.21.3-fork.51`):** re-reporte tras fork.50 (las gigantes del cap. 373 EN NEGRO, solo la ruta por regiones) — la V6 se ejecuta sobre **fork.51**, con criterio BINARIO: **OK = págs. 2 y 3 (800×49740 y 800×48309) se ven CON PÍXELES REALES en AMBOS modos del EXPERIMENTAL, igual que en HQ; NO OK = negro, comprimido o con artefactos.** Páginas normales bit a bit (6b) y V5+5b (R2b) sin regresión. El 6c gana fuerza: la línea de ruta ahora trae el `deviceLimit` REAL del teléfono y cada banda su «texture ok/failed, device limit N» — un volcado con S1DIAG ON responde cualquier duda restante sin PC. (2026-12-04 21:05 UTC)
+
 ## Atajos de launcher (A1 — «Seguir leyendo» / «Última fuente», PR sin merge)
 
 **Build:** la que incluya el merge de `feat/a1-atajos-launcher` (anunciada en su bloque 📲). **Encargo:** orden del usuario firmada 2026-12-02 UTC, PARTE B tramo 1 (A1). **Estado:** pendiente.
