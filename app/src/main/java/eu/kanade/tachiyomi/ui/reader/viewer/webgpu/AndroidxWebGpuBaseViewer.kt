@@ -755,8 +755,13 @@ abstract class AndroidxWebGpuBaseViewer(
                         "dec=${dec.width}x${dec.height}"
                 }
                 if (byRegions) {
-                    decodeAndUploadByRegions(page, dec, tiles)
-                    return
+                    if (decodeAndUploadByRegions(page, dec, tiles)) return
+                    // S1 ciclo 3, never worse than fork.49: the region route aborted — the
+                    // decoder misbehaved on region decodes (a non-proportional band, or out
+                    // of memory even at the sample ceiling). The full-frame loop below is
+                    // fork.49's own ladder with its BitmapFactory fallback: the page falls
+                    // back to exactly today's behavior instead of a loud error.
+                    S1Diag.record { "p${page.number} region route aborted; full-frame route takes over" }
                 }
                 var sample = 0
                 while (true) {
@@ -873,21 +878,27 @@ abstract class AndroidxWebGpuBaseViewer(
      * the assembled [AndroidxWebGpuSurfaceRenderer.PageImage] carries the same full-frame
      * dimensions and the same tile rectangles the full-frame route plans, so the paged fit
      * ([LongStripFitPolicy]) and the continuous layout place it exactly as before.
+     *
+     * Returns false when the decoder misbehaves on REGION decodes (a band that never matches
+     * its rectangle, or out of memory even sampled): the caller then takes the full-frame
+     * route — fork.49's own ladder and BitmapFactory fallback — so the region route is never
+     * worse than today, only lighter.
      */
     private suspend fun decodeAndUploadByRegions(
         page: ReaderPage,
         dec: ImageDecoder,
         tiles: List<GpuTilePlanPolicy.Tile>,
-    ) {
+    ): Boolean {
         val uploaded = ArrayList<AndroidxWebGpuSurfaceRenderer.PageTile>(tiles.size)
         try {
             for (tile in tiles) {
-                decodeRegionBand(page, dec, tile).use { band ->
+                val band = decodeRegionBand(page, dec, tile) ?: return false
+                band.use {
                     uploaded.add(
-                        imageBackend.uploadRegionTile(tile, band.image, band.width, band.height),
+                        imageBackend.uploadRegionTile(tile, it.image, it.width, it.height),
                     )
                     S1Diag.record {
-                        "p${page.number} region band ${tile.width}x${tile.height} -> ${band.width}x${band.height} " +
+                        "p${page.number} region band ${tile.width}x${tile.height} -> ${it.width}x${it.height} " +
                             "at ${tile.sourceX},${tile.sourceY} (${uploaded.size}/${tiles.size})"
                     }
                 }
@@ -901,6 +912,7 @@ abstract class AndroidxWebGpuBaseViewer(
             storeImage(page, imageBackend.createPageFromTiles(dec.width, dec.height, uploaded))
             // Ownership moved to the page.
             uploaded.clear()
+            return true
         } finally {
             if (uploaded.isNotEmpty()) imageBackend.releaseRegionTiles(uploaded)
         }
@@ -911,15 +923,16 @@ abstract class AndroidxWebGpuBaseViewer(
      * full-frame loop applies to a whole page, applied to the band's rectangle: exact at
      * sample 1, re-decoded proportionally on an OutOfMemoryException or a mismatch, a
      * proportional-but-different band accepted at the sample ceiling (the HQ contract: the
-     * placement maps the smaller texture over the band's whole source rectangle), and
-     * anything NON-proportional fails LOUD — the Fallo F signature never reaches the
-     * placement on this route.
+     * placement maps the smaller texture over the band's whole source rectangle). Anything
+     * else — a NON-proportional band, or memory out even sampled — returns null: the Fallo F
+     * signature never reaches the placement on this route, and the caller falls back to
+     * the full-frame route (fork.49's own ladder + BitmapFactory), never worse than today.
      */
     private fun decodeRegionBand(
         page: ReaderPage,
         dec: ImageDecoder,
         tile: GpuTilePlanPolicy.Tile,
-    ): ImageDecoder.Frame {
+    ): ImageDecoder.Frame? {
         val region = Rect(tile.sourceX, tile.sourceY, tile.sourceX + tile.width, tile.sourceY + tile.height)
         var sample = 1
         while (true) {
@@ -927,7 +940,13 @@ abstract class AndroidxWebGpuBaseViewer(
                 dec.decode(region = region, sampleSize = sample)
             } catch (e: ImageDecoder.OutOfMemoryException) {
                 val retry = FrameDecodeTrustPolicy.nextSample(sample)
-                if (retry == null) throw e
+                if (retry == null) {
+                    logcat(LogPriority.WARN) {
+                        "page ${page.number}: region ${tile.width}x${tile.height} ran out of memory " +
+                            "even sampled x$sample; the full-frame route takes over"
+                    }
+                    return null
+                }
                 logcat(LogPriority.WARN) {
                     "page ${page.number}: region ${tile.width}x${tile.height} ran out of memory; " +
                         "re-decoding sampled x$retry"
@@ -963,10 +982,12 @@ abstract class AndroidxWebGpuBaseViewer(
                     return frame
                 }
                 frame.use { }
-                throw IllegalStateException(
-                    "Region decode of ${tile.width}x${tile.height} returned ${gotWidth}x$gotHeight " +
-                        "(not proportional) at sample x$sample",
-                )
+                logcat(LogPriority.WARN) {
+                    "page ${page.number}: region ${tile.width}x${tile.height} came back " +
+                        "${gotWidth}x${gotHeight} (not proportional) at sample x$sample; " +
+                        "the full-frame route takes over"
+                }
+                return null
             }
             logcat(LogPriority.WARN) {
                 "page ${page.number}: region ${tile.width}x${tile.height} mismatched (${gotWidth}x${gotHeight}, " +
