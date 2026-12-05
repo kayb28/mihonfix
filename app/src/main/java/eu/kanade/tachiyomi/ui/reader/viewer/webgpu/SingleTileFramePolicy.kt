@@ -62,4 +62,19 @@ object SingleTileFramePolicy {
             ?: FrameDecodeTrustPolicy.MAX_SAMPLE
         return maxOf(byPixels, byTexture)
     }
+
+    /**
+     * P2 serie roja (evidence/p2-modo-red — ORDEN COMPLEMENTARIA §1, Prioridad 2 «kill-switch
+     * por modo»): the mode-aware fallback start. [V usuario B2, 2026-12-05]: the horizontal
+     * pager drew PERFECT in fork.52, where the BitmapFactory fallback started at the
+     * PIXEL-BUDGET rung alone — the one-texture rung is RUTA B's guarantee, which belongs
+     * to the VERTICAL modes only. SKELETON with fork.54's conduct (the flag ignored — the
+     * one-texture rung always in) so the horizontal contract test lands RED by behavior.
+     */
+    fun fallbackStartSample(
+        boundsWidth: Int,
+        boundsHeight: Int,
+        deviceLimit: Int,
+        singleTileGuarantee: Boolean,
+    ): Int = fallbackStartSample(boundsWidth, boundsHeight, deviceLimit)
 }

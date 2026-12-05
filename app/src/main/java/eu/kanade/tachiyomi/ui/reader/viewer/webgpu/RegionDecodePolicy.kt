@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.ui.reader.viewer.webgpu
 
+import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
+
 /**
  * S1 ciclo 3 (orden del usuario 2026-12-05 «PRIMERO: LECTURA DE CÓDIGO VERIFICADA», Paso 4):
  * pure decisions for the EXPERIMENTAL viewer's REGION decode route.
@@ -38,6 +40,43 @@ object RegionDecodePolicy {
      * reference, gated by this constant — the single wire of the kill-switch.
      */
     val ROUTE_KILLED_RUTA_B = true
+
+    /**
+     * P2 serie roja (evidence/p2-modo-red — ORDEN COMPLEMENTARIA §1, Prioridad 2 «kill-switch
+     * por modo», sucesora de RUTA B): SKELETON with fork.54's conduct while the fix lands.
+     * [V usuario B2, 2026-12-05]: the fork.52 black pages lived ONLY in the VERTICAL modes
+     * (continuous + strip paging) — the horizontal pager (L2R/R2L) drew PERFECT with the
+     * native region route, and RUTA B's UNIFORM kill-switch (fork.53) degraded it by
+     * accident (the giants went soft at ~200px). The fix's contract (rama hermana
+     * fix/p2-killswitch-por-modo): the region route revives ONLY in the horizontal pager —
+     * every vertical mode KEEPS RUTA B. This skeleton answers `true` for every mode
+     * (today's uniform conduct) so the horizontal contract tests land RED by behavior.
+     */
+    fun routeKilled(mode: ReadingMode): Boolean = true
+
+    /**
+     * P2 serie roja (evidence/p2-modo-red): SKELETON with fork.54's conduct — the single-tile
+     * guarantee currently binds EVERY mode. The fix's contract: it lives ONLY where RUTA B
+     * lives (the vertical modes); the horizontal pager gets its fork.52 native conduct back
+     * (the region route's bands + the pixel-budget fallback, no one-texture rung jump).
+     */
+    fun singleTileGuaranteed(mode: ReadingMode): Boolean = true
+
+    /**
+     * P2 (ORDEN COMPLEMENTARIA §1, Prioridad 2): the S1DIAG route line's mode tag — the dump
+     * must read coherent per mode (mode=l2r route=region tiles=4 / mode=webtoon
+     * route=full-frame (kill-switch RUTA B) tiles=1). Labels are the reading modes the user
+     * names; DEFAULT never reaches the webgpu viewers (toViewer degrades it to the stock
+     * pager) and still labels defensively.
+     */
+    fun modeLabel(mode: ReadingMode): String = when (mode) {
+        ReadingMode.LEFT_TO_RIGHT -> "l2r"
+        ReadingMode.RIGHT_TO_LEFT -> "r2l"
+        ReadingMode.VERTICAL -> "vertical"
+        ReadingMode.WEBTOON -> "webtoon"
+        ReadingMode.CONTINUOUS_VERTICAL -> "continuous"
+        ReadingMode.DEFAULT -> "default"
+    }
 
     /**
      * The tile bands the page needs on this device's texture ceiling — [GpuTilePlanPolicy]

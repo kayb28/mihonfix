@@ -66,4 +66,21 @@ class SingleTileFramePolicyTest {
         // 300000/32 = 9375 > 8192: even the x32 ceiling cannot fit it in one texture.
         SingleTileFramePolicy.sampleRungFor(300000, 300000, 8192) shouldBe null
     }
+
+    // ------------------------------------- P2 (ORDEN COMPLEMENTARIA §1, kill-switch por modo)
+
+    // [V usuario B2, 2026-12-05]: the horizontal pager drew PERFECT in fork.52 — its fallback
+    // started at the PIXEL-BUDGET rung alone (x2 for the 800x49740 repro), not at the
+    // one-texture rung (x4): that guarantee belongs to the vertical modes (RUTA B), and the
+    // uniform kill-switch (fork.53) had crept it into the horizontal fallback too.
+    @Test
+    fun `P2 the horizontal fallback starts at the pixel-budget rung - fork.52 native conduct`() {
+        SingleTileFramePolicy.fallbackStartSample(800, 49740, 16384, singleTileGuarantee = false) shouldBe 2
+    }
+
+    @Test
+    fun `P2 the vertical fallback keeps starting at the one-texture rung - RUTA B intact`() {
+        SingleTileFramePolicy.fallbackStartSample(800, 49740, 16384, singleTileGuarantee = true) shouldBe 4
+        SingleTileFramePolicy.fallbackStartSample(1080, 1920, 16384, singleTileGuarantee = true) shouldBe 1
+    }
 }
