@@ -773,10 +773,19 @@ abstract class AndroidxWebGpuBaseViewer(
                 }
                 val byRegions = !regionRouteKilled &&
                     RegionDecodePolicy.shouldDecodeByRegion(tiles, realDimensions, dec.width, dec.height)
+                // S1 RUTA B (§1.3): la línea de ruta del kill-switch — tiles=1 es la
+                // garantía de la orden; el límite REAL sigue siendo la referencia. La
+                // forma de la ruta viva queda abajo, para el día en que se reabra.
                 S1Diag.record {
-                    "p${page.number} decode route=${if (byRegions) "region" else "full-frame"} tiles=${tiles.size} " +
-                        "file=${realDimensions?.let { "${it.width}x${it.height}" } ?: "unparsed"} " +
-                        "dec=${dec.width}x${dec.height} deviceLimit=$deviceLimit bandCeiling=$bandCeiling"
+                    if (regionRouteKilled) {
+                        "p${page.number} route=full-frame (kill-switch RUTA B) tiles=1 " +
+                            "file=${realDimensions?.let { "${it.width}x${it.height}" } ?: "unparsed"} " +
+                            "dec=${dec.width}x${dec.height} deviceLimit=$deviceLimit"
+                    } else {
+                        "p${page.number} decode route=${if (byRegions) "region" else "full-frame"} tiles=${tiles.size} " +
+                            "file=${realDimensions?.let { "${it.width}x${it.height}" } ?: "unparsed"} " +
+                            "dec=${dec.width}x${dec.height} deviceLimit=$deviceLimit bandCeiling=$bandCeiling"
+                    }
                 }
                 if (byRegions) {
                     if (decodeAndUploadByRegions(page, dec, tiles, deviceLimit)) return
@@ -850,6 +859,14 @@ abstract class AndroidxWebGpuBaseViewer(
                                     "RUTA B single-tile: frame ${frame.width}x${frame.height} " +
                                         "exceeds one texture even sampled x$sample",
                                 )
+                            }
+                            // S1 RUTA B (§1.3): la línea de decisión de la garantía —
+                            // qué frame se descartó y a qué peldaño proporcional saltó.
+                            S1Diag.record {
+                                val expected = FrameDecodeTrustPolicy.expectedSampledSize(refWidth, refHeight, rung)
+                                "p${page.number} frame ${frame.width}x${frame.height} > 1 texture → " +
+                                    "sample=$rung → ${expected?.let { "${it.width}x${it.height}" } ?: "?"} " +
+                                    "(RUTA B single-tile)"
                             }
                             logDecodeDimensions(
                                 page,
