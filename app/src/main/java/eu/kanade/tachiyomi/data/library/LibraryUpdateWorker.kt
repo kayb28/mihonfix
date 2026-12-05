@@ -206,6 +206,15 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
 
         // T-X7: membership against a Set — the List version was O(n·m).
         val mangaIdSet = mangaIds?.toHashSet()
+        // P4 (ORDEN COMPLEMENTARIA §1, Prioridad 4 — checklist §2 V10): the auto-update
+        // restrictions follow the pass. The explicit filter scope («Actualizar según
+        // filtros», T-D) is the USER'S OWN pick — it runs WITHOUT them, so every screen
+        // filter is functional (the default set has ALL FOUR ON:
+        // NON_COMPLETED empties «Completados», HAS_UNREAD empties «No leídos», NON_READ
+        // drops not-started, OUTSIDE_RELEASE_PERIOD drops out-of-window retries) and
+        // the «X de Y» count covers the WHOLE picked scope. The global (auto + manual),
+        // category and source passes keep them BIT FOR BIT (ManualScopeRestrictions).
+        val applyRestrictions = ManualScopeRestrictions.applies(hasExplicitScope = mangaIdSet != null)
         val listToUpdate = if (mangaIdSet != null) {
             // T-D: the scope was computed in the UI against the active library filters.
             libraryManga.filter { it.id in mangaIdSet }
@@ -234,38 +243,48 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
 
         mangaToUpdate = listToUpdate
             .filter {
-                when {
-                    it.manga.updateStrategy == UpdateStrategy.ONLY_FETCH_ONCE && it.totalChapters > 0L -> {
-                        skippedUpdates.add(
-                            it.manga to context.stringResource(MR.strings.skipped_reason_not_always_update),
-                        )
-                        false
-                    }
+                // P4: the user's own explicit scope runs COMPLETE — the auto-update
+                // restrictions do not re-cut what the user already picked by filter.
+                if (!applyRestrictions) {
+                    true
+                } else {
+                    when {
+                        it.manga.updateStrategy == UpdateStrategy.ONLY_FETCH_ONCE && it.totalChapters > 0L -> {
+                            skippedUpdates.add(
+                                it.manga to context.stringResource(MR.strings.skipped_reason_not_always_update),
+                            )
+                            false
+                        }
 
-                    MANGA_NON_COMPLETED in restrictions && it.manga.status.toInt() == SManga.COMPLETED -> {
-                        skippedUpdates.add(it.manga to context.stringResource(MR.strings.skipped_reason_completed))
-                        false
-                    }
+                        MANGA_NON_COMPLETED in restrictions && it.manga.status.toInt() == SManga.COMPLETED -> {
+                            skippedUpdates.add(it.manga to context.stringResource(MR.strings.skipped_reason_completed))
+                            false
+                        }
 
-                    MANGA_HAS_UNREAD in restrictions && it.unreadCount != 0L -> {
-                        skippedUpdates.add(it.manga to context.stringResource(MR.strings.skipped_reason_not_caught_up))
-                        false
-                    }
+                        MANGA_HAS_UNREAD in restrictions && it.unreadCount != 0L -> {
+                            skippedUpdates.add(
+                                it.manga to context.stringResource(MR.strings.skipped_reason_not_caught_up),
+                            )
+                            false
+                        }
 
-                    MANGA_NON_READ in restrictions && it.totalChapters > 0L && !it.hasStarted -> {
-                        skippedUpdates.add(it.manga to context.stringResource(MR.strings.skipped_reason_not_started))
-                        false
-                    }
+                        MANGA_NON_READ in restrictions && it.totalChapters > 0L && !it.hasStarted -> {
+                            skippedUpdates.add(
+                                it.manga to context.stringResource(MR.strings.skipped_reason_not_started),
+                            )
+                            false
+                        }
 
-                    MANGA_OUTSIDE_RELEASE_PERIOD in restrictions &&
-                        it.manga.nextUpdate.let { next -> next != null && next > fetchWindowUpperBound } -> {
-                        skippedUpdates.add(
-                            it.manga to context.stringResource(MR.strings.skipped_reason_not_in_release_period),
-                        )
-                        false
-                    }
+                        MANGA_OUTSIDE_RELEASE_PERIOD in restrictions &&
+                            it.manga.nextUpdate.let { next -> next != null && next > fetchWindowUpperBound } -> {
+                            skippedUpdates.add(
+                                it.manga to context.stringResource(MR.strings.skipped_reason_not_in_release_period),
+                            )
+                            false
+                        }
 
-                    else -> true
+                        else -> true
+                    }
                 }
             }
             .sortedBy { it.manga.title }
