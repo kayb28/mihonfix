@@ -1253,10 +1253,14 @@ abstract class AndroidxWebGpuBaseViewer(
             }
             return false
         }
+        // P2 (§1): the fallback's start rung follows the mode — RUTA B's one-texture rung
+        // only where RUTA B lives; the horizontal pager keeps fork.52's pixel-budget start
+        // (it drew PERFECT there — [V usuario B2]).
         var sample = SingleTileFramePolicy.fallbackStartSample(
             boundsWidth = bounds.outWidth,
             boundsHeight = bounds.outHeight,
             deviceLimit = deviceLimit,
+            singleTileGuarantee = singleTileGuarantee,
         )
         while (true) {
             val stream = try {
@@ -1296,7 +1300,11 @@ abstract class AndroidxWebGpuBaseViewer(
             // BitmapFactory rounding that lands over the limit steps the rung; past the
             // ceiling the fallback gives up (false), and the caller's error state wins —
             // never a multi-tile draw.
-            if (!SingleTileFramePolicy.fitsOneTexture(bitmap.width, bitmap.height, deviceLimit)) {
+            // P2 (§1): only where RUTA B lives (the vertical modes) — the horizontal pager
+            // keeps fork.52's conduct: the bitmap places as delivered.
+            if (singleTileGuarantee &&
+                !SingleTileFramePolicy.fitsOneTexture(bitmap.width, bitmap.height, deviceLimit)
+            ) {
                 val retry = FrameDecodeTrustPolicy.nextSample(sample)
                 if (retry == null) {
                     logcat(LogPriority.ERROR) {

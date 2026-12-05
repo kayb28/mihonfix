@@ -62,4 +62,30 @@ object SingleTileFramePolicy {
             ?: FrameDecodeTrustPolicy.MAX_SAMPLE
         return maxOf(byPixels, byTexture)
     }
+
+    /**
+     * P2 (ORDEN COMPLEMENTARIA §1, Prioridad 2 «kill-switch por modo»): the mode-aware
+     * fallback start — [V usuario B2, 2026-12-05]: the horizontal pager drew PERFECT in
+     * fork.52, where the BitmapFactory fallback started at the PIXEL-BUDGET rung alone;
+     * the one-texture rung is RUTA B's guarantee, which belongs to the VERTICAL modes
+     * only. With the guarantee off (the horizontal pager) the start is exactly fork.52's:
+     * the pixel-budget rung — never worse than what drew PERFECT. With the guarantee on
+     * (the vertical modes) the start stays exactly RUTA B's: never below the rung that
+     * fits one texture.
+     */
+    fun fallbackStartSample(
+        boundsWidth: Int,
+        boundsHeight: Int,
+        deviceLimit: Int,
+        singleTileGuarantee: Boolean,
+    ): Int {
+        if (!singleTileGuarantee) {
+            return FrameDecodeTrustPolicy.firstSampleFittingBudget(
+                width = boundsWidth,
+                height = boundsHeight,
+                maxPixels = FrameDecodeTrustPolicy.FALLBACK_BUDGET_PIXELS,
+            )
+        }
+        return fallbackStartSample(boundsWidth, boundsHeight, deviceLimit)
+    }
 }
