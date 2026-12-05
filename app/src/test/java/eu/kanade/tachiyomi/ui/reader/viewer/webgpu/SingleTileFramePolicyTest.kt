@@ -74,7 +74,7 @@ class SingleTileFramePolicyTest {
     // one-texture rung (x4): that guarantee belongs to the vertical modes (RUTA B), and the
     // uniform kill-switch (fork.53) had crept it into the horizontal fallback too.
     @Test
-    fun `P2 the horizontal fallback starts at the pixel-budget rung - fork.52 native conduct`() {
+    fun `P2 the horizontal fallback starts at the pixel-budget rung - fork 52 native conduct`() {
         SingleTileFramePolicy.fallbackStartSample(800, 49740, 16384, singleTileGuarantee = false) shouldBe 2
     }
 
