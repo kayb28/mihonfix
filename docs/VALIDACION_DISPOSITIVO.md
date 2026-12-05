@@ -263,6 +263,16 @@ En un PC: `adb logcat | grep CoverRefreshPolicy` mientras se lanza una actualiza
 - [ ] **3. Volcado coherente por modo (S1DIAG ON)**: «Diagnóstico S1» ON → abrir el capítulo en cada modo → «Compartir diagnóstico S1» → cada línea de ruta trae `mode=l2r|r2l|vertical|webtoon|continuous` y su `route`/`tiles` COHERENTES con ese modo (horizontal → `route=region tiles=13/12` con bandas al techo; verticales → `route=full-frame (kill-switch RUTA B) tiles=1`).
 - [ ] **4. Regresión rápida**: páginas normales bit a bit · F/gap/pan intactos · restore (R2b: salir a mitad → volver → primer desliz sin salto) · HQ/STOCK como siempre · 10 cambios de modo seguidos sin trabas (Fallo H cerrado se mantiene, V8 vigente).
 
+## V10 — P4 «Actualizar según filtros» funcional por cada filtro + contador «X de Y» completo
+
+**Build:** la ÚLTIMA release del bloque que incluya el merge de `fix/p4-filtros-funcionales` (anunciada en su bloque 📲). **Encargo:** Prioridad 4 de la ORDEN COMPLEMENTARIA §1 (checklist §2 V10). **Estado:** pendiente — se valida en el CHECKLIST UNIFICADO de cierre (§2, sobre la última release del bloque).
+
+- [ ] **1. Cada filtro FUNCIONAL**: con cada filtro de la biblioteca activo uno a la vez (Descargados, No leídos, En curso, Marcados, Completados, Error de actualización) → «Actualizar según filtros» → el snackbar dice el nº del filtro y la notificación actualiza ESE nº COMPLETO — incluidos «Completados» y «No leídos» (antes quedaban en 0 por las restricciones de auto-actualización).
+- [ ] **2. Contador «X de Y» completo hasta el último ítem**: la notificación muestra «X de Y títulos» que LLEGA a «Y de Y»; si hubo fallos transitorios, la segunda pasada en calma muestra su PROPIO contador «X de C» (C = reintentos) en vez de quedarse clavado.
+- [ ] **3. Pacing intacto**: en colas grandes de una misma fuente el ritmo sigue suave (sin ráfaga, como hoy).
+- [ ] **4. Sin regresión**: la actualización global (todas/categoría/fuente) sigue aplicando sus restricciones de siempre y su conteo queda como hoy.
+
+
 ## Atajos de launcher (A1 — «Seguir leyendo» / «Última fuente», PR sin merge)
 
 **Build:** la que incluya el merge de `feat/a1-atajos-launcher` (anunciada en su bloque 📲). **Encargo:** orden del usuario firmada 2026-12-02 UTC, PARTE B tramo 1 (A1). **Estado:** pendiente.
@@ -295,3 +305,20 @@ En un PC: `adb logcat | grep CoverRefreshPolicy` mientras se lanza una actualiza
 **Notas:** ____
 
 **Resultado global:** ☐ todo OK · ☐ hay fallos (listar números de punto) · Fecha de la prueba: ______ · Build probada: sha256 terminación `…`
+
+## CHECKLIST UNIFICADO DE CIERRE (ORDEN COMPLEMENTARIA §2 — UNA sesión del usuario, sobre la ÚLTIMA release del bloque P2→P8)
+
+**Build:** la última release del bloque (anunciada en el último bloque 📲 de `docs/CHAT_EQUIPO.md`). **Regla (§1.3):** las validaciones V9–V14 NO se ejecutaron por prioridad — corren TODAS aquí, en UNA sola sesión, junto con la V8 en Pad X1 y las regresiones V1–V8. **Un punto en FALLO abre ciclo correctivo aparte (R9) y NO bloquea el cierre de los puntos sanos.**
+
+- [ ] **1. V8 @ Pad X1 (abre la sesión)**: EXPERIMENTAL → 10+ cambios de modo consecutivos → SIN traba de gestos, SIN cierre forzoso, SIN reinicio de SystemUI, SIN pérdida de caché de otras apps. Opcional decisivo: «Diagnóstico S1» ON → «Compartir diagnóstico S1» → las líneas «H-fuga: …» muestran `deviceCount=1` estable + el `deviceLimit` y surface de la tablet (primera línea base del X1).
+- [ ] **2. V9 (P2 kill-switch por modo)**: cap. 373 de «Subiendo de Nivel…» en CADA modo (l2r, r2l, vertical, webtoon, continuous) → gigantes NÍTIDAS como el HQ en l2r/r2l (JAMÁS ≈200 px suaves, JAMÁS negras); verticales VISIBLES jamás negras (≈200 px firmados). Con S1DIAG ON el volcado trae `mode=`/`route=`/`tiles=` COHERENTES por modo.
+- [ ] **3. V10 (P4 actualizar según filtros)**: cada filtro funcional (incluidos «Completados» y «No leídos»); contador «X de Y» hasta el último ítem; con fallos transitorios la calma muestra su propio «X de C»; pacing suave; la global/categoría/fuente sin cambios.
+- [ ] **4. V11 (P5 miniaturas)**: MISMO set de 50 títulos que en fork.54 → mejora MEDIBLE (menos placeholders pendientes tras un scroll lento hasta el fondo, en igual tiempo).
+- [ ] **5. V12 (P6 fuente problemática)**: la fuente problemática re-lista SOLO los ítems relevantes con sus descartes en el log; 3 fuentes sanas SIN un solo falso negativo.
+- [ ] **6. V13 (P7 manhua portada=pág.1)**: en HQ, un manhua con portada=pág.1 → la pág. 1 carga al ritmo de las demás.
+- [ ] **7. V14 (P8 descargas HQ)**: descargar 5 capítulos en HQ y los mismos 5 en EXPERIMENTAL → duración comparable (cronómetro del teléfono).
+- [ ] **8. Regresión V1–V8 completa**: scroll continuo · gap entre capítulos · restore a mitad (R2b: salir → volver → primer desliz sin salto) · portadas · bandas RUTA B · páginas normales bit a bit · 10 cambios de modo en el F6 (Fallo H vigente) · HQ/STOCK paridad.
+- [ ] **9. Al OK de todo lo anterior**: se cierran las filas de V9–V14 (S1, Fallo I, «Actualizar según filtros» y las de P5–P8). La decisión §G (menú de `docs/INFORME_MEDICION_P3.md`) queda APARTE, del usuario (C6) — el agente NO la ejecuta sin orden.
+
+Nota: los puntos 4–7 corresponden a P5–P8; si alguna prioridad no llegara a entregarse en el bloque, su punto se anota PENDIENTE aquí mismo y no bloquea los demás.
+
