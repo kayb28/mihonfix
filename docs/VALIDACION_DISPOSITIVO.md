@@ -256,7 +256,7 @@ En un PC: `adb logcat | grep CoverRefreshPolicy` mientras se lanza una actualiza
 
 ## V9 — P2 kill-switch por modo: gigantes NÍTIDAS nativas en el horizontal; tira visible, jamás negra
 
-**Build:** la que incluya el merge de `fix/p2-killswitch-por-modo` (anunciada en su bloque 📲). **Encargo:** Prioridad 2 de la ORDEN COMPLEMENTARIA §1 (kill-switch por modo — tras V8 OK del usuario y el cierre de Fallo H). **Estado:** pendiente — se valida en el CHECKLIST UNIFICADO de cierre (§2, sobre la última release del bloque), junto con V8 en Pad X1 y las regresiones V1–V8.
+**Build:** la ÚLTIMA release del bloque que incluya el merge de `fix/p2-killswitch-por-modo` (hoy `v0.21.3-fork.55`, merge PR #65 — merge-commit `{MERGE_SHA}` con el bump 54→55 DENTRO del commit de integración; anunciada en su bloque 📲). **Encargo:** Prioridad 2 de la ORDEN COMPLEMENTARIA §1 (kill-switch por modo — tras V8 OK del usuario y el cierre de Fallo H). **Estado:** MERGEADO — se valida en el CHECKLIST UNIFICADO de cierre (§2, sobre la última release del bloque), junto con V8 en Pad X1 y las regresiones V1–V8.
 
 - [ ] **1. Horizontal L2R/R2L — gigantes NÍTIDAS nativas**: cap. 373 de «Subiendo de Nivel…» (págs. 2-3 y sucesivas gigantes) en L2R y luego R2L del EXPERIMENTAL → dibujadas como el HQ las dibuja: NÍTIDAS, aspecto correcto, JAMÁS suaves a ≈200 px, JAMÁS negras — la calidad nativa de fork.52 vuelve al horizontal.
 - [ ] **2. Tira vertical — visible, jamás negra**: los mismos gigantes en webtoon, continuo vertical y paginado vertical → VISIBLES con la suavidad ≈200 px firmada de RUTA B (garantía de 1 tesela intacta), jamás negras.
