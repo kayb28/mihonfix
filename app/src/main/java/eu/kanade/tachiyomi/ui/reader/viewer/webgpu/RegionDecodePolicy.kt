@@ -23,6 +23,26 @@ package eu.kanade.tachiyomi.ui.reader.viewer.webgpu
 object RegionDecodePolicy {
 
     /**
+     * S1 RUTA B (orden del usuario 2026-12-05 «kill-switch de la ruta por regiones +
+     * garantía de 1 tesela», encrucijada §4.3 predefinida del ciclo 5, V6 = NO OK con
+     * ancla): the region route is RETIRED — never planned, on any device. Anchors [V]:
+     * the fork.52 S1DIAG dumps 2026-12-04 22:26 and 22:55 (both reader modes):
+     * bandCeiling=4096 active, p2 tiles=13 (12x4096+588), p3 tiles=12 (11x4096+3253),
+     * 25/25 bands «texture ok, device limit 16384», placement correct
+     * (aspect=0.016083635 pageHeight=75853.5), zero errors, zero kill-switch — and
+     * TOTAL BLACK persists: not even band 1/13 (800x4096 at 0,0) draws while the
+     * 1-tile full-frames (p1/p4/p5) draw in the SAME session → [I] the failure lives in
+     * the multi-tile DRAW stretch (the band textures never reach the androidx.webgpu
+     * draw call), not in a parameter — five cycles of parameters never touched it.
+     * The route's code (tilesFor, regionBandCeiling, uploadRegionTile) stays as
+     * reference, gated by this constant — the single wire of the kill-switch.
+     *
+     * SERIE ROJA (forma baseline): today the route is still active — false here; the
+     * fix branch flips it to true.
+     */
+    val ROUTE_KILLED_RUTA_B = false
+
+    /**
      * The tile bands the page needs on this device's texture ceiling — [GpuTilePlanPolicy]
      * for the decoder's own (oriented) header, the exact plan the renderer would tile with.
      */

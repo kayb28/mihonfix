@@ -102,4 +102,17 @@ class RegionDecodePolicyTest {
         tiles.shouldHaveSize(1)
         RegionDecodePolicy.shouldDecodeByRegion(tiles, real, decoderWidth = 4000, decoderHeight = 300) shouldBe false
     }
+
+    // ------------------------------------------------- S1 RUTA B (orden 2026-12-05, V6 = NO OK con ancla)
+
+    // The kill-switch retires the route — never planned, on any device: the fork.52 S1DIAG
+    // dumps (2026-12-04 22:26/22:55, both modes) show 25/25 bands «texture ok» with zero
+    // errors while TOTAL BLACK persists and the 1-tile full-frames (p1/p4/p5) draw in the
+    // SAME session — [I] the failure lives in the multi-tile DRAW stretch, not in a
+    // parameter (five cycles of parameters never touched it). The pure decisions above
+    // (tilesFor / shouldDecodeByRegion) stay as the gated route's reference.
+    @Test
+    fun `RUTA B kills the region route - never planned, on any device`() {
+        RegionDecodePolicy.ROUTE_KILLED_RUTA_B shouldBe true
+    }
 }
