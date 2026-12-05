@@ -137,6 +137,9 @@ internal fun buildWebGpuDeviceDescriptor(): GPUDeviceDescriptor = GPUDeviceDescr
     requiredLimits = GPULimits(maxTextureDimension2D = MAX_TEXTURE_DIMENSION_2D),
     deviceLostCallback = object : DeviceLostCallback {
         override fun onDeviceLost(device: GPUDevice, reason: Int, message: String) {
+            // Fallo H §1.1 (orden consolidada del usuario 2026-12-05, Prioridad 1): the loss is
+            // registered BEFORE the exception surfaces — the observatory's device-lost line.
+            GpuDeviceObservatory.onDeviceLost(reason, message)
             throw DeviceLostException(device, reason, message)
         }
     },
@@ -442,6 +445,12 @@ class AndroidxWebGpuSurfaceRenderer : GpuImageBackend<AndroidxWebGpuSurfaceRende
             }
             createWebGpu(surface = surface)
         }
+        // Fallo H §1.1 (orden consolidada del usuario 2026-12-05, Prioridad 1): the H-fuga
+        // observatory line per bring-up — today every start() is a whole createWebGpu() with a
+        // NEW device (the leak the user's B3 test measured: ten mode changes froze the exit
+        // gestures, force-closed the app and restarted SystemUI); §1.2's pool turns this into
+        // the reuse line.
+        GpuDeviceObservatory.onEnvAcquired(createdNewDevice = true, source = "start")
         try {
             environment.execute {
                 surfaceFormat = pickSurfaceFormat(environment.webgpuSurface.getCapabilities(environment.adapter))
@@ -600,6 +609,10 @@ class AndroidxWebGpuSurfaceRenderer : GpuImageBackend<AndroidxWebGpuSurfaceRende
         // The scratch lived on the dispatcher thread that just drained; a parked page-sized
         // buffer is not worth keeping across environments.
         scratchBuffer = null
+        // Fallo H §1.1 (orden consolidada del usuario 2026-12-05, Prioridad 1): the observatory
+        // line per release — the device below is NOT closed by WebGpu.close() (upstream
+        // b/428866400), which is exactly the leak the observatory's ledger counts open.
+        GpuDeviceObservatory.onEnvReleased()
         // Note: WebGpu.close() deliberately skips device.close() (upstream b/428866400); the
         // per-image and pipeline resources above are still released explicitly.
         environment.close()
