@@ -253,6 +253,16 @@ En un PC: `adb logcat | grep CoverRefreshPolicy` mientras se lanza una actualiza
 - [ ] **3. deviceCount estable (opcional pero decisivo)**: ajustes del lector → «Diagnóstico S1 (páginas largas)» ON → hacer los cambios de modo → «Compartir diagnóstico S1» → las líneas «H-fuga: start …» muestran `deviceCount=1` / `device reusado` en TODOS los cambios (el dispositivo GPU se reusa; jamás crece por cambio de modo).
 - [ ] **4. Regresión rápida**: páginas normales bit a bit · V1–V5 (R2b: salir a mitad → volver → primer desliz sin salto) · HQ/STOCK como siempre · gigantes del cap. 373 visibles (V7 vigente, suavidad ≈200 px firmada).
 
+
+## V9 — P2 kill-switch por modo: gigantes NÍTIDAS nativas en el horizontal; tira visible, jamás negra
+
+**Build:** la que incluya el merge de `fix/p2-killswitch-por-modo` (anunciada en su bloque 📲). **Encargo:** Prioridad 2 de la ORDEN COMPLEMENTARIA §1 (kill-switch por modo — tras V8 OK del usuario y el cierre de Fallo H). **Estado:** pendiente — se valida en el CHECKLIST UNIFICADO de cierre (§2, sobre la última release del bloque), junto con V8 en Pad X1 y las regresiones V1–V8.
+
+- [ ] **1. Horizontal L2R/R2L — gigantes NÍTIDAS nativas**: cap. 373 de «Subiendo de Nivel…» (págs. 2-3 y sucesivas gigantes) en L2R y luego R2L del EXPERIMENTAL → dibujadas como el HQ las dibuja: NÍTIDAS, aspecto correcto, JAMÁS suaves a ≈200 px, JAMÁS negras — la calidad nativa de fork.52 vuelve al horizontal.
+- [ ] **2. Tira vertical — visible, jamás negra**: los mismos gigantes en webtoon, continuo vertical y paginado vertical → VISIBLES con la suavidad ≈200 px firmada de RUTA B (garantía de 1 tesela intacta), jamás negras.
+- [ ] **3. Volcado coherente por modo (S1DIAG ON)**: «Diagnóstico S1» ON → abrir el capítulo en cada modo → «Compartir diagnóstico S1» → cada línea de ruta trae `mode=l2r|r2l|vertical|webtoon|continuous` y su `route`/`tiles` COHERENTES con ese modo (horizontal → `route=region tiles=13/12` con bandas al techo; verticales → `route=full-frame (kill-switch RUTA B) tiles=1`).
+- [ ] **4. Regresión rápida**: páginas normales bit a bit · F/gap/pan intactos · restore (R2b: salir a mitad → volver → primer desliz sin salto) · HQ/STOCK como siempre · 10 cambios de modo seguidos sin trabas (Fallo H cerrado se mantiene, V8 vigente).
+
 ## Atajos de launcher (A1 — «Seguir leyendo» / «Última fuente», PR sin merge)
 
 **Build:** la que incluya el merge de `feat/a1-atajos-launcher` (anunciada en su bloque 📲). **Encargo:** orden del usuario firmada 2026-12-02 UTC, PARTE B tramo 1 (A1). **Estado:** pendiente.
