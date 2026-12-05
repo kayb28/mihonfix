@@ -32,6 +32,7 @@ import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
+import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import eu.kanade.tachiyomi.ui.reader.viewer.collectChanges
 import eu.kanade.tachiyomi.ui.webview.WebViewActivity
 import kotlinx.coroutines.CoroutineScope
@@ -86,7 +87,9 @@ private const val CONTINUOUS_CACHE_SIZE = 1 + CONTINUOUS_PRELOAD_AHEAD + CONTINU
 class AndroidxWebGpuContinuousViewer(
     activity: ReaderActivity,
     private val useGap: Boolean,
-) : AndroidxWebGpuBaseViewer(activity) {
+    /** P2: the reading mode this strip viewer was built for (WEBTOON / CONTINUOUS_VERTICAL). */
+    navigation: ReadingMode,
+) : AndroidxWebGpuBaseViewer(activity, navigation) {
 
     override val preloadBehind: Int get() = CONTINUOUS_PRELOAD_BEHIND
 

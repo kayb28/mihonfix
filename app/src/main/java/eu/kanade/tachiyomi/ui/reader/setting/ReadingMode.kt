@@ -117,11 +117,16 @@ enum class ReadingMode(
             // instead of throwing, so no preference value can crash the reader.
             // D4: the horizontal (L2R/R2L) and vertical pager branches are identical per
             // backend — collapsed into shared arms; the backend is the only difference.
+            // P2 (ORDEN COMPLEMENTARIA §1): the navigation mode travels WITH the viewer —
+            // it is the mode axis of the region-route kill-switch (RegionDecodePolicy).
             return when (mode) {
                 ReadingModePolicy.Backend.EXPERIMENTAL -> when (navigation) {
-                    LEFT_TO_RIGHT, RIGHT_TO_LEFT, VERTICAL -> AndroidxWebGpuViewer(activity)
-                    WEBTOON -> AndroidxWebGpuContinuousViewer(activity, useGap = false)
-                    CONTINUOUS_VERTICAL -> AndroidxWebGpuContinuousViewer(activity, useGap = true)
+                    LEFT_TO_RIGHT, RIGHT_TO_LEFT, VERTICAL ->
+                        AndroidxWebGpuViewer(activity, navigation = navigation)
+                    WEBTOON ->
+                        AndroidxWebGpuContinuousViewer(activity, useGap = false, navigation = navigation)
+                    CONTINUOUS_VERTICAL ->
+                        AndroidxWebGpuContinuousViewer(activity, useGap = true, navigation = navigation)
                     DEFAULT -> L2RPagerViewer(activity)
                 }
                 ReadingModePolicy.Backend.HQ -> when (navigation) {
