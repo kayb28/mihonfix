@@ -751,17 +751,42 @@ abstract class AndroidxWebGpuBaseViewer(
                 // The device's real limit stays the reference: this line still reads it,
                 // the S1DIAG line logs it, and the per-band guard + full-frame route are
                 // untouched.
+                //
+                // S1 RUTA B (orden del usuario 2026-12-05 «kill-switch de la ruta por
+                // regiones + garantía de 1 tesela», encrucijada §4.3 predefinida del
+                // ciclo 5, V6 = NO OK con ancla — volcados S1DIAG 2026-12-04 22:26/22:55
+                // sobre fork.52: 25/25 bandas «texture ok», colocación correcta, CERO
+                // errores, NEGRO persiste; solo lo full-frame de 1 tesela dibuja): la
+                // ruta por regiones NO se planifica JAMÁS. Este es el ÚNICO cable del
+                // kill-switch; el código de la ruta (tilesFor, regionBandCeiling,
+                // uploadRegionTile) NO se borra: queda gateado y como referencia.
+                val regionRouteKilled = RegionDecodePolicy.ROUTE_KILLED_RUTA_B
                 val bandCeiling = DeviceTextureLimitPolicy.regionBandCeiling(deviceLimit)
-                val tiles = RegionDecodePolicy.tilesFor(
-                    frameWidth = dec.width,
-                    frameHeight = dec.height,
-                    maxTextureDimension = bandCeiling,
-                )
-                val byRegions = RegionDecodePolicy.shouldDecodeByRegion(tiles, realDimensions, dec.width, dec.height)
+                val tiles = if (regionRouteKilled) {
+                    emptyList()
+                } else {
+                    RegionDecodePolicy.tilesFor(
+                        frameWidth = dec.width,
+                        frameHeight = dec.height,
+                        maxTextureDimension = bandCeiling,
+                    )
+                }
+                val byRegions = !regionRouteKilled &&
+                    RegionDecodePolicy.shouldDecodeByRegion(tiles, realDimensions, dec.width, dec.height)
+                // S1 RUTA B (§1.3): la línea de ruta del kill-switch — tiles=1 es la
+                // garantía de la orden; el límite REAL sigue siendo la referencia. La
+                // forma de la ruta viva queda abajo, para el día en que se reabra.
                 S1Diag.record {
-                    "p${page.number} decode route=${if (byRegions) "region" else "full-frame"} tiles=${tiles.size} " +
-                        "file=${realDimensions?.let { "${it.width}x${it.height}" } ?: "unparsed"} " +
-                        "dec=${dec.width}x${dec.height} deviceLimit=$deviceLimit bandCeiling=$bandCeiling"
+                    if (regionRouteKilled) {
+                        "p${page.number} route=full-frame (kill-switch RUTA B) tiles=1 " +
+                            "file=${realDimensions?.let { "${it.width}x${it.height}" } ?: "unparsed"} " +
+                            "dec=${dec.width}x${dec.height} deviceLimit=$deviceLimit"
+                    } else {
+                        val route = if (byRegions) "region" else "full-frame"
+                        "p${page.number} decode route=$route tiles=${tiles.size} " +
+                            "file=${realDimensions?.let { "${it.width}x${it.height}" } ?: "unparsed"} " +
+                            "dec=${dec.width}x${dec.height} deviceLimit=$deviceLimit bandCeiling=$bandCeiling"
+                    }
                 }
                 if (byRegions) {
                     if (decodeAndUploadByRegions(page, dec, tiles, deviceLimit)) return
@@ -786,7 +811,7 @@ abstract class AndroidxWebGpuBaseViewer(
                                 null,
                                 LogPriority.ERROR,
                             ) { "decode ran out of memory even sampled x$sample; proportional fallback decode" }
-                            if (!storeProportionalFallback(page, refWidth, refHeight)) throw e
+                            if (!storeProportionalFallback(page, refWidth, refHeight, deviceLimit)) throw e
                             return
                         }
                         logDecodeDimensions(
@@ -808,6 +833,56 @@ abstract class AndroidxWebGpuBaseViewer(
                         frameHeight = frame.height,
                     )
                     if (trusted) {
+                        // S1 RUTA B (orden §1.2): the single-tile guarantee — [I] §0: the
+                        // only drawing path PROVEN on this device is the 1-tile full-frame
+                        // (p1/p4/p5 draw in every dump while no region band ever has). A
+                        // trusted frame that exceeds ONE texture in any dimension is never
+                        // placed (that is the multi-tile draw that never draws): the
+                        // ladder jumps to the first proportional rung whose EXPECTED size
+                        // fits one texture — the device's REAL limit, spec floor 8192 if
+                        // unreadable — the aspect intact (the rung is proportional). No
+                        // rung fits → today's conduct: the error state, retryable — never
+                        // worse, never multi-tile.
+                        if (!SingleTileFramePolicy.fitsOneTexture(frame.width, frame.height, deviceLimit)) {
+                            val rung = SingleTileFramePolicy.sampleRungFor(refWidth, refHeight, deviceLimit)
+                            if (rung == null || rung <= sample) {
+                                logDecodeDimensions(
+                                    page,
+                                    dec,
+                                    realDimensions,
+                                    frame,
+                                    LogPriority.ERROR,
+                                ) {
+                                    "trusted frame ${frame.width}x${frame.height} exceeds one texture " +
+                                        "(device limit $deviceLimit) and no proportional rung fits; error state"
+                                }
+                                throw IllegalStateException(
+                                    "RUTA B single-tile: frame ${frame.width}x${frame.height} " +
+                                        "exceeds one texture even sampled x$sample",
+                                )
+                            }
+                            // S1 RUTA B (§1.3): la línea de decisión de la garantía —
+                            // qué frame se descartó y a qué peldaño proporcional saltó.
+                            S1Diag.record {
+                                val expected = FrameDecodeTrustPolicy.expectedSampledSize(refWidth, refHeight, rung)
+                                "p${page.number} frame ${frame.width}x${frame.height} > 1 texture → " +
+                                    "sample=$rung → ${expected?.let { "${it.width}x${it.height}" } ?: "?"} " +
+                                    "(RUTA B single-tile)"
+                            }
+                            logDecodeDimensions(
+                                page,
+                                dec,
+                                realDimensions,
+                                frame,
+                                LogPriority.WARN,
+                            ) {
+                                "trusted frame ${frame.width}x${frame.height} exceeds one texture; " +
+                                    "re-decoding sampled x$rung (RUTA B single-tile)"
+                            }
+                            frame.use { }
+                            sample = rung
+                            continue
+                        }
                         if (isBigPage(dec, realDimensions)) {
                             logDecodeDimensions(
                                 page,
@@ -832,6 +907,31 @@ abstract class AndroidxWebGpuBaseViewer(
                             frameHeight = frame.height,
                         )
                         if (proportional) {
+                            // S1 RUTA B (§1.2): a delivered frame that exceeds one texture
+                            // is never placed either — the proportional BitmapFactory
+                            // fallback (which now starts at a one-texture rung) takes it;
+                            // only if that fails too does the error state arrive. Never
+                            // multi-tile.
+                            if (!SingleTileFramePolicy.fitsOneTexture(frame.width, frame.height, deviceLimit)) {
+                                logDecodeDimensions(
+                                    page,
+                                    dec,
+                                    realDimensions,
+                                    frame,
+                                    LogPriority.ERROR,
+                                ) {
+                                    "delivered frame ${frame.width}x${frame.height} exceeds one texture; " +
+                                        "proportional fallback decode (RUTA B single-tile)"
+                                }
+                                frame.use { }
+                                if (!storeProportionalFallback(page, refWidth, refHeight, deviceLimit)) {
+                                    throw IllegalStateException(
+                                        "RUTA B single-tile: delivered frame ${frame.width}x${frame.height} " +
+                                            "exceeds one texture and the fallback cannot fit it either",
+                                    )
+                                }
+                                return
+                            }
                             logDecodeDimensions(
                                 page,
                                 dec,
@@ -857,7 +957,17 @@ abstract class AndroidxWebGpuBaseViewer(
                             LogPriority.ERROR,
                         ) { "frame NOT proportional even sampled x$sample; proportional fallback decode" }
                         frame.use { full ->
-                            if (!storeProportionalFallback(page, refWidth, refHeight)) {
+                            if (!storeProportionalFallback(page, refWidth, refHeight, deviceLimit)) {
+                                if (!SingleTileFramePolicy.fitsOneTexture(full.width, full.height, deviceLimit)) {
+                                    // S1 RUTA B (§1.2): the last resort may not place a
+                                    // frame over one texture either — that is the
+                                    // multi-tile draw that never draws; the error state
+                                    // (retryable) is better than a black page.
+                                    throw IllegalStateException(
+                                        "RUTA B single-tile: the delivered frame ${full.width}x${full.height} " +
+                                            "does not fit one texture; error state",
+                                    )
+                                }
                                 storeDecoded(page, full)
                             }
                         }
@@ -1071,8 +1181,18 @@ abstract class AndroidxWebGpuBaseViewer(
      * own MAX_PAGE_BYTES philosophy); a runtime OutOfMemoryError doubles it, like the
      * native loop. Returns false when even this cannot decode the file — the caller then
      * keeps today's behavior (the delivered frame, or the original error).
+     *
+     * S1 RUTA B (orden 2026-12-05 §1.2): the fallback is inside the single-tile
+     * guarantee too — it starts at a rung that fits BOTH the pixel budget and ONE
+     * texture, and a delivered bitmap over one texture steps the rung (or returns
+     * false: the error state, never a multi-tile draw).
      */
-    private suspend fun storeProportionalFallback(page: ReaderPage, refWidth: Int, refHeight: Int): Boolean {
+    private suspend fun storeProportionalFallback(
+        page: ReaderPage,
+        refWidth: Int,
+        refHeight: Int,
+        deviceLimit: Int,
+    ): Boolean {
         val boundsStream = try {
             page.stream?.invoke()
         } catch (_: Exception) {
@@ -1090,10 +1210,10 @@ abstract class AndroidxWebGpuBaseViewer(
             }
             return false
         }
-        var sample = FrameDecodeTrustPolicy.firstSampleFittingBudget(
-            width = bounds.outWidth,
-            height = bounds.outHeight,
-            maxPixels = FrameDecodeTrustPolicy.FALLBACK_BUDGET_PIXELS,
+        var sample = SingleTileFramePolicy.fallbackStartSample(
+            boundsWidth = bounds.outWidth,
+            boundsHeight = bounds.outHeight,
+            deviceLimit = deviceLimit,
         )
         while (true) {
             val stream = try {
@@ -1128,6 +1248,28 @@ abstract class AndroidxWebGpuBaseViewer(
                     "page ${page.number}: proportional fallback cannot decode the file sampled x$sample"
                 }
                 return false
+            }
+            // S1 RUTA B (§1.2): the delivered bitmap must fit ONE texture too — a
+            // BitmapFactory rounding that lands over the limit steps the rung; past the
+            // ceiling the fallback gives up (false), and the caller's error state wins —
+            // never a multi-tile draw.
+            if (!SingleTileFramePolicy.fitsOneTexture(bitmap.width, bitmap.height, deviceLimit)) {
+                val retry = FrameDecodeTrustPolicy.nextSample(sample)
+                if (retry == null) {
+                    logcat(LogPriority.ERROR) {
+                        "page ${page.number}: proportional fallback bitmap ${bitmap.width}x${bitmap.height} " +
+                            "still exceeds one texture even sampled x$sample"
+                    }
+                    bitmap.recycle()
+                    return false
+                }
+                logcat(LogPriority.WARN) {
+                    "page ${page.number}: proportional fallback bitmap ${bitmap.width}x${bitmap.height} " +
+                        "exceeds one texture; re-decoding sampled x$retry"
+                }
+                bitmap.recycle()
+                sample = retry
+                continue
             }
             logcat(LogPriority.WARN) {
                 "page ${page.number}: proportional fallback decode (BitmapFactory inSampleSize x$sample) — " +
