@@ -782,7 +782,8 @@ abstract class AndroidxWebGpuBaseViewer(
                             "file=${realDimensions?.let { "${it.width}x${it.height}" } ?: "unparsed"} " +
                             "dec=${dec.width}x${dec.height} deviceLimit=$deviceLimit"
                     } else {
-                        "p${page.number} decode route=${if (byRegions) "region" else "full-frame"} tiles=${tiles.size} " +
+                        val route = if (byRegions) "region" else "full-frame"
+                        "p${page.number} decode route=$route tiles=${tiles.size} " +
                             "file=${realDimensions?.let { "${it.width}x${it.height}" } ?: "unparsed"} " +
                             "dec=${dec.width}x${dec.height} deviceLimit=$deviceLimit bandCeiling=$bandCeiling"
                     }
