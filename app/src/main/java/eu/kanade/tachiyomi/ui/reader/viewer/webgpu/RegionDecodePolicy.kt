@@ -36,11 +36,8 @@ object RegionDecodePolicy {
      * draw call), not in a parameter — five cycles of parameters never touched it.
      * The route's code (tilesFor, regionBandCeiling, uploadRegionTile) stays as
      * reference, gated by this constant — the single wire of the kill-switch.
-     *
-     * SERIE ROJA (forma baseline): today the route is still active — false here; the
-     * fix branch flips it to true.
      */
-    val ROUTE_KILLED_RUTA_B = false
+    val ROUTE_KILLED_RUTA_B = true
 
     /**
      * The tile bands the page needs on this device's texture ceiling — [GpuTilePlanPolicy]

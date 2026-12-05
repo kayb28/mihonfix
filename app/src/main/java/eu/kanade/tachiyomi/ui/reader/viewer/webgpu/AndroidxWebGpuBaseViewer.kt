@@ -751,13 +751,28 @@ abstract class AndroidxWebGpuBaseViewer(
                 // The device's real limit stays the reference: this line still reads it,
                 // the S1DIAG line logs it, and the per-band guard + full-frame route are
                 // untouched.
+                //
+                // S1 RUTA B (orden del usuario 2026-12-05 «kill-switch de la ruta por
+                // regiones + garantía de 1 tesela», encrucijada §4.3 predefinida del
+                // ciclo 5, V6 = NO OK con ancla — volcados S1DIAG 2026-12-04 22:26/22:55
+                // sobre fork.52: 25/25 bandas «texture ok», colocación correcta, CERO
+                // errores, NEGRO persiste; solo lo full-frame de 1 tesela dibuja): la
+                // ruta por regiones NO se planifica JAMÁS. Este es el ÚNICO cable del
+                // kill-switch; el código de la ruta (tilesFor, regionBandCeiling,
+                // uploadRegionTile) NO se borra: queda gateado y como referencia.
+                val regionRouteKilled = RegionDecodePolicy.ROUTE_KILLED_RUTA_B
                 val bandCeiling = DeviceTextureLimitPolicy.regionBandCeiling(deviceLimit)
-                val tiles = RegionDecodePolicy.tilesFor(
-                    frameWidth = dec.width,
-                    frameHeight = dec.height,
-                    maxTextureDimension = bandCeiling,
-                )
-                val byRegions = RegionDecodePolicy.shouldDecodeByRegion(tiles, realDimensions, dec.width, dec.height)
+                val tiles = if (regionRouteKilled) {
+                    emptyList()
+                } else {
+                    RegionDecodePolicy.tilesFor(
+                        frameWidth = dec.width,
+                        frameHeight = dec.height,
+                        maxTextureDimension = bandCeiling,
+                    )
+                }
+                val byRegions = !regionRouteKilled &&
+                    RegionDecodePolicy.shouldDecodeByRegion(tiles, realDimensions, dec.width, dec.height)
                 S1Diag.record {
                     "p${page.number} decode route=${if (byRegions) "region" else "full-frame"} tiles=${tiles.size} " +
                         "file=${realDimensions?.let { "${it.width}x${it.height}" } ?: "unparsed"} " +
