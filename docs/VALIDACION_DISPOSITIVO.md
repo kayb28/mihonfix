@@ -265,7 +265,7 @@ En un PC: `adb logcat | grep CoverRefreshPolicy` mientras se lanza una actualiza
 
 ## V10 — P4 «Actualizar según filtros» funcional por cada filtro + contador «X de Y» completo
 
-**Build:** la ÚLTIMA release del bloque que incluya el merge de `fix/p4-filtros-funcionales` (anunciada en su bloque 📲). **Encargo:** Prioridad 4 de la ORDEN COMPLEMENTARIA §1 (checklist §2 V10). **Estado:** pendiente — se valida en el CHECKLIST UNIFICADO de cierre (§2, sobre la última release del bloque).
+**Build:** la ÚLTIMA release del bloque que incluya el merge de `fix/p4-filtros-funcionales` (hoy `v0.21.3-fork.56`, merge PR #66 — merge-commit `{MERGE_SHA}` con el bump 55→56 DENTRO del commit de integración; anunciada en su bloque 📲). **Encargo:** Prioridad 4 de la ORDEN COMPLEMENTARIA §1 (checklist §2 V10). **Estado:** MERGEADO — se valida en el CHECKLIST UNIFICADO de cierre (§2, sobre la última release del bloque).
 
 - [ ] **1. Cada filtro FUNCIONAL**: con cada filtro de la biblioteca activo uno a la vez (Descargados, No leídos, En curso, Marcados, Completados, Error de actualización) → «Actualizar según filtros» → el snackbar dice el nº del filtro y la notificación actualiza ESE nº COMPLETO — incluidos «Completados» y «No leídos» (antes quedaban en 0 por las restricciones de auto-actualización).
 - [ ] **2. Contador «X de Y» completo hasta el último ítem**: la notificación muestra «X de Y títulos» que LLEGA a «Y de Y»; si hubo fallos transitorios, la segunda pasada en calma muestra su PROPIO contador «X de C» (C = reintentos) en vez de quedarse clavado.
