@@ -463,7 +463,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
             // P4: the calm pass counts its OWN queue — the notification shows its «X de
             // C» (calmPhaseCount) instead of the main pass's frozen «Y de Y».
             calmQueueSize = calmRetries.size
-            calmProgressCount.set(0)
+            calmProgressCount.store(0)
             val calmCurrentlyUpdating = CopyOnWriteArrayList<Manga>()
             logcat(LogPriority.INFO) {
                 "Second calm pass: retrying ${calmRetries.size} transient failures " +
