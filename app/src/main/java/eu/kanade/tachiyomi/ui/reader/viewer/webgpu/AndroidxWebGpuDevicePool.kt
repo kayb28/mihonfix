@@ -115,6 +115,7 @@ object AndroidxWebGpuDevicePool {
             )
         }
         GpuDeviceObservatory.onEnvAcquired(createdNewDevice, SOURCE_POOL)
+        if (createdNewDevice) checkSafetyNet()
         PooledWebGpu(currentCore, device, gpuSurface)
     }
 
@@ -181,5 +182,27 @@ object AndroidxWebGpuDevicePool {
             }
         }
         core.device = null
+    }
+
+    /**
+     * Fallo H §1.3 (orden consolidada del usuario 2026-12-05, Prioridad 1): the safety net —
+     * checked at the only moment the open-device count can move up (a device creation or
+     * rebuild). More than [GpuDeviceLeakPolicy.OPEN_DEVICE_DEGRADE_THRESHOLD] devices open
+     * without a close means the reuse fix itself failed on this driver: WARN + S1DIAG line +
+     * degradation to HQ for the rest of the session, so the phone survives even then (the
+     * order's B3: the leak froze the gestures, force-closed the app and restarted SystemUI).
+     */
+    private fun checkSafetyNet() {
+        val open = GpuDeviceObservatory.openDevices()
+        if (!GpuDeviceLeakPolicy.shouldDegrade(open)) return
+        logcat(LogPriority.WARN) {
+            "H-fuga safety net: $open GPU devices open without a close — " +
+                "degrading EXPERIMENTAL to HQ for the rest of the session"
+        }
+        S1Diag.record {
+            "H-fuga: SAFETY-NET open=$open > ${GpuDeviceLeakPolicy.OPEN_DEVICE_DEGRADE_THRESHOLD} " +
+                "→ WARN + degradación a HQ por esta sesión"
+        }
+        GpuDeviceObservatory.degradeToHq()
     }
 }
