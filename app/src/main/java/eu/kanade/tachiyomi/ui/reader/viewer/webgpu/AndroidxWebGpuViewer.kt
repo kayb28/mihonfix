@@ -16,6 +16,7 @@ import eu.kanade.presentation.reader.ReaderError
 import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
+import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import eu.kanade.tachiyomi.ui.reader.viewer.ViewerGesturePolicy
 import eu.kanade.tachiyomi.ui.webview.WebViewActivity
 import fork.core.reader.LongStripFitPolicy
@@ -57,7 +58,9 @@ private const val PAGE_TURN_EDGE_TOLERANCE_PX = 1f
  */
 class AndroidxWebGpuViewer(
     activity: ReaderActivity,
-) : AndroidxWebGpuBaseViewer(activity) {
+    /** P2: the reading mode this pager was built for (LEFT_TO_RIGHT / RIGHT_TO_LEFT / VERTICAL). */
+    navigation: ReadingMode,
+) : AndroidxWebGpuBaseViewer(activity, navigation) {
 
     /** Gesture state, main thread only: page zoom (1 fits) and pan in surface pixels. */
     private var zoom = 1f

@@ -17,6 +17,7 @@ import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
+import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import eu.kanade.tachiyomi.ui.reader.viewer.Viewer
 import eu.kanade.tachiyomi.ui.reader.viewer.ViewerBackendPolicy
 import eu.kanade.tachiyomi.ui.reader.viewer.ViewerPagePresentationController
@@ -96,6 +97,10 @@ private const val BIG_PAGE_DIMENSION = 8192
  */
 abstract class AndroidxWebGpuBaseViewer(
     val activity: ReaderActivity,
+    /** P2 (ORDEN COMPLEMENTARIA §1): the reading mode this viewer was built for — the mode
+     *  axis of the kill-switch ([RegionDecodePolicy.routeKilled]). Each mode change
+     *  rebuilds the viewer (toViewer), so it is immutable for a viewer's lifetime. */
+    internal val navigation: ReadingMode,
 ) : Viewer {
 
     init {
@@ -117,6 +122,15 @@ abstract class AndroidxWebGpuBaseViewer(
 
     protected val imageBackend = AndroidxWebGpuSurfaceRenderer()
     protected val gpuImages = mutableMapOf<ReaderPage, AndroidxWebGpuSurfaceRenderer.PageImage>()
+
+    /**
+     * P2 (ORDEN COMPLEMENTARIA §1, Prioridad 2 «kill-switch por modo»): whether RUTA B's
+     * single-tile guarantee binds THIS viewer — the vertical modes (where the fork.52 black
+     * pages lived); the horizontal pager gets its fork.52 native conduct back (the region
+     * route's bands and a full-frame/fallback that may exceed one texture — it drew
+     * PERFECT there, [V usuario B2]). Derived once at construction: immutable per viewer.
+     */
+    internal val singleTileGuarantee = RegionDecodePolicy.singleTileGuaranteed(navigation)
 
     /**
      * Where each loaded page sits in reading order (prev + current + next chapter, flattened);
@@ -762,11 +776,14 @@ abstract class AndroidxWebGpuBaseViewer(
                 // regiones + garantía de 1 tesela», encrucijada §4.3 predefinida del
                 // ciclo 5, V6 = NO OK con ancla — volcados S1DIAG 2026-12-04 22:26/22:55
                 // sobre fork.52: 25/25 bandas «texture ok», colocación correcta, CERO
-                // errores, NEGRO persiste; solo lo full-frame de 1 tesela dibuja): la
-                // ruta por regiones NO se planifica JAMÁS. Este es el ÚNICO cable del
-                // kill-switch; el código de la ruta (tilesFor, regionBandCeiling,
-                // uploadRegionTile) NO se borra: queda gateado y como referencia.
-                val regionRouteKilled = RegionDecodePolicy.ROUTE_KILLED_RUTA_B
+                // errores, NEGRO persiste; solo lo full-frame de 1 tesela dibuja) →
+                // P2 (ORDEN COMPLEMENTARIA §1, Prioridad 2 «kill-switch por modo", tras
+                // V8 OK y el cierre de Fallo H): la ruta por regiones NO se planifica
+                // JAMÁS en los modos VERTICALES — allí vivía el negro (B2). Este es el
+                // ÚNICO cable del kill-switch, ahora POR MODO; el código de la ruta
+                // (tilesFor, regionBandCeiling, uploadRegionTile) NO se borra: queda
+                // gateado y como referencia.
+                val regionRouteKilled = RegionDecodePolicy.routeKilled(navigation)
                 val bandCeiling = DeviceTextureLimitPolicy.regionBandCeiling(deviceLimit)
                 val tiles = if (regionRouteKilled) {
                     emptyList()
@@ -782,14 +799,17 @@ abstract class AndroidxWebGpuBaseViewer(
                 // S1 RUTA B (§1.3): la línea de ruta del kill-switch — tiles=1 es la
                 // garantía de la orden; el límite REAL sigue siendo la referencia. La
                 // forma de la ruta viva queda abajo, para el día en que se reabra.
+                // P2 (§1): la línea trae el MODO (mode=) — el volcado debe leerse
+                // coherente por modo (checklist §2 V9).
                 S1Diag.record {
+                    val mode = RegionDecodePolicy.modeLabel(navigation)
                     if (regionRouteKilled) {
-                        "p${page.number} route=full-frame (kill-switch RUTA B) tiles=1 " +
+                        "p${page.number} mode=$mode route=full-frame (kill-switch RUTA B) tiles=1 " +
                             "file=${realDimensions?.let { "${it.width}x${it.height}" } ?: "unparsed"} " +
                             "dec=${dec.width}x${dec.height} deviceLimit=$deviceLimit"
                     } else {
                         val route = if (byRegions) "region" else "full-frame"
-                        "p${page.number} decode route=$route tiles=${tiles.size} " +
+                        "p${page.number} mode=$mode decode route=$route tiles=${tiles.size} " +
                             "file=${realDimensions?.let { "${it.width}x${it.height}" } ?: "unparsed"} " +
                             "dec=${dec.width}x${dec.height} deviceLimit=$deviceLimit bandCeiling=$bandCeiling"
                     }
@@ -849,7 +869,14 @@ abstract class AndroidxWebGpuBaseViewer(
                         // unreadable — the aspect intact (the rung is proportional). No
                         // rung fits → today's conduct: the error state, retryable — never
                         // worse, never multi-tile.
-                        if (!SingleTileFramePolicy.fitsOneTexture(frame.width, frame.height, deviceLimit)) {
+                        // P2 (ORDEN COMPLEMENTARIA §1, kill-switch por modo): the guarantee
+                        // lives ONLY where RUTA B lives — the vertical modes (where the
+                        // fork.52 black pages lived). The horizontal pager keeps its
+                        // fork.52 native conduct: a giant trusted frame places as decoded
+                        // (it drew PERFECT there — [V usuario B2]).
+                        if (singleTileGuarantee &&
+                            !SingleTileFramePolicy.fitsOneTexture(frame.width, frame.height, deviceLimit)
+                        ) {
                             val rung = SingleTileFramePolicy.sampleRungFor(refWidth, refHeight, deviceLimit)
                             if (rung == null || rung <= sample) {
                                 logDecodeDimensions(
@@ -918,7 +945,11 @@ abstract class AndroidxWebGpuBaseViewer(
                             // fallback (which now starts at a one-texture rung) takes it;
                             // only if that fails too does the error state arrive. Never
                             // multi-tile.
-                            if (!SingleTileFramePolicy.fitsOneTexture(frame.width, frame.height, deviceLimit)) {
+                            // P2 (§1): only where RUTA B lives (the vertical modes) — the
+                            // horizontal pager keeps fork.52's conduct (place as delivered).
+                            if (singleTileGuarantee &&
+                                !SingleTileFramePolicy.fitsOneTexture(frame.width, frame.height, deviceLimit)
+                            ) {
                                 logDecodeDimensions(
                                     page,
                                     dec,
@@ -964,7 +995,13 @@ abstract class AndroidxWebGpuBaseViewer(
                         ) { "frame NOT proportional even sampled x$sample; proportional fallback decode" }
                         frame.use { full ->
                             if (!storeProportionalFallback(page, refWidth, refHeight, deviceLimit)) {
-                                if (!SingleTileFramePolicy.fitsOneTexture(full.width, full.height, deviceLimit)) {
+                                // P2 (§1): the RUTA B single-tile guard lives only in the
+                                // vertical modes — the horizontal pager keeps fork.52's
+                                // conduct: the delivered frame stands when the fallback
+                                // fails (never worse than fork.52).
+                                if (singleTileGuarantee &&
+                                    !SingleTileFramePolicy.fitsOneTexture(full.width, full.height, deviceLimit)
+                                ) {
                                     // S1 RUTA B (§1.2): the last resort may not place a
                                     // frame over one texture either — that is the
                                     // multi-tile draw that never draws; the error state

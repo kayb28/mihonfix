@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.reader.viewer.webgpu
 
+import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
@@ -103,16 +104,47 @@ class RegionDecodePolicyTest {
         RegionDecodePolicy.shouldDecodeByRegion(tiles, real, decoderWidth = 4000, decoderHeight = 300) shouldBe false
     }
 
-    // ------------------------------------------------- S1 RUTA B (orden 2026-12-05, V6 = NO OK con ancla)
+    // ------------------------------------- P2 (ORDEN COMPLEMENTARIA §1, kill-switch por modo)
 
-    // The kill-switch retires the route — never planned, on any device: the fork.52 S1DIAG
-    // dumps (2026-12-04 22:26/22:55, both modes) show 25/25 bands «texture ok» with zero
-    // errors while TOTAL BLACK persists and the 1-tile full-frames (p1/p4/p5) draw in the
-    // SAME session — [I] the failure lives in the multi-tile DRAW stretch, not in a
-    // parameter (five cycles of parameters never touched it). The pure decisions above
-    // (tilesFor / shouldDecodeByRegion) stay as the gated route's reference.
+    // [V usuario B2, 2026-12-05]: the fork.52 black pages lived ONLY in the VERTICAL modes
+    // (continuous + strip paging) — the horizontal pager (L2R/R2L) drew PERFECT with the
+    // native region route, and RUTA B's UNIFORM kill-switch (fork.53) degraded it by
+    // accident. P2's contract: the region route revives ONLY in the horizontal pager;
+    // every vertical mode KEEPS RUTA B (the single-tile guarantee — visible, never black).
+    // The uniform constant (ROUTE_KILLED_RUTA_B) is gone: its single wire now reads the
+    // mode — the vertical tests below keep RUTA B's guarantee asserted, per mode.
     @Test
-    fun `RUTA B kills the region route - never planned, on any device`() {
-        RegionDecodePolicy.ROUTE_KILLED_RUTA_B shouldBe true
+    fun `P2 l2r revives the region route - the horizontal native quality returns`() {
+        RegionDecodePolicy.routeKilled(ReadingMode.LEFT_TO_RIGHT) shouldBe false
+    }
+
+    @Test
+    fun `P2 r2l revives the region route - the horizontal native quality returns`() {
+        RegionDecodePolicy.routeKilled(ReadingMode.RIGHT_TO_LEFT) shouldBe false
+    }
+
+    @Test
+    fun `P2 the vertical modes KEEP RUTA B - killed, visible, never black`() {
+        RegionDecodePolicy.routeKilled(ReadingMode.VERTICAL) shouldBe true
+        RegionDecodePolicy.routeKilled(ReadingMode.WEBTOON) shouldBe true
+        RegionDecodePolicy.routeKilled(ReadingMode.CONTINUOUS_VERTICAL) shouldBe true
+    }
+
+    @Test
+    fun `P2 the single-tile guarantee lives only where RUTA B lives`() {
+        RegionDecodePolicy.singleTileGuaranteed(ReadingMode.LEFT_TO_RIGHT) shouldBe false
+        RegionDecodePolicy.singleTileGuaranteed(ReadingMode.RIGHT_TO_LEFT) shouldBe false
+        RegionDecodePolicy.singleTileGuaranteed(ReadingMode.VERTICAL) shouldBe true
+        RegionDecodePolicy.singleTileGuaranteed(ReadingMode.WEBTOON) shouldBe true
+        RegionDecodePolicy.singleTileGuaranteed(ReadingMode.CONTINUOUS_VERTICAL) shouldBe true
+    }
+
+    @Test
+    fun `P2 the S1DIAG route line names the mode - coherent per mode`() {
+        RegionDecodePolicy.modeLabel(ReadingMode.LEFT_TO_RIGHT) shouldBe "l2r"
+        RegionDecodePolicy.modeLabel(ReadingMode.RIGHT_TO_LEFT) shouldBe "r2l"
+        RegionDecodePolicy.modeLabel(ReadingMode.VERTICAL) shouldBe "vertical"
+        RegionDecodePolicy.modeLabel(ReadingMode.WEBTOON) shouldBe "webtoon"
+        RegionDecodePolicy.modeLabel(ReadingMode.CONTINUOUS_VERTICAL) shouldBe "continuous"
     }
 }
