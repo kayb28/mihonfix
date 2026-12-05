@@ -11,8 +11,9 @@ import org.junit.jupiter.api.Test
  * muestra imagen solo negro" — the WebGPU error overlay itself names 16384 as the adapter's
  * supported maximum).
  *
- * The renderer must request `maxTextureDimension2D = 16384` in `requiredLimits` when it calls
- * `createWebGpu`, or every page taller than 8192 px reproduces the black screen.
+ * The EXPERIMENTAL renderer must request `maxTextureDimension2D = 16384` in `requiredLimits`
+ * when its device pool requests the pooled device (Fallo H fix §1.2 hands this descriptor to
+ * `adapter.requestDevice`), or every page taller than 8192 px reproduces the black screen.
  */
 class AndroidxWebGpuDeviceDescriptorTest {
 
@@ -23,6 +24,16 @@ class AndroidxWebGpuDeviceDescriptorTest {
         // this test guards against — so assert the block is present and the field is bumped.
         val limits = descriptor.requiredLimits ?: error("requiredLimits must not be null")
         limits.maxTextureDimension2D shouldBe 16384
+    }
+
+    @Test
+    fun `the adapter-defaults fallback descriptor asks for no requiredLimits`() {
+        // Fallo H fix §1.2 (orden consolidada del usuario 2026-12-05, Prioridad 1): the pool's
+        // retry when an adapter rejects the 16384 request — null requiredLimits means the
+        // adapter's own defaults, the same semantics the old helper-default
+        // createWebGpu(surface) retry had.
+        val descriptor = buildDefaultWebGpuDeviceDescriptor()
+        descriptor.requiredLimits shouldBe null
     }
 
     @Test
