@@ -321,3 +321,8 @@ Hecho: docs/INFORME_MEDICION_P3.md — línea base REAL de tu F6 (deviceLimit=16
 Sin release, sin bump (P3 es medición y marco; decisión técnica anclada en el tramo del REGISTRO).
 Sigue de corrido: P4 «Actualizar según filtros» (V10) → P5 miniaturas (V11) → P6–P8.
 Necesito: nada hasta el final del bloque — tu única sesión es el checklist unificado de cierre (§2) sobre la última release.
+
+[GLM | 2026-12-05 15:45 UTC | ORDEN COMPLEMENTARIA §1 — Prioridad 4 («Actualizar según filtros») EN RAMA, PR ABIERTA SIN MERGE]
+Hecho: serie roja `evidence/p4-filtros-red` (run 47536362621: 485 completados, 2 fallan — los 2 del contrato; la run previa 47536059206 cayó 1-de-2 por el fail-fast de gradle en :fork-core:test — fix-up honesto: ambos tests del contrato viven en :app) + rama `fix/p4-filtros-funcionales` (2 commits: el scope explícito de «Actualizar según filtros» corre SIN las restricciones de auto-actualización — [V ancla] el default las trae TODAS activas y «Completados»/«No leídos» producían cola VACÍA · la pasada en calma ahora muestra su PROPIO contador «X de C» en vez del «Y de Y» congelado — contadores-campo + cable único calmPhaseCount; pacing INTACTO) + docs al día (fila NUEVA en PROBLEMAS.md, REGISTRO, VALIDACION V10 + el CHECKLIST UNIFICADO de cierre §2 íntegro).
+Falta: doble CI verde de la rama → PR → merge con bump 55→56 → release fork.56 → docs — DE CORRIDO (§1.1).
+Necesito: nada — tu única sesión sigue siendo el checklist unificado de cierre (§2) sobre la última release del bloque.

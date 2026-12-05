@@ -34,6 +34,7 @@ import eu.kanade.tachiyomi.util.system.isRunning
 import eu.kanade.tachiyomi.util.system.isUniqueWorkActive
 import eu.kanade.tachiyomi.util.system.setForegroundSafely
 import eu.kanade.tachiyomi.util.system.workManager
+import fork.core.library.LibraryUpdateProgressPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -116,6 +117,18 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
     @Inject private lateinit var sourceHealthStore: SourceHealthStore
 
     private var mangaToUpdate: List<LibraryManga> = mutableListOf()
+
+    /**
+     * P4 (ORDEN COMPLEMENTARIA §1, Prioridad 4 «Actualizar según filtros» — checklist §2
+     * V10: «contador 'X de Y' COMPLETO hasta el último ítem»): the two passes' own
+     * counters and the calm pass's queue size — WORKER FIELDS so
+     * [withUpdateNotification] composes the VISIBLE phase in ONE place
+     * ([LibraryUpdateProgressPolicy.calmPhaseCount]). The old single shared counter
+     * froze the label at the main pass's «Y de Y» while the calm pass still worked.
+     */
+    private val mainProgressCount = AtomicInt(0)
+    private val calmProgressCount = AtomicInt(0)
+    private var calmQueueSize = 0
 
     /** True when this update targets the whole library; stats are only recorded for full passes. */
     private var isFullPass = true
@@ -206,6 +219,15 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
 
         // T-X7: membership against a Set — the List version was O(n·m).
         val mangaIdSet = mangaIds?.toHashSet()
+        // P4 (ORDEN COMPLEMENTARIA §1, Prioridad 4 — checklist §2 V10): the auto-update
+        // restrictions follow the pass. The explicit filter scope («Actualizar según
+        // filtros», T-D) is the USER'S OWN pick — it runs WITHOUT them, so every screen
+        // filter is functional (the default set has ALL FOUR ON:
+        // NON_COMPLETED empties «Completados», HAS_UNREAD empties «No leídos», NON_READ
+        // drops not-started, OUTSIDE_RELEASE_PERIOD drops out-of-window retries) and
+        // the «X de Y» count covers the WHOLE picked scope. The global (auto + manual),
+        // category and source passes keep them BIT FOR BIT (ManualScopeRestrictions).
+        val applyRestrictions = ManualScopeRestrictions.applies(hasExplicitScope = mangaIdSet != null)
         val listToUpdate = if (mangaIdSet != null) {
             // T-D: the scope was computed in the UI against the active library filters.
             libraryManga.filter { it.id in mangaIdSet }
@@ -234,38 +256,48 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
 
         mangaToUpdate = listToUpdate
             .filter {
-                when {
-                    it.manga.updateStrategy == UpdateStrategy.ONLY_FETCH_ONCE && it.totalChapters > 0L -> {
-                        skippedUpdates.add(
-                            it.manga to context.stringResource(MR.strings.skipped_reason_not_always_update),
-                        )
-                        false
-                    }
+                // P4: the user's own explicit scope runs COMPLETE — the auto-update
+                // restrictions do not re-cut what the user already picked by filter.
+                if (!applyRestrictions) {
+                    true
+                } else {
+                    when {
+                        it.manga.updateStrategy == UpdateStrategy.ONLY_FETCH_ONCE && it.totalChapters > 0L -> {
+                            skippedUpdates.add(
+                                it.manga to context.stringResource(MR.strings.skipped_reason_not_always_update),
+                            )
+                            false
+                        }
 
-                    MANGA_NON_COMPLETED in restrictions && it.manga.status.toInt() == SManga.COMPLETED -> {
-                        skippedUpdates.add(it.manga to context.stringResource(MR.strings.skipped_reason_completed))
-                        false
-                    }
+                        MANGA_NON_COMPLETED in restrictions && it.manga.status.toInt() == SManga.COMPLETED -> {
+                            skippedUpdates.add(it.manga to context.stringResource(MR.strings.skipped_reason_completed))
+                            false
+                        }
 
-                    MANGA_HAS_UNREAD in restrictions && it.unreadCount != 0L -> {
-                        skippedUpdates.add(it.manga to context.stringResource(MR.strings.skipped_reason_not_caught_up))
-                        false
-                    }
+                        MANGA_HAS_UNREAD in restrictions && it.unreadCount != 0L -> {
+                            skippedUpdates.add(
+                                it.manga to context.stringResource(MR.strings.skipped_reason_not_caught_up),
+                            )
+                            false
+                        }
 
-                    MANGA_NON_READ in restrictions && it.totalChapters > 0L && !it.hasStarted -> {
-                        skippedUpdates.add(it.manga to context.stringResource(MR.strings.skipped_reason_not_started))
-                        false
-                    }
+                        MANGA_NON_READ in restrictions && it.totalChapters > 0L && !it.hasStarted -> {
+                            skippedUpdates.add(
+                                it.manga to context.stringResource(MR.strings.skipped_reason_not_started),
+                            )
+                            false
+                        }
 
-                    MANGA_OUTSIDE_RELEASE_PERIOD in restrictions &&
-                        it.manga.nextUpdate.let { next -> next != null && next > fetchWindowUpperBound } -> {
-                        skippedUpdates.add(
-                            it.manga to context.stringResource(MR.strings.skipped_reason_not_in_release_period),
-                        )
-                        false
-                    }
+                        MANGA_OUTSIDE_RELEASE_PERIOD in restrictions &&
+                            it.manga.nextUpdate.let { next -> next != null && next > fetchWindowUpperBound } -> {
+                            skippedUpdates.add(
+                                it.manga to context.stringResource(MR.strings.skipped_reason_not_in_release_period),
+                            )
+                            false
+                        }
 
-                    else -> true
+                        else -> true
+                    }
                 }
             }
             .sortedBy { it.manga.title }
@@ -293,7 +325,6 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
      */
     private suspend fun updateChapterList() {
         val semaphore = Semaphore(5)
-        val progressCount = AtomicInt(0)
         val currentlyUpdatingManga = CopyOnWriteArrayList<Manga>()
         val newUpdates = CopyOnWriteArrayList<Pair<Manga, Array<Chapter>>>()
         val failedUpdates = CopyOnWriteArrayList<Pair<Manga, String?>>()
@@ -348,7 +379,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
 
                                 withUpdateNotification(
                                     currentlyUpdatingManga,
-                                    progressCount,
+                                    mainProgressCount,
                                     manga,
                                 ) {
                                     try {
@@ -429,6 +460,11 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
         val calmStats = ConcurrentHashMap<Long, LongArray>()
         val calmLastFailures = ConcurrentHashMap<Long, Throwable>()
         if (calmRetries.isNotEmpty()) {
+            // P4: the calm pass counts its OWN queue — the notification shows its «X de
+            // C» (calmPhaseCount) instead of the main pass's frozen «Y de Y».
+            calmQueueSize = calmRetries.size
+            calmProgressCount.store(0)
+            val calmCurrentlyUpdating = CopyOnWriteArrayList<Manga>()
             logcat(LogPriority.INFO) {
                 "Second calm pass: retrying ${calmRetries.size} transient failures " +
                     "with individual-like pacing"
@@ -455,7 +491,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                                     if (getManga.await(manga.id)?.favorite != true) {
                                         return@forEachIndexed
                                     }
-                                    withUpdateNotification(currentlyUpdatingManga, progressCount, manga) {
+                                    withUpdateNotification(calmCurrentlyUpdating, calmProgressCount, manga) {
                                         try {
                                             attemptedCount++
                                             val newChapters = updateManga(
@@ -714,11 +750,24 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
     ) = coroutineScope {
         ensureActive()
 
+        // P4 (ORDEN COMPLEMENTARIA §1, Prioridad 4 — checklist §2 V10): which pass the
+        // notification counts — with calm retries queued the label follows the CALM
+        // pass's own «X de C»; the old shared counter froze the label at the main pass's
+        // «Y de Y» while the calm pass still worked (read as «the counter never completes
+        // to the last item»). One wire: calmPhaseCount over both passes' counters.
+        fun visiblePhase(): LibraryUpdateProgressPolicy.Count =
+            LibraryUpdateProgressPolicy.calmPhaseCount(
+                mainCurrent = mainProgressCount.load(),
+                mainTotal = mangaToUpdate.size,
+                calmCurrent = calmProgressCount.load(),
+                calmTotal = calmQueueSize,
+            )
+
         updatingManga.add(manga)
         notifier.showProgressNotification(
             updatingManga,
-            completed.load(),
-            mangaToUpdate.size,
+            visiblePhase().current,
+            visiblePhase().total,
         )
 
         block()
@@ -729,8 +778,8 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
         completed.incrementAndFetch()
         notifier.showProgressNotification(
             updatingManga,
-            completed.load(),
-            mangaToUpdate.size,
+            visiblePhase().current,
+            visiblePhase().total,
         )
     }
 

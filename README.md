@@ -1,6 +1,6 @@
 > ### MihonFix — fork personal de Mihon · **versión final consolidada (17/11/2026)** · repo: `kayb28/mihonfix`
 >
-> Este fork (`kayb28/mihonfix`) extiende [mihonapp/mihon](https://github.com/mihonapp/mihon) (base v0.21.3) con: **reparador de enlaces** robusto (resolvedor secundario, motor web de respaldo vía WebView, pasada en calma anti-ráfaga), **migración asistida con guards** (validación de metadatos 2-de-4, criterio de capítulos, veto por autor — validada 12/12 en dispositivo), **gestión de fuentes** con clasificación propia y biblioteca agrupada por fuente, **selector único de visor** STOCK/HQ/EXPERIMENTAL y extensiones embebidas (MHScans, Emperor Scan). `applicationId` **`app.mihonfix`** — puede convivir instalada junto a la app oficial; sin Firebase ni telemetría. Desde el **17/11/2026** todo el trabajo del fork vive consolidado en `main` (versionCode 55 tras el bump del 2026-12-05 — merge PR #65 (P2 kill-switch por modo: la ruta por regiones revive solo en el horizontal): en L2R/R2L los gigantes del EXPERIMENTAL vuelven NÍTIDOS como el HQ (bandas por regiones al techo efectivo); los modos verticales mantienen RUTA B (garantía de EXACTAMENTE 1 tesela: visibles y suaves a ≈200 px, jamás negras) — y el volcado S1DIAG trae el modo en cada línea de ruta (mode=l2r/r2l/vertical/webtoon/continuous); el índice cronológico completo de las 171 builds de CI está en [`docs/REGISTRO.md`](docs/REGISTRO.md).
+> Este fork (`kayb28/mihonfix`) extiende [mihonapp/mihon](https://github.com/mihonapp/mihon) (base v0.21.3) con: **reparador de enlaces** robusto (resolvedor secundario, motor web de respaldo vía WebView, pasada en calma anti-ráfaga), **migración asistida con guards** (validación de metadatos 2-de-4, criterio de capítulos, veto por autor — validada 12/12 en dispositivo), **gestión de fuentes** con clasificación propia y biblioteca agrupada por fuente, **selector único de visor** STOCK/HQ/EXPERIMENTAL y extensiones embebidas (MHScans, Emperor Scan). `applicationId` **`app.mihonfix`** — puede convivir instalada junto a la app oficial; sin Firebase ni telemetría. Desde el **17/11/2026** todo el trabajo del fork vive consolidado en `main` (versionCode 56 tras el bump del 2026-12-05 — merge PR #66 (P4 «Actualizar según filtros» funcional por cada filtro): el scope explícito del usuario corre SIN restricciones de auto-actualización («Completados» y «No leídos» ya no producen cola vacía) y el contador «X de Y» llega completo hasta el último ítem — la segunda pasada en calma muestra su propio «X de C» en vez de congelarse; el índice cronológico completo de las 171 builds de CI está en [`docs/REGISTRO.md`](docs/REGISTRO.md).
 >
 > | Documento | Contenido |
 > |---|---|
@@ -9,11 +9,11 @@
 > | [`CHANGELOG.md`](CHANGELOG.md) | Cambios por build (secciones «Mihon Fix») |
 > | [`docs/TRASPASO.md`](docs/TRASPASO.md) | Traspaso técnico detallado |
 >
-> **Builds**: artefactos de la CI «Build APK» — `MihonFix-0.21.3-build-<sha>-arm64.apk`, firma estable desde `ef0ece3` (se instalan encima sin desinstalar). La build de la punta de `main` instala encima (versionCode 55 desde el bump del 2026-12-05; antes 54).
+> **Builds**: artefactos de la CI «Build APK» — `MihonFix-0.21.3-build-<sha>-arm64.apk`, firma estable desde `ef0ece3` (se instalan encima sin desinstalar). La build de la punta de `main` instala encima (versionCode 56 desde el bump del 2026-12-05; antes 55).
 >
 > El texto a continuación es el README de upstream, conservado como referencia.
 
-<!-- build-state: versionCode=55 versionName=0.21.3 applicationId=app.mihonfix -->
+<!-- build-state: versionCode=56 versionName=0.21.3 applicationId=app.mihonfix -->
 
 <div align="center">
 
