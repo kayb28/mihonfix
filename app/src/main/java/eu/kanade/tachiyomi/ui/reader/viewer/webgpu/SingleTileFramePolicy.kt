@@ -10,30 +10,56 @@ package eu.kanade.tachiyomi.ui.reader.viewer.webgpu
  * this device. The ladder jumps to the first proportional sample rung (1..32,
  * [FrameDecodeTrustPolicy]'s own rung semantics) whose EXPECTED size fits one texture —
  * the device's REAL limit ([DeviceTextureLimitPolicy.slicingCeiling]: spec floor 8192
- * when unreadable, the fork.49 corner) — aspect intact (the rung is proportional, the
- * 1.25x proportionality guard stays the ladder's own). Ladder exhausted → today's
- * conduct: the error state, retryable — never worse. The signed cost: the giants stay
- * VISIBLE but soft (p2 800x49740 → 200x12435 at the real 16384 limit; p3 800x48309 →
- * 200x12078) — RUTA B guarantees VISIBILITY, not parity.
- *
- * SERIE ROJA (forma baseline — la garantía aún no está cableada): today every decoded
- * frame is stored as delivered and the ladder steps only for trust/OOM, so here every
- * frame "fits" and no texture-fit rung exists; the fix branch wires the real decision
- * and the contract tests (SingleTileFramePolicyTest) go green with it.
+ * when unreadable, the fork.49 corner) — aspect intact (the rung is proportional; the
+ * ladder's own 1.25x proportionality guard stays). Ladder exhausted → today's conduct:
+ * the error state, retryable — never worse, never multi-tile. The signed cost: the giants
+ * stay VISIBLE but soft (p2 800x49740 → 200x12435 at the real 16384 limit; p3 800x48309
+ * → 200x12078) — RUTA B guarantees VISIBILITY, not parity.
  */
 object SingleTileFramePolicy {
 
-    /** SERIE ROJA baseline: today every frame is stored as delivered — no one-texture guard. */
-    fun fitsOneTexture(frameWidth: Int, frameHeight: Int, deviceLimit: Int): Boolean = true
+    /**
+     * Whether the frame fits ONE texture in every dimension, measured against the
+     * device's REAL limit ([DeviceTextureLimitPolicy.slicingCeiling]: the spec floor
+     * 8192 when unreadable — the fork.49 corner, bit for bit).
+     */
+    fun fitsOneTexture(frameWidth: Int, frameHeight: Int, deviceLimit: Int): Boolean {
+        val limit = DeviceTextureLimitPolicy.slicingCeiling(deviceLimit)
+        return frameWidth in 1..limit && frameHeight in 1..limit
+    }
 
-    /** SERIE ROJA baseline: no texture-fit rung exists today — the ladder never jumps for size. */
-    fun sampleRungFor(referenceWidth: Int, referenceHeight: Int, deviceLimit: Int): Int? = 1
+    /**
+     * The first proportional sample rung (1..32) whose EXPECTED size fits one texture —
+     * the rung the ladder jumps to when a frame exceeds one texture (the native rung 1
+     * for a page that already fits). Null when even x32 cannot fit: the ladder is
+     * exhausted → today's conduct (the error state, retryable).
+     */
+    fun sampleRungFor(referenceWidth: Int, referenceHeight: Int, deviceLimit: Int): Int? {
+        var sample = 1
+        while (sample <= FrameDecodeTrustPolicy.MAX_SAMPLE) {
+            val expected = FrameDecodeTrustPolicy.expectedSampledSize(referenceWidth, referenceHeight, sample)
+            if (expected != null && fitsOneTexture(expected.width, expected.height, deviceLimit)) {
+                return sample
+            }
+            sample *= 2
+        }
+        return null
+    }
 
-    /** SERIE ROJA baseline: the BitmapFactory fallback starts at the pixel-budget sample only. */
-    fun fallbackStartSample(boundsWidth: Int, boundsHeight: Int, deviceLimit: Int): Int =
-        FrameDecodeTrustPolicy.firstSampleFittingBudget(
+    /**
+     * The BitmapFactory fallback's starting rung: the first sample that fits BOTH the
+     * pixel budget (fork.49's own start, [FrameDecodeTrustPolicy.FALLBACK_BUDGET_PIXELS])
+     * and ONE texture (RUTA B's guarantee) — the fallback may never start below the
+     * rung that fits.
+     */
+    fun fallbackStartSample(boundsWidth: Int, boundsHeight: Int, deviceLimit: Int): Int {
+        val byPixels = FrameDecodeTrustPolicy.firstSampleFittingBudget(
             width = boundsWidth,
             height = boundsHeight,
             maxPixels = FrameDecodeTrustPolicy.FALLBACK_BUDGET_PIXELS,
         )
+        val byTexture = sampleRungFor(boundsWidth, boundsHeight, deviceLimit)
+            ?: FrameDecodeTrustPolicy.MAX_SAMPLE
+        return maxOf(byPixels, byTexture)
+    }
 }
