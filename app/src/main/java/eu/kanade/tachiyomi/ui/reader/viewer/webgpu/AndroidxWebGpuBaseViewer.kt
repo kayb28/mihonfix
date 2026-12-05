@@ -104,6 +104,12 @@ abstract class AndroidxWebGpuBaseViewer(
         S1Diag.attach(activity) {
             activity.appGraph.readerPreferences.s1LongStripDiag.get()
         }
+        // Fallo H §1.3 (orden consolidada del usuario 2026-12-05, Prioridad 1): the safety
+        // net's one wire — when the GPU device observatory trips (more than 3 devices open
+        // without a close in one session), the EXPERIMENTAL backend degrades to HQ for the
+        // rest of the session through the reader's own degradation path (which never writes
+        // the user preference). Rewired per viewer bring-up; the hook hops threads itself.
+        GpuDeviceObservatory.wireDegradeToHq { activity.requestAndroidxWebGpuFallback() }
     }
 
     protected var loadedChapters: ViewerChapters? = null

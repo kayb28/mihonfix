@@ -48,7 +48,6 @@ import androidx.webgpu.TextureUsage
 import androidx.webgpu.UncapturedErrorCallback
 import androidx.webgpu.WebGpuRuntimeException
 import androidx.webgpu.helper.WebGpu
-import androidx.webgpu.helper.createWebGpu
 import fork.core.reader.LongStripFitPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -121,7 +120,8 @@ private const val MAX_TEXTURE_DIMENSION_2D = 16384
 private val DIRECT_EXECUTOR = Executor { it.run() }
 
 /**
- * Builds the [GPUDeviceDescriptor] the renderer hands to `createWebGpu`: asks for
+ * Builds the [GPUDeviceDescriptor] the EXPERIMENTAL renderer's device pool
+ * ([AndroidxWebGpuDevicePool]) hands to `adapter.requestDevice`: asks for
  * `maxTextureDimension2D = [MAX_TEXTURE_DIMENSION_2D]` and lets every other limit fall back to
  * the adapter's spec defaults (a 0 in `requiredLimits` means "use default"). The error callbacks
  * mirror the helper's defaults — surface device-lost and uncaptured errors as exceptions so the
@@ -137,6 +137,35 @@ internal fun buildWebGpuDeviceDescriptor(): GPUDeviceDescriptor = GPUDeviceDescr
     requiredLimits = GPULimits(maxTextureDimension2D = MAX_TEXTURE_DIMENSION_2D),
     deviceLostCallback = object : DeviceLostCallback {
         override fun onDeviceLost(device: GPUDevice, reason: Int, message: String) {
+            // Fallo H (orden consolidada del usuario 2026-12-05, Prioridad 1 §1.1/§1.2): the
+            // loss is registered BEFORE the exception surfaces, and the pool invalidates its
+            // device — a rebuild then rides the next acquire.
+            GpuDeviceObservatory.onDeviceLost(reason, message)
+            AndroidxWebGpuDevicePool.onDeviceLost(device)
+            throw DeviceLostException(device, reason, message)
+        }
+    },
+    uncapturedErrorCallback = object : UncapturedErrorCallback {
+        override fun onUncapturedError(device: GPUDevice, type: Int, message: String) {
+            throw WebGpuRuntimeException.create(type, message)
+        }
+    },
+)
+
+/**
+ * The adapter-defaults device descriptor — the pool's retry when an adapter rejects the 16384
+ * limits request ([AndroidxWebGpuDevicePool.ensureDevice]): the SAME error callbacks as
+ * [buildWebGpuDeviceDescriptor] (the observatory line and the pool's invalidation live in
+ * them) and NO `requiredLimits` (null — the adapter's own defaults), which is the semantics the
+ * old per-start retry had (the helper's default descriptor in `createWebGpu(surface)`).
+ */
+internal fun buildDefaultWebGpuDeviceDescriptor(): GPUDeviceDescriptor = GPUDeviceDescriptor(
+    deviceLostCallbackExecutor = DIRECT_EXECUTOR,
+    uncapturedErrorCallbackExecutor = DIRECT_EXECUTOR,
+    deviceLostCallback = object : DeviceLostCallback {
+        override fun onDeviceLost(device: GPUDevice, reason: Int, message: String) {
+            GpuDeviceObservatory.onDeviceLost(reason, message)
+            AndroidxWebGpuDevicePool.onDeviceLost(device)
             throw DeviceLostException(device, reason, message)
         }
     },
@@ -425,23 +454,16 @@ class AndroidxWebGpuSurfaceRenderer : GpuImageBackend<AndroidxWebGpuSurfaceRende
      */
     suspend fun start(surface: Surface, width: Int, height: Int) {
         if (isRunning) stop()
-        // Pass an explicit device descriptor (not the helper's no-requiredLimits default) so the
-        // device's maxTextureDimension2D is bumped to 16384 — see buildWebGpuDeviceDescriptor().
-        val environment = try {
-            createWebGpu(surface = surface, deviceDescriptor = buildWebGpuDeviceDescriptor())
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // Some adapters only expose the WebGPU spec default for maxTextureDimension2D (8192)
-            // and reject a device request for more. Losing WebGPU entirely over a page-size
-            // limit is worse than the lower ceiling: retry on the helper's default descriptor
-            // and let pages taller than 8192 fail per page (their error overlay says why). Any
-            // other bring-up failure fails again here and surfaces to the viewer's fallback.
-            logcat(LogPriority.WARN, e) {
-                "device request with maxTextureDimension2D=16384 failed; retrying with adapter defaults"
-            }
-            createWebGpu(surface = surface)
-        }
+        // Fallo H fix §1.2 (orden consolidada del usuario 2026-12-05, Prioridad 1): the
+        // environment comes from the app-level device POOL — ONE GPU device reused across
+        // mode changes. The old per-start createWebGpu() leaked one device per mode change
+        // (each start() raised a whole instance+adapter+device and the helper's
+        // WebGpu.close() skips device.close() entirely — upstream TODO(b/428866400),
+        // androidx.webgpu 1.0.0-alpha06 helper/WebGpu.kt:201-219); the pool keeps the device,
+        // the instance, the adapter and the single dispatcher thread for the whole session
+        // and hands each environment its own surface. The 16384 limits request and the
+        // adapter-defaults retry now live inside the pool.
+        val environment = AndroidxWebGpuDevicePool.acquire(surface)
         try {
             environment.execute {
                 surfaceFormat = pickSurfaceFormat(environment.webgpuSurface.getCapabilities(environment.adapter))
@@ -600,8 +622,14 @@ class AndroidxWebGpuSurfaceRenderer : GpuImageBackend<AndroidxWebGpuSurfaceRende
         // The scratch lived on the dispatcher thread that just drained; a parked page-sized
         // buffer is not worth keeping across environments.
         scratchBuffer = null
-        // Note: WebGpu.close() deliberately skips device.close() (upstream b/428866400); the
-        // per-image and pipeline resources above are still released explicitly.
+        GpuDeviceObservatory.onEnvReleased()
+        // Fallo H fix §1.2 (orden consolidada del usuario 2026-12-05, Prioridad 1): this close
+        // releases ONLY this environment's surface — the pooled device (with its instance,
+        // adapter and dispatcher thread) stays for the next environment, which is the one
+        // lifecycle change that stops the leak. The helper's WebGpu.close() skipped
+        // device.close() entirely (upstream TODO(b/428866400)) and closes the dispatcher
+        // first, so a per-stop device close would also run stranded off its single thread —
+        // reuse never calls it; a lost device is invalidated with destroy() by the pool.
         environment.close()
     }
 
