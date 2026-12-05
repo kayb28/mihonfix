@@ -28,4 +28,31 @@ object LibraryUpdateProgressPolicy {
             total = total,
         )
     }
+
+    /**
+     * P4 (ORDEN COMPLEMENTARIA §1, Prioridad 4 «Actualizar según filtros» — checklist §2
+     * V10: «contador 'X de Y' COMPLETO hasta el último ítem»): the VISIBLE count while the
+     * calm pass re-runs transient failures. [V ancla] the calm pass shared the main pass's
+     * counter and total (`LibraryUpdateWorker.updateChapterList` → `withUpdateNotification(…,
+     * progressCount, …)` with the main queue's size), so once the main pass reached its last
+     * title the label clamped at «Y de Y» and FROZE there while the calm pass still worked —
+     * the user reads it as «the counter never completes to the last item». The fix: with
+     * retries queued, the calm pass shows its OWN «X de C» (C = its retry queue); with no
+     * retries, the main pass's pair stays exactly as today.
+     */
+    fun calmPhaseCount(mainCurrent: Int, mainTotal: Int, calmCurrent: Int, calmTotal: Int): Count {
+        if (calmTotal > 0) {
+            return Count(
+                shown = true,
+                current = calmCurrent.coerceIn(0, calmTotal),
+                total = calmTotal,
+            )
+        }
+        if (mainTotal <= 0) return Count(shown = false, current = 0, total = 0)
+        return Count(
+            shown = true,
+            current = mainCurrent.coerceIn(0, mainTotal),
+            total = mainTotal,
+        )
+    }
 }
