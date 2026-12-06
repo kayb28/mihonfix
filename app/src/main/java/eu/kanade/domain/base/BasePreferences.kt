@@ -92,6 +92,21 @@ class BasePreferences(
         false,
     )
 
+    /**
+     * S1 doble piso (DOCUMENTO INSTRUCTIVO del usuario 2026-12-06 «Restaurar la calidad
+     * total de páginas altas en el EXPERIMENTAL (sin pantalla negra)»): the hi-res REST
+     * floor for the EXPERIMENTAL's tall pages — at rest the visible region re-renders at
+     * full resolution over the RUTA B single-tile floor (en movimiento → piso seguro, 1
+     * tesela, jamás negra). Off by default (§5 Paso 3.3: el cambio toca modos que hoy
+     * funcionan — el piso seguro es la presentación actual; precedente PR #70: apagar
+     * restaura el estado sin build nueva). Solo los modos verticales, donde la degradación
+     * corresponde; el paginador horizontal ya dibuja las gigantes NÍTIDAS (P2 fork.55).
+     */
+    val androidxWebGpuTallPageHiRes: Preference<Boolean> = preferenceStore.getBoolean(
+        "pref_androidx_webgpu_tall_page_hi_res_key",
+        false,
+    )
+
     val installationId: Preference<String> = preferenceStore.getString(Preference.appStateKey("installation_id"), "")
 
     val donationCampaignShown: Preference<Boolean> = preferenceStore.getBoolean(

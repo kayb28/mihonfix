@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.ui.reader.viewer.webgpu
 
 import android.graphics.BitmapFactory
 import android.graphics.Rect
+import android.os.SystemClock
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.compose.runtime.Composable
@@ -27,12 +28,16 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.app.di.appGraph
 import tachiyomi.core.common.util.system.logcat
@@ -131,6 +136,215 @@ abstract class AndroidxWebGpuBaseViewer(
      * PERFECT there, [V usuario B2]). Derived once at construction: immutable per viewer.
      */
     internal val singleTileGuarantee = RegionDecodePolicy.singleTileGuaranteed(navigation)
+
+    // ------------------------------------------------------------------
+    // S1 doble piso (DOCUMENTO INSTRUCTIVO del usuario 2026-12-06 «Restaurar la calidad
+    // total de páginas altas en el EXPERIMENTAL (sin pantalla negra)»): the hi-res REST
+    // floor. The RUTA B single-tile texture stays the ALWAYS-PRESENT safe floor; at rest
+    // the visible region re-renders at FULL resolution through the region machinery
+    // ([AndroidxWebGpuSurfaceRenderer.uploadRegionTile] — the same per-band trust the
+    // region route applies), SOLO en los modos verticales ([singleTileGuarantee]) y con
+    // la flag ON (BasePreferences, default OFF — §5 Paso 3.3, precedente PR #70). Any
+    // failure → the floor stays (degradar al fallar, no por defecto). The overlay tile is
+    // a LOOSE tile (never a page image — the floor textures stay untouched underneath):
+    // released via releaseRegionTiles on motion, eviction, re-store, surface teardown and
+    // destroy (the pool keeps the device alive across mode changes — Fallo H fix — so a
+    // missed release would leak real GPU memory).
+    // ------------------------------------------------------------------
+
+    /** One floor request: the page and the NDC placement the frame currently draws it with. */
+    protected class HiResFloorRequest(
+        val page: ReaderPage,
+        val scaleX: Float,
+        val scaleY: Float,
+        val offsetX: Float,
+        val offsetY: Float,
+    )
+
+    /** The overlay's owner: the loose tile (released via releaseRegionTiles) + its draw wrapper. */
+    private class HiResFloorOverlay(
+        val tile: AndroidxWebGpuSurfaceRenderer.PageTile,
+        val wrapper: AndroidxWebGpuSurfaceRenderer.PageImage,
+    )
+
+    /** Last motion instant (SystemClock.elapsedRealtime); written on the UI thread only. */
+    @Volatile
+    private var hiResLastMotion = 0L
+
+    /** Live rest overlays per page; guarded by itself. */
+    private val hiResOverlays = HashMap<ReaderPage, HiResFloorOverlay>()
+
+    /** The pending settle→apply job; cancelled by every motion pulse. */
+    private var hiResApplyJob: Job? = null
+
+    /** The user's opt-in (BasePreferences, default OFF — §5 Paso 3.3, precedente PR #70). */
+    private fun hiResFlagOn(): Boolean =
+        activity.appGraph.basePreferences.androidxWebGpuTallPageHiRes.get()
+
+    /** The viewer's current zoom (1 fits): a zoomed state keeps the floor-only presentation. */
+    protected open fun hiResCurrentZoom(): Float = 1f
+
+    /** The placements to floor at rest (a snapshot the viewer captured while drawing). */
+    protected open fun collectHiResFloorRequests(): List<HiResFloorRequest> = emptyList()
+
+    /** Runs when the floor set may have changed: the viewers redraw the surface from it. */
+    protected open fun onHiResFloorsChanged() {}
+
+    /** The overlay wrapper for [page], or null — the viewers' draw paths read this. */
+    protected fun hiResOverlayFor(page: ReaderPage): AndroidxWebGpuSurfaceRenderer.PageImage? =
+        synchronized(hiResOverlays) { hiResOverlays[page]?.wrapper?.takeIf { !it.destroyed } }
+
+    /**
+     * A motion pulse: EVERY scroll tick, gesture event and page change calls it. Drops the
+     * overlays right away (en movimiento → piso seguro) and re-arms the settle window.
+     */
+    protected fun hiResMotionPulse() {
+        hiResLastMotion = SystemClock.elapsedRealtime()
+        hiResApplyJob?.cancel()
+        hiResApplyJob = uploadScope.launch {
+            releaseHiResOverlays(null)
+            delay(TallPageHiResPolicy.REST_SETTLE_MS)
+            applyHiResFloors()
+        }
+    }
+
+    /** Applies the hi-res floors for the visible pages once the viewer settled. */
+    private suspend fun applyHiResFloors() {
+        if (destroyed) return
+        if (!TallPageHiResPolicy.enabled(hiResFlagOn(), singleTileGuarantee)) return
+        if (!TallPageHiResPolicy.settled(
+                SystemClock.elapsedRealtime() - hiResLastMotion,
+                hiResCurrentZoom(),
+            )
+        ) {
+            return
+        }
+        val deviceLimit = imageBackend.maxTextureDimension()
+        for (request in collectHiResFloorRequests()) {
+            if (destroyed) return
+            val page = request.page
+            if (synchronized(hiResOverlays) { hiResOverlays.containsKey(page) }) continue
+            val image = synchronized(gpuImages) { gpuImages[page] } ?: continue
+            // Only pages the floor draws SOFT (the frame itself exceeds one texture) gain a
+            // re-render; a normal page already sits at full resolution (bit for bit today).
+            if (SingleTileFramePolicy.fitsOneTexture(image.width, image.height, deviceLimit)) continue
+            val rect = TallPageHiResPolicy.visibleFrameRect(
+                request.scaleX,
+                request.scaleY,
+                request.offsetX,
+                request.offsetY,
+                image.width,
+                image.height,
+            ) ?: continue
+            val region = TallPageHiResPolicy.regionFor(rect, image.width, image.height, deviceLimit) ?: continue
+            try {
+                val overlay = decodeHiResRegion(page, region, image.width, image.height)
+                synchronized(hiResOverlays) { hiResOverlays[page] = overlay }
+                onHiResFloorsChanged()
+                S1Diag.record {
+                    "p${page.number} mode=${RegionDecodePolicy.modeLabel(navigation)} hi-res " +
+                        "región ${region.width}x${region.height}@${region.sourceX},${region.sourceY} -> " +
+                        "textura ok (doble piso)"
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                // Degradar AL FALLAR, no por defecto: the safe floor stays, jamás negro.
+                S1Diag.record {
+                    "p${page.number} mode=${RegionDecodePolicy.modeLabel(navigation)} hi-res " +
+                        "región ${region.width}x${region.height}@${region.sourceX},${region.sourceY} -> " +
+                        "falló (${e.message}) — el piso se queda (doble piso)"
+                }
+                logcat(LogPriority.WARN, e) {
+                    "page ${page.number}: hi-res rest floor failed; the safe floor stays"
+                }
+            }
+        }
+    }
+
+    /**
+     * Decodes [region] at full resolution (sample 1) and uploads it as the overlay's loose
+     * tile — the region route's own per-band trust ([decodeRegionBand]'s contract): the
+     * delivered frame must keep the region's proportions, a squashed band never reaches the
+     * placement, the floor stays instead.
+     */
+    private suspend fun decodeHiResRegion(
+        page: ReaderPage,
+        region: GpuTilePlanPolicy.Tile,
+        frameWidth: Int,
+        frameHeight: Int,
+    ): HiResFloorOverlay {
+        val stream = page.stream?.invoke() ?: error("hi-res floor has no stream to decode")
+        stream.use { input ->
+            val dec = ImageDecoder.open(input)
+            try {
+                val frame = dec.decode(
+                    region = Rect(
+                        region.sourceX,
+                        region.sourceY,
+                        region.sourceX + region.width,
+                        region.sourceY + region.height,
+                    ),
+                    sampleSize = 1,
+                )
+                if (!FrameDecodeTrustPolicy.acceptsDeliveredFrame(
+                        referenceWidth = region.width,
+                        referenceHeight = region.height,
+                        frameWidth = frame.width,
+                        frameHeight = frame.height,
+                    )
+                ) {
+                    error(
+                        "hi-res band ${frame.width}x${frame.height} does not keep " +
+                            "${region.width}x${region.height}'s proportions",
+                    )
+                }
+                val tile = imageBackend.uploadRegionTile(region, frame.image, frame.width, frame.height)
+                return HiResFloorOverlay(
+                    tile = tile,
+                    // The wrapper is the overlay's DRAW handle (the loose tile's page-shaped
+                    // view): its tiles land over their source rect inside the page's quad —
+                    // the exact geometry the region route built for its bands.
+                    wrapper = AndroidxWebGpuSurfaceRenderer.PageImage(listOf(tile), frameWidth, frameHeight),
+                )
+            } finally {
+                dec.close()
+            }
+        }
+    }
+
+    /**
+     * Releases overlays — [pages] only, or every one when null. The close is
+     * NonCancellable (a pulse cancelling this job mid-flight must not leak the tile) and
+     * the wrapper is dead BEFORE the texture closes, so no frame samples a closed texture.
+     * Returns true when anything was released.
+     */
+    private suspend fun releaseHiResOverlays(pages: Set<ReaderPage>?): Boolean {
+        val victims = synchronized(hiResOverlays) {
+            if (pages == null) {
+                val all = LinkedHashMap(hiResOverlays)
+                hiResOverlays.clear()
+                all.values.toList()
+            } else {
+                pages.mapNotNull(hiResOverlays::remove)
+            }
+        }
+        if (victims.isEmpty()) return false
+        withContext(NonCancellable) {
+            victims.forEach { it.wrapper.destroyed = true }
+            runCatching { imageBackend.releaseRegionTiles(victims.map { it.tile }) }
+        }
+        onHiResFloorsChanged()
+        return true
+    }
+
+    /** Drains the overlay map synchronously (teardown paths); callers close the tiles. */
+    private fun drainHiResOverlays(): List<HiResFloorOverlay> =
+        synchronized(hiResOverlays) {
+            val all = LinkedHashMap(hiResOverlays)
+            hiResOverlays.clear()
+            all.values.toList()
+        }
 
     /**
      * Where each loaded page sits in reading order (prev + current + next chapter, flattened);
@@ -264,6 +478,16 @@ abstract class AndroidxWebGpuBaseViewer(
                 gpuImages.clear()
                 uploadJobs.values.forEach { it.cancel() }
             }
+            // S1 doble piso: the loose overlay tiles are not page images — they go through
+            // their own release before the environment drains (the pool keeps the device
+            // alive, so a missed close would leak real GPU memory).
+            val overlays = drainHiResOverlays()
+            if (overlays.isNotEmpty()) {
+                overlays.forEach { it.wrapper.destroyed = true }
+                runCatching {
+                    runBlocking { imageBackend.releaseRegionTiles(overlays.map { it.tile }) }
+                }
+            }
             // Synchronous: the renderer drains in-flight frames before this call returns,
             // so nothing touches the surface once Android releases it.
             imageBackend.stop()
@@ -392,6 +616,15 @@ abstract class AndroidxWebGpuBaseViewer(
         surfaceReady = false
         surfaceJob?.cancel()
         uploadScope.cancel()
+        // S1 doble piso: the loose overlay tiles are not page images — release them before
+        // the environment drains, same reason as surfaceDestroyed (device-pool leak guard).
+        val overlays = drainHiResOverlays()
+        if (overlays.isNotEmpty()) {
+            overlays.forEach { it.wrapper.destroyed = true }
+            runCatching {
+                runBlocking { imageBackend.releaseRegionTiles(overlays.map { it.tile }) }
+            }
+        }
         // Releases every page texture and the GPU environment itself; gpuImages only held
         // references into it, so nothing here needs an extra destroy pass.
         imageBackend.stop()
@@ -507,7 +740,7 @@ abstract class AndroidxWebGpuBaseViewer(
      * re-decodes from its stream when the reader walks back to it.
      */
     private fun trimCache() {
-        val evicted: List<AndroidxWebGpuSurfaceRenderer.PageImage>
+        val evicted: List<Pair<ReaderPage, AndroidxWebGpuSurfaceRenderer.PageImage>>
         synchronized(gpuImages) {
             evicted = if (destroyed) {
                 emptyList()
@@ -524,13 +757,18 @@ abstract class AndroidxWebGpuBaseViewer(
                         ) ?: break
                         val image = gpuImages.remove(victim) ?: break
                         presentation.remove(victim)
-                        add(image)
+                        add(victim to image)
                     }
                 }
             }
         }
         // destroy() drains through the WebGPU dispatcher, so it stays off the monitor.
-        evicted.forEach(imageBackend::destroy)
+        evicted.forEach { imageBackend.destroy(it.second) }
+        // S1 doble piso: an evicted page's loose overlay goes with its floor textures.
+        if (evicted.isNotEmpty()) {
+            val victims = evicted.map { it.first }.toSet()
+            uploadScope.launch { releaseHiResOverlays(victims) }
+        }
     }
 
     /**
@@ -1365,6 +1603,9 @@ abstract class AndroidxWebGpuBaseViewer(
         // off the gpuImages monitor, like trimCache does.
         rejected?.let(imageBackend::destroy)
         if (stored) {
+            // S1 doble piso: the (re)stored image replaces the frame the overlay was cut
+            // from — the stale overlay goes, the (possibly new) floor decides next settle.
+            releaseHiResOverlays(setOf(page))
             onPageStored(page)
             trimCache()
         }

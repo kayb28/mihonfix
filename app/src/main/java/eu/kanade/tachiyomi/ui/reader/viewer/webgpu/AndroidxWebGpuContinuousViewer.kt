@@ -134,6 +134,23 @@ class AndroidxWebGpuContinuousViewer(
      *  until the user opts in). */
     private var zoomGestures by mutableStateOf(false)
 
+    // S1 doble piso (DOCUMENTO INSTRUCTIVO 2026-12-06): the rest floor for the continuous
+    // EXPERIMENTAL strip (WEBTOON / CONTINUOUS_VERTICAL — both carry the single-tile
+    // guarantee): the floor stays the safe presentation, the visible region re-renders
+    // at full resolution once the strip settles.
+
+    /** The placements [drawVisible] last composed, for the rest floor's region math. */
+    @Volatile
+    private var lastHiResRequests: List<HiResFloorRequest> = emptyList()
+
+    override fun hiResCurrentZoom(): Float = zoom
+
+    override fun collectHiResFloorRequests(): List<HiResFloorRequest> = lastHiResRequests
+
+    override fun onHiResFloorsChanged() {
+        drawVisible()
+    }
+
     /** The gesture layer, wired to [scrollPos] through [maxScrollPx] clamping. Drag and fling
      *  both funnel into [scrollPos]; every reader reads back the same number. A gesture here
      *  also cancels any pending restore anchor: once the user moves the strip themselves, the
@@ -146,7 +163,11 @@ class AndroidxWebGpuContinuousViewer(
         val target = (scrollPos + ContinuousZoomPolicy.scrollDelta(delta, zoom))
             .coerceIn(0f, maxScrollPx())
         val consumed = target - scrollPos
-        if (consumed != 0f) scrollPos = target
+        if (consumed != 0f) {
+            scrollPos = target
+            // S1 doble piso: motion — the overlays go, the settle window re-arms.
+            hiResMotionPulse()
+        }
         // The consumed amount goes back in the scrollable's own units, so the fling and the
         // can-scroll checks read true screen pixels at any zoom.
         if (zoom > 1f) consumed * zoom else consumed
@@ -453,6 +474,8 @@ class AndroidxWebGpuContinuousViewer(
     }
 
     override fun onChaptersChanged() {
+        // S1 doble piso: a chapter swap rebuilds the strip — motion for the floor.
+        hiResMotionPulse()
         // A chapter swap rebuilds the strip with a different prefix: crossing forward drops the
         // old prev chapter from the top (crossing back adds one), so every offset below it moves
         // while scrollPos stays put — the viewport lands deep into the next chapter and clamps
@@ -602,6 +625,8 @@ class AndroidxWebGpuContinuousViewer(
     /** Applies a pinch/pan through [ContinuousZoomPolicy] and reports the transformed window. */
     private fun onStripPinch(centroid: Offset, zoomRatio: Float, pan: Offset) {
         if (layoutPages.isEmpty()) return
+        // S1 doble piso: motion — zoomed states keep the floor-only presentation.
+        hiResMotionPulse()
         val next = ContinuousZoomPolicy.applyPinch(
             zoom = zoom,
             panX = panX,
@@ -629,6 +654,8 @@ class AndroidxWebGpuContinuousViewer(
     /** Toggles fit ↔ 2,5× about the tapped point — the paged viewer's own semantics (capa T4). */
     private fun onDoubleTap(offset: Offset, container: IntSize) {
         if (layoutPages.isEmpty()) return
+        // S1 doble piso: motion — the overlays go, the settle window re-arms.
+        hiResMotionPulse()
         val next = ContinuousZoomPolicy.applyDoubleTap(
             zoom = zoom,
             panX = panX,
@@ -673,6 +700,8 @@ class AndroidxWebGpuContinuousViewer(
 
     /** Back to fit: zoom 1, no pan — the caller redraws (a new landing starts fitted). */
     private fun resetZoom() {
+        // S1 doble piso: an external jump lands fitted — motion for the floor's purposes.
+        hiResMotionPulse()
         zoom = 1f
         panX = 0f
     }
@@ -886,6 +915,7 @@ class AndroidxWebGpuContinuousViewer(
         // settings change mid-read is honored by the very next frame.
         applyColorFilter()
         if (layoutPages.isEmpty()) {
+            lastHiResRequests = emptyList()
             imageBackend.setPages(emptyList())
             imageBackend.requestRender()
             return
@@ -900,6 +930,7 @@ class AndroidxWebGpuContinuousViewer(
         val top = scroll
         val bottom = scroll + effectiveViewport
         val draws = ArrayList<AndroidxWebGpuSurfaceRenderer.PageDraw>()
+        val requests = ArrayList<HiResFloorRequest>()
         for (index in layoutPages.indices) {
             val pageTop = offsets[index]
             val pageHeight = pageHeightPx(index, pageWidth)
@@ -914,7 +945,16 @@ class AndroidxWebGpuContinuousViewer(
             val offsetY = (viewport / 2f - (pageTop + pageHeight / 2f - scroll) * zoom) /
                 viewport * 2f
             draws.add(AndroidxWebGpuSurfaceRenderer.PageDraw(image, scaleX, scaleY, 2f * panX / width, offsetY))
+            // S1 doble piso: snapshot the placement for the rest floor's visible-region math.
+            requests.add(HiResFloorRequest(layoutPages[index], scaleX, scaleY, 2f * panX / width, offsetY))
+            // S1 doble piso: the floor's overlay draws AFTER its page (painter's order) with
+            // the SAME transform — it lands exactly over its source rectangle; the safe floor
+            // always stays underneath.
+            hiResOverlayFor(layoutPages[index])?.let {
+                draws.add(AndroidxWebGpuSurfaceRenderer.PageDraw(it, scaleX, scaleY, 2f * panX / width, offsetY))
+            }
         }
+        lastHiResRequests = requests
         imageBackend.setPages(draws)
         imageBackend.requestRender()
     }

@@ -366,6 +366,11 @@ object SettingsAdvancedScreen : SearchableSettings {
                     title = stringResource(MR.strings.pref_webgpu_continuous_zoom),
                     subtitle = stringResource(MR.strings.pref_webgpu_continuous_zoom_summary),
                 ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = basePreferences.androidxWebGpuTallPageHiRes,
+                    title = stringResource(MR.strings.pref_webgpu_tall_page_hi_res),
+                    subtitle = stringResource(MR.strings.pref_webgpu_tall_page_hi_res_summary),
+                ),
             ),
         )
     }

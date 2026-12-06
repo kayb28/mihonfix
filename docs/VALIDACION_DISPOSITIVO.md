@@ -373,3 +373,17 @@ Nota: los puntos 4–7 corresponden a P5–P8; si alguna prioridad no llegara a 
 - Notas: ____________
 
 **Fallo A fase zoom (MERGEADO — PR #70 → `v0.21.3-fork.60`):** la V15 se ejecuta sobre la ÚLTIMA release del bloque (puede ser la MISMA sesión del checklist unificado §2): opción «Zoom en el lector continuo experimental» default OFF en Ajustes → Avanzado → Lector; pinch anclado al centroide, doble toque 2,5×/fit, pan horizontal sin márgenes vacíos, 1 dedo scroll inalterado, opción OFF = fit bit a bit, marca de leído y restore sin drift, circuit breaker intacto. (2026-12-06)
+
+## V16 — doble piso: nitidez en reposo, piso seguro intacto (modos verticales EXPERIMENTAL)
+
+- [ ] Activar la opción (Ajustes → Avanzado → Lector → «Páginas altas nítidas en reposo (lector experimental)») y abrir el repro (cap. 373 de «Subiendo de Nivel 10.000 años en el futuro», págs. 2-3) en EXPERIMENTAL → WEBTOON: al parar el scroll ~0,5 s la parte visible de la página alta se ve NÍTIDA (re-render a resolución completa); al volver a deslizar, la tira responde YA y se ve exactamente como hoy (piso seguro de 1 tesela, jamás negra).
+- [ ] Misma rutina en VERTICAL (vertical discontinuo EXPERIMENTAL): página alta nítida en reposo con la ventana de siempre (LongStripFitPolicy), sin volver a blando al deslizar; y el resto de páginas normales sin cambio alguno.
+- [ ] El paginador horizontal (L2R/R2L): SIN cambios — gigantes NÍTIDAS nativas como desde el P2 (V9); la opción no les afecta (sin garantía de 1 tesela, sin piso).
+- [ ] Con la opción APAGADA (default): TODO bit a bit como hoy — gigantes blandas visibles, jamás negras, cero líneas nuevas en el S1DIAG.
+- [ ] Jamás pantalla negra en ningún caso: el piso seguro no desaparece ni al aplicar, ni al fallar, ni en movimiento — si el re-render falla, la página sigue visible blanda (línea «hi-res … falló … el piso se queda» en S1DIAG) y reintenta en el próximo asentamiento.
+- [ ] Zoom (Fallo A): con zoom activo NO hay piso hi-res (la nitidez del zoom sigue siendo la textura nativa del piso); al volver a fit y parar, el piso hi-res reaparece.
+- [ ] Marca de leído y restore sin drift: el overlay no cambia la colocación ni el reporte P1/P2 (misma tira, mismo anclaje).
+- [ ] Regresiones: V9 (gigantes nítidas L2R/R2L + tira vertical visible jamás negra + S1DIAG coherente por modo — «hi-res … (doble piso)» solo con la flag ON) + circuit breaker T5 intacto (3 fallos → HQ) + STOCK/HQ sin cambios + V1–V8 del checklist unificado §2.
+- Notas: ____________
+
+**Calidad total de páginas altas (EN RAMA — `fix/calidad-alta-doble-piso`):** la V16 corre sobre la release del merge (fork.61): opción default OFF; ON = nitidez en reposo en los verticales con el piso seguro siempre debajo; OFF = bit a bit hoy. La fila de PROBLEMAS cierra SOLO con el OK del usuario. (2026-12-06)
