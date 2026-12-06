@@ -44,11 +44,9 @@ object ThumbnailConcurrencyPolicy {
      */
     fun coverClientFor(base: Call.Factory, sourceClass: Class<*>?): Call.Factory = base
 
-    companion object {
-        /** OkHttp's incidental default — the conduct this fix replaces for covers. */
-        const val OKHTTP_DEFAULT_MAX_REQUESTS_PER_HOST = 5
+    /** OkHttp's incidental default — the conduct this fix replaces for covers. */
+    const val OKHTTP_DEFAULT_MAX_REQUESTS_PER_HOST = 5
 
-        /** The R12 ceiling: bounded parallelism, never an unbounded pool. */
-        const val CEILING_MAX_REQUESTS_PER_HOST = 12
-    }
+    /** The R12 ceiling: bounded parallelism, never an unbounded pool. */
+    const val CEILING_MAX_REQUESTS_PER_HOST = 12
 }
