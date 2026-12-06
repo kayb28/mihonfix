@@ -1439,3 +1439,11 @@ Same as v0.19.6
   «MihonFix»: app_name «Mihon Fix», icono adaptativo con fondo tinta `#12141A` y glifo
   ámbar `#E8B54A` (mismos trazados, sin rediseño), banner README. Sin cambios de
   applicationId/versión/firma (rama `docs/rebrand-mihonfix`, T-REB del PROMPT 9-ADD-2).
+## [Mihon Fix — P5 «miniaturas»: techo de concurrencia de covers acotado por núcleos (R12) — dispatcher dedicado, cola global intacta] - 2026-12-06
+
+> Prioridad 5 de la ORDEN CONSOLIDADA ÚNICA (ORDEN COMPLEMENTARIA §1, ejecución continua). [V ancla] el client OkHttp global jamás configura Dispatcher (NetworkHelper.kt:39-81) → default INCIDENTAL de 5 peticiones POR HOST: una biblioteca de una sola fuente baja sus 50 covers de 5 en 5 (los placeholders del protocolo V11 aún pendientes a los ~5 s); el resto de la cadena está sana (dedupe por clave + 3 niveles de caché, sampling al target, memory cache estándar). PR #67 mergeada con merge-commit (commits conservados); fila ABIERTA hasta el OK del usuario en V11 (checklist unificado §2). Serie roja por comportamiento: `evidence/miniaturas-red` (nunca se mergea como referencia). Detalle por commit, resolución del merge, runs, determinism y bloque 📲: tramo «MERGE PR #67 → release v0.21.3-fork.57» de `docs/REGISTRO.md`.
+
+### Changed
+- **Techo de concurrencia de covers acotado por núcleos (§2 «concurrencia acotada de descargas de miniaturas (techo R12)»):** `ThumbnailConcurrencyPolicy` pura — `cores.coerceIn(8, 12)`: el F6 (8 núcleos) pasa de 5 a 8 descargas simultáneas por host (+60%); jamás bajo el default 5, jamás sobre 12.
+- **Dispatcher DEDICADO de covers, cola global INTACTA (R10):** cable único en `MangaCoverFetcher.executeNetworkRequest` — client derivado por CLASE de fuente vía `newBuilder` (conserva TODOS los interceptores: Cloudflare/referer intactos) con UN dispatcher compartido de covers; el dispatcher del client global (downloader, pacing de biblioteca) jamás se toca.
+- Bump `versionCode` 56→57 + marcadores `build-state` en el mismo commit del merge (Regla 1). Release `v0.21.3-fork.57` — 1 push = 1 release, doble verde en main + Determinism success. Se instala ENCIMA de fork.56 (firma ESTABLE). **V11 (checklist unificado §2, sobre la última release del bloque):** menos placeholders a los ~5 s con el MISMO set de 50 títulos · scroll/portadas/descargas sin regresión.

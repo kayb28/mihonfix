@@ -332,3 +332,4 @@ Nota: los puntos 4–7 corresponden a P5–P8; si alguna prioridad no llegara a 
 - [ ] «Después» < «antes» con el mismo set = MEJORA MEDIBLE. Si la diferencia no se percibe, anótalo igual — el techo R12 se verifica entonces por el volcado (covers sirviéndose de caché) y la fila abre ciclo aparte (R9).
 - [ ] Sin regresión: scroll fluido (sin tropezones nuevos), portadas correctas al entrar en un título (el resto de la cadena de covers no cambió), descargas en curso sin afectación (el downloader usa la cola global, que no se tocó).
 - Notas: ____________
+**P5 (MERGEADO — PR #67 → `v0.21.3-fork.57`):** la V11 se ejecuta sobre la ÚLTIMA release del bloque (checklist unificado §2): MISMO set de 50 títulos, contar placeholders a los ~5 s en la build previa vs la nueva — mejora MEDIBLE (techo R12: 8 descargas/host en el F6 en vez de 5; la cola global de downloader/pacing intacta). (2026-12-06)
