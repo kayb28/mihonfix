@@ -3,7 +3,7 @@
 _Fork de Mihon («MihonFix», repo kayb28/mihonfix). Última actualización de esta guía: 2026-11-27._
 _La fuente de la verdad para estado y CI es GitHub (convenciones en `docs/REGISTRO.md`)._
 
-<!-- build-state: versionCode=56 versionName=0.21.3 applicationId=app.mihonfix -->
+<!-- build-state: versionCode=57 versionName=0.21.3 applicationId=app.mihonfix -->
 
 ## 1. Qué es este proyecto
 
@@ -115,7 +115,7 @@ run ids reales; pertenencia de cada rama a `main` con `git merge-base --is-ances
   final», 27/11; antes `bd4aa16e`, merge PR #14 de P7; antes `7d10926`, PR #13 de T6).
   Integra los PRs **#15–#19** mergeados el 27/11 (`#15` T-E → `5145d3cb0`, `#16` T-REB →
   `f6638e8be`, `#17` T-B → `efa411fa6`, `#18` T-P8 → `2f4e0b8dc`, `#19` T-D1 →
-  `8d7f056d3`). Las builds de `main` se instalan encima (firma estable, versionCode 56 — bump 2026-12-05, orden «merge #66 (P4 actualizar según filtros: cada filtro funcional + contador X de Y completo hasta el último)»).
+  `8d7f056d3`). Las builds de `main` se instalan encima (firma estable, versionCode 57 — bump 2026-12-06, orden «merge #67 (P5 miniaturas: techo de concurrencia de covers acotado por núcleos (R12) — dispatcher dedicado por clase de fuente, cola global intacta)»).
   CI verde (API actions, re-verificada 29/11): punta `2f4e0b8dc` runs `46018000401`
   (Build & Test) / `46018002350` (Build APK); punta `c196c915` runs `46020221580`
   (Build APK) / `46020221578` (Build & Test) — todas success 27/11.
@@ -301,7 +301,7 @@ Desde `ef0ece3` (06/11/2026) cada build se instala encima de la anterior en el t
 
 ### 3. versionCode nunca baja
 
-- `versionCode` (hoy **56**, bump de la orden «merge #66 (P4 actualizar según filtros: cada filtro funcional + contador X de Y completo hasta el último)» del 2026-12-05, `app/build.gradle.kts:40`) debe ser siempre **≥** al de cualquier build que el usuario tenga instalada. Al subir `versionName`, no reducir `versionCode`.
+- `versionCode` (hoy **57**, bump de la orden «merge #67 (P5 miniaturas: techo de concurrencia de covers acotado por núcleos (R12) — dispatcher dedicado por clase de fuente, cola global intacta)» del 2026-12-06, `app/build.gradle.kts:40`) debe ser siempre **≥** al de cualquier build que el usuario tenga instalada. Al subir `versionName`, no reducir `versionCode`.
 
 ### Verificación antes de entregar una build (automática en CI desde T-15.1, 2026-11-29)
 
@@ -325,7 +325,7 @@ Descartar la firma con evidencia antes de asumirla. Forense del 16/11: **todas**
 Los documentos que hablan del estado *vigente* — `AGENTS.md`, `docs/HISTORIA.md`, `docs/ESTADO.md`, `README.md` — llevan este marcador HTML (en `docs/ESTADO.md`, al final del fichero: su cabecera está en reestructuración por el PR #27):
 
 ```
-<!-- build-state: versionCode=56 versionName=0.21.3 applicationId=app.mihonfix -->
+<!-- build-state: versionCode=57 versionName=0.21.3 applicationId=app.mihonfix -->
 ```
 
 - `scripts/check_docs_consistency.py` (stdlib puro) compara el marcador y las afirmaciones de `versionCode` **actual** de esos documentos contra `app/build.gradle.kts` (`--check` en CI, `--warn` por defecto en local; < 5 s, sin red ni Android SDK). También verifica con `git cat-file -e` los shas citados en líneas que hablen de `main`/`punta`/`tip`: en un clon completo (el del agente) un sha inexistente es error; en repos superficiales (la CI hace checkout depth=1) es AVISO, no fallo.

@@ -321,4 +321,14 @@ En un PC: `adb logcat | grep CoverRefreshPolicy` mientras se lanza una actualiza
 - [ ] **9. Al OK de todo lo anterior**: se cierran las filas de V9–V14 (S1, Fallo I, «Actualizar según filtros» y las de P5–P8). La decisión §G (menú de `docs/INFORME_MEDICION_P3.md`) queda APARTE, del usuario (C6) — el agente NO la ejecuta sin orden.
 
 Nota: los puntos 4–7 corresponden a P5–P8; si alguna prioridad no llegara a entregarse en el bloque, su punto se anota PENDIENTE aquí mismo y no bloquea los demás.
+# P5 — MINIATURAS (V11, punto del checklist unificado §2 — detalle del protocolo)
 
+**Build:** la ÚLTIMA release del bloque (`v0.21.3-fork.57` o posterior — el checklist unificado corre sobre UNA sola build). Diagnóstico anclado: el client global sin `Dispatcher` de OkHttp (default 5 peticiones/host) encolaba los covers de una biblioteca de una sola fuente de 5 en 5; el fix les da un dispatcher dedicado acotado por núcleos (8/host en el F6), sin tocar la cola global (downloader/pacing).
+
+## V11 — mejora MEDIBLE con el MISMO set de 50 títulos
+
+- [ ] Abrir la biblioteca (grid cómodo) y desde arriba scrollear HASTA EL FONDO a ritmo normal; a los ~5 s contar los placeholders que SIGUEN pendientes (la fila gris). Repetir 2 veces y quedarse con la peor cifra. Anotar el número y el nombre de la fuente dominante del set.
+- [ ] Repetir el MISMO ejercicio en la build previa al bloque (fork.54) con el mismo set y anotar su cifra (el «antes» del tramo de REGISTRO; si ya lo hiciste, esa cifra vale).
+- [ ] «Después» < «antes» con el mismo set = MEJORA MEDIBLE. Si la diferencia no se percibe, anótalo igual — el techo R12 se verifica entonces por el volcado (covers sirviéndose de caché) y la fila abre ciclo aparte (R9).
+- [ ] Sin regresión: scroll fluido (sin tropezones nuevos), portadas correctas al entrar en un título (el resto de la cadena de covers no cambió), descargas en curso sin afectación (el downloader usa la cola global, que no se tocó).
+- Notas: ____________

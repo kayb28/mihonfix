@@ -1,8 +1,8 @@
 # Historia consolidada — MihonFix (fork kayb28/mihonfix)
 
-<!-- build-state: versionCode=56 versionName=0.21.3 applicationId=app.mihonfix -->
+<!-- build-state: versionCode=57 versionName=0.21.3 applicationId=app.mihonfix -->
 
-> Última actualización: **2026-11-27 14:48 UTC** (build consolidada `2f4e0b8dc`, versionCode 56 tras el bump del 2026-12-05 — merge PR #66 (P4 actualizar según filtros: cada filtro funcional + contador X de Y completo hasta el último); revisión de coherencia 2026-11-29) · Compilada a partir del histórico de git (151 commits propios + consolidación v4), `docs/REGISTRO.md`, `docs/TRASPASO.md`, `CHANGELOG.md` y los manifiestos de trabajo.
+> Última actualización: **2026-11-27 14:48 UTC** (build consolidada `2f4e0b8dc`, versionCode 57 tras el bump del 2026-12-06 — merge PR #67 (P5 miniaturas: techo de concurrencia de covers acotado por núcleos (R12) — dispatcher dedicado por clase de fuente, cola global intacta); revisión de coherencia 2026-11-29) · Compilada a partir del histórico de git (151 commits propios + consolidación v4), `docs/REGISTRO.md`, `docs/TRASPASO.md`, `CHANGELOG.md` y los manifiestos de trabajo.
 >
 > Este documento responde a tres preguntas: **qué es este fork, cómo llegó hasta aquí y dónde vive cada cosa.** El detalle operativo día a día sigue en [`docs/REGISTRO.md`](REGISTRO.md) (el diario oficial: todo cambio nuevo se anota ahí), el traspaso técnico extenso en [`docs/TRASPASO.md`](TRASPASO.md) y el changelog formal por build en [`CHANGELOG.md`](../CHANGELOG.md).
 
