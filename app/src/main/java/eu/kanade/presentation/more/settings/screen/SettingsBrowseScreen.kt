@@ -43,6 +43,12 @@ object SettingsBrowseScreen : SearchableSettings {
                         preference = sourcePreferences.hideInLibraryItems,
                         title = stringResource(MR.strings.pref_hide_in_library_items),
                     ),
+                    // P6 (ORDEN CONSOLIDADA ÚNICA Prioridad 6): default ON — las fuentes que
+                    // responden con su catálogo completo se filtran por tokens del query.
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = sourcePreferences.filterIrrelevantSearchResults,
+                        title = stringResource(MR.strings.pref_filter_irrelevant_search_results),
+                    ),
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(MR.strings.extensionStores),
                         subtitle = pluralStringResource(MR.plurals.num_repos, reposCount.toInt(), reposCount),

@@ -21,7 +21,7 @@ class SearchRelevancePolicyTest {
     @Test
     fun `the query's significant tokens drop stopwords, accents and thousand dots`() {
         SearchRelevancePolicy.significantTokens("Subiendo de Nivel 10.000 años en el futuro")
-            .shouldContainExactly(listOf("subiendo", "nivel", "10000", "años", "futuro"))
+            .shouldContainExactly(listOf("subiendo", "nivel", "10000", "anos", "futuro"))
     }
 
     @Test

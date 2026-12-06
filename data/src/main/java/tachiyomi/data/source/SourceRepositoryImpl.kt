@@ -17,6 +17,7 @@ import tachiyomi.domain.source.model.SourceWithCount
 import tachiyomi.domain.source.model.StubSource
 import tachiyomi.domain.source.repository.SourcePagingSource
 import tachiyomi.domain.source.repository.SourceRepository
+import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.source.model.Source as DomainSource
 
@@ -27,6 +28,7 @@ class SourceRepositoryImpl(
     private val sourceManager: SourceManager,
     private val database: Database,
     private val networkToLocalManga: NetworkToLocalManga,
+    private val preferenceStore: PreferenceStore,
 ) : SourceRepository {
 
     override fun getSources(): Flow<List<DomainSource>> {
@@ -90,6 +92,11 @@ class SourceRepositoryImpl(
             query,
             filterList,
             networkToLocalManga,
+            // P6: the SAME key SourcePreferences (app) exposes as «Filtrar resultados
+            // irrelevantes» — default ON, the order's decision (data cannot see :app).
+            filterIrrelevantResults = {
+                preferenceStore.getBoolean("browse_filter_irrelevant_search_results", true).get()
+            },
         )
     }
 
