@@ -342,3 +342,13 @@ Nota: los puntos 4–7 corresponden a P5–P8; si alguna prioridad no llegara a 
 - [ ] En 3 fuentes SANAS: buscar títulos con ortografía PARCIAL (una palabra del título, con/sin acento) → la lista trae EXACTAMENTE los mismos resultados que antes (ni uno desaparecido).
 - [ ] Si un título esperado NO aparece: apaga «Filtrar resultados irrelevantes» en Ajustes → Buscar → Fuentes, repite la búsqueda y confirma que reaparece (falso negativo del filtro → anota el título y la fuente; R9 abre ciclo aparte).
 - Notas: ____________
+# P7 — HQ: primera página con portada = pág. 1 (V13, punto del checklist unificado §2 — detalle del protocolo)
+
+**Build:** la ÚLTIMA release del bloque (`v0.21.3-fork.59` o posterior). Contrato: el plan inicial del capítulo ya no espera un chunk de UNA página — las primeras 3 páginas se lanzan juntas con el mismo rolling que el visor usa en cada cambio de página.
+
+## V13 — manhua con portada = pág. 1 en HQ
+
+- [ ] Abrir un manhua/manhwa donde la portada y la pág. 1 son la misma imagen, en HQ (paginado y continuo): la pág. 1 aparece al ritmo de las demás (misma espera percibida; sin quedar el capítulo «parado» en la 1 mientras la 2 ya está).
+- [ ] Repetir con un capítulo normal (sin portada-página): la 1 no se hace MÁS lenta ni hay tropezones nuevos al abrir (el plan inicial lanza 3 descargas — es el mismo paralelismo que ya ocurría al cambiar de página).
+- [ ] Sin regresión: STOCK y EXPERIMENTAL abren capítulos igual que antes (comparten el mismo loader; ningún contrato tocado).
+- Notas: ____________
