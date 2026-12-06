@@ -29,7 +29,7 @@ import java.util.concurrent.ConcurrentHashMap
 object ThumbnailConcurrencyPolicy {
 
     /** The per-host ceiling for the DEDICATED cover dispatcher: bounded by [CEILING]. */
-    fun maxRequestsPerHost(cores: Int): Int = cores.coerceIn(FLOOR, CEILING)
+    fun maxRequestsPerHost(cores: Int): Int = cores.coerceIn(FLOOR, CEILING_MAX_REQUESTS_PER_HOST)
 
     /**
      * The call factory the cover fetcher uses for ONE source: a derived client with

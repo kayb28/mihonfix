@@ -39,7 +39,9 @@ class ThumbnailConcurrencyPolicyTest {
 
     @Test
     fun `the derived client for a source rides the dedicated ceiling and keeps EVERY interceptor`() {
-        val marker = Interceptor { it.proceed(it.request()) }
+        val marker = object : Interceptor {
+            override fun intercept(chain: Interceptor.Chain) = chain.proceed(chain.request())
+        }
         val base = OkHttpClient.Builder()
             .addInterceptor(marker)
             .build()
@@ -72,7 +74,9 @@ class ThumbnailConcurrencyPolicyTest {
     @Test
     fun `a non-OkHttp call factory passes through untouched`() {
         val client = OkHttpClient()
-        val factory = Call.Factory { client.newCall(it) }
+        val factory = object : Call.Factory {
+            override fun newCall(request: okhttp3.Request): Call = client.newCall(request)
+        }
         val out = ThumbnailConcurrencyPolicy.coverClientFor(factory, null)
         (out === factory) shouldBe true
     }
