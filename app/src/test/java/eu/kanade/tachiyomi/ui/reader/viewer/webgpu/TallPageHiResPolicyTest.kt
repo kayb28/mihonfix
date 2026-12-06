@@ -104,7 +104,12 @@ class TallPageHiResPolicyTest {
             panY = -12000f,
         )
         val rect = TallPageHiResPolicy.visibleFrameRect(
-            fit.scaleX, fit.scaleY, fit.offsetX, fit.offsetY, frameWidth = 800, frameHeight = 49740,
+            fit.scaleX,
+            fit.scaleY,
+            fit.offsetX,
+            fit.offsetY,
+            frameWidth = 800,
+            frameHeight = 49740,
         )!!
         rect.width shouldBe 800
         // 2400 / 2.0f = 1200 frame px visibles; 12000 / 2.0f = 6000 frame px recorridos.
@@ -132,7 +137,9 @@ class TallPageHiResPolicyTest {
     fun `contrato 4 - la región se recorta dentro del marco y rechaza lo degenerado`() {
         val clamped = TallPageHiResPolicy.regionFor(
             TallPageHiResPolicy.VisibleRect(-100, -50, 700, 1000),
-            800, 49740, 16384,
+            800,
+            49740,
+            16384,
         )!!
         clamped.sourceX shouldBe 0
         clamped.sourceY shouldBe 0
@@ -140,15 +147,28 @@ class TallPageHiResPolicyTest {
         clamped.height shouldBe 1000
         // Nada visible (la página entera fuera del viewport por la derecha) → null:
         TallPageHiResPolicy.visibleFrameRect(
-            scaleX = 1f, scaleY = 1f, offsetX = 2f, offsetY = 0f, frameWidth = 800, frameHeight = 1000,
+            scaleX = 1f,
+            scaleY = 1f,
+            offsetX = 2f,
+            offsetY = 0f,
+            frameWidth = 800,
+            frameHeight = 1000,
         ) shouldBe null
         // Colocación degenerada → null:
         TallPageHiResPolicy.visibleFrameRect(
-            scaleX = 0f, scaleY = 1f, offsetX = 0f, offsetY = 0f, frameWidth = 800, frameHeight = 1000,
+            scaleX = 0f,
+            scaleY = 1f,
+            offsetX = 0f,
+            offsetY = 0f,
+            frameWidth = 800,
+            frameHeight = 1000,
         ) shouldBe null
         // Rect vacío → null (jamás una región de 1 px inventada):
         TallPageHiResPolicy.regionFor(
-            TallPageHiResPolicy.VisibleRect(10, 10, 10, 10), 800, 49740, 16384,
+            TallPageHiResPolicy.VisibleRect(10, 10, 10, 10),
+            800,
+            49740,
+            16384,
         ) shouldBe null
     }
 }
