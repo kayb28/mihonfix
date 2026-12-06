@@ -45,7 +45,7 @@ class ThumbnailConcurrencyPolicyTest {
         val base = OkHttpClient.Builder()
             .addInterceptor(marker)
             .build()
-        val derived = ThumbnailConcurrencyPolicy.coverClientFor(base, String::class.java)
+        val derived = ThumbnailConcurrencyPolicy.coverClientFor(base, MarkerSource::class.java)
 
         (derived is OkHttpClient) shouldBe true
         val expected = ThumbnailConcurrencyPolicy.maxRequestsPerHost(
@@ -58,18 +58,25 @@ class ThumbnailConcurrencyPolicyTest {
     @Test
     fun `the base client's own dispatcher is NEVER touched - the downloader and pacing live there`() {
         val base = OkHttpClient()
-        ThumbnailConcurrencyPolicy.coverClientFor(base, String::class.java)
+        ThumbnailConcurrencyPolicy.coverClientFor(base, CacheSourceB::class.java)
         base.dispatcher.maxRequestsPerHost shouldBe OkHttpClient().dispatcher.maxRequestsPerHost
     }
 
     @Test
     fun `one derived client per source class - the derivation happens once, not per cover request`() {
         val base = OkHttpClient()
-        val derived = ThumbnailConcurrencyPolicy.coverClientFor(base, String::class.java)
+        val derived = ThumbnailConcurrencyPolicy.coverClientFor(base, CacheSourceA::class.java)
         (derived === base) shouldBe false
-        (ThumbnailConcurrencyPolicy.coverClientFor(base, String::class.java) === derived) shouldBe true
-        (ThumbnailConcurrencyPolicy.coverClientFor(base, Int::class.java) === derived) shouldBe false
+        (ThumbnailConcurrencyPolicy.coverClientFor(base, CacheSourceA::class.java) === derived) shouldBe true
+        (ThumbnailConcurrencyPolicy.coverClientFor(base, CacheSourceB::class.java) === derived) shouldBe false
     }
+
+    /** Fixture classes: each test derives for its OWN source class — the policy's cache is global. */
+    private class MarkerSource
+
+    private class CacheSourceA
+
+    private class CacheSourceB
 
     @Test
     fun `a non-OkHttp call factory passes through untouched`() {
