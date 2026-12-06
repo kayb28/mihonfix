@@ -52,8 +52,15 @@ internal class HttpPageLoader(
                 it.chapter = chapter
             }
         }
+            // P7 (ORDEN CONSOLIDADA ÚNICA Prioridad 7): the chapter's initial plan rides the
+            // SAME rolling sizes the viewer replans with on every page turn — a manhua whose
+            // cover IS the first page (heavy, or resolving its own image url) must never hold
+            // the whole chapter behind a 1-page chunk's joinAll («el HQ se queda cargando la 1
+            // mientras la 2 ya cargó»). Quality, cache and placement untouched.
             .also {
-                it.loadByRollingChunked(0, 1, 1)
+                val startSize = ChapterInitialLoadPolicy.initialChunkStartSize()
+                val endSize = ChapterInitialLoadPolicy.initialChunkEndSize()
+                it.loadByRollingChunked(0, startSize, endSize)
             }
     }
 
