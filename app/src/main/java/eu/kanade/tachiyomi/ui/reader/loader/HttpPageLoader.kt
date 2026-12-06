@@ -58,7 +58,9 @@ internal class HttpPageLoader(
             // the whole chapter behind a 1-page chunk's joinAll («el HQ se queda cargando la 1
             // mientras la 2 ya cargó»). Quality, cache and placement untouched.
             .also {
-                it.loadByRollingChunked(0, ChapterInitialLoadPolicy.initialChunkStartSize(), ChapterInitialLoadPolicy.initialChunkEndSize())
+                val startSize = ChapterInitialLoadPolicy.initialChunkStartSize()
+                val endSize = ChapterInitialLoadPolicy.initialChunkEndSize()
+                it.loadByRollingChunked(0, startSize, endSize)
             }
     }
 
