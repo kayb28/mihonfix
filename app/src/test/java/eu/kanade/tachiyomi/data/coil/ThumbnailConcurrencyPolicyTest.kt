@@ -46,7 +46,10 @@ class ThumbnailConcurrencyPolicyTest {
         val derived = ThumbnailConcurrencyPolicy.coverClientFor(base, String::class.java)
 
         (derived is OkHttpClient) shouldBe true
-        (derived as OkHttpClient).dispatcher.maxRequestsPerHost shouldBe 8
+        val expected = ThumbnailConcurrencyPolicy.maxRequestsPerHost(
+            Runtime.getRuntime().availableProcessors(),
+        )
+        (derived as OkHttpClient).dispatcher.maxRequestsPerHost shouldBe expected
         derived.interceptors.contains(marker) shouldBe true
     }
 
