@@ -13,7 +13,12 @@ package eu.kanade.tachiyomi.ui.reader.loader
  */
 object ChapterInitialLoadPolicy {
 
-    fun initialChunkStartSize(): Int = 1
+    /** The SAME rolling sizes the viewer replans with on every page turn (loadPage). */
+    const val INITIAL_CHUNK_START_SIZE = 3
 
-    fun initialChunkEndSize(): Int = 1
+    const val INITIAL_CHUNK_END_SIZE = 5
+
+    fun initialChunkStartSize(): Int = INITIAL_CHUNK_START_SIZE
+
+    fun initialChunkEndSize(): Int = INITIAL_CHUNK_END_SIZE
 }
