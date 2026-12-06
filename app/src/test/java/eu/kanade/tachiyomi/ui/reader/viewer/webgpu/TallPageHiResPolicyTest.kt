@@ -83,7 +83,7 @@ class TallPageHiResPolicyTest {
     }
 
     @Test
-    fun `contrato 4 - en reposo: ventana de asentamiento y solo a fit (zoom 1)`() {
+    fun `contrato 4 - en reposo — ventana de asentamiento y solo a fit (zoom 1)`() {
         TallPageHiResPolicy.settled(msSinceLastMotion = 349, zoom = 1f) shouldBe false
         TallPageHiResPolicy.settled(msSinceLastMotion = 350, zoom = 1f) shouldBe true
         TallPageHiResPolicy.settled(msSinceLastMotion = 5_000, zoom = 1.5f) shouldBe false
@@ -125,7 +125,7 @@ class TallPageHiResPolicyTest {
     }
 
     @Test
-    fun `contrato 4 - la región se corta al techo efectivo HQ (una tesela, ENMIENDA v1)`() {
+    fun `contrato 4 - la región se corta al techo efectivo HQ (una tesela por la ENMIENDA v1)`() {
         val rect = TallPageHiResPolicy.VisibleRect(left = 0, top = 0, right = 800, bottom = 9000)
         val region = TallPageHiResPolicy.regionFor(rect, 800, 49740, deviceLimit = 16384)!!
         region.height shouldBe DeviceTextureLimitPolicy.HQ_EFFECTIVE_BAND_CEILING
