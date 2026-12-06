@@ -359,6 +359,23 @@ class AndroidxWebGpuSurfaceRenderer : GpuImageBackend<AndroidxWebGpuSurfaceRende
     private var placedPages: List<PageDraw> = emptyList()
 
     /**
+     * S1 doble piso (DOCUMENTO INSTRUCTIVO 2026-12-06 «Restaurar la calidad total de
+     * páginas altas en el EXPERIMENTAL (sin pantalla negra)»): the paged route's hi-res
+     * rest overlay — a page-shaped [PageImage] wrapper around the loose region tile the
+     * viewer uploaded at rest. It draws AFTER the page's own quads (painter's order) with
+     * the SAME transform, so it lands exactly over its source rectangle; the safe floor
+     * always stays underneath. Null → today's frame, bit for bit.
+     */
+    @Volatile
+    private var pagedOverlay: PageImage? = null
+
+    /** Sets the paged route's hi-res rest overlay (null clears); the next frame draws it on top. */
+    fun setPagedOverlay(overlay: PageImage?) {
+        pagedOverlay = overlay
+        requestRender()
+    }
+
+    /**
      * CPU scratch reused across uploads and frames: texture rows re-packed to the 256-byte copy
      * stride (up to a page's padded size) and the per-frame uniform data. Only ever touched on
      * the WebGPU dispatcher thread, inside [WebGpu.execute], so one grow-only instance needs no
@@ -903,10 +920,20 @@ class AndroidxWebGpuSurfaceRenderer : GpuImageBackend<AndroidxWebGpuSurfaceRende
         // the same aspect-fit transform writeParams computes for the whole page. A
         // single-tile page keeps exactly one quad — today's behavior (E3).
         val quads = page?.let { pageToTileQuads(it, PARAMS_SLOTS) } ?: emptyList()
-        val views = ArrayList<GPUTextureView>(quads.size)
-        val groups = ArrayList<GPUBindGroup>(quads.size)
+        // S1 doble piso: the hi-res rest overlay draws AFTER the page's own quads within
+        // the shared budget — it never evicts the safe floor's quads; no slot left → the
+        // floor alone draws (never worse, never black).
+        val overlay = pagedOverlay
+            ?.takeIf { !it.destroyed && page != null && it.width == page.width && it.height == page.height }
+        val allQuads = if (overlay != null && quads.isNotEmpty() && quads.size < PARAMS_SLOTS) {
+            quads + pageToTileQuads(overlay, PARAMS_SLOTS - quads.size)
+        } else {
+            quads
+        }
+        val views = ArrayList<GPUTextureView>(allQuads.size)
+        val groups = ArrayList<GPUBindGroup>(allQuads.size)
         try {
-            writeQuadsParams(environment.device, params, quads)
+            writeQuadsParams(environment.device, params, allQuads)
             val encoder: GPUCommandEncoder = environment.device.createCommandEncoder()
             var commands: GPUCommandBuffer? = null
             try {
@@ -923,7 +950,7 @@ class AndroidxWebGpuSurfaceRenderer : GpuImageBackend<AndroidxWebGpuSurfaceRende
                     ),
                 )
                 try {
-                    quads.forEachIndexed { index, quad ->
+                    allQuads.forEachIndexed { index, quad ->
                         val view = quad.texture.createView()
                         views.add(view)
                         val group = environment.device.createBindGroup(

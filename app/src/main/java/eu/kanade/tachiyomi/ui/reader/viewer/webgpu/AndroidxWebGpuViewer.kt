@@ -67,6 +67,24 @@ class AndroidxWebGpuViewer(
     private var panX = 0f
     private var panY = 0f
 
+    // S1 doble piso (DOCUMENTO INSTRUCTIVO 2026-12-06): the rest floor for the paged
+    // EXPERIMENTAL viewer — only VERTICAL reaches it (the guarantee axis gates it; the
+    // horizontal pager has no guarantee and needs no floor: it already draws giants
+    // NÍTIDAS, P2 fork.55).
+
+    /** The placement the surface currently draws the current page with, for the rest floor. */
+    @Volatile
+    private var lastHiResPlacement: HiResFloorRequest? = null
+
+    override fun hiResCurrentZoom(): Float = zoom
+
+    override fun collectHiResFloorRequests(): List<HiResFloorRequest> =
+        listOfNotNull(lastHiResPlacement?.takeIf { it.page === current })
+
+    override fun onHiResFloorsChanged() {
+        renderCurrentPage()
+    }
+
     /** Shared swipe-to-turn accumulator (ViewerGesturePolicy, T4). */
     private val swipe = ViewerGesturePolicy.SwipeAccumulator()
 
@@ -159,6 +177,9 @@ class AndroidxWebGpuViewer(
      * never saving lastPageRead and never switching chapters.
      */
     override fun onCurrentChanged() {
+        // S1 doble piso: a page turn is motion — the overlays go, the new page settles
+        // into its own floor.
+        hiResMotionPulse()
         resetZoom()
         // Stock pager behavior (PagerViewer's onPageSelected): a settled page turn hides the
         // menu, unless the user is dragging through pages with the slider. Without this the
@@ -175,7 +196,11 @@ class AndroidxWebGpuViewer(
     }
 
     override fun onPageStored(page: ReaderPage) {
-        if (page === current) renderCurrentPage()
+        if (page === current) {
+            // S1 doble piso: the current page's (re)stored frame re-arms its floor.
+            hiResMotionPulse()
+            renderCurrentPage()
+        }
     }
 
     /** Points the renderer at the current page's texture (null clears) and draws a frame. */
@@ -186,6 +211,31 @@ class AndroidxWebGpuViewer(
         val page = current
         val image = page?.let { synchronized(gpuImages) { gpuImages[it] } }
         imageBackend.setPage(image)
+        // S1 doble piso: the paged route's hi-res rest overlay rides the SAME transform —
+        // null (or a stale wrapper) draws exactly today's frame.
+        imageBackend.setPagedOverlay(page?.let { hiResOverlayFor(it) })
+        // S1 doble piso: cache the placement the surface draws with — the rest floor's
+        // visible-region math reads it once the settle window closes.
+        lastHiResPlacement = if (page != null && image != null) {
+            val sw = imageBackend.surfaceWidthPx
+            val sh = imageBackend.surfaceHeightPx
+            if (sw > 0 && sh > 0) {
+                val fit = LongStripFitPolicy.place(
+                    frameWidth = image.width,
+                    frameHeight = image.height,
+                    surfaceWidth = sw,
+                    surfaceHeight = sh,
+                    zoom = zoom,
+                    panX = panX,
+                    panY = panY,
+                )
+                HiResFloorRequest(page, fit.scaleX, fit.scaleY, fit.offsetX, fit.offsetY)
+            } else {
+                null
+            }
+        } else {
+            null
+        }
         // S1 ciclo 3: the observatory records the paged placement's own numbers — the frame
         // dims, the surface and the fit LongStripFitPolicy places at (tall pages at width-fit
         // with a top-pinned pannable window, normal pages whole-page aspect-fit).
@@ -237,6 +287,8 @@ class AndroidxWebGpuViewer(
      */
     private fun onTransform(centroid: Offset, pan: Offset, gestureZoom: Float, container: IntSize) {
         if (current == null) return
+        // S1 doble piso: motion — the overlays go, the settle window re-arms.
+        hiResMotionPulse()
         val oldZoom = zoom
         val newZoom = ViewerGesturePolicy.clampZoom(zoom * gestureZoom)
         if (newZoom != oldZoom) {
@@ -341,6 +393,8 @@ class AndroidxWebGpuViewer(
 
     /** Toggles between fit and [DOUBLE_TAP_ZOOM], zooming into the tapped point (shared policy). */
     private fun onDoubleTap(centroid: Offset, container: IntSize) {
+        // S1 doble piso: a zoom toggle is motion (zoomed states keep the floor-only look).
+        hiResMotionPulse()
         val oldZoom = zoom
         zoom = ViewerGesturePolicy.doubleTapTargetZoom(oldZoom)
         if (zoom > 1f) {
