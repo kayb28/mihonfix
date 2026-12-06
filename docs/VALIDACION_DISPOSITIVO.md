@@ -253,7 +253,6 @@ En un PC: `adb logcat | grep CoverRefreshPolicy` mientras se lanza una actualiza
 - [ ] **3. deviceCount estable (opcional pero decisivo)**: ajustes del lector → «Diagnóstico S1 (páginas largas)» ON → hacer los cambios de modo → «Compartir diagnóstico S1» → las líneas «H-fuga: start …» muestran `deviceCount=1` / `device reusado` en TODOS los cambios (el dispositivo GPU se reusa; jamás crece por cambio de modo).
 - [ ] **4. Regresión rápida**: páginas normales bit a bit · V1–V5 (R2b: salir a mitad → volver → primer desliz sin salto) · HQ/STOCK como siempre · gigantes del cap. 373 visibles (V7 vigente, suavidad ≈200 px firmada).
 
-
 ## V9 — P2 kill-switch por modo: gigantes NÍTIDAS nativas en el horizontal; tira visible, jamás negra
 
 **Build:** la ÚLTIMA release del bloque que incluya el merge de `fix/p2-killswitch-por-modo` (hoy `v0.21.3-fork.55`, merge PR #65 — merge-commit `{MERGE_SHA}` con el bump 54→55 DENTRO del commit de integración; anunciada en su bloque 📲). **Encargo:** Prioridad 2 de la ORDEN COMPLEMENTARIA §1 (kill-switch por modo — tras V8 OK del usuario y el cierre de Fallo H). **Estado:** MERGEADO — se valida en el CHECKLIST UNIFICADO de cierre (§2, sobre la última release del bloque), junto con V8 en Pad X1 y las regresiones V1–V8.
@@ -271,7 +270,6 @@ En un PC: `adb logcat | grep CoverRefreshPolicy` mientras se lanza una actualiza
 - [ ] **2. Contador «X de Y» completo hasta el último ítem**: la notificación muestra «X de Y títulos» que LLEGA a «Y de Y»; si hubo fallos transitorios, la segunda pasada en calma muestra su PROPIO contador «X de C» (C = reintentos) en vez de quedarse clavado.
 - [ ] **3. Pacing intacto**: en colas grandes de una misma fuente el ritmo sigue suave (sin ráfaga, como hoy).
 - [ ] **4. Sin regresión**: la actualización global (todas/categoría/fuente) sigue aplicando sus restricciones de siempre y su conteo queda como hoy.
-
 
 ## Atajos de launcher (A1 — «Seguir leyendo» / «Última fuente», PR sin merge)
 
@@ -332,4 +330,16 @@ Nota: los puntos 4–7 corresponden a P5–P8; si alguna prioridad no llegara a 
 - [ ] «Después» < «antes» con el mismo set = MEJORA MEDIBLE. Si la diferencia no se percibe, anótalo igual — el techo R12 se verifica entonces por el volcado (covers sirviéndose de caché) y la fila abre ciclo aparte (R9).
 - [ ] Sin regresión: scroll fluido (sin tropezones nuevos), portadas correctas al entrar en un título (el resto de la cadena de covers no cambió), descargas en curso sin afectación (el downloader usa la cola global, que no se tocó).
 - Notas: ____________
+
 **P5 (MERGEADO — PR #67 → `v0.21.3-fork.57`):** la V11 se ejecuta sobre la ÚLTIMA release del bloque (checklist unificado §2): MISMO set de 50 títulos, contar placeholders a los ~5 s en la build previa vs la nueva — mejora MEDIBLE (techo R12: 8 descargas/host en el F6 en vez de 5; la cola global de downloader/pacing intacta). (2026-12-06)
+
+# P6 — BÚSQUEDA: filtro de relevancia (V12, punto del checklist unificado §2 — detalle del protocolo)
+
+**Build:** la ÚLTIMA release del bloque (`v0.21.3-fork.58` o posterior). Contrato: la fuente problemática ya no llena la lista con su catálogo completo; las fuentes sanas no pierden ni UN resultado (tolerancia «al menos un token», stopwords jamás deciden). Opción «Filtrar resultados irrelevantes» en Ajustes → Buscar → Fuentes (default ON). Cada descarte deja línea INFO «SearchFilter:» en logcat (auditable).
+
+## V12 — fuente problemática + tres fuentes sanas
+
+- [ ] En la fuente PROBLEMÁTICA: buscar el título que deseas (el que antes quedaba ahogado en el catálogo completo) → la lista muestra SOLO los resultados que comparten palabras del título buscado (la basura del catálogo entero desaparece).
+- [ ] En 3 fuentes SANAS: buscar títulos con ortografía PARCIAL (una palabra del título, con/sin acento) → la lista trae EXACTAMENTE los mismos resultados que antes (ni uno desaparecido).
+- [ ] Si un título esperado NO aparece: apaga «Filtrar resultados irrelevantes» en Ajustes → Buscar → Fuentes, repite la búsqueda y confirma que reaparece (falso negativo del filtro → anota el título y la fuente; R9 abre ciclo aparte).
+- Notas: ____________

@@ -10,6 +10,7 @@ import eu.kanade.tachiyomi.source.online.HttpSource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.data.Database
 import tachiyomi.data.subscribeToList
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
@@ -27,6 +28,7 @@ class SourceRepositoryImpl(
     private val sourceManager: SourceManager,
     private val database: Database,
     private val networkToLocalManga: NetworkToLocalManga,
+    private val preferenceStore: PreferenceStore,
 ) : SourceRepository {
 
     override fun getSources(): Flow<List<DomainSource>> {
@@ -90,6 +92,11 @@ class SourceRepositoryImpl(
             query,
             filterList,
             networkToLocalManga,
+            // P6: the SAME key SourcePreferences (app) exposes as «Filtrar resultados
+            // irrelevantes» — default ON, the order's decision (data cannot see :app).
+            filterIrrelevantResults = {
+                preferenceStore.getBoolean("browse_filter_irrelevant_search_results", true).get()
+            },
         )
     }
 

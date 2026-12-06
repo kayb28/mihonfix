@@ -71,6 +71,13 @@ class SourcePreferences(
 
     val hideInLibraryItems: Preference<Boolean> = preferenceStore.getBoolean("browse_hide_in_library_items", false)
 
+    // P6 (ORDEN CONSOLIDADA ÚNICA Prioridad 6): «Filtrar resultados irrelevantes» — la UI declara
+    // aquí la preferencia; data lee la MISMA clave para el paging source (SourceRepositoryImpl).
+    val filterIrrelevantSearchResults: Preference<Boolean> = preferenceStore.getBoolean(
+        "browse_filter_irrelevant_search_results",
+        true,
+    )
+
     val extensionRepos: Preference<Set<String>> = preferenceStore.getStringSet("extension_repos", emptySet())
 
     val extensionUpdatesCount: Preference<Int> = preferenceStore.getInt("ext_updates_count", 0)
