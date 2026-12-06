@@ -290,5 +290,5 @@ tabla abajo). Es el estado rojo esperado antes de los commits verdes.
 
 <!-- build-state: versionCode=56 versionName=0.21.3 applicationId=app.mihonfix -->
 
-<!-- open-issues: 14 -->
+<!-- open-issues: 15 -->
 <!-- S1 ciclo 3 (2026-12-05): 13 = 12 anteriores + fila nueva «Fallo H» (cambio de modo de lectura ↔ SystemUI se reinicia, registrada sin fix, orden: fuera de alcance). La rama del ciclo 3 no cierra S1: la fila sigue abierta hasta su ronda V6 sobre una build con el merge. -->
