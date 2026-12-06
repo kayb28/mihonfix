@@ -60,17 +60,15 @@ object ThumbnailConcurrencyPolicy {
 
     private val derivedClients = ConcurrentHashMap<Class<*>, Call.Factory>()
 
-    companion object {
-        /** OkHttp's incidental default — the conduct this fix replaces for covers. */
-        const val OKHTTP_DEFAULT_MAX_REQUESTS_PER_HOST = 5
+    /** OkHttp's incidental default — the conduct this fix replaces for covers. */
+    const val OKHTTP_DEFAULT_MAX_REQUESTS_PER_HOST = 5
 
-        /** The floor: an improvement over the incidental 5 on every device. */
-        const val FLOOR = 8
+    /** The floor: an improvement over the incidental 5 on every device. */
+    const val FLOOR = 8
 
-        /** The R12 ceiling: bounded parallelism, never an unbounded pool. */
-        const val CEILING_MAX_REQUESTS_PER_HOST = 12
+    /** The R12 ceiling: bounded parallelism, never an unbounded pool. */
+    const val CEILING_MAX_REQUESTS_PER_HOST = 12
 
-        /** Key for cover sources without a specific source class (the raw global client). */
-        private val GLOBAL_FALLBACK_KEY = Call.Factory::class.java
-    }
+    /** Key for cover sources without a specific source class (the raw global client). */
+    private val GLOBAL_FALLBACK_KEY = Call.Factory::class.java
 }
