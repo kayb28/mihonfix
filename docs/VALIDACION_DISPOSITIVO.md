@@ -343,3 +343,4 @@ Nota: los puntos 4–7 corresponden a P5–P8; si alguna prioridad no llegara a 
 - [ ] En 3 fuentes SANAS: buscar títulos con ortografía PARCIAL (una palabra del título, con/sin acento) → la lista trae EXACTAMENTE los mismos resultados que antes (ni uno desaparecido).
 - [ ] Si un título esperado NO aparece: apaga «Filtrar resultados irrelevantes» en Ajustes → Buscar → Fuentes, repite la búsqueda y confirma que reaparece (falso negativo del filtro → anota el título y la fuente; R9 abre ciclo aparte).
 - Notas: ____________
+**P6 (MERGEADO — PR #68 → `v0.21.3-fork.58`):** la V12 se ejecuta sobre la ÚLTIMA release del bloque (checklist unificado §2): la fuente problemática lista SOLO resultados relevantes (descartes con línea INFO «SearchFilter:» en logcat) y tres fuentes sanas SIN NI UN resultado perdido (tolerancia «AL MENOS UN token»); opción «Filtrar resultados irrelevantes» en Ajustes → Buscar → Fuentes, default ON. (2026-12-06)
