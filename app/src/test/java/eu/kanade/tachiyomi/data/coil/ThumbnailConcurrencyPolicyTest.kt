@@ -16,6 +16,10 @@ import org.junit.jupiter.api.Test
  * that keep EVERY source interceptor (Cloudflare/referer chains ride along), one
  * derived client per source class, and the global client's dispatcher NEVER touched
  * (downloader + pacing live there, R10).
+ *
+ * Cada test usa SU PROPIA clase de fuente (la cache de clients derivados es global
+ * al object y vive toda la JVM de tests — claves únicas por test = cero pisado, sin
+ * depender del orden de métodos de JUnit).
  */
 class ThumbnailConcurrencyPolicyTest {
 
@@ -38,14 +42,14 @@ class ThumbnailConcurrencyPolicyTest {
     // ------------------------------------------------------- the derived cover client
 
     @Test
-    fun `the derived client for a source rides the dedicated ceiling and keeps EVERY interceptor`() {
+    fun `the derived client for a source rides the dedicated ceiling, keeps EVERY interceptor and caches by class`() {
         val marker = object : Interceptor {
             override fun intercept(chain: Interceptor.Chain) = chain.proceed(chain.request())
         }
         val base = OkHttpClient.Builder()
             .addInterceptor(marker)
             .build()
-        val derived = ThumbnailConcurrencyPolicy.coverClientFor(base, String::class.java)
+        val derived = ThumbnailConcurrencyPolicy.coverClientFor(base, DerivedSource::class.java)
 
         (derived is OkHttpClient) shouldBe true
         val expected = ThumbnailConcurrencyPolicy.maxRequestsPerHost(
@@ -53,22 +57,24 @@ class ThumbnailConcurrencyPolicyTest {
         )
         (derived as OkHttpClient).dispatcher.maxRequestsPerHost shouldBe expected
         derived.interceptors.contains(marker) shouldBe true
+        // the derivation happens ONCE per source class, not per cover request
+        (ThumbnailConcurrencyPolicy.coverClientFor(base, DerivedSource::class.java) === derived) shouldBe true
+        (derived === base) shouldBe false
     }
 
     @Test
     fun `the base client's own dispatcher is NEVER touched - the downloader and pacing live there`() {
         val base = OkHttpClient()
-        ThumbnailConcurrencyPolicy.coverClientFor(base, String::class.java)
+        ThumbnailConcurrencyPolicy.coverClientFor(base, UntouchedSource::class.java)
         base.dispatcher.maxRequestsPerHost shouldBe OkHttpClient().dispatcher.maxRequestsPerHost
     }
 
     @Test
-    fun `one derived client per source class - the derivation happens once, not per cover request`() {
+    fun `a different source class gets a DIFFERENT derived client`() {
         val base = OkHttpClient()
-        val derived = ThumbnailConcurrencyPolicy.coverClientFor(base, String::class.java)
-        (derived === base) shouldBe false
-        (ThumbnailConcurrencyPolicy.coverClientFor(base, String::class.java) === derived) shouldBe true
-        (ThumbnailConcurrencyPolicy.coverClientFor(base, Int::class.java) === derived) shouldBe false
+        val a = ThumbnailConcurrencyPolicy.coverClientFor(base, CacheSourceA::class.java)
+        val b = ThumbnailConcurrencyPolicy.coverClientFor(base, CacheSourceB::class.java)
+        (a === b) shouldBe false
     }
 
     @Test
@@ -80,4 +86,13 @@ class ThumbnailConcurrencyPolicyTest {
         val out = ThumbnailConcurrencyPolicy.coverClientFor(factory, null)
         (out === factory) shouldBe true
     }
+
+    /** Fixture classes: each test derives for its OWN source class — the policy's cache is global. */
+    private class DerivedSource
+
+    private class UntouchedSource
+
+    private class CacheSourceA
+
+    private class CacheSourceB
 }
