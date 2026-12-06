@@ -1,0 +1,76 @@
+package eu.kanade.tachiyomi.data.coil
+
+import io.kotest.matchers.shouldBe
+import okhttp3.Call
+import okhttp3.Interceptor
+import okhttp3.OkHttpClient
+import org.junit.jupiter.api.Test
+
+/**
+ * P5 serie roja (evidence/miniatures-red — ORDEN CONSOLIDADA ÚNICA Prioridad 5,
+ * ORDEN COMPLEMENTARIA §1): the cover concurrency contract. [V ancla] the global
+ * OkHttp client never configures a Dispatcher (NetworkHelper.kt:39-81), so every
+ * source client derives the default 5-per-host and a one-source library queues its
+ * covers 5 at a time — the V11 protocol's placeholders still pending at ~5 s. The
+ * contract: a DEDICATED cover dispatcher bounded by the cores (R12), derived clients
+ * that keep EVERY source interceptor (Cloudflare/referer chains ride along), one
+ * derived client per source class, and the global client's dispatcher NEVER touched
+ * (downloader + pacing live there, R10).
+ */
+class ThumbnailConcurrencyPolicyTest {
+
+    // ------------------------------------------------------- the R12-bounded ceiling
+
+    @Test
+    fun `the F6's 8 cores get 8 per-host cover slots - a real improvement over the incidental 5`() {
+        ThumbnailConcurrencyPolicy.maxRequestsPerHost(8) shouldBe 8
+    }
+
+    @Test
+    fun `the ceiling never drops below the OkHttp default and never exceeds the R12 12`() {
+        for (cores in 1..32) {
+            val ceiling = ThumbnailConcurrencyPolicy.maxRequestsPerHost(cores)
+            (ceiling >= ThumbnailConcurrencyPolicy.OKHTTP_DEFAULT_MAX_REQUESTS_PER_HOST) shouldBe true
+            (ceiling <= ThumbnailConcurrencyPolicy.CEILING_MAX_REQUESTS_PER_HOST) shouldBe true
+        }
+    }
+
+    // ------------------------------------------------------- the derived cover client
+
+    @Test
+    fun `the derived client for a source rides the dedicated ceiling and keeps EVERY interceptor`() {
+        val marker = Interceptor { it.proceed(it.request()) }
+        val base = OkHttpClient.Builder()
+            .addInterceptor(marker)
+            .build()
+        val derived = ThumbnailConcurrencyPolicy.coverClientFor(base, String::class.java)
+
+        (derived is OkHttpClient) shouldBe true
+        (derived as OkHttpClient).dispatcher.maxRequestsPerHost shouldBe 8
+        derived.interceptors.contains(marker) shouldBe true
+    }
+
+    @Test
+    fun `the base client's own dispatcher is NEVER touched - the downloader and pacing live there`() {
+        val base = OkHttpClient()
+        ThumbnailConcurrencyPolicy.coverClientFor(base, String::class.java)
+        base.dispatcher.maxRequestsPerHost shouldBe OkHttpClient().dispatcher.maxRequestsPerHost
+    }
+
+    @Test
+    fun `one derived client per source class - the derivation happens once, not per cover request`() {
+        val base = OkHttpClient()
+        val derived = ThumbnailConcurrencyPolicy.coverClientFor(base, String::class.java)
+        (derived === base) shouldBe false
+        (ThumbnailConcurrencyPolicy.coverClientFor(base, String::class.java) === derived) shouldBe true
+        (ThumbnailConcurrencyPolicy.coverClientFor(base, Int::class.java) === derived) shouldBe false
+    }
+
+    @Test
+    fun `a non-OkHttp call factory passes through untouched`() {
+        val client = OkHttpClient()
+        val factory = Call.Factory { client.newCall(it) }
+        val out = ThumbnailConcurrencyPolicy.coverClientFor(factory, null)
+        (out === factory) shouldBe true
+    }
+}
