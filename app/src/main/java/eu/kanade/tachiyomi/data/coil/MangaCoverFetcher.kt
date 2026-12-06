@@ -176,7 +176,7 @@ class MangaCoverFetcher(
         // dispatcher bounded by the cores (R12) instead of OkHttp's incidental 5-per-host —
         // the derived client keeps every source interceptor (newBuilder) and the global
         // client's own queue (downloader, pacing) is untouched (R10).
-        val client = ThumbnailConcurrencyPolicy.coverClientFor(base, source?.::class?.java)
+        val client = ThumbnailConcurrencyPolicy.coverClientFor(base, source?.javaClass)
         val response = client.newCall(newRequest(source)).await()
         if (!response.isSuccessful && response.code != HTTP_NOT_MODIFIED) {
             response.close()
