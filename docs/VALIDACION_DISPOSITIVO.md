@@ -332,3 +332,13 @@ Nota: los puntos 4–7 corresponden a P5–P8; si alguna prioridad no llegara a 
 - [ ] «Después» < «antes» con el mismo set = MEJORA MEDIBLE. Si la diferencia no se percibe, anótalo igual — el techo R12 se verifica entonces por el volcado (covers sirviéndose de caché) y la fila abre ciclo aparte (R9).
 - [ ] Sin regresión: scroll fluido (sin tropezones nuevos), portadas correctas al entrar en un título (el resto de la cadena de covers no cambió), descargas en curso sin afectación (el downloader usa la cola global, que no se tocó).
 - Notas: ____________
+# P6 — BÚSQUEDA: filtro de relevancia (V12, punto del checklist unificado §2 — detalle del protocolo)
+
+**Build:** la ÚLTIMA release del bloque (`v0.21.3-fork.58` o posterior). Contrato: la fuente problemática ya no llena la lista con su catálogo completo; las fuentes sanas no pierden ni UN resultado (tolerancia «al menos un token», stopwords jamás deciden). Opción «Filtrar resultados irrelevantes» en Ajustes → Buscar → Fuentes (default ON). Cada descarte deja línea INFO «SearchFilter:» en logcat (auditable).
+
+## V12 — fuente problemática + tres fuentes sanas
+
+- [ ] En la fuente PROBLEMÁTICA: buscar el título que deseas (el que antes quedaba ahogado en el catálogo completo) → la lista muestra SOLO los resultados que comparten palabras del título buscado (la basura del catálogo entero desaparece).
+- [ ] En 3 fuentes SANAS: buscar títulos con ortografía PARCIAL (una palabra del título, con/sin acento) → la lista trae EXACTAMENTE los mismos resultados que antes (ni uno desaparecido).
+- [ ] Si un título esperado NO aparece: apaga «Filtrar resultados irrelevantes» en Ajustes → Buscar → Fuentes, repite la búsqueda y confirma que reaparece (falso negativo del filtro → anota el título y la fuente; R9 abre ciclo aparte).
+- Notas: ____________
