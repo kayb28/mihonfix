@@ -1019,6 +1019,8 @@
     <string name="pref_webgpu_viewer_mode_stock">Stock</string>
     <string name="pref_webgpu_viewer_mode_hq">Alta calidad (WebGPU)</string>
     <string name="pref_webgpu_viewer_mode_experimental">Experimental (androidx.webgpu)</string>
+    <string name="pref_webgpu_continuous_zoom">Zoom en el lector continuo experimental</string>
+    <string name="pref_webgpu_continuous_zoom_summary">Pellizco y doble toque para hacer zoom en webtoon y vertical continuo experimental. Los modos paginados ya tienen zoom.</string>
     <string name="about_diagnostic_section">Diagnóstico</string>
     <string name="about_diagnostic_hint">Toca para desplegar/plegar — datos para reportes de fallos</string>
     <string name="about_diagnostic_package">ID de aplicación</string>

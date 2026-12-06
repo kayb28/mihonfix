@@ -80,6 +80,18 @@ class BasePreferences(
         )
     }
 
+    /**
+     * Fallo A (docs/PROBLEMAS.md), its «fase futura»: zoom (pinch + double tap) in the
+     * EXPERIMENTAL continuous viewer (webtoon / continuous vertical). Off by default — the
+     * fitted strip stays exactly today's behavior until the user opts in, and turning it off
+     * mid-read restores it without a new build (Komikku's reader-webtoon option precedent).
+     * The paged experimental modes already zoom (capa T4).
+     */
+    val androidxWebGpuContinuousZoom: Preference<Boolean> = preferenceStore.getBoolean(
+        "pref_androidx_webgpu_continuous_zoom_key",
+        false,
+    )
+
     val installationId: Preference<String> = preferenceStore.getString(Preference.appStateKey("installation_id"), "")
 
     val donationCampaignShown: Preference<Boolean> = preferenceStore.getBoolean(

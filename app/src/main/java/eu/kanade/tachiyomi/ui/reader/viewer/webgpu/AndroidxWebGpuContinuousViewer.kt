@@ -5,6 +5,8 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Box
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,10 +25,12 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import eu.kanade.presentation.reader.ReaderError
 import eu.kanade.presentation.util.formattedMessage
@@ -33,6 +38,7 @@ import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
+import eu.kanade.tachiyomi.ui.reader.viewer.ViewerGesturePolicy
 import eu.kanade.tachiyomi.ui.reader.viewer.collectChanges
 import eu.kanade.tachiyomi.ui.webview.WebViewActivity
 import kotlinx.coroutines.CoroutineScope
@@ -79,10 +85,17 @@ private const val CONTINUOUS_CACHE_SIZE = 1 + CONTINUOUS_PRELOAD_AHEAD + CONTINU
  * Like the stock webtoon tracker ([eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonPageTracker]),
  * scrolling past the user's hide threshold hides the reader menu while it is up.
  *
- * Work in progress behind [eu.kanade.domain.base.BasePreferences.androidxWebGpuViewer]
- * (default OFF): when the flag is off, [eu.kanade.tachiyomi.ui.reader.setting.ReadingMode] keeps
- * building the ca.mpreg HQ continuous viewer exactly as before. Pinch zoom stays on the HQ
- * viewer for this mode until a later phase.
+ * Fallo A's zoom phase (DOCUMENTO INSTRUCTIVO del 2026-12-06): the strip zooms — pinch about
+ * the centroid, double tap fit ↔ 2,5× about the tapped point and two-finger pan, the same
+ * gesture manual the paged viewer answers ([ViewerGesturePolicy], capa T4) — off by default
+ * behind [eu.kanade.domain.base.BasePreferences.androidxWebGpuContinuousZoom] (the Komikku
+ * reader-webtoon option precedent). The zoom is pure numbers too ([ContinuousZoomPolicy]):
+ * [scrollPos] stays the document position and each frame redraws the pages through the SAME
+ * [PageDraw] placements scaled by the zoom — no composable is ever measured at the magnified
+ * height, and the page report evaluates P1/P2 on the transformed viewport. The stored textures
+ * are the pages' full native frames (the RUTA B single-tile guarantee), so a zoomed page
+ * samples its own native pixels — no re-decode, and the region route stays killed in the
+ * vertical modes ([RegionDecodePolicy.routeKilled]).
  */
 class AndroidxWebGpuContinuousViewer(
     activity: ReaderActivity,
@@ -108,16 +121,35 @@ class AndroidxWebGpuContinuousViewer(
      *  Compose's constraint limits (see the class doc for the build 39 crash). */
     private var scrollPos by mutableFloatStateOf(0f)
 
+    /** Fallo A's zoom phase: the strip's zoom (1 fits); it scales the [PageDraw] placements,
+     *  never a measured height. */
+    private var zoom by mutableFloatStateOf(1f)
+
+    /** The strip's horizontal pan in surface pixels at [zoom] (0 centers it); a vertical
+     *  two-finger pan IS the scroll. */
+    private var panX by mutableFloatStateOf(0f)
+
+    /** Whether the zoom gestures are on ([eu.kanade.domain.base.BasePreferences
+     *  .androidxWebGpuContinuousZoom], default OFF — the fitted strip stays exactly today's
+     *  until the user opts in). */
+    private var zoomGestures by mutableStateOf(false)
+
     /** The gesture layer, wired to [scrollPos] through [maxScrollPx] clamping. Drag and fling
      *  both funnel into [scrollPos]; every reader reads back the same number. A gesture here
      *  also cancels any pending restore anchor: once the user moves the strip themselves, the
      *  glue no longer owns where the viewport points. */
     private val scrollableState = ScrollableState { delta ->
         anchorPending = null
-        val target = (scrollPos + delta).coerceIn(0f, maxScrollPx())
+        // Fallo A's zoom phase: the gesture layer speaks screen pixels, the document moves by
+        // the zoom ([ContinuousZoomPolicy.scrollDelta]) — at fit the pipeline is exactly
+        // today's, bit for bit.
+        val target = (scrollPos + ContinuousZoomPolicy.scrollDelta(delta, zoom))
+            .coerceIn(0f, maxScrollPx())
         val consumed = target - scrollPos
         if (consumed != 0f) scrollPos = target
-        consumed
+        // The consumed amount goes back in the scrollable's own units, so the fling and the
+        // can-scroll checks read true screen pixels at any zoom.
+        if (zoom > 1f) consumed * zoom else consumed
     }
 
     /** The gesture layer's pixel size, for scroll clamping before the surface reports its own. */
@@ -132,7 +164,9 @@ class AndroidxWebGpuContinuousViewer(
         val viewport = viewportSize.height.takeIf { it > 0 }?.toFloat()
             ?: imageBackend.surfaceHeightPx.takeIf { it > 0 }?.toFloat()
             ?: totalHeight
-        return (totalHeight - viewport).coerceAtLeast(0f)
+        // Fallo A's zoom phase: minus the EFFECTIVE viewport (surface / zoom) — a magnified
+        // strip scrolls deeper. At fit the number is exactly today's.
+        return ContinuousZoomPolicy.maxScroll(totalHeight, viewport, zoom)
     }
 
     /**
@@ -148,6 +182,9 @@ class AndroidxWebGpuContinuousViewer(
     private val aspects = ConcurrentHashMap<ReaderPage, Float>()
 
     init {
+        // Fallo A's zoom phase: the flag is read once here and live through the collector in
+        // [Content] (a toggle mid-read restores the fitted strip without a rebuild).
+        zoomGestures = activity.appGraph.basePreferences.androidxWebGpuContinuousZoom.get()
         // Enmienda v2 (orden 2026-12-02): the «Gap» setting is live - a change re-lays the
         // strip out and redraws, mirroring the HQ viewer's settings reconfiguration.
         activity.settingsViewModel.webgpuLongStrip.collectChanges(viewerScope) { old, new ->
@@ -207,6 +244,12 @@ class AndroidxWebGpuContinuousViewer(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .pointerInput(zoomGestures) {
+                        // Fallo A's zoom phase: the pinch layer, OUTERMOST so a pinch's
+                        // consumption cancels the scrollable's drag below — two fingers zoom
+                        // and pan, one finger stays the scroll's own (see detectStripPinch).
+                        if (zoomGestures) detectStripPinch()
+                    }
                     .scrollable(
                         state = scrollableState,
                         orientation = Orientation.Vertical,
@@ -219,19 +262,31 @@ class AndroidxWebGpuContinuousViewer(
                         reverseDirection = true,
                         flingBehavior = flingBehavior,
                     )
-                    .pointerInput(Unit) {
-                        detectTapGestures(
-                            onTap = { offset -> onTap(offset, size) },
-                            onLongPress = {
-                                // Same gate as the stock viewers and the HQ viewer: the long-tap
-                                // dialog is opt-in unless the menu is already open.
-                                if (activity.viewModel.state.value.menuVisible ||
-                                    activity.settingsViewModel.general.value.longTapEnabled
-                                ) {
-                                    current?.let(activity::onPageLongTap)
-                                }
-                            },
-                        )
+                    .pointerInput(zoomGestures) {
+                        val openPageDialog: (Offset) -> Unit = {
+                            // Shared long-press gate (ViewerGesturePolicy, capa T4): the
+                            // long-tap dialog is opt-in unless the menu is already open — the
+                            // same gate as the stock, HQ and paged experimental viewers.
+                            if (ViewerGesturePolicy.longPressOpensPageDialog(
+                                    activity.viewModel.state.value.menuVisible,
+                                    activity.settingsViewModel.general.value.longTapEnabled,
+                                )
+                            ) {
+                                current?.let(activity::onPageLongTap)
+                            }
+                        }
+                        if (zoomGestures) {
+                            detectTapGestures(
+                                onTap = { offset -> onTap(offset, size) },
+                                onDoubleTap = { offset -> onDoubleTap(offset, size) },
+                                onLongPress = openPageDialog,
+                            )
+                        } else {
+                            detectTapGestures(
+                                onTap = { offset -> onTap(offset, size) },
+                                onLongPress = openPageDialog,
+                            )
+                        }
                     },
             ) {
                 // Overlays are windowed to the viewport: only pages intersecting
@@ -239,8 +294,38 @@ class AndroidxWebGpuContinuousViewer(
                 // offset minus the scroll. Nothing is ever measured at the strip's full height
                 // (a long chapter overflowed Compose's constraint limits - build 39 crashed with
                 // "Can't represent a width of 0 and height of 274869 in Constraints").
+                // Fallo A's zoom phase: the window is the EFFECTIVE viewport and the overlays
+                // ride the SAME transform the GPU draws (placed and sized by the zoom, their
+                // strip rectangle while panned); at fit the layout is exactly today's.
                 val scroll = scrollPos
-                val viewportBottom = scroll + viewportSize.height.coerceAtLeast(1)
+                val effectiveViewport = ContinuousZoomPolicy.effectiveViewportHeightPx(
+                    viewportSize.height.coerceAtLeast(1).toFloat(),
+                    zoom,
+                )
+                val viewportBottom = scroll + effectiveViewport
+                val zoomed = zoom > 1f
+                val surfaceWidthPx = viewportSize.width.coerceAtLeast(1).toFloat()
+                val stripLeftPx = surfaceWidthPx / 2f + panX - stripPageWidthPx() * zoom / 2f
+                val overlayLeftPx = stripLeftPx.coerceIn(0f, surfaceWidthPx)
+                val overlayRightPx = (stripLeftPx + stripPageWidthPx() * zoom).coerceIn(0f, surfaceWidthPx)
+                fun overlayBox(topDp: Dp, heightDp: Dp): Modifier = if (zoomed) {
+                    Modifier
+                        .absoluteOffset(
+                            x = with(density) { overlayLeftPx.toInt().toDp() },
+                            y = topDp,
+                        )
+                        .width(
+                            with(density) {
+                                (overlayRightPx - overlayLeftPx).toInt().coerceAtLeast(1).toDp()
+                            },
+                        )
+                        .height(heightDp)
+                } else {
+                    Modifier
+                        .absoluteOffset(y = topDp)
+                        .fillMaxWidth()
+                        .height(heightDp)
+                }
                 layoutPages.forEachIndexed { index, page ->
                     val state = presentation[page] ?: return@forEachIndexed
                     if (state is PagePresentation.Drawn) return@forEachIndexed
@@ -252,16 +337,16 @@ class AndroidxWebGpuContinuousViewer(
                     val heightDp = with(density) {
                         // S1 ciclo 3: only the MEASURED overlay clamps (Compose's Constraints
                         // cannot represent ~262143px+; build 39 crashed at 274869) — the GPU
-                        // document and the scroll math keep the page's true height.
-                        ContinuousPageHeightPolicy.overlayHeightPx(pageHeight).toInt().coerceAtLeast(1).toDp()
+                        // document and the scroll math keep the page's true height; the zoom
+                        // magnifies the measured height and the clamp still guards it.
+                        ContinuousPageHeightPolicy.overlayHeightPx(pageHeight * zoom).toInt()
+                            .coerceAtLeast(1)
+                            .toDp()
                     }
-                    val topDp = with(density) { (pageTop - scroll).toInt().toDp() }
+                    val topDp = with(density) { ((pageTop - scroll) * zoom).toInt().toDp() }
                     when (state) {
                         is PagePresentation.Failed -> Box(
-                            modifier = Modifier
-                                .absoluteOffset(y = topDp)
-                                .fillMaxWidth()
-                                .height(heightDp),
+                            modifier = overlayBox(topDp, heightDp),
                         ) {
                             ReaderError(
                                 message = with(context) { state.error.formattedMessage },
@@ -284,10 +369,7 @@ class AndroidxWebGpuContinuousViewer(
                         }
 
                         is PagePresentation.Loading, PagePresentation.Uploading -> Box(
-                            modifier = Modifier
-                                .absoluteOffset(y = topDp)
-                                .fillMaxWidth()
-                                .height(heightDp),
+                            modifier = overlayBox(topDp, heightDp),
                             contentAlignment = Alignment.Center,
                         ) {
                             CombinedCircularProgressIndicator(
@@ -308,6 +390,18 @@ class AndroidxWebGpuContinuousViewer(
         }
         LaunchedEffect(Unit) {
             snapshotFlow { scrollPos }.collect { onPageScrolled() }
+        }
+        LaunchedEffect(Unit) {
+            // Fallo A's zoom phase: the preference is live — turning it off mid-read restores
+            // the fitted strip bit for bit (rollback without a new build).
+            activity.appGraph.basePreferences.androidxWebGpuContinuousZoom.changes()
+                .collect { enabled ->
+                    zoomGestures = enabled
+                    if (!enabled && (zoom != 1f || panX != 0f)) {
+                        resetZoom()
+                        drawVisible()
+                    }
+                }
         }
         LaunchedEffect(Unit) {
             // The strip's shapes depend on the side padding and the strip scale: relayout, keep
@@ -339,8 +433,9 @@ class AndroidxWebGpuContinuousViewer(
 
     override fun onCurrentChanged() {
         // An external jump (chapter reopen, moveToPage): glue the viewport to this page until
-        // the restore lands.
+        // the restore lands. A new landing starts fitted, like the paged viewer's own reset.
         anchorPending = current
+        resetZoom()
         relayout()
         val page = current ?: return
         val index = layoutPages.indexOfFirst { it === page }
@@ -414,15 +509,22 @@ class AndroidxWebGpuContinuousViewer(
         anchorPending = null
     }
 
-    /** Advances the document by one page: [delta] of 1 goes down, -1 up. */
+    /** Advances the document by one page: [delta] of 1 goes down, -1 up. A page step starts
+     *  fitted, like the paged viewer's own page turns. */
     private fun shiftPage(delta: Int) {
         val page = current ?: return
         val index = layoutPages.indexOfFirst { it === page }.takeIf { it >= 0 } ?: return
         val target = (index + delta).coerceIn(layoutPages.indices)
         if (target == index) return
+        resetZoom()
         viewerScope.launch {
             val targetOffset = offsets.getOrNull(target)?.coerceAtLeast(0f) ?: return@launch
-            scrollableState.animateScrollBy(targetOffset - scrollPos, tween(durationMillis = 200))
+            // The scrollable speaks screen pixels: at a zoom the same document distance is
+            // magnified on screen, so the animation asks for the doc delta times the zoom.
+            scrollableState.animateScrollBy(
+                (targetOffset - scrollPos) * zoom,
+                tween(durationMillis = 200),
+            )
         }
     }
 
@@ -449,6 +551,130 @@ class AndroidxWebGpuContinuousViewer(
             offset.y / container.height.coerceAtLeast(1),
         )
         activity.onViewerTap(pos)
+    }
+
+    /**
+     * Fallo A's zoom phase (DOCUMENTO INSTRUCTIVO del 2026-12-06, §4 Método B): the strip's
+     * pinch layer. TWO fingers zoom about their centroid and pan both axes; ONE finger stays
+     * the scrollable's own (scroll and fling, unaltered — the diagonal swipe after a zoom is a
+     * plain scroll, the Tachimanga lesson); the finger that stays after a pinch keeps panning
+     * the zoomed strip until it lifts. Below two pointers this consumes NOTHING, so the fitted
+     * strip's gestures are exactly today's; once pinching, every change is consumed so the
+     * scrollable cancels its drag — the strip never scrolls and zooms at once.
+     */
+    private suspend fun PointerInputScope.detectStripPinch() {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false)
+            var pinching = false
+            var lastSpan = 0f
+            var lastCentroid = Offset.Zero
+            while (true) {
+                val event = awaitPointerEvent()
+                val pressed = event.changes.filter { it.pressed }
+                if (pressed.isEmpty()) break
+                if (pressed.size < 2 && !pinching) continue
+                if (pressed.size >= 2) {
+                    val centroid = Offset(
+                        pressed.map { it.position.x }.sum() / pressed.size,
+                        pressed.map { it.position.y }.sum() / pressed.size,
+                    )
+                    val span = pressed.map { (it.position - centroid).getDistance() }.sum() /
+                        pressed.size
+                    if (pinching && lastSpan > 0f) {
+                        onStripPinch(centroid, span / lastSpan, centroid - lastCentroid)
+                    }
+                    pinching = true
+                    lastSpan = span
+                    lastCentroid = centroid
+                } else if (pinching) {
+                    // One finger left over from a pinch: it keeps panning the zoomed strip.
+                    val centroid = pressed.first().position
+                    onStripPinch(centroid, 1f, centroid - lastCentroid)
+                    lastCentroid = centroid
+                }
+                // Claim the gesture while pinching: consumed changes cancel the scrollable's
+                // drag, so the strip never scrolls AND zooms at once.
+                event.changes.forEach { it.consume() }
+            }
+        }
+    }
+
+    /** Applies a pinch/pan through [ContinuousZoomPolicy] and reports the transformed window. */
+    private fun onStripPinch(centroid: Offset, zoomRatio: Float, pan: Offset) {
+        if (layoutPages.isEmpty()) return
+        val next = ContinuousZoomPolicy.applyPinch(
+            zoom = zoom,
+            panX = panX,
+            scrollPos = scrollPos,
+            centroidX = centroid.x,
+            centroidY = centroid.y,
+            zoomRatio = zoomRatio,
+            panDeltaX = pan.x,
+            panDeltaY = pan.y,
+            surfaceWidthPx = viewportSize.width.coerceAtLeast(1).toFloat(),
+            surfaceHeightPx = viewportSize.height.coerceAtLeast(1).toFloat(),
+            stripWidthPx = stripPageWidthPx(),
+            totalHeight = totalHeight,
+        )
+        zoom = next.zoom
+        panX = next.panX
+        scrollPos = next.scrollPos
+        S1Diag.record {
+            "zoom=${next.zoom} panX=${next.panX.toInt()} scroll=${next.scrollPos.toInt()} " +
+                "mode=${RegionDecodePolicy.modeLabel(navigation)}"
+        }
+        reportAfterTransform()
+    }
+
+    /** Toggles fit ↔ 2,5× about the tapped point — the paged viewer's own semantics (capa T4). */
+    private fun onDoubleTap(offset: Offset, container: IntSize) {
+        if (layoutPages.isEmpty()) return
+        val next = ContinuousZoomPolicy.applyDoubleTap(
+            zoom = zoom,
+            panX = panX,
+            scrollPos = scrollPos,
+            tapX = offset.x,
+            tapY = offset.y,
+            surfaceWidthPx = container.width.coerceAtLeast(1).toFloat(),
+            surfaceHeightPx = container.height.coerceAtLeast(1).toFloat(),
+            stripWidthPx = stripPageWidthPx(),
+            totalHeight = totalHeight,
+        )
+        zoom = next.zoom
+        panX = next.panX
+        scrollPos = next.scrollPos
+        S1Diag.record { "double-tap zoom=${next.zoom} scroll=${next.scrollPos.toInt()}" }
+        reportAfterTransform()
+    }
+
+    /**
+     * The transformed window changed (pinch, pan or double tap): re-derive what the reader
+     * reports — the effective viewport moved even when [scrollPos] did not — and redraw. The
+     * menu's scroll-delta hide stays scroll-only, exactly as before.
+     */
+    private fun reportAfterTransform() {
+        if (anchorPending != null) {
+            drawVisible()
+            return
+        }
+        val page = pageAtCenter()
+        if (page != null && current !== page) {
+            current = page
+            updatePageWindow()
+        }
+        val reported = reportedPage()
+        if (reported != null && lastNotified !== reported) {
+            lastNotified = reported
+            activity.onPageSelected(reported)
+            maybePreloadNextChapter(reported)
+        }
+        drawVisible()
+    }
+
+    /** Back to fit: zoom 1, no pan — the caller redraws (a new landing starts fitted). */
+    private fun resetZoom() {
+        zoom = 1f
+        panX = 0f
     }
 
     /** Rebuilds the document from the loaded chapters and their known page shapes. */
@@ -603,10 +829,14 @@ class AndroidxWebGpuContinuousViewer(
             offsets = offsets,
             heights = List(layoutPages.size) { pageHeightPx(it) },
         )
+        // Fallo A's zoom phase: P1/P2 evaluate on the TRANSFORMED viewport (surface / zoom).
         val index = ContinuousPageReportPolicy.reportedPageIndex(
             layout = layout,
             scrollPos = scrollPos,
-            viewportHeight = imageBackend.surfaceHeightPx.coerceAtLeast(1).toFloat(),
+            viewportHeight = ContinuousZoomPolicy.effectiveViewportHeightPx(
+                imageBackend.surfaceHeightPx.coerceAtLeast(1).toFloat(),
+                zoom,
+            ),
         )
         if (index !in layoutPages.indices) return null
         return layoutPages[index]
@@ -630,7 +860,11 @@ class AndroidxWebGpuContinuousViewer(
     /** The page holding the viewport center: the one the reader is on. */
     private fun pageAtCenter(): ReaderPage? {
         if (layoutPages.isEmpty()) return null
-        val center = scrollPos + imageBackend.surfaceHeightPx / 2
+        // Fallo A's zoom phase: the center of the EFFECTIVE viewport (surface / zoom).
+        val center = scrollPos + ContinuousZoomPolicy.effectiveViewportHeightPx(
+            imageBackend.surfaceHeightPx.toFloat(),
+            zoom,
+        ) / 2f
         var lo = 0
         var hi = layoutPages.lastIndex
         var index = 0
@@ -659,9 +893,12 @@ class AndroidxWebGpuContinuousViewer(
         val width = imageBackend.surfaceWidthPx.coerceAtLeast(1)
         val pageWidth = stripPageWidthPx()
         val viewport = imageBackend.surfaceHeightPx.coerceAtLeast(1)
+        // Fallo A's zoom phase: the visible window is the EFFECTIVE viewport (surface / zoom)
+        // — fewer pages compose at a zoom, never more.
+        val effectiveViewport = ContinuousZoomPolicy.effectiveViewportHeightPx(viewport.toFloat(), zoom)
         val scroll = scrollPos.coerceAtLeast(0f)
         val top = scroll
-        val bottom = scroll + viewport
+        val bottom = scroll + effectiveViewport
         val draws = ArrayList<AndroidxWebGpuSurfaceRenderer.PageDraw>()
         for (index in layoutPages.indices) {
             val pageTop = offsets[index]
@@ -670,11 +907,13 @@ class AndroidxWebGpuContinuousViewer(
             if (pageTop >= bottom) break
             val image = synchronized(gpuImages) { gpuImages[layoutPages[index]] } ?: continue
             // Pages draw centered at the padded strip width (stripPageWidthPx); the page center
-            // sits at its document position minus the scroll.
-            val scaleX = pageWidth / width
-            val scaleY = pageHeight / viewport
-            val offsetY = (viewport / 2f - (pageTop + pageHeight / 2f - scroll)) / viewport * 2f
-            draws.add(AndroidxWebGpuSurfaceRenderer.PageDraw(image, scaleX, scaleY, 0f, offsetY))
+            // sits at its document position minus the scroll, magnified by the zoom and panned
+            // by panX — the SAME quad math at fit (zoom 1, panX 0), bit for bit.
+            val scaleX = pageWidth * zoom / width
+            val scaleY = pageHeight * zoom / viewport
+            val offsetY = (viewport / 2f - (pageTop + pageHeight / 2f - scroll) * zoom) /
+                viewport * 2f
+            draws.add(AndroidxWebGpuSurfaceRenderer.PageDraw(image, scaleX, scaleY, 2f * panX / width, offsetY))
         }
         imageBackend.setPages(draws)
         imageBackend.requestRender()

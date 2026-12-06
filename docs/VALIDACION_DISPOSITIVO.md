@@ -357,3 +357,17 @@ Nota: los puntos 4–7 corresponden a P5–P8; si alguna prioridad no llegara a 
 - [ ] Sin regresión: STOCK y EXPERIMENTAL abren capítulos igual que antes (comparten el mismo loader; ningún contrato tocado).
 - Notas: ____________
 **NOTA V14 (PARADA R8 del P8, 2026-12-06):** el diagnóstico por código no encontró serialización por backend en el downloader (COMÚN a los tres backends — `Downloader.kt:276-299` sin condición de visor) y la única diferencia del HQ es su render/decode (cola serie `WebGpuViewer.kt:228-232`, engine `ca.mpreg:webgpuviewer` caja negra + INTOCABLE R10). **MIDE la V14 igualmente** (5 capítulos, HQ vs EXPERIMENTAL, cronómetro): el dato decide si el delta es real y alimenta la enmienda del usuario (fila P8 reabre con la decisión; R9 si toca ciclo aparte).
+
+# FALLO A «fase zoom» — ZOOM en el EXPERIMENTAL continuo (V15 — DOCUMENTO INSTRUCTIVO del 2026-12-06)
+
+**Build:** la que incluya el merge de `feat/zoom-continuo` (anunciada en su bloque 📲). Contrato: pinch + doble toque + pan en webtoon/vertical continuo experimental — los CUATRO modos con zoom (los paginados ya lo traían de la capa T4). Opción «Zoom en el lector continuo experimental» default OFF en Ajustes → Avanzado → Lector; 1 dedo → scroll/fling inalterado a cualquier zoom.
+
+## V15 — zoom en los 4 modos, sin gestos robados
+
+- [ ] Activar la opción (Ajustes → Avanzado → Lector → «Zoom en el lector continuo experimental») y abrir un manga en EXPERIMENTAL → WEBTOON: pellizco → zoom anclado al centroide (el punto bajo los dedos no se mueve); doble toque → 2,5× sobre el punto tocado; segundo doble toque → vuelve al fit conservando el centro; con zoom, paneo horizontal (2 dedos) SIN márgenes vacíos.
+- [ ] Misma rutina en vertical CONTINUO; y en los paginados (L2R/R2L/vertical) el zoom de SIEMPRE sigue intacto (capa T4) — los 4 modos con zoom.
+- [ ] 1 dedo → scroll/fling INALTERADO (incluso con zoom activo: el contenido sigue al dedo; el swipe diagonal tras un zoom es un scroll normal — lección Tachimanga). 2 dedos durante un scroll → el drag se cancela y manda el pinch (nunca scroll+zoom a la vez); el dedo que queda tras un pinch sigue paneando hasta levantarse.
+- [ ] Con la opción APAGADA (o apagándola a mitad de lectura ya con zoom): la tira queda en fit BIT A BIT y los gestos son exactamente los de hoy.
+- [ ] Marca de leído y restore sin drift: zoom al final de un capítulo → marca leído como siempre (P1/P2 sobre el viewport transformado); salir a mitad con zoom, volver → sin salto; los saltos externos (navegador de capítulos, reabrir) y el paso de página aterrizan en fit.
+- [ ] Sin regresión: circuit breaker intacto (3 fallos seguidos → cae a HQ como siempre); STOCK/HQ sin cambios; páginas largas (cap. 373 de «Subiendo de Nivel…») visibles y jamás negras en el continuo; scroll fluido sin tropezones nuevos. Con «Diagnóstico S1» ON: las líneas «zoom=…»/«double-tap…» aparecen SOLO con la opción ON (con OFF, cero líneas nuevas).
+- Notas: ____________

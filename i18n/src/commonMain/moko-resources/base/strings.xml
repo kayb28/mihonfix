@@ -491,6 +491,8 @@
     <string name="pref_webgpu_viewer_mode_stock">Stock</string>
     <string name="pref_webgpu_viewer_mode_hq">High quality (WebGPU)</string>
     <string name="pref_webgpu_viewer_mode_experimental">Experimental (androidx.webgpu)</string>
+    <string name="pref_webgpu_continuous_zoom">Zoom in the experimental continuous reader</string>
+    <string name="pref_webgpu_continuous_zoom_summary">Pinch and double-tap zoom in the experimental webtoon and continuous vertical modes. The paged modes already zoom.</string>
     <string name="webgpu_surface_page">Page %1$d</string>
     <string name="webgpu_surface_page_loading">Page %1$d, loading</string>
     <string name="webgpu_surface_page_failed">Page %1$d, failed to load</string>

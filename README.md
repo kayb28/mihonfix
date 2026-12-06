@@ -1,6 +1,6 @@
 > ### MihonFix — fork personal de Mihon · **versión final consolidada (17/11/2026)** · repo: `kayb28/mihonfix`
 >
-> Este fork (`kayb28/mihonfix`) extiende [mihonapp/mihon](https://github.com/mihonapp/mihon) (base v0.21.3) con: **reparador de enlaces** robusto (resolvedor secundario, motor web de respaldo vía WebView, pasada en calma anti-ráfaga), **migración asistida con guards** (validación de metadatos 2-de-4, criterio de capítulos, veto por autor — validada 12/12 en dispositivo), **gestión de fuentes** con clasificación propia y biblioteca agrupada por fuente, **selector único de visor** STOCK/HQ/EXPERIMENTAL y extensiones embebidas (MHScans, Emperor Scan). `applicationId` **`app.mihonfix`** — puede convivir instalada junto a la app oficial; sin Firebase ni telemetría. Desde el **17/11/2026** todo el trabajo del fork vive consolidado en `main` (versionCode 59 tras el bump del 2026-12-06 — merge PR #69 (P7 HQ): el plan inicial del capítulo ya no se bloquea en la primera página — `ChapterInitialLoadPolicy` monta el MISMO rolling 3→5 que el visor re-planifica en cada cambio de página (una manhua cuya portada ES la página 1 ya no detiene el capítulo detrás de ella); calidad, cover cache y colocación intactas; STOCK y EXPERIMENTAL comparten loader y se benefician igual; el índice cronológico completo de las 171 builds de CI está en [`docs/REGISTRO.md`](docs/REGISTRO.md).
+> Este fork (`kayb28/mihonfix`) extiende [mihonapp/mihon](https://github.com/mihonapp/mihon) (base v0.21.3) con: **reparador de enlaces** robusto (resolvedor secundario, motor web de respaldo vía WebView, pasada en calma anti-ráfaga), **migración asistida con guards** (validación de metadatos 2-de-4, criterio de capítulos, veto por autor — validada 12/12 en dispositivo), **gestión de fuentes** con clasificación propia y biblioteca agrupada por fuente, **selector único de visor** STOCK/HQ/EXPERIMENTAL y extensiones embebidas (MHScans, Emperor Scan). `applicationId` **`app.mihonfix`** — puede convivir instalada junto a la app oficial; sin Firebase ni telemetría. Desde el **17/11/2026** todo el trabajo del fork vive consolidado en `main` (versionCode 60 tras el bump del 2026-12-06 — merge PR #70 (Fallo A «fase zoom»): pinch + doble toque + pan en el EXPERIMENTAL continuo — `ContinuousZoomPolicy` pura (anclaje al centroide, doble toque 2,5×, viewport efectivo para el reporte P1+P2) con la MISMA semántica de la capa T4 y opción «Zoom en el lector continuo experimental» default OFF; los 4 modos con zoom; el índice cronológico completo de las 171 builds de CI está en [`docs/REGISTRO.md`](docs/REGISTRO.md).
 >
 > | Documento | Contenido |
 > |---|---|
@@ -9,11 +9,11 @@
 > | [`CHANGELOG.md`](CHANGELOG.md) | Cambios por build (secciones «Mihon Fix») |
 > | [`docs/TRASPASO.md`](docs/TRASPASO.md) | Traspaso técnico detallado |
 >
-> **Builds**: artefactos de la CI «Build APK» — `MihonFix-0.21.3-build-<sha>-arm64.apk`, firma estable desde `ef0ece3` (se instalan encima sin desinstalar). La build de la punta de `main` instala encima (versionCode 59 desde el bump del 2026-12-06; antes 58).
+> **Builds**: artefactos de la CI «Build APK» — `MihonFix-0.21.3-build-<sha>-arm64.apk`, firma estable desde `ef0ece3` (se instalan encima sin desinstalar). La build de la punta de `main` instala encima (versionCode 60 desde el bump del 2026-12-06; antes 59).
 >
 > El texto a continuación es el README de upstream, conservado como referencia.
 
-<!-- build-state: versionCode=59 versionName=0.21.3 applicationId=app.mihonfix -->
+<!-- build-state: versionCode=60 versionName=0.21.3 applicationId=app.mihonfix -->
 
 <div align="center">
 
