@@ -290,5 +290,5 @@ tabla abajo). Es el estado rojo esperado antes de los commits verdes.
 
 <!-- build-state: versionCode=61 versionName=0.21.3 applicationId=app.mihonfix -->
 
-<!-- open-issues: 19 -->
-<!-- S1 ciclo 3 (2026-12-05): 13 = 12 anteriores + fila nueva «Fallo H» (cambio de modo de lectura ↔ SystemUI se reinicia, registrada sin fix, orden: fuera de alcance). La rama del ciclo 3 no cierra S1: la fila sigue abierta hasta su ronda V6 sobre una build con el merge. -->
+<!-- open-issues: 22 -->
+<!-- code(62) (2026-12-07): 22 = 19 anteriores + 3 filas nuevas de los ciclos correctivos de dispositivo (D1 interruptor hi-res sin efecto en tira · D2 paginado salta gigantes sin marco · D3 botón «Compartir diagnóstico S1»), registradas con protocolo y pendientes de la sesión de dispositivo del usuario (V16bis/V17/3-pasos). -->

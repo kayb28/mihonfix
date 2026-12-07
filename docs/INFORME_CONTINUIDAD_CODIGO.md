@@ -378,9 +378,9 @@ null y `record` no-op) — verificado aquí: los visores androidx lo llaman al b
 
 | # | Ítem abierto | Tipo | Dónde vive | Próximo paso |
 |---|---|---|---|---|
-| 1 | Falla de dispositivo: interruptor de páginas altas sin efecto en tira | ciclo correctivo propio | §G4.1 (H1–H4) | sesión con flag ON + tira larga + volcado S1DIAG; decidir H1/H2/H3/H4 |
-| 2 | Falla de dispositivo: paginado sin espacio vacío / sin marco | ciclo correctivo propio | §G4.2 | decidir feature-a-añadir vs expectativa-a-cerrar (orden nueva) |
-| 3 | Falla de dispositivo: botón S1DIAG «inerte» | ciclo correctivo propio | §G4.3 | share con observatorio ON + capítulo largo; si sigue vacío, auditar attach |
+| 1 | Falla de dispositivo: interruptor de páginas altas sin efecto en tira | **ACTUALIZADO (code(62) CICLO 1)** — fila D1 en `docs/PROBLEMAS.md` + protocolo V16bis en `docs/VALIDACION_DISPOSITIVO.md` (sha del cierre documental: el push docs-only de la orden code(62)) | §G4.1 (H1–H4) | dispositivo: sesión con flag ON + tira larga + volcado S1DIAG (V16bis) — decide H2/H3/H4 (H1 ya DESCARTADA por el usuario: flag ON verificado) |
+| 2 | Falla de dispositivo: paginado sin espacio vacío / sin marco | **ACTUALIZADO (code(62) CICLO 2)** — fila D2 en `docs/PROBLEMAS.md` + protocolo V17 en `docs/VALIDACION_DISPOSITIVO.md` (mismo push) | §G4.2 | dispositivo: repro L2R/R2L + volcado S1DIAG (V17) → DECISIÓN del usuario A (feature marco) vs B (fallo visible, recomendada) |
+| 3 | Falla de dispositivo: botón S1DIAG «inerte» | **ACTUALIZADO (code(62) CICLO 3)** — fila D3 en `docs/PROBLEMAS.md` + 3 pasos en el checklist V16 (mismo push); hallazgo nuevo: la fila del botón SOLO existe en webtoon/continuo | §G4.3 | dispositivo: protocolo de 3 pasos (modo tira + Diagnóstico S1 ON + leer capítulo largo → compartir) — decide share-vacío esperado vs bug de UI |
 | 4 | [N] citas P6 «no llegó al remoto» / P7 «pipe a tail» | vacío documentado | §3.1-b, §8 | solo el usuario puede aportar el texto original del chat |
 | 5 | [N] harness kotlinc, informe del primer chat | perdidos, documentados | §6 G5, §8 | cerrados como historia (I2/1b=C+) |
 | 6 | PR #44 (compactación docs) SIN MERGE | decisión del usuario | PR abierto | orden expresa de merge (sus 4 decisiones abiertas) |

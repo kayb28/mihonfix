@@ -387,3 +387,25 @@ Nota: los puntos 4–7 corresponden a P5–P8; si alguna prioridad no llegara a 
 - Notas: ____________
 
 **Calidad total de páginas altas (EN RAMA — `fix/calidad-alta-doble-piso`):** la V16 corre sobre la release del merge (fork.61): opción default OFF; ON = nitidez en reposo en los verticales con el piso seguro siempre debajo; OFF = bit a bit hoy. La fila de PROBLEMAS cierra SOLO con el OK del usuario. (2026-12-06)
+
+**V16 — protocolo de 3 pasos del botón «Compartir diagnóstico S1» (code(62) CICLO 3, añade a la rutina S1DIAG de arriba):** la fila del botón SOLO existe con el título en modo WEBTOON o vertical CONTINUO (en modo paginado la hoja no la muestra) — (1) ajustes del lector (en modo tira) → «Diagnóstico S1: páginas largas» ON; (2) leer un capítulo con páginas largas unos segundos; (3) pulsar «Compartir diagnóstico S1» → el chooser SIEMPRE debería abrir (con el volcado, o con el texto de ayuda «nothing recorded yet…» si nada se grabó). Si NO abre nada: anótalo — es la confirmación del bug de UI y abre la corrección con serie roja. (2026-12-07)
+
+## V16bis — CICLO 1 (code(62)): interruptor de páginas altas sin efecto en tira — volcado S1DIAG que discrimina H2/H3/H4
+
+**Build:** la que incluya el doble piso (hoy `v0.21.3-fork.61`). **Estado previo [V usuario, 2026-12-06]:** flag ON verificado en dispositivo, página gigante generada a los ~2 s, 20 s quieto, SIN cambio → H1 (flag OFF) DESCARTADA. **Protocolo (en orden):**
+
+- [ ] 1. Activar «Diagnóstico S1: páginas largas» (ajustes del lector, modo tira — nace OFF) y «Páginas altas nítidas en reposo» ON (Ajustes → Avanzado → Lector).
+- [ ] 2. Abrir el título con páginas gigantes (repro: cap. 373 «Subiendo de Nivel 10.000 años en el futuro») en EXPERIMENTAL → WEBTOON, dejarlo QUIETO >350 ms a fit (sin zoom).
+- [ ] 3. «Compartir diagnóstico S1» → pegar el volcado. **Lectura (cada resultado cierra una hipótesis):** SIN línea «hi-res» (ni ok ni falló) en esa página → **H2**: la página guardada cabe en UNA textura y el interruptor NO aplica POR DISEÑO (solo cambia las que no caben — la fila se cierra como comportamiento esperado con esta evidencia); línea «hi-res … -> falló (…)» → **H4**: fallo silencioso del decode (abre fix del camino de decode, serie roja, patrón PR #71); línea «hi-res … -> textura ok (doble piso)» PERO se ve borrosa → **resolución/techo**: la región se corta a 1 tesela del techo efectivo HQ (anexar evidencia; evaluación de techo SIN romper RUTA B); líneas «zoom=…»/«double-tap…» presentes → **H3**: había zoom activo y `settled()` exige zoom<=1 — NO es bug (si quiere piso hi-res con zoom, orden aparte de mejora).
+- [ ] 4. Regresión mínima: páginas normales bit a bit; opción OFF = bit a bit hoy.
+- Notas: ____________
+
+## V17 — CICLO 2 (code(62)): paginado L2R/R2L salta las gigantes sin marco ni error — repro + volcado + DECISIÓN A/B
+
+**Build:** `v0.21.3-fork.61` (o la vigente). **[V estático]** NO existe código de «marco/espacio reservado» (el overlay del paginado ES la tesela hi-res o nada — `AndroidxWebGpuViewer.kt:216`): el síntoma es una expectativa NO implementada, y la pregunta de fondo es de DISEÑO. El «salto» es `moveBy` avanzando la página sin transición visible.
+
+- [ ] 1. **Repro por modo:** repro en L2R y luego R2L (por separado): al llegar a la gigante, ¿salta sin dibujar, sin espacio vacío, sin marco, sin error? Anotar si fue en AMBOS modos o solo uno. Si además lo comparaste en fork.60 o antes: ¿regresión nueva o preexistente?
+- [ ] 2. **Volcado S1DIAG (diagnóstico de ruta):** con «Diagnóstico S1» ON, abrir el capítulo en L2R → compartir → las líneas `mode=l2r decode route=region|full-frame tiles=N …` dicen si la gigante ENTRÓ a la ruta por regiones (debería: `route=region tiles=13/12` — dibujada nítida es el contrato V9). Si `route=region` y aún así NO dibuja → familia Fallo I (tramo multi-tesela) en el horizontal: anótalo para ESA fila. Si dibuja nítida y el «salto» era otra cosa, describir qué se vio.
+- [ ] 3. **DECISIÓN del usuario (A/B):** **OPCIÓN A** — implementar «marco/espacio reservado» (feature nueva: la página fallida/pendiente ocupa su sitio, como la tira hacía); **OPCIÓN B (recomendación del agente, por escrito con anclas en la fila D2)** — cerrar como expectativa no implementada exigiendo que la gigante falle VISIBLE (error + Reintento, contrato T6a) en vez de saltarse en silencio.
+- [ ] 4. Con la decisión: si B → el ciclo de código es «salto silencioso → estado visible» (serie roja + fix); si A → orden nueva de feature (la recomendación es B como base y A como mejora posterior si la pide).
+- Notas: ____________
