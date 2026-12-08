@@ -71,7 +71,9 @@ class AndroidxWebGpuViewer(
     // S1 doble piso (DOCUMENTO INSTRUCTIVO 2026-12-06): the rest floor for the paged
     // EXPERIMENTAL viewer — only VERTICAL reaches it (the guarantee axis gates it; the
     // horizontal pager has no guarantee and needs no floor: it already draws giants
-    // NÍTIDAS, P2 fork.55).
+    // NÍTIDAS, P2 fork.55). CALIDAD TOTAL (2026-12-09): the region route now plans the
+    // verticals' tall pages too (stored AS TILES, nítidas from the first frame), so the
+    // floor only covers the rare RUTA B fallback pages here as well.
 
     /** The placement the surface currently draws the current page with, for the rest floor. */
     @Volatile

@@ -94,9 +94,9 @@ private const val CONTINUOUS_CACHE_SIZE = 1 + CONTINUOUS_PRELOAD_AHEAD + CONTINU
  * [scrollPos] stays the document position and each frame redraws the pages through the SAME
  * [PageDraw] placements scaled by the zoom — no composable is ever measured at the magnified
  * height, and the page report evaluates P1/P2 on the transformed viewport. The stored textures
- * are the pages' full native frames (the RUTA B single-tile guarantee), so a zoomed page
- * samples its own native pixels — no re-decode, and the region route stays killed in the
- * vertical modes ([RegionDecodePolicy.routeKilled]).
+ * are the pages' full native frames (each region-route band is the native pixels of its
+ * source rectangle), so a zoomed page samples its own native pixels — no re-decode, and the
+ * region route is planned in every mode since CALIDAD TOTAL (2026-12-09).
  */
 class AndroidxWebGpuContinuousViewer(
     activity: ReaderActivity,

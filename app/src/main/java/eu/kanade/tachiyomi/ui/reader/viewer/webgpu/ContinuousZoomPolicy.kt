@@ -26,10 +26,11 @@ import eu.kanade.tachiyomi.ui.reader.viewer.ViewerGesturePolicy
  *    delta / z in document pixels ([scrollDelta]) and the scroll clamps to the effective
  *    viewport ([maxScroll]) — the gesture layer's scroll pipeline is untouched.
  *
- * Sharpness is the stored texture itself: the continuous viewer decodes every page's FULL
- * NATIVE frame (the RUTA B single-tile guarantee), so a zoomed frame samples its own native
- * pixels — no re-decode on zoom, and the region route stays killed in the vertical modes
- * ([RegionDecodePolicy.routeKilled] — the kill-switch P2 governs decode, not this layer).
+ * Sharpness is the stored texture itself: the continuous viewer stores every page's FULL
+ * NATIVE frame (each region-route band is the native pixels of its source rectangle), so a
+ * zoomed frame samples its own native pixels — no re-decode on zoom, and the region route is
+ * planned in every mode since CALIDAD TOTAL (2026-12-09 — P2's decode kill-switch retired
+ * with the androidx.webgpu backend it protected against).
  */
 internal object ContinuousZoomPolicy {
 

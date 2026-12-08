@@ -104,8 +104,10 @@ private const val BIG_PAGE_DIMENSION = 8192
 abstract class AndroidxWebGpuBaseViewer(
     val activity: ReaderActivity,
     /** P2 (ORDEN COMPLEMENTARIA §1): the reading mode this viewer was built for — the mode
-     *  axis of the kill-switch ([RegionDecodePolicy.routeKilled]). Each mode change
-     *  rebuilds the viewer (toViewer), so it is immutable for a viewer's lifetime. */
+     *  axis of the fallback floor ([RegionDecodePolicy.singleTileGuaranteed]; CALIDAD
+     *  TOTAL 2026-12-09: the route kill-switch is retired — every mode plans the region
+     *  route now). Each mode change rebuilds the viewer (toViewer), so it is immutable
+     *  for a viewer's lifetime. */
     internal val navigation: ReadingMode,
 ) : Viewer {
 
@@ -130,11 +132,14 @@ abstract class AndroidxWebGpuBaseViewer(
     protected val gpuImages = mutableMapOf<ReaderPage, GlesSurfaceRenderer.PageImage>()
 
     /**
-     * P2 (ORDEN COMPLEMENTARIA §1, Prioridad 2 «kill-switch por modo»): whether RUTA B's
-     * single-tile guarantee binds THIS viewer — the vertical modes (where the fork.52 black
-     * pages lived); the horizontal pager gets its fork.52 native conduct back (the region
-     * route's bands and a full-frame/fallback that may exceed one texture — it drew
-     * PERFECT there, [V usuario B2]). Derived once at construction: immutable per viewer.
+     * RUTA B §1.2 + CALIDAD TOTAL (orden del usuario 2026-12-09): whether RUTA B's
+     * single-tile guarantee binds THIS viewer — the vertical modes. Since the region
+     * route is planned in EVERY mode on the native GLES backend (whose multi-quad draw
+     * retired the androidx.webgpu bug the kill-switch protected against), the guarantee
+     * no longer binds the page's FIRST presentation: it is the FALLBACK FLOOR the
+     * full-frame ladder applies when the region route aborts (visible, never black),
+     * and the axis that keeps the doble piso hi-res floor vertical-only. Derived once
+     * at construction: immutable per viewer.
      */
     internal val singleTileGuarantee = RegionDecodePolicy.singleTileGuaranteed(navigation)
 
@@ -151,6 +156,13 @@ abstract class AndroidxWebGpuBaseViewer(
     // released via releaseRegionTiles on motion, eviction, re-store, surface teardown and
     // destroy (the pool keeps the device alive across mode changes — Fallo H fix — so a
     // missed release would leak real GPU memory).
+    //
+    // CALIDAD TOTAL (orden del usuario 2026-12-09): the region route now plans the tall
+    // pages of EVERY mode, so the vertical giants store AS TILES and draw nítidas from
+    // the first frame — this rest floor only covers the rare RUTA B FALLBACK pages (the
+    // region route's abort hands them to the full-frame ladder, where the guarantee
+    // degrades them to one texture; TallPageHiResPolicy.floorNeeded skips every other
+    // page). Its shape is unchanged: in motion the safe floor, at rest the hi-res region.
     // ------------------------------------------------------------------
 
     /** One floor request: the page and the NDC placement the frame currently draws it with. */
@@ -226,9 +238,22 @@ abstract class AndroidxWebGpuBaseViewer(
             val page = request.page
             if (synchronized(hiResOverlays) { hiResOverlays.containsKey(page) }) continue
             val image = synchronized(gpuImages) { gpuImages[page] } ?: continue
-            // Only pages the floor draws SOFT (the frame itself exceeds one texture) gain a
-            // re-render; a normal page already sits at full resolution (bit for bit today).
-            if (SingleTileFramePolicy.fitsOneTexture(image.width, image.height, deviceLimit)) continue
+            // CALIDAD TOTAL (orden del usuario 2026-12-09): only a RUTA B FALLBACK page
+            // gains a re-render — a region-route page is stored AS TILES and already draws
+            // at full resolution (its floor would only re-decode pixels the strip shows);
+            // a normal page fits one texture and was always full resolution (bit for bit
+            // today).
+            if (!TallPageHiResPolicy.floorNeeded(
+                    frameExceedsOneTexture = !SingleTileFramePolicy.fitsOneTexture(
+                        image.width,
+                        image.height,
+                        deviceLimit,
+                    ),
+                    storedAsTiles = image.isTiled,
+                )
+            ) {
+                continue
+            }
             val rect = TallPageHiResPolicy.visibleFrameRect(
                 request.scaleX,
                 request.scaleY,
@@ -1021,41 +1046,36 @@ abstract class AndroidxWebGpuBaseViewer(
                 // sobre fork.52: 25/25 bandas «texture ok», colocación correcta, CERO
                 // errores, NEGRO persiste; solo lo full-frame de 1 tesela dibuja) →
                 // P2 (ORDEN COMPLEMENTARIA §1, Prioridad 2 «kill-switch por modo", tras
-                // V8 OK y el cierre de Fallo H): la ruta por regiones NO se planifica
-                // JAMÁS en los modos VERTICALES — allí vivía el negro (B2). Este es el
-                // ÚNICO cable del kill-switch, ahora POR MODO; el código de la ruta
-                // (tilesFor, regionBandCeiling, uploadRegionTile) NO se borra: queda
-                // gateado y como referencia.
-                val regionRouteKilled = RegionDecodePolicy.routeKilled(navigation)
+                // V8 OK y el cierre de Fallo H): la ruta por regiones NO se planificaba
+                // JAMÁS en los modos VERTICALES — allí vivía el negro (B2).
+                //
+                // CALIDAD TOTAL (orden del usuario 2026-12-09 «el nuevo visor experimental
+                // aún dibuja las páginas altas en baja calidad… debería poder dibujar las
+                // páginas en su calidad completa», repro S1 p2 800x49740 cap. 373 en modo
+                // vertical): el kill-switch POR MODO se RETIRA — protegía contra el bug
+                // multi-tesela de androidx.webgpu (bandas creadas «texture ok» que jamás
+                // llegaron al draw call) y ese runtime está RETIRADO (fork.64); con el
+                // backend GLES el multi-tile es un multi-quad trivial. La ruta por
+                // regiones se planifica en TODOS los modos (los verticales incluidos —
+                // gigantes NÍTIDAS desde el primer frame); la garantía de 1 tesela de
+                // RUTA B queda como PISO DE FALLO: si la ruta por regiones aborta, la
+                // escalera full-frame de abajo la aplica (visible, jamás negra).
                 val bandCeiling = DeviceTextureLimitPolicy.regionBandCeiling(deviceLimit)
-                val tiles = if (regionRouteKilled) {
-                    emptyList()
-                } else {
-                    RegionDecodePolicy.tilesFor(
-                        frameWidth = dec.width,
-                        frameHeight = dec.height,
-                        maxTextureDimension = bandCeiling,
-                    )
-                }
-                val byRegions = !regionRouteKilled &&
-                    RegionDecodePolicy.shouldDecodeByRegion(tiles, realDimensions, dec.width, dec.height)
-                // S1 RUTA B (§1.3): la línea de ruta del kill-switch — tiles=1 es la
-                // garantía de la orden; el límite REAL sigue siendo la referencia. La
-                // forma de la ruta viva queda abajo, para el día en que se reabra.
-                // P2 (§1): la línea trae el MODO (mode=) — el volcado debe leerse
-                // coherente por modo (checklist §2 V9).
+                val tiles = RegionDecodePolicy.tilesFor(
+                    frameWidth = dec.width,
+                    frameHeight = dec.height,
+                    maxTextureDimension = bandCeiling,
+                )
+                val byRegions = RegionDecodePolicy.shouldDecodeByRegion(tiles, realDimensions, dec.width, dec.height)
+                // S1 RUTA B (§1.3) + CALIDAD TOTAL: la línea de ruta trae el MODO (mode=)
+                // y tiles=N — el volcado debe leerse coherente por modo (checklist §2 V9):
+                // la ruta es la misma en todos los modos desde el 2026-12-09.
                 S1Diag.record {
                     val mode = RegionDecodePolicy.modeLabel(navigation)
-                    if (regionRouteKilled) {
-                        "p${page.number} mode=$mode route=full-frame (kill-switch RUTA B) tiles=1 " +
-                            "file=${realDimensions?.let { "${it.width}x${it.height}" } ?: "unparsed"} " +
-                            "dec=${dec.width}x${dec.height} deviceLimit=$deviceLimit"
-                    } else {
-                        val route = if (byRegions) "region" else "full-frame"
-                        "p${page.number} mode=$mode decode route=$route tiles=${tiles.size} " +
-                            "file=${realDimensions?.let { "${it.width}x${it.height}" } ?: "unparsed"} " +
-                            "dec=${dec.width}x${dec.height} deviceLimit=$deviceLimit bandCeiling=$bandCeiling"
-                    }
+                    val route = if (byRegions) "region" else "full-frame"
+                    "p${page.number} mode=$mode decode route=$route tiles=${tiles.size} " +
+                        "file=${realDimensions?.let { "${it.width}x${it.height}" } ?: "unparsed"} " +
+                        "dec=${dec.width}x${dec.height} deviceLimit=$deviceLimit bandCeiling=$bandCeiling"
                 }
                 if (byRegions) {
                     if (decodeAndUploadByRegions(page, dec, tiles, deviceLimit)) return
