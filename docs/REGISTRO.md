@@ -2572,3 +2572,30 @@ Nota de operación: la lista REST `/actions/runs` tardó ~40 min en indexar las 
 6. **Falta:** doble verde de la rama (Build APK con Spotless & Unit Tests + Build & Test del PR) → merge con bump 66→67 + marcadores build-state en los 4 docs vivos + fila al día (Regla 1, UN push) → release `v0.21.3-fork.67` → re-ronda «GLES» del usuario sobre la build nueva.
 
 **Estado:** EN RAMA `fix/gles-gigantes-negro-live` (base `5a240fbd1`, fork.66), PR POR ABRIR SIN MERGE; fila de PROBLEMAS actualizada en el MISMO commit (Regla 1); checker Regla 2 SIN ERRORES (verificado local).
+
+
+## 2026-12-09 — MERGE PR #77 — EXPERIMENTAL/GLES (CICLO LIVE): gigantes negras en fork.66 — piso de 1 tesela universal + la capa hi-res sigue el desplazamiento
+
+**Reporte del usuario (2026-12-09): «Páginas negras… cada que muevo la pantalla deba de hacerlo… las grandes quedan en negro» — base fork.66 `5a240fbd1`; diagnóstico, rama y docs de rama documentados en la entrada anterior.**
+
+1. **Merge-commit `eb694db7f`** (padres `5a240fbd1` + `dbfc4a8e2`, commits de la rama `fix/gles-gigantes-negro-live` conservados — 3: fix · contratos · docs de rama) con **bump versionCode 66→67 + marcadores build-state en los 4 documentos vivos + claims versionCode + fila «EXPERIMENTAL/GLES — páginas altas aún en BAJA CALIDAD…» a CICLO LIVE MERGEADO DENTRO del commit** (Regla 1, UN push: `5a240fbd1..eb694db7f`; GitHub marcó PR #77 merged con ese sha, sin incidente). Checker Regla 2 SIN ERRORES (verificación local).
+2. **CI de la rama DOBLE VERDE sobre la punta `dbfc4a8e2`:** «Build APK» run `48175518066` (Spotless & Unit Tests ✓ + Build Release APK ✓ + Verify Build Output ✓) y «Build & Test» del PR run `48175570400` ✓. CERO fix-ups de estilo.
+3. **Doble verde COMPLETO de main sobre `eb694db7f`:** «Build & Test» run `48177950290` + «Build APK» run `48177950455` success.
+4. **Release `v0.21.3-fork.67` publicada y TRIPLE verificada** (sha256 `4c15df17…a58fc`, firma ESTABLE, versionCode 67).
+5. **AUDITORÍA del dex del APK liberado → HUECO CRÍTICO detectado:** la línea «kill-switch RUTA B» NO EXISTÍA en el binario — fork.66 (PR #76) había retirado la consulta a `routeKilled` de `decodeAndUpload` (tiles planificados incondicionalmente), así que la policy CICLO LIVE quedó SIN CABLE: los gigantes seguían guardándose COMO TESELAS (multi-tile: el draw negro) y, con `floorNeeded` saltándose las páginas teseladas, la capa live tampoco los cubría — fork.67 seguía NEGRA para los gigantes. La línea «hi-res live región» SÍ estaba (la capa viva llegó). → **fix-up inmediato.**
+
+**Estado:** CICLO LIVE MERGEADO (PR #77 → fork.67), release TRIPLE verificada, doble verde completo — pero el dex audit destapó el hueco del cable; superado por el PR #78 (entrada siguiente).
+
+## 2026-12-09 — MERGE PR #78 — fix-up del #77: el cable del kill-switch vuelve a decodeAndUpload (la policy CICLO LIVE quedaba sin cable en fork.67)
+
+**Base main `eb694db7f` (fork.67); el hueco detectado contra el dex del APK liberado (entrada anterior, punto 5).**
+
+1. **Rama `fix/gles-killswitch-wire` (1 commit: `dab769dae`)** — el cable del kill-switch restaurado: `regionRouteKilled = RegionDecodePolicy.routeKilled(navigation)` → tiles vacíos y `byRegions` falso cuando la ruta está matada (ningún modo planifica la ruta por regiones para GUARDAR la página — el piso blando de 1 tesela RUTA B la dibuja) + la línea S1DIAG vuelve a leer «route=full-frame (kill-switch RUTA B) tiles=1» en todos los modos, coherente con el checklist de la ronda «GLES». ktlint 0 violaciones.
+2. **CI de la rama DOBLE VERDE sobre `dab769dae`:** «Build APK» run `48181957844` (Spotless & Unit Tests ✓) y «Build & Test» run `48181964602` ✓.
+3. **Merge-commit `859cd0c30`** (padres `eb694db7f` + `dab769dae`) con **bump versionCode 67→68 + marcadores build-state en los 4 docs vivos + claims versionCode + fila con el fix-up DENTRO del commit** (Regla 1, UN push). **Doble verde COMPLETO de main:** «Build & Test» run `48184652585` + «Build APK» run `48184652670` success.
+4. **Release `v0.21.3-fork.68` publicada y TRIPLE verificada:** BUILD-INFO == digest == descarga real — `MihonFix-0.21.3-build-859cd0c-20261208-2313-arm64.apk`, sha256 `82fee241464589e795ca9004e74c57a7b752e30af76d82e559048e96eed32bb0` (35.331.886 B ≈ 33,7 MiB), certSha256 `DE7889F3…296AD0` ESTABLE (instala ENCIMA de fork.66/67 sin desinstalar), versionCode 68 confirmado.
+5. **Verificación del fix contra el BINARIO liberado (dex de `v0.21.3-fork.68` auditado):** las líneas «kill-switch RUTA B» (el cable restaurado) y «hi-res live región» (la capa viva) EXISTEN en el binario, y la rama muerta «decode route=» fue eliminada por R8 — el kill-switch es el único camino vivo del decode. El binario que va a instalar al usuario es el del fix completo.
+6. **Higiene (T-15.4):** las ramas fusionadas `fix/gles-gigantes-negro-live` y `fix/gles-killswitch-wire` BORRADAS tras los merges (el historial vive en main y en los PRs #77/#78).
+7. **Qué queda ABIERTO:** la fila «EXPERIMENTAL/GLES — páginas altas aún en BAJA CALIDAD…» cierra SOLO con la re-ronda «GLES» del usuario sobre **fork.68** (punto 3 del checklist: gigantes VISIBLES siempre + la región de lectura NÍTIDA siguiendo el scroll, ajuste «Páginas altas nítidas» default ON). HQ y STOCK: CERO líneas tocadas (R10).
+
+**Estado:** fix-up MERGEADO (PR #78 → fork.68), release TRIPLE verificada y dex auditado, doble verde completo; fila ABIERTA hasta la re-ronda «GLES» del usuario sobre fork.68 (regla de oro: la CI no cierra filas).
