@@ -5,7 +5,7 @@ import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.viewer.webgpu.PagePresentation
 
 /**
- * Bridges the page state machine (T6) with the androidx.webgpu presentation map: the machine is
+ * Bridges the page state machine (T6) with the EXPERIMENTAL (GLES) presentation map: the machine is
  * the single source of truth for a page's phase, this controller mirrors every transition into
  * the [PagePresentation] overlay the Compose layer renders, and answers retry routing for
  * [AndroidxWebGpuBaseViewer.retryPageLoad].

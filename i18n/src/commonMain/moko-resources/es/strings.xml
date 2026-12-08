@@ -1019,10 +1019,10 @@
     <string name="pref_continuous_minwidth">Ancho mínimo</string>
     <string name="pref_continuous_gap">Separación entre páginas</string>
     <string name="pref_webgpu_viewer_mode">Renderizador del lector</string>
-    <string name="pref_webgpu_viewer_mode_summary">Elige el visor usado para las páginas. Experimental usa androidx.webgpu y vuelve atrás en dispositivos no compatibles.</string>
+    <string name="pref_webgpu_viewer_mode_summary">Elige el visor usado para las páginas. Experimental renderiza con OpenGL ES nativo y vuelve atrás en dispositivos no compatibles.</string>
     <string name="pref_webgpu_viewer_mode_stock">Stock</string>
     <string name="pref_webgpu_viewer_mode_hq">Alta calidad (WebGPU)</string>
-    <string name="pref_webgpu_viewer_mode_experimental">Experimental (androidx.webgpu)</string>
+    <string name="pref_webgpu_viewer_mode_experimental">Experimental (GLES)</string>
     <string name="pref_webgpu_continuous_zoom">Zoom en el lector continuo experimental</string>
     <string name="pref_webgpu_continuous_zoom_summary">Pellizco y doble toque para hacer zoom en webtoon y vertical continuo experimental. Los modos paginados ya tienen zoom.</string>
     <string name="pref_webgpu_tall_page_hi_res">Páginas altas nítidas en reposo (lector experimental)</string>

@@ -4,7 +4,7 @@ import fork.core.reader.LongStripFitPolicy
 
 /**
  * Fallo F, ciclo 2 (orden del usuario 2026-12-02, §1.2): the REAL paged route of
- * [AndroidxWebGpuSurfaceRenderer], extracted whole as pure math so it is JVM-testable.
+ * [GlesSurfaceRenderer], extracted whole as pure math so it is JVM-testable.
  *
  * The first Fallo F fix (T-F, PR #21) placed the pure placement in [LongStripFitPolicy],
  * but the ROUTE the renderer actually walks — fit → the page's REAL tile plan → one
@@ -23,7 +23,7 @@ object PagedPagePlacement {
 
     /**
      * The paged route's quads for one page: the [LongStripFitPolicy] fit mapped through the
-     * page's REAL tile plan (the tiles [AndroidxWebGpuSurfaceRenderer.createFromImage]
+     * page's REAL tile plan (the tiles [GlesSurfaceRenderer.createFromImage]
      * created — pass them in the order [GpuTilePlanPolicy.planTiles] produced).
      *
      * @param tiles the page's real tile rectangles ([GpuTilePlanPolicy.Tile]).

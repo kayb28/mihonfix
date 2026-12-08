@@ -69,7 +69,7 @@ object TallPageHiResPolicy {
     /**
      * The part of the frame the viewport currently shows, from the SAME NDC placement the
      * frame draws with ([fork.core.reader.LongStripFitPolicy.Fit] for the paged viewer, the
-     * placed [AndroidxWebGpuSurfaceRenderer.PageDraw] transform for the continuous one —
+     * placed [GlesSurfaceRenderer.PageDraw] transform for the continuous one —
      * both are NDC half-extents + center). NDC y is up while frames are top-first (the
      * shader flips: uv.y = 0.5 − y·0.5), and the page's own NDC extent maps to
      * [0, frameHeight], so the top edge of the visible window maps from the LARGEST NDC y.

@@ -694,7 +694,7 @@ class ReaderActivity : BaseActivity() {
 
     /**
      * Degrades the render backend one step (EXPERIMENTAL→HQ→STOCK) for the rest of the session,
-     * after the current viewer decided it cannot draw (its androidx.webgpu probe failed, the
+     * after the current viewer decided it cannot draw (its GLES probe failed, the
      * surface bring-up threw, or the circuit breaker counted the failure-threshold of
      * consecutive page failures). Safe from any thread (hops to the main thread); a no-op once
      * the stock viewer is live — STOCK cannot degrade further — e.g. when a stale report races

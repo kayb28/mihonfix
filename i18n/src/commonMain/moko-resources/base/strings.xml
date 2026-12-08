@@ -491,10 +491,10 @@
     <string name="pref_androidx_webgpu_viewer">Use androidx.webgpu viewer (experimental)</string>
     <string name="pref_androidx_webgpu_viewer_summary">Render the reader with the androidx.webgpu backend; the reader falls back to the usual viewer on devices that cannot run it</string>
     <string name="pref_webgpu_viewer_mode">Reader renderer</string>
-    <string name="pref_webgpu_viewer_mode_summary">Choose the viewer used for pages. Experimental uses androidx.webgpu and falls back on unsupported devices.</string>
+    <string name="pref_webgpu_viewer_mode_summary">Choose the viewer used for pages. Experimental renders with native OpenGL ES and falls back on unsupported devices.</string>
     <string name="pref_webgpu_viewer_mode_stock">Stock</string>
     <string name="pref_webgpu_viewer_mode_hq">High quality (WebGPU)</string>
-    <string name="pref_webgpu_viewer_mode_experimental">Experimental (androidx.webgpu)</string>
+    <string name="pref_webgpu_viewer_mode_experimental">Experimental (GLES)</string>
     <string name="pref_webgpu_continuous_zoom">Zoom in the experimental continuous reader</string>
     <string name="pref_webgpu_continuous_zoom_summary">Pinch and double-tap zoom in the experimental webtoon and continuous vertical modes. The paged modes already zoom.</string>
     <string name="pref_webgpu_tall_page_hi_res">Sharp tall pages at rest (experimental reader)</string>

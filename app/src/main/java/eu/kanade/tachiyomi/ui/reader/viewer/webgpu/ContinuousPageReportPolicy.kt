@@ -1,7 +1,7 @@
 package eu.kanade.tachiyomi.ui.reader.viewer.webgpu
 
 /**
- * Pure layout-and-report policy for the androidx.webgpu continuous viewer (device fix R1).
+ * Pure layout-and-report policy for the EXPERIMENTAL continuous viewer (device fix R1).
  *
  * The viewer's strip is a list of page offsets and heights; which page the reader reports as
  * current derives from just three numbers: the scroll position, the viewport height and that
