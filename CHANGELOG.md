@@ -2,7 +2,7 @@
 
 ## [Mihon Fix — A11: visor experimental de DOBLE PÁGINA para el paginado horizontal (era-Tachiyomi que mihon abandonó, vivo en J2K; portado como policies puras)] - 2026-12-08
 
-> Encargo directo del usuario (2026-12-08) con investigación en otros repos: el menú §3 de `docs/INFORME_EXPLORACION_FORKS.md` ya catalogaba el A11 («Doble página + modo automático», J2K `PageLayout.kt:13-14`; SY `ReaderPreferences.kt:276-280`) y esta entrega aterriza la parte de doble página como VISOR EXPERIMENTAL del paginado horizontal STOCK — la semántica J2K (`PagerConfig.kt`/`PagerViewerAdapter.setJoinedItems` @ b83defe42b2, Apache-2.0 como el fork) reexpresada como decisión pura, no un port literal. En rama `feat/visor-doble-pagina-a11`, PR SIN MERGE hasta orden; detalle por commit en el tramo del REGISTRO de la fecha.
+> Encargo directo del usuario (2026-12-08) con investigación en otros repos: el menú §3 de `docs/INFORME_EXPLORACION_FORKS.md` ya catalogaba el A11 («Doble página + modo automático», J2K `PageLayout.kt:13-14`; SY `ReaderPreferences.kt:276-280`) y esta entrega aterriza la parte de doble página como VISOR EXPERIMENTAL del paginado horizontal STOCK — la semántica J2K (`PagerConfig.kt`/`PagerViewerAdapter.setJoinedItems` @ b83defe42b2, Apache-2.0 como el fork) reexpresada como decisión pura, no un port literal. PR #73 (rama `feat/visor-doble-pagina-a11`, CI de la rama doble verde), SIN MERGE hasta orden; detalle por commit en el tramo del REGISTRO de la fecha.
 
 ### Added
 

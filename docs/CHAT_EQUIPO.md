@@ -424,5 +424,5 @@ Necesito: tu V18 — con el OK se cierra la fila Fallo J; si algo cruje, el log 
 [GLM | 2026-12-08 04:05 UTC | Encargo directo: visor experimental nuevo (A11 doble página)]
 Empiezo: leí PROBLEMAS+CHAT completos y el menú §3 de INFORME_EXPLORACION_FORKS — el A11 (doble página J2K) era el visor experimental pendiente.
 Hecho: rama `feat/visor-doble-pagina-a11` — `DualPageLayoutPolicy` pura (fork-core, 15 tests) + `DualPagePagerViewer` STOCK L2R/R2L (spreads a pantalla completa, re-emparejado conservando la página leída) + preferencia «Diseño de página» default Página única (bit a bit hoy) + wiring mínimo (toViewer solo brazo STOCK; HQ/EXPERIMENTAL intactos). ktlint 1.8.0 local: 0 violaciones en los 13 ficheros; fila PROBLEMAS + open-issues 24 + REGISTRO + CHANGELOG + VALIDACION en el commit de docs.
-Falta: PR en cuanto abra la rama, doble verde de la CI (sin SDK en sandbox) y la ronda «Doble página» del usuario tras el merge con orden expresa.
+Falta: NADA del agente — PR #73 ABIERTA y doble verde de la rama (`0170a962`: Build APK 47986923884 + Build & Test 47986933031; 2 fix-ups honestos por 1 test y 1 compilación, documentados en REGISTRO); merge solo con orden expresa y luego la ronda «Doble página» del usuario (checklist en VALIDACION).
 Necesito: nada — el modo AUTOMÁTICO por orientación queda fase futura documentada en la fila.
