@@ -409,3 +409,15 @@ Nota: los puntos 4–7 corresponden a P5–P8; si alguna prioridad no llegara a 
 - [ ] 3. **DECISIÓN del usuario (A/B):** **OPCIÓN A** — implementar «marco/espacio reservado» (feature nueva: la página fallida/pendiente ocupa su sitio, como la tira hacía); **OPCIÓN B (recomendación del agente, por escrito con anclas en la fila D2)** — cerrar como expectativa no implementada exigiendo que la gigante falle VISIBLE (error + Reintento, contrato T6a) en vez de saltarse en silencio.
 - [ ] 4. Con la decisión: si B → el ciclo de código es «salto silencioso → estado visible» (serie roja + fix); si A → orden nueva de feature (la recomendación es B como base y A como mejora posterior si la pide).
 - Notas: ____________
+
+## V18 — FALLO J: «reparar enlaces» con fuentes en 404 NO tumba la app (binaria, EN DISPOSITIVO)
+
+**Build:** `v0.21.3-fork.62` (merge-commit `50bfb2caf` con bump 61→62; fix-up de marcador `a2dcd595b` — la release es la TRIPLE verificada). **Encargo:** ORDEN FALLO J (2026-12-07, Prioridad ALTA — tumba la app). **Diagnóstico [V anclas]:** `RepairLinksViewModel.crossSourceSearch` llamaba `getSearchManga` directo (`RepairLinksViewModel.kt:314-315`) dentro de `async` + `coroutineScope` plano SIN try/catch → el 404 cancelaba los hermanos y alcanzaba la corrutina padre sin handler → crash. **Fix (PR #72):** `SourceSearchIsolationPolicy` (un fallo de UNA fuente = «esa fuente no aporta candidatos», WARN `CrossSourceResolver:` + el ítem pliega SEARCH_ERROR reintentable) + `supervisorScope` en los dos lotes + guard per-ítem. `withTimeoutOrNull` intacto; filtro P6/pacing/RUTA B/doble piso/HQ/STOCK intactos. **Protocolo (repro de 3 pasos de la orden §4, en orden):**
+
+- [ ] 1. **Con auto-update corriendo:** dejar que una actualización de biblioteca esté en marcha (o lanzarla) y, con los 3 títulos en 404 presentes, abrir «Reparar enlaces» → esperar >10 s (el crash original ocurría a los 3–5 s). **OK =** NINGÚN crash; el reparador termina su pasada y reporta los ítems como «Error de búsqueda» (reintentable), con las fuentes caídas visibles como no disponibles.
+- [ ] 2. **Sin auto-update:** reproducir el mismo escenario con la app en reposo (ninguna actualización corriendo) → «Reparar enlaces». **OK =** NINGÚN crash; mismo reporte que en 1.
+- [ ] 3. **Con logs detallados (opcional pero recomendado):** conectar `adb logcat` (o leer el volcado de diagnóstico si lo comparte) y repetir el paso 2 — buscar las líneas `CrossSourceResolver: source <id> (<nombre>) unavailable …` (WARN): cada una es una fuente en 404 que antes mataba la app y hoy se registra y se sigue. **OK =** líneas presentes, app viva, las fuentes sanas siguen entregando candidatos.
+- [ ] 4. Regresión mínima: un «Reparar» individual sobre un ítem con candidato sigue migrando bien; un ítem en SEARCH_ERROR con «Reintentar» se reintenta sin crash; cerrar y reabrir la pantalla del reparador sin estados pegados.
+- Notas: ____________
+
+**NO OK →** ciclo aparte (R9): anotar el log del crash en la fila Fallo J de `docs/PROBLEMAS.md` y abrir el ciclo correctivo con esa evidencia. **OK →** cerrar la fila Fallo J como Cerrado — confirmación del usuario (V18).
