@@ -423,7 +423,7 @@ Nota: los puntos 4–7 corresponden a P5–P8; si alguna prioridad no llegara a 
 **NO OK →** ciclo aparte (R9): anotar el log del crash en la fila Fallo J de `docs/PROBLEMAS.md` y abrir el ciclo correctivo con esa evidencia. **OK →** cerrar la fila Fallo J como Cerrado — confirmación del usuario (V18).
 
 
-## Doble página (A11 — visor experimental del paginado horizontal, PR sin merge)
+## Doble página (A11 — visor experimental del paginado horizontal, MERGEADO en fork.63 / build `v0.21.3-fork.63`)
 
 **Requisito:** backend STOCK (Ajustes de la app → el selector de visor que no sea HQ/EXPERIMENTAL) y un título en modo L2R o R2L. El diseño se elige en los ajustes del lector (abanico → Visor paginado) → «Diseño de página» → **Doble página**.
 
