@@ -131,7 +131,9 @@ class DualPageLayoutPolicyTest {
             val slots = slotsOf(count, wide)
             val seen = slots.flatMap { listOfNotNull(it.first, it.second) }
             assertEquals((0 until count).toList(), seen, "run of $count with wide=$wide")
-            assertEquals(slots.size, seen.size, "no page may appear twice")
+            // A paired slot contributes two entries: "exactly once" is entries == pages,
+            // not entries == slots (the sequence assertion above already pins the order).
+            assertEquals(count, seen.size, "no page may appear twice: run of $count with wide=$wide")
         }
     }
 
