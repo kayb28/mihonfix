@@ -357,6 +357,19 @@ class ReaderActivity : BaseActivity() {
             .onEach { if (!it) finish() }
             .launchIn(lifecycleScope)
 
+        // A11 (traspaso backlog): a live change of the pager page layout swaps the stock
+        // horizontal viewer (single <-> dual) for the rest of the session. The fresh viewer is
+        // chapter-less until the current chapters are re-pushed — the same re-push the
+        // backend degradation path above does, for the same reason (the viewerChapters flow
+        // only re-emits on new instances).
+        readerPreferences.pagerPageLayout.changes()
+            .drop(1)
+            .onEach {
+                updateViewer()
+                viewModel.state.value.viewerChapters?.let(::setChapters)
+            }
+            .launchIn(lifecycleScope)
+
         viewModel.state
             .map { it.initError }
             .distinctUntilChanged()
@@ -659,7 +672,12 @@ class ReaderActivity : BaseActivity() {
         val prevViewer = viewer
         val readingMode = viewModel.getMangaReadingMode()
         settingsViewModel.setViewerReadingMode(ReadingMode.fromPreference(readingMode))
-        val newViewer = ReadingMode.toViewer(readingMode, this, sessionBackend)
+        val pagerDualPage = ReadingModePolicy.dualPagerApplies(
+            dualLayoutSelected = readerPreferences.pagerPageLayout.get() ==
+                ReaderPreferences.PagerPageLayout.DUAL,
+            navigationFlag = readingMode,
+        )
+        val newViewer = ReadingMode.toViewer(readingMode, this, sessionBackend, pagerDualPage)
 
         setOrientation(viewModel.getMangaOrientation())
 

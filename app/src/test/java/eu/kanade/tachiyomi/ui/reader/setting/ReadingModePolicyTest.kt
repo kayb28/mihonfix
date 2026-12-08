@@ -64,4 +64,42 @@ class ReadingModePolicyTest {
             assertTrue(resolved == null || resolved in ReadingModePolicy.VALID_FLAGS)
         }
     }
+
+    // --- dualPagerApplies (A11): only the stock horizontal pagers pair pages ---
+
+    @Test
+    fun `the dual pager applies to the horizontal navigation flags`() {
+        assertTrue(ReadingModePolicy.dualPagerApplies(dualLayoutSelected = true, navigationFlag = 1), "LEFT_TO_RIGHT")
+        assertTrue(ReadingModePolicy.dualPagerApplies(dualLayoutSelected = true, navigationFlag = 2), "RIGHT_TO_LEFT")
+    }
+
+    @Test
+    fun `vertical and webtoon navigations never pair pages`() {
+        listOf(3, 4, 5).forEach { flag ->
+            assertEquals(
+                false,
+                ReadingModePolicy.dualPagerApplies(dualLayoutSelected = true, navigationFlag = flag),
+                "flag $flag must stay single-page",
+            )
+        }
+    }
+
+    @Test
+    fun `single layout and corrupt flags degrade to the single-page viewer`() {
+        assertEquals(false, ReadingModePolicy.dualPagerApplies(dualLayoutSelected = false, navigationFlag = 1))
+        assertEquals(false, ReadingModePolicy.dualPagerApplies(dualLayoutSelected = true, navigationFlag = null))
+        assertEquals(false, ReadingModePolicy.dualPagerApplies(dualLayoutSelected = true, navigationFlag = 0))
+        assertEquals(false, ReadingModePolicy.dualPagerApplies(dualLayoutSelected = true, navigationFlag = 99))
+    }
+
+    @Test
+    fun `fuzz hostile flags never enable the dual pager`() {
+        val rng = Random(0xA11)
+        repeat(10_000) {
+            val value = rng.nextInt()
+            val applies = ReadingModePolicy.dualPagerApplies(dualLayoutSelected = true, navigationFlag = value)
+            assertTrue(value !in listOf(1, 2) || applies, "flags 1/2 must apply")
+            assertTrue(value in listOf(1, 2) || !applies, "any other flag must not apply")
+        }
+    }
 }

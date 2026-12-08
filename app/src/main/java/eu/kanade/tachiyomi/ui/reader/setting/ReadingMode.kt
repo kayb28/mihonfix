@@ -8,6 +8,7 @@ import eu.kanade.tachiyomi.ui.reader.viewer.Viewer
 import eu.kanade.tachiyomi.ui.reader.viewer.pager.L2RPagerViewer
 import eu.kanade.tachiyomi.ui.reader.viewer.pager.R2LPagerViewer
 import eu.kanade.tachiyomi.ui.reader.viewer.pager.VerticalPagerViewer
+import eu.kanade.tachiyomi.ui.reader.viewer.pager.dual.DualPagePagerViewer
 import eu.kanade.tachiyomi.ui.reader.viewer.webgpu.AndroidxWebGpuContinuousViewer
 import eu.kanade.tachiyomi.ui.reader.viewer.webgpu.AndroidxWebGpuViewer
 import eu.kanade.tachiyomi.ui.reader.viewer.webgpu.WebGpuViewer
@@ -87,6 +88,7 @@ enum class ReadingMode(
             preference: Int?,
             activity: ReaderActivity,
             sessionBackendOverride: ReadingModePolicy.Backend? = null,
+            pagerDualPage: Boolean = false,
         ): Viewer {
             // P2 preconditions: resolve and validate user data BEFORE any action. A corrupt or
             // unresolved flag never throws; it degrades to the safest option (stock viewer) and
@@ -138,8 +140,20 @@ enum class ReadingMode(
                     DEFAULT -> L2RPagerViewer(activity)
                 }
                 ReadingModePolicy.Backend.STOCK -> when (navigation) {
-                    LEFT_TO_RIGHT -> L2RPagerViewer(activity)
-                    RIGHT_TO_LEFT -> R2LPagerViewer(activity)
+                    // A11 (traspaso backlog): the experimental dual-page pager replaces the stock
+                    // horizontal pager when the user picked the double layout. Only this arm — the
+                    // backend resolution above is untouched, so HQ/EXPERIMENTAL keep their own
+                    // single-page viewers for the same navigation.
+                    LEFT_TO_RIGHT -> if (pagerDualPage) {
+                        DualPagePagerViewer(activity, isReversed = false)
+                    } else {
+                        L2RPagerViewer(activity)
+                    }
+                    RIGHT_TO_LEFT -> if (pagerDualPage) {
+                        DualPagePagerViewer(activity, isReversed = true)
+                    } else {
+                        R2LPagerViewer(activity)
+                    }
                     VERTICAL -> VerticalPagerViewer(activity)
                     WEBTOON -> WebtoonViewer(activity)
                     CONTINUOUS_VERTICAL -> WebtoonViewer(activity, isContinuous = false)

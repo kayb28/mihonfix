@@ -503,6 +503,10 @@
     <string name="nav_zone_prev">Anterior</string>
     <string name="pref_dual_page_invert_summary">Si la partición de la página ancha no coincide con la dirección de lectura</string>
     <string name="pref_dual_page_invert">Dividir la página partida en la dirección contraria</string>
+    <string name="pref_pager_page_layout">Diseño de página (visor paginado)</string>
+    <string name="pager_page_layout_single">Página única</string>
+    <string name="pager_page_layout_dual">Doble página (experimental)</string>
+    <string name="pref_pager_dual_page_shift">Desplazar el emparejado de la doble página</string>
     <string name="pref_dual_page_split">Partir en dos las páginas anchas</string>
     <string name="pref_show_navigation_mode_summary">Muestra una vista previa de las zonas al abrir el visor</string>
     <string name="pref_show_navigation_mode">Ver superposición con zonas de toque</string>

@@ -36,4 +36,20 @@ object ReadingModePolicy {
         resolveFlag(navigationFlag) == null -> Backend.STOCK
         else -> sessionOverride ?: preference
     }
+
+    /**
+     * Navigation flags of the horizontal pagers — ReadingMode.LEFT_TO_RIGHT (1) and
+     * ReadingMode.RIGHT_TO_LEFT (2) — kept as literals so this file stays free of
+     * viewer/enum imports and JVM-testable as is.
+     */
+    private val HORIZONTAL_PAGER_FLAGS = setOf(1, 2)
+
+    /**
+     * A11 (traspaso backlog): whether the stock horizontal pager runs the dual-page viewer —
+     * the user picked the double layout AND the navigation is a horizontal pager. Vertical
+     * and webtoon navigations never pair pages; a corrupt/unresolved flag degrades to the
+     * single-page viewer instead of throwing.
+     */
+    fun dualPagerApplies(dualLayoutSelected: Boolean, navigationFlag: Int?): Boolean =
+        dualLayoutSelected && resolveFlag(navigationFlag) in HORIZONTAL_PAGER_FLAGS
 }
