@@ -1,6 +1,6 @@
 > ### MihonFix — fork personal de Mihon · **versión final consolidada (17/11/2026)** · repo: `kayb28/mihonfix`
 >
-> Este fork (`kayb28/mihonfix`) extiende [mihonapp/mihon](https://github.com/mihonapp/mihon) (base v0.21.3) con: **reparador de enlaces** robusto (resolvedor secundario, motor web de respaldo vía WebView, pasada en calma anti-ráfaga), **migración asistida con guards** (validación de metadatos 2-de-4, criterio de capítulos, veto por autor — validada 12/12 en dispositivo), **gestión de fuentes** con clasificación propia y biblioteca agrupada por fuente, **selector único de visor** STOCK/HQ/EXPERIMENTAL y extensiones embebidas (MHScans, Emperor Scan). `applicationId` **`app.mihonfix`** — puede convivir instalada junto a la app oficial; sin Firebase ni telemetría. Desde el **17/11/2026** todo el trabajo del fork vive consolidado en `main` (versionCode 67 tras el bump del 2026-12-09 — merge PR #77: **CICLO LIVE** de páginas altas en el EXPERIMENTAL — gigantes siempre VISIBLES (piso de 1 tesela universal) y la región de lectura NÍTIDA a resolución nativa siguiendo el desplazamiento (la capa hi-res viva, default ON), fix del reporte del usuario «las grandes quedan en negro»; el índice cronológico completo de las builds de CI está en [`docs/REGISTRO.md`](docs/REGISTRO.md).
+> Este fork (`kayb28/mihonfix`) extiende [mihonapp/mihon](https://github.com/mihonapp/mihon) (base v0.21.3) con: **reparador de enlaces** robusto (resolvedor secundario, motor web de respaldo vía WebView, pasada en calma anti-ráfaga), **migración asistida con guards** (validación de metadatos 2-de-4, criterio de capítulos, veto por autor — validada 12/12 en dispositivo), **gestión de fuentes** con clasificación propia y biblioteca agrupada por fuente, **selector único de visor** STOCK/HQ/EXPERIMENTAL y extensiones embebidas (MHScans, Emperor Scan). `applicationId` **`app.mihonfix`** — puede convivir instalada junto a la app oficial; sin Firebase ni telemetría. Desde el **17/11/2026** todo el trabajo del fork vive consolidado en `main` (versionCode 68 tras el bump del 2026-12-09 — merge PR #78 (fix-up del #77): **CICLO LIVE** de páginas altas en el EXPERIMENTAL — gigantes siempre VISIBLES (piso de 1 tesela universal) y la región de lectura NÍTIDA a resolución nativa siguiendo el desplazamiento (la capa hi-res viva, default ON), fix del reporte del usuario «las grandes quedan en negro»; el índice cronológico completo de las builds de CI está en [`docs/REGISTRO.md`](docs/REGISTRO.md).
 >
 > | Documento | Contenido |
 > |---|---|
@@ -9,11 +9,11 @@
 > | [`CHANGELOG.md`](CHANGELOG.md) | Cambios por build (secciones «Mihon Fix») |
 > | [`docs/TRASPASO.md`](docs/TRASPASO.md) | Traspaso técnico detallado |
 >
-> **Builds**: artefactos de la CI «Build APK» — `MihonFix-0.21.3-build-<sha>-arm64.apk`, firma estable desde `ef0ece3` (se instalan encima sin desinstalar). La build de la punta de `main` instala encima (versionCode 67 desde el bump del 2026-12-09; antes 66).
+> **Builds**: artefactos de la CI «Build APK» — `MihonFix-0.21.3-build-<sha>-arm64.apk`, firma estable desde `ef0ece3` (se instalan encima sin desinstalar). La build de la punta de `main` instala encima (versionCode 68 desde el bump del 2026-12-09; antes 67).
 >
 > El texto a continuación es el README de upstream, conservado como referencia.
 
-<!-- build-state: versionCode=67 versionName=0.21.3 applicationId=app.mihonfix -->
+<!-- build-state: versionCode=68 versionName=0.21.3 applicationId=app.mihonfix -->
 
 <div align="center">
 
