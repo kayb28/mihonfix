@@ -288,7 +288,7 @@ tabla abajo). Es el estado rojo esperado antes de los commits verdes.
 | W4 distinct hosts do not share the cooldown | 189 | esperaba `true` para otro host con código 500 | W4 |
 | W5 the aggregator summarizes attempts per host | 205 | esperaba informe de 2 hosts — baseline: informe vacío (tracker no-op) | W5 |
 
-<!-- build-state: versionCode=64 versionName=0.21.3 applicationId=app.mihonfix -->
+<!-- build-state: versionCode=65 versionName=0.21.3 applicationId=app.mihonfix -->
 
 <!-- open-issues: 25 -->
 <!-- code(62) (2026-12-07): 22 = 19 anteriores + 3 filas nuevas de los ciclos correctivos de dispositivo (D1 interruptor hi-res sin efecto en tira · D2 paginado salta gigantes sin marco · D3 botón «Compartir diagnóstico S1»), registradas con protocolo y pendientes de la sesión de dispositivo del usuario (V16bis/V17/3-pasos). -->

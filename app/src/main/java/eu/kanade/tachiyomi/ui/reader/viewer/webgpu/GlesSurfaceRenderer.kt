@@ -31,46 +31,6 @@ private const val GL_TEXTURE_MAX_ANISOTROPY_EXT = 0x84FE
 /** The same extension's device maximum query. */
 private const val GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT = 0x84FF
 
-/** GLSL ES 3.00 port of the WebGPU pipeline's vertex stage — same quad, same UV flip. */
-private const val VERTEX_SHADER = """
-#version 300 es
-uniform vec4 uQuad;
-out vec2 vUv;
-const vec2 QUAD[6] = vec2[6](
-    vec2(-1.0, -1.0),
-    vec2(1.0, -1.0),
-    vec2(-1.0, 1.0),
-    vec2(-1.0, 1.0),
-    vec2(1.0, -1.0),
-    vec2(1.0, 1.0),
-);
-void main() {
-    vec2 unit = QUAD[gl_VertexID];
-    gl_Position = vec4(unit * uQuad.xy + uQuad.zw, 0.0, 1.0);
-    // Decoder frames are top-first while NDC is y-up: flip v to keep pages upright.
-    vUv = vec2(unit.x * 0.5 + 0.5, 0.5 - unit.y * 0.5);
-}
-"""
-
-/** GLSL ES 3.00 port of the WebGPU pipeline's fragment stage — same sampling, same color math. */
-private const val FRAGMENT_SHADER = """
-#version 300 es
-precision highp float;
-in vec2 vUv;
-uniform sampler2D uPage;
-uniform vec2 uColorOp;
-out vec4 outColor;
-void main() {
-    vec4 color = texture(uPage, vUv);
-    // Same order the stock ColorMatrix composes them: grayscale first (saturation 0, the
-    // same luminance weights ColorMatrix.setToSaturation uses), then color inversion.
-    float gray = dot(color.rgb, vec3(0.213, 0.715, 0.072));
-    color.rgb = mix(color.rgb, vec3(gray), uColorOp.x);
-    color.rgb = mix(color.rgb, vec3(1.0) - color.rgb, uColorOp.y);
-    outColor = color;
-}
-"""
-
 /**
  * Renders reader pages onto an Android [Surface] with native OpenGL ES 3 — the alternative to
  * WebGPU the user ordered (2026-12-08: «busca una alternativa a webgpu y métela en ese visor,
@@ -720,8 +680,8 @@ class GlesSurfaceRenderer : GpuImageBackend<GlesSurfaceRenderer.PageImage> {
     /** Compiles and links the two-shader pipeline; stores [program] and its uniform locations. */
     private fun buildProgram() {
         releaseProgram()
-        val vertex = compileShader(GLES30.GL_VERTEX_SHADER, VERTEX_SHADER)
-        val fragment = compileShader(GLES30.GL_FRAGMENT_SHADER, FRAGMENT_SHADER)
+        val vertex = compileShader(GLES30.GL_VERTEX_SHADER, GlesShaders.VERTEX_SHADER)
+        val fragment = compileShader(GLES30.GL_FRAGMENT_SHADER, GlesShaders.FRAGMENT_SHADER)
         val linked = GLES30.glCreateProgram()
         if (linked == 0) throw IllegalStateException("GLES: glCreateProgram failed")
         try {
