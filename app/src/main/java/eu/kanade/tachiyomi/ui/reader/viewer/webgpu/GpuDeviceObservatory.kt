@@ -4,14 +4,16 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Fallo H (orden consolidada del usuario 2026-12-05, Prioridad 1 §1.1): the GPU device
- * observatory. Every device the EXPERIMENTAL renderer's lifecycle creates, closes or loses is
- * counted here, and one S1DIAG line goes out per createWebGpu-equivalent moment (acquire), per
- * environment release and per device close or loss. The anchor evidence is the user's B3 test:
- * each start() raised a whole new createWebGpu() and the helper's WebGpu.close() never closed
- * the device (upstream TODO(b/428866400), androidx.webgpu 1.0.0-alpha06 helper/WebGpu.kt:203),
- * so ten consecutive mode changes piled live GPU devices up until the exit/back gestures froze,
- * the app was force-closed and SystemUI restarted — while HQ, which never churned devices,
- * did none of that.
+ * observatory. Every GPU device/context the EXPERIMENTAL renderer's lifecycle creates, closes
+ * or loses is counted here, and one S1DIAG line goes out per createWebGpu-equivalent moment
+ * (acquire), per environment release and per device close or loss. The anchor evidence is
+ * the user's B3 test: each start() raised a whole new createWebGpu() and the helper's
+ * WebGpu.close() never closed the device (upstream TODO(b/428866400), androidx.webgpu
+ * 1.0.0-alpha06 helper/WebGpu.kt:203), so ten consecutive mode changes piled live GPU
+ * devices up until the exit/back gestures froze, the app was force-closed and SystemUI
+ * restarted — while HQ, which never churned devices, did none of that. The GLES backend
+ * (2026-12-08) counts its EGL contexts through the same ledger: a context leak is the same
+ * hazard with the same freeze for a memory-sensitive phone.
  *
  * The lines ride S1DIAG's own gate (the diagnosis preference, re-read live on every record):
  * with it OFF there are zero new lines and normal pages stay bit for bit; the COUNTING always

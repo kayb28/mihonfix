@@ -16,8 +16,9 @@ import java.nio.ByteBuffer
  * into the GPU pipeline.
  *
  * Two implementations exist: [MpregGpuImageBackend] (the ca.mpreg HQ viewer, unchanged) and
- * [AndroidxWebGpuSurfaceRenderer] (the androidx.webgpu migration viewer, which also renders
- * the images it creates onto its own surface).
+ * [GlesSurfaceRenderer] (the EXPERIMENTAL viewer's native GLES backend, which also renders
+ * the images it creates onto its own surface — the successor of the androidx.webgpu
+ * renderer the 2026-12-08 order retired from this path).
  */
 interface GpuImageBackend<T> {
     /** True once the GPU resources behind [image] have been released. */
