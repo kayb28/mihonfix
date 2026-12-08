@@ -137,6 +137,23 @@ class ReaderPreferences(
 
     val dualPageSplitPaged: Preference<Boolean> = preferenceStore.getBoolean("pref_dual_page_split", false)
 
+    /**
+     * A11 (traspaso backlog): the horizontal stock pager's page layout — SINGLE is today's
+     * bit-for-bit viewer, DUAL is the experimental double-page reading (two pages side by
+     * side, the era-Tachiyomi feature J2K keeps). Only the stock backend's L2R/R2L modes
+     * consume it; the HQ/EXPERIMENTAL backends and the vertical/webtoon modes ignore it.
+     */
+    val pagerPageLayout: Preference<PagerPageLayout> = preferenceStore.getEnum(
+        "pref_pager_page_layout",
+        PagerPageLayout.SINGLE,
+    )
+
+    /** A11: leaves the opening page alone so the pairing is off by one (the classic shift toggle). */
+    val pagerDualPageShift: Preference<Boolean> = preferenceStore.getBoolean(
+        "pref_pager_dual_page_shift",
+        false,
+    )
+
     val dualPageInvertPaged: Preference<Boolean> = preferenceStore.getBoolean("pref_dual_page_invert", false)
 
     val dualPageSplitWebtoon: Preference<Boolean> = preferenceStore.getBoolean("pref_dual_page_split_webtoon", false)
@@ -388,6 +405,14 @@ class ReaderPreferences(
         NEVER(MR.strings.dual_page_view_never),
         ALWAYS(MR.strings.dual_page_view_always),
         WIDE(MR.strings.dual_page_view_wide),
+    }
+
+    /**
+     * The [pagerPageLayout] preference, stored as its [name].
+     */
+    enum class PagerPageLayout {
+        SINGLE,
+        DUAL,
     }
 
     companion object {

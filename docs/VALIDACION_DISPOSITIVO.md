@@ -421,3 +421,18 @@ Nota: los puntos 4–7 corresponden a P5–P8; si alguna prioridad no llegara a 
 - Notas: ____________
 
 **NO OK →** ciclo aparte (R9): anotar el log del crash en la fila Fallo J de `docs/PROBLEMAS.md` y abrir el ciclo correctivo con esa evidencia. **OK →** cerrar la fila Fallo J como Cerrado — confirmación del usuario (V18).
+
+
+## Doble página (A11 — visor experimental del paginado horizontal, PR sin merge)
+
+**Requisito:** backend STOCK (Ajustes de la app → el selector de visor que no sea HQ/EXPERIMENTAL) y un título en modo L2R o R2L. El diseño se elige en los ajustes del lector (abanico → Visor paginado) → «Diseño de página» → **Doble página**.
+
+- [ ] 1. **Emparejado básico:** abrir un capítulo de manga con páginas normales → cada pantalla muestra DOS páginas (L2R: la impar a la izquierda; R2L: la impar a la derecha). **OK =** el orden de lectura es el correcto en ambos modos y el número de página inferior sigue a la página líder.
+- [ ] 2. **Página ancha (spread):** un capítulo con una página doble ancha (portada interior) → esa página ocupa la pantalla ENTERA y el emparejado de las siguientes se realinea (no queda ninguna pareja descompensada). El cambio NO mueve la página que estás leyendo.
+- [ ] 3. **Desplazar el emparejado:** con doble página activo, activar «Desplazar el emparejado» en los ajustes → el emparejado cambia en vivo (la primera página pasa sola) SIN cerrar el capítulo ni perder la posición.
+- [ ] 4. **Progreso:** leer hasta una pantalla intermedia, salir del capítulo y volver → reabre en la MISMA pantalla (la página guardada es la líder del par). Saltar con el selector de páginas del menú inferior aterriza en la pantalla que contiene esa página.
+- [ ] 5. **Transiciones:** cruzar al capítulo siguiente/anterior → la transición ocupa su pantalla completa y el emparejado NO cruza capítulos (la última página sola si el capítulo tiene nº impar).
+- [ ] 6. **Regresión:** volver el diseño a «Página única» → el lector queda idéntico a hoy (bit a bit); los otros modos (vertical, webtoon, continuo) y los backends HQ/EXPERIMENTAL no muestran la opción ni cambian nada.
+- Notas: ____________
+
+**NO OK →** ciclo aparte con la pantalla y el paso exactos en la fila «Visor experimental de doble página (A11…)» de `docs/PROBLEMAS.md`. **OK →** la fila se cierra con la confirmación del usuario.
