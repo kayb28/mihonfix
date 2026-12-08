@@ -436,3 +436,18 @@ Nota: los puntos 4–7 corresponden a P5–P8; si alguna prioridad no llegara a 
 - Notas: ____________
 
 **NO OK →** ciclo aparte con la pantalla y el paso exactos en la fila «Visor experimental de doble página (A11…)» de `docs/PROBLEMAS.md`. **OK →** la fila se cierra con la confirmación del usuario.
+
+
+## Ronda «GLES» (EXPERIMENTAL: backend GLES nativo en sustitución de androidx.webgpu — EN RAMA, PR por abrir)
+
+**Requisito:** backend EXPERIMENTAL (Ajustes de la app → Renderizador del lector → **Experimental (GLES)**). Corre sobre la build que incluya el merge de la rama `feat/visor-experimental-gles`. La ronda puede ser la MISMA sesión de dispositivo pendiente (V18 + checklist unificado §2 + V9 + V15 + V16 + «Doble página») — las rondas pendientes del EXPERIMENTAL re-verifican SOBRE ESTE BACKEND NUEVO, que es justo el punto de esta fila.
+
+- [ ] 1. **Los CUATRO modos dibujan:** abrir un capítulo en L2R, R2L, vertical y webtoon del EXPERIMENTAL → páginas nítidas, fondo del color del tema del lector (sin barras negras), sin pantallas negras ni saltos a HQ. **OK =** los cuatro modos leen normal.
+- [ ] 2. **Calidad en fit (el tramo «mayor calidad»):** una página de alta resolución (≥1600 px de ancho) a fit en el modo continuo → al desplazarse NO hay shimmer/aliasing en líneas finas (la era WebGPU era bilineal puro; GLES genera mipmaps trilineales en minificado). A zoom ≥1x la nitidez es la de SIEMPRE (textura nativa completa, sin resampleo).
+- [ ] 3. **Gigantes del cap. 373 («Subiendo de Nivel»):** p2 800×49740 y p3 800×48309 → verticales: VISIBLES con el piso seguro de 1 tesela (RUTA B, jamás negras) y con «Páginas altas nítidas en reposo» ON el overlay hi-res a los ~350 ms de quietud; paginado horizontal: NÍTIDAS como antes (la ruta por regiones del P2). **OK =** conducta idéntica a fork.63; si D2 (el salto silencioso) CAMBIA de conducta con este backend, anotarlo en la fila del PROBLEMAS — el tramo de dibujo multi-tesela es NUEVO.
+- [ ] 4. **Zoom:** paginado (pellizco + doble toque 2,5×) y continuo con la opción «Zoom en el lector continuo experimental» ON → anclado al centroide, pan acotado, colapso a fit. Misma semántica que fork.60.
+- [ ] 5. **Escala de grises / invertidos:** activar ambos ajustes del lector en el EXPERIMENTAL → TODAS las páginas los aplican EN VIVO (mismo orden gris→inversión que el stock).
+- [ ] 6. **Sin fuga al cambiar de modo (la lección del Fallo H):** alternar el modo de lectura (L2R→webtoon→vertical→R2L→…) 10+ veces seguidas y salir/entrar al lector → los gestos de salida responden igual que al principio (GLES reutiliza UN contexto GL por sesión). Con S1DIAG ON, las líneas «H-fuga: start … (source=gles-pool)» deben decir «device reusado» tras el primer arranque.
+- [ ] 7. **HQ y STOCK intactos (regresión R10):** leer un capítulo en HQ y en STOCK (incluida la doble página del A11) → conducta bit a bit con fork.63 (nada de este cambio los toca).
+
+**NO OK en cualquier punto →** ciclo aparte (R9): pantalla + paso exacto + volcado S1DIAG en la fila «EXPERIMENTAL — backend GLES nativo…» de `docs/PROBLEMAS.md`. **OK →** cerrar la fila como Cerrado — confirmación del usuario (ronda «GLES»).
