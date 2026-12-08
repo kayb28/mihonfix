@@ -68,18 +68,17 @@ class AndroidxWebGpuViewer(
     private var panX = 0f
     private var panY = 0f
 
-    // S1 doble piso (DOCUMENTO INSTRUCTIVO 2026-12-06): the rest floor for the paged
-    // EXPERIMENTAL viewer — only VERTICAL reaches it (the guarantee axis gates it; the
-    // horizontal pager has no guarantee and needs no floor: it already draws giants
-    // NÍTIDAS, P2 fork.55). CALIDAD TOTAL (2026-12-09): the region route now plans the
-    // verticals' tall pages too (stored AS TILES, nítidas from the first frame), so the
-    // floor only covers the rare RUTA B fallback pages here as well.
+    // S1 doble piso, CICLO LIVE (reporte de dispositivo del 2026-12-09): the live hi-res
+    // layer for the paged EXPERIMENTAL viewer — every mode reaches it now (the guarantee
+    // is universal since the black-pages report: no mode hands the draw a multi-tile
+    // page). The floor stays the ALWAYS-VISIBLE safe presentation; the layer follows the
+    // pan/zoom — [renderCurrentPage] snapshots the placement the surface draws the
+    // current page with, the base viewer decodes the native-resolution region of the
+    // reading window as the reader pans.
 
-    /** The placement the surface currently draws the current page with, for the rest floor. */
+    /** The placement the surface currently draws the current page with, for the live layer. */
     @Volatile
     private var lastHiResPlacement: HiResFloorRequest? = null
-
-    override fun hiResCurrentZoom(): Float = zoom
 
     override fun collectHiResFloorRequests(): List<HiResFloorRequest> =
         listOfNotNull(lastHiResPlacement?.takeIf { it.page === current })
@@ -180,8 +179,8 @@ class AndroidxWebGpuViewer(
      * never saving lastPageRead and never switching chapters.
      */
     override fun onCurrentChanged() {
-        // S1 doble piso: a page turn is motion — the overlays go, the new page settles
-        // into its own floor.
+        // S1 doble piso, CICLO LIVE: a page turn is motion — the refresh re-arms and the
+        // new page's live layer follows the page change.
         hiResMotionPulse()
         resetZoom()
         // Stock pager behavior (PagerViewer's onPageSelected): a settled page turn hides the
@@ -217,8 +216,8 @@ class AndroidxWebGpuViewer(
         // S1 doble piso: the paged route's hi-res rest overlay rides the SAME transform —
         // null (or a stale wrapper) draws exactly today's frame.
         imageBackend.setPagedOverlay(page?.let { hiResOverlayFor(it) })
-        // S1 doble piso: cache the placement the surface draws with — the rest floor's
-        // visible-region math reads it once the settle window closes.
+        // S1 doble piso, CICLO LIVE: cache the placement the surface draws with — the
+        // live layer's visible-region math reads it on every refresh.
         lastHiResPlacement = if (page != null && image != null) {
             val sw = imageBackend.surfaceWidthPx
             val sh = imageBackend.surfaceHeightPx
@@ -290,7 +289,8 @@ class AndroidxWebGpuViewer(
      */
     private fun onTransform(centroid: Offset, pan: Offset, gestureZoom: Float, container: IntSize) {
         if (current == null) return
-        // S1 doble piso: motion — the overlays go, the settle window re-arms.
+        // S1 doble piso, CICLO LIVE: motion — the refresh re-arms (the overlay stays,
+        // drawing its native pixels).
         hiResMotionPulse()
         val oldZoom = zoom
         val newZoom = ViewerGesturePolicy.clampZoom(zoom * gestureZoom)

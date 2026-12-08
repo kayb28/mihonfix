@@ -1025,8 +1025,8 @@
     <string name="pref_webgpu_viewer_mode_experimental">Experimental (GLES)</string>
     <string name="pref_webgpu_continuous_zoom">Zoom en el lector continuo experimental</string>
     <string name="pref_webgpu_continuous_zoom_summary">Pellizco y doble toque para hacer zoom en webtoon y vertical continuo experimental. Los modos paginados ya tienen zoom.</string>
-    <string name="pref_webgpu_tall_page_hi_res">Páginas altas nítidas en reposo (lector experimental)</string>
-    <string name="pref_webgpu_tall_page_hi_res_summary">Las páginas altas ya se dibujan a resolución completa en los verticales experimentales (teselado nativo por regiones). Esto re-renderiza en reposo solo las raras que cayeron al piso seguro de 1 tesela.</string>
+    <string name="pref_webgpu_tall_page_hi_res">Páginas altas nítidas (lector experimental)</string>
+    <string name="pref_webgpu_tall_page_hi_res_summary">Las páginas altas dibujan la región que estás leyendo a resolución completa, siguiendo el desplazamiento — una capa nativa en vivo sobre el piso seguro siempre visible.</string>
     <string name="about_diagnostic_section">Diagnóstico</string>
     <string name="about_diagnostic_hint">Toca para desplegar/plegar — datos para reportes de fallos</string>
     <string name="about_diagnostic_package">ID de aplicación</string>

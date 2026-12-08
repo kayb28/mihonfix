@@ -5,83 +5,56 @@ import kotlin.math.roundToInt
 /**
  * DOCUMENTO INSTRUCTIVO del usuario 2026-12-06 «Restaurar la calidad total de páginas
  * altas en el EXPERIMENTAL (sin pantalla negra)» — the DOBLE PISO de presentación (§5
- * Paso 3, opción 2, decidido TRAS la verificación §2 del Paso 1): the RUTA B single-tile
- * guarantee stays the ALWAYS-PRESENT safe floor (en movimiento → piso seguro: 1 tesela,
- * visibles, jamás negras — no se elimina, R10/§4), and AT REST the VISIBLE REGION
- * re-renders at FULL resolution (en reposo → re-render de la región visible a resolución
- * completa vía la maquinaria de regiones), SOLO en los modos donde la degradación
- * corresponde (los modos verticales), y si el piso hi-res falla → se queda el piso seguro
- * (degradar AL FALLAR, no por defecto).
- *
- * Paso 1 (verificación §2 sobre main 22b47f082, anclas [V]):
- *  - the «descuido» was REAL (RUTA B fork.53 applied the single-tile degradation
- *    UNIFORMLY — the horizontal pager lost its full-quality giants) and was ALREADY
- *    reverted per mode by P2 (PR #65 → fork.55, merge-commit 494814cb2: routeKilled /
- *    singleTileGuaranteed / fallbackStartSample per mode) — TODAY the degradation lives
- *    ONLY in the vertical modes ([V] código: RegionDecodePolicy + los 4 cables de
- *    AndroidxWebGpuBaseViewer.decodeAndUpload; PR #70 no tocó decode).
- *  - so the instructive's opción 1 («una línea/condición con mode ausente») has NO
- *    remaining premise in main — the open gap vs «calidad total» is the vertical modes'
- *    DEFAULT-soft giants (the RUTA B signed cost: «VISIBILITY, not parity»), and the
- *    instructive's own opción 2 (this policy) closes it without touching the floor.
- *
- * CALIDAD TOTAL (orden del usuario 2026-12-09 «el nuevo visor experimental aún dibuja
- * las páginas altas en baja calidad… debería poder dibujar las páginas en su calidad
- * completa»): the DEFAULT-soft gap itself is now closed upstream of this floor — the
- * region route is planned in EVERY mode on the native GLES backend (fork.64 retired
- * androidx.webgpu, whose multi-tile bug RUTA B was built against), so the vertical
- * giants store AS TILES and draw nítidas from the first frame. This floor stays as the
- * REST re-render for the pages the region route could NOT tile (its abort hands them to
- * the full-frame ladder, where RUTA B's guarantee degrades them to one texture): the
- * doble piso's shape is unchanged — in motion the safe floor, at rest the hi-res region
- * — it just covers the rare fallback pages now ([floorNeeded]).
+ * Paso 3, opción 2): the RUTA B single-tile guarantee stays the ALWAYS-PRESENT safe floor
+ * (jamás negras — no se elimina, R10/§4), and the VISIBLE REGION re-renders at FULL
+ * resolution via the maquinaria de regiones. CICLO LIVE (reporte de dispositivo del
+ * 2026-12-09 sobre fork.66, «las grandes quedan en negro… cada que muevo la pantalla
+ * deba de hacerlo»): the re-render is no longer a REST floor — it is a LIVE layer that
+ * FOLLOWS the scroll: the overlay is KEPT in motion (it stays aligned to its page, so
+ * it keeps drawing valid native pixels while it lasts), and a fresh one decodes whenever
+ * the viewport escapes the region the current overlay covers ([needsRefresh]) — the
+ * sharp region tracks the reader instead of waiting for a 350 ms rest. The floor under
+ * it is what the device PROVES: the single-tile soft giant (fork.55–65 conduct), never
+ * the multi-tile draw that stayed black through TWO backends (Fallo I androidx.webgpu ·
+ * fork.66 GLES, volcado 2026-12-08 18:32: 13/13 y 11/11 bandas «texture ok», colocación
+ * correcta aspect=0.016 pageHeight=76250, NEGRO persistente mientras p1/p4/p5 de 1 tesela
+ * sí dibujaban en la MISMA sesión).
  *
  * Pure decisions, JVM-testable (same pattern as SingleTileFramePolicy /
- * ContinuousZoomPolicy). The wiring — the viewers' rest detection and the hi-res overlay
+ * ContinuousZoomPolicy). The wiring — the viewers' motion pulses and the hi-res overlay
  * tile — is the only caller; on any failure the floor stays and the page NEVER goes
  * multi-tile, never black.
  */
 object TallPageHiResPolicy {
 
     /**
-     * The settle window before the pager/strip counts as «en reposo»: motion pulses reset
-     * it, stillness past it applies the hi-res floor. [I] scope decision (instructive §5
-     * does not fix a number): 350 ms — well under half a second, imperceptible as
-     * latency, far above the frame pace.
+     * The settle window the LIVE layer's exact catch waits for: motion pulses reset it, and
+     * past it the resting viewport gets one final refresh ([regionForLive] re-cuts around
+     * the resting position — the scroll-time refreshes run with margins, this one lands
+     * the reading spot exactly). [I] scope decision (instructive §5 does not fix a number):
+     * 350 ms — imperceptible as latency, far above the frame pace.
      */
     const val REST_SETTLE_MS = 350L
 
     /**
-     * Whether the hi-res rest floor is ON for this viewer: the user's opt-in flag AND the
-     * degradation's own mode axis — the single-tile guarantee modes (the verticals) only.
-     * The horizontal pager already draws tall pages at full quality (P2 fork.55): it needs
-     * NO floor, and the instructive's flag rule (§5 Paso 3.3 — «flag default OFF si el
-     * cambio toca modos que hoy funcionan», precedente PR #70) keeps the OFF state exactly
-     * today's fitted presentation, restorable without a new build.
+     * Whether the live hi-res layer is ON for this viewer: the user's opt-in flag AND the
+     * single-tile guarantee ([RegionDecodePolicy.singleTileGuaranteed] — universal since the
+     * 2026-12-09 black-pages report: the multi-tile draw is unproven on the device in EVERY
+     * mode, so every mode's giants ride the soft floor plus this layer).
      */
     fun enabled(flagOn: Boolean, singleTileGuarantee: Boolean): Boolean =
         flagOn && singleTileGuarantee
 
     /**
      * CALIDAD TOTAL (orden del usuario 2026-12-09): whether a stored page still needs the
-     * hi-res rest floor at all — only a RUTA B FALLBACK page does (single texture, frame
-     * over the one-texture limit → soft). A page the region route stored AS TILES already
-     * draws at full resolution in every frame (nítida in motion and at rest), so its
-     * floor would only re-decode pixels the strip already shows; a page that fits one
-     * texture was always full resolution (bit for bit today). The wiring's skip guard is
-     * the only caller.
+     * hi-res layer at all — only a RUTA B floor page does (single texture, frame over the
+     * one-texture limit → soft). A page the region route stored AS TILES already draws at
+     * full resolution in every frame (nítida in motion and at rest), so its layer would only
+     * re-decode pixels the strip already shows; a page that fits one texture was always full
+     * resolution (bit for bit today). The wiring's skip guard is the only caller.
      */
     fun floorNeeded(frameExceedsOneTexture: Boolean, storedAsTiles: Boolean): Boolean =
         frameExceedsOneTexture && !storedAsTiles
-
-    /**
-     * Whether the viewer counts as «en reposo»: the last motion pulse is at least
-     * [REST_SETTLE_MS] old AND the page sits at fit (zoom <= 1 — [I] scope decision: a
-     * zoomed state keeps the floor-only presentation of today; the zoomed texture sampling
-     * is unchanged by this phase).
-     */
-    fun settled(msSinceLastMotion: Long, zoom: Float): Boolean =
-        msSinceLastMotion >= REST_SETTLE_MS && zoom <= 1f
 
     /** The visible portion of a frame, in frame pixels (top-down). */
     data class VisibleRect(val left: Int, val top: Int, val right: Int, val bottom: Int) {
@@ -129,8 +102,8 @@ object TallPageHiResPolicy {
      * texture at the HQ-effective band ceiling ([DeviceTextureLimitPolicy.regionBandCeiling]
      * — ENMIENDA v1: bands planned above it were created «texture ok» but never rendered on
      * the user's device, while the HQ draws these same pages at its 4096 default). The shape
-     * is the floor's own guarantee: EXACTLY one texture — the only draw path proven on this
-     * device (RUTA B §1.2) — so the floor overlay can never become the multi-tile draw that
+     * is the layer's own guarantee: EXACTLY one texture — the only draw path proven on this
+     * device (RUTA B §1.2) — so the overlay can never become the multi-tile draw that
      * never drew, never a black page. The cut keeps the region's TOP (the reading position);
      * whatever the cut leaves stays on the safe floor. Degenerate → null.
      */
@@ -155,4 +128,93 @@ object TallPageHiResPolicy {
         if (!SingleTileFramePolicy.fitsOneTexture(width, height, deviceLimit)) return null
         return region
     }
+
+    /**
+     * CICLO LIVE: the region [needsRefresh] demands covered — the visible rect cut to the
+     * layer's own single-tile ceiling, keeping its TOP-LEFT (the reading position). The cut
+     * only bites when the visible rect itself is wider/taller than one texture (a heavily
+     * minified giant): there the layer covers the reading edge nítida and the rest stays on
+     * the floor, and the coverage check stays satisfiable — a target larger than the ceiling
+     * could never be covered and the refresh would spin. Pure; [regionForLive] and
+     * [needsRefresh] both read it, so they can never disagree about what "covered" means.
+     */
+    fun coverageTarget(visible: VisibleRect, deviceLimit: Int): VisibleRect {
+        val limit = DeviceTextureLimitPolicy.regionBandCeiling(deviceLimit)
+        val left = visible.left.coerceAtLeast(0)
+        val top = visible.top.coerceAtLeast(0)
+        val right = visible.right.coerceAtMost(left + limit).coerceAtLeast(left + 1)
+        val bottom = visible.bottom.coerceAtMost(top + limit).coerceAtLeast(top + 1)
+        return VisibleRect(left, top, right, bottom)
+    }
+
+    /**
+     * CICLO LIVE (reporte de dispositivo del 2026-12-09): whether the live layer must
+     * re-decode — [covered] is the region the page's CURRENT overlay carries (null: nothing
+     * yet). The viewport escaped the covered region when any of the coverage target's edges
+     * sits outside it by more than the tolerance — a couple of pixels, so rounding never
+     * ping-pongs a refresh loop. The covered region's margins ([regionForLive]) mean an
+     * ordinary scroll stays «covered» for a couple of screens: the refresh only fires when
+     * the reader genuinely reaches for uncovered pixels.
+     */
+    fun needsRefresh(
+        covered: GpuTilePlanPolicy.Tile?,
+        visible: VisibleRect,
+        deviceLimit: Int,
+    ): Boolean {
+        val target = coverageTarget(visible, deviceLimit)
+        if (covered == null) return true
+        val tolerance = COVERAGE_TOLERANCE_PX
+        if (target.left < covered.sourceX - tolerance) return true
+        if (target.right > covered.sourceX + covered.width + tolerance) return true
+        if (target.top < covered.sourceY - tolerance) return true
+        if (target.bottom > covered.sourceY + covered.height + tolerance) return true
+        return false
+    }
+
+    /**
+     * CICLO LIVE: the region a refresh decodes — the [coverageTarget] of the visible rect
+     * expanded with a read-ahead margin ([LIVE_MARGIN_VIEWPORTS] viewports above and below,
+     * clamped to the frame), so one decode covers several screens of ordinary scroll instead
+     * of one viewport per refresh. The ceiling cut is [regionFor]'s own (ONE texture at the
+     * HQ-effective band ceiling, the shape proven on this device), applied after the margin:
+     * the cut bites FIRST on the trailing (top) margin, keeping the target and the forward
+     * margin — reading order. Degenerate → null.
+     */
+    fun regionForLive(
+        visible: VisibleRect,
+        frameWidth: Int,
+        frameHeight: Int,
+        deviceLimit: Int,
+    ): GpuTilePlanPolicy.Tile? {
+        if (frameWidth <= 0 || frameHeight <= 0) return null
+        val target = coverageTarget(visible, deviceLimit)
+        val limit = DeviceTextureLimitPolicy.regionBandCeiling(deviceLimit)
+        val margin = (target.height.toFloat() * LIVE_MARGIN_VIEWPORTS).roundToInt()
+        val topMargin = margin.coerceAtMost(target.top)
+        val bottomMargin = margin.coerceAtMost(frameHeight - target.bottom)
+        // The ceiling bites first on the TRAILING margin — the target and the forward
+        // margin survive the cut in reading order.
+        val over = (target.height + topMargin + bottomMargin - limit).coerceAtLeast(0)
+        val trailingCut = over.coerceAtMost(topMargin)
+        val leadCut = over - trailingCut
+        val top = target.top - topMargin + trailingCut
+        val bottom = target.bottom + bottomMargin - leadCut
+        return regionFor(
+            VisibleRect(target.left, top, target.right, bottom),
+            frameWidth,
+            frameHeight,
+            deviceLimit,
+        )
+    }
+
+    /** [I] The coverage escape tolerance in source pixels — rounding slack, nothing visual. */
+    private const val COVERAGE_TOLERANCE_PX = 2
+
+    /**
+     * [I] The live layer's read-ahead margin, in viewports of the target's own height (each
+     * side): one screen of scroll in either direction stays covered by a single decode. The
+     * value trades decode churn against sharp-content reach: 1.0 keeps a refresh to roughly
+     * every two viewports of forward reading.
+     */
+    private const val LIVE_MARGIN_VIEWPORTS = 1.0f
 }

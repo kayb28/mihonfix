@@ -35,7 +35,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
@@ -144,25 +146,21 @@ abstract class AndroidxWebGpuBaseViewer(
     internal val singleTileGuarantee = RegionDecodePolicy.singleTileGuaranteed(navigation)
 
     // ------------------------------------------------------------------
-    // S1 doble piso (DOCUMENTO INSTRUCTIVO del usuario 2026-12-06 «Restaurar la calidad
-    // total de páginas altas en el EXPERIMENTAL (sin pantalla negra)»): the hi-res REST
-    // floor. The RUTA B single-tile texture stays the ALWAYS-PRESENT safe floor; at rest
-    // the visible region re-renders at FULL resolution through the region machinery
-    // ([GlesSurfaceRenderer.uploadRegionTile] — the same per-band trust the
-    // region route applies), SOLO en los modos verticales ([singleTileGuarantee]) y con
-    // la flag ON (BasePreferences, default OFF — §5 Paso 3.3, precedente PR #70). Any
-    // failure → the floor stays (degradar al fallar, no por defecto). The overlay tile is
-    // a LOOSE tile (never a page image — the floor textures stay untouched underneath):
-    // released via releaseRegionTiles on motion, eviction, re-store, surface teardown and
-    // destroy (the pool keeps the device alive across mode changes — Fallo H fix — so a
-    // missed release would leak real GPU memory).
-    //
-    // CALIDAD TOTAL (orden del usuario 2026-12-09): the region route now plans the tall
-    // pages of EVERY mode, so the vertical giants store AS TILES and draw nítidas from
-    // the first frame — this rest floor only covers the rare RUTA B FALLBACK pages (the
-    // region route's abort hands them to the full-frame ladder, where the guarantee
-    // degrades them to one texture; TallPageHiResPolicy.floorNeeded skips every other
-    // page). Its shape is unchanged: in motion the safe floor, at rest the hi-res region.
+    // S1 doble piso, CICLO LIVE (reporte de dispositivo del 2026-12-09 sobre fork.66:
+    // «Páginas negras… cada que muevo la pantalla deba de hacerlo… las grandes quedan
+    // en negro»): the hi-res layer is LIVE — it follows the scroll instead of waiting for
+    // a rest. The RUTA B single-tile texture stays the ALWAYS-PRESENT safe floor
+    // (visible, jamás negra — the fork.66 giants never reached the screen because the
+    // multi-tile draw stayed black on this device); the overlay is KEPT in motion (it
+    // stays aligned to its page, so it keeps drawing valid native pixels while it lasts)
+    // and a fresh one decodes whenever the viewport escapes the region the current
+    // overlay covers ([TallPageHiResPolicy.needsRefresh] — the margins make an ordinary
+    // scroll stay covered for a couple of screens). Any failure → the floor stays
+    // (degradar al fallar, no por defecto). The overlay is a LOOSE tile (never a page
+    // image — the floor textures stay untouched underneath): released via
+    // releaseRegionTiles on eviction, re-store, surface teardown and destroy (the pool
+    // keeps the device alive across mode changes — Fallo H fix — so a missed release
+    // would leak real GPU memory).
     // ------------------------------------------------------------------
 
     /** One floor request: the page and the NDC placement the frame currently draws it with. */
@@ -178,26 +176,37 @@ abstract class AndroidxWebGpuBaseViewer(
     private class HiResFloorOverlay(
         val tile: GlesSurfaceRenderer.PageTile,
         val wrapper: GlesSurfaceRenderer.PageImage,
+        /** CICLO LIVE: the source region this overlay covers — the refresh's coverage
+         * check ([TallPageHiResPolicy.needsRefresh]) reads it to decide whether the
+         * reader has escaped it. */
+        val covered: GpuTilePlanPolicy.Tile,
     )
 
-    /** Last motion instant (SystemClock.elapsedRealtime); written on the UI thread only. */
-    @Volatile
-    private var hiResLastMotion = 0L
-
-    /** Live rest overlays per page; guarded by itself. */
+    /** Live overlays per page; guarded by itself. */
     private val hiResOverlays = HashMap<ReaderPage, HiResFloorOverlay>()
 
-    /** The pending settle→apply job; cancelled by every motion pulse. */
-    private var hiResApplyJob: Job? = null
+    /** The settle→exact-refresh job; cancelled by every motion pulse. */
+    private var hiResSettleJob: Job? = null
 
-    /** The user's opt-in (BasePreferences, default OFF — §5 Paso 3.3, precedente PR #70). */
+    /** CICLO LIVE: whether a refresh pass is wanted — set by every pulse, drained by the
+     * refresh job's loop. A pulse while a decode is in flight does NOT cancel it: the
+     * decode lands covering its margins and the loop re-checks the flag, refreshing
+     * again only if the reader truly escaped the covered region. */
+    @Volatile
+    private var hiResRefreshPending = false
+
+    /** CICLO LIVE: the one refresh job — a loop draining [hiResRefreshPending]. */
+    private var hiResRefreshJob: Job? = null
+
+    /** CICLO LIVE: one refresh pass at a time (the loop's own body is the only caller). */
+    private val hiResRefreshMutex = Mutex()
+
+    /** The user's opt-in (BasePreferences, default ON since CICLO LIVE — the layer is the
+     * deliverer of the giants' native resolution; OFF restores the pure soft floor). */
     private fun hiResFlagOn(): Boolean =
         activity.appGraph.basePreferences.androidxWebGpuTallPageHiRes.get()
 
-    /** The viewer's current zoom (1 fits): a zoomed state keeps the floor-only presentation. */
-    protected open fun hiResCurrentZoom(): Float = 1f
-
-    /** The placements to floor at rest (a snapshot the viewer captured while drawing). */
+    /** The placements to layer over (a snapshot the viewer captured while drawing). */
     protected open fun collectHiResFloorRequests(): List<HiResFloorRequest> = emptyList()
 
     /** Runs when the floor set may have changed: the viewers redraw the surface from it. */
@@ -208,81 +217,115 @@ abstract class AndroidxWebGpuBaseViewer(
         synchronized(hiResOverlays) { hiResOverlays[page]?.wrapper?.takeIf { !it.destroyed } }
 
     /**
-     * A motion pulse: EVERY scroll tick, gesture event and page change calls it. Drops the
-     * overlays right away (en movimiento → piso seguro) and re-arms the settle window.
+     * CICLO LIVE: a motion pulse — EVERY scroll tick, gesture event and page change calls
+     * it. The overlays are KEPT (they stay aligned to their pages and keep drawing native
+     * pixels); a refresh pass is scheduled (the coverage check makes it a no-op while the
+     * reader sits inside the covered region), and the settle window re-arms for the exact
+     * rest catch.
      */
     protected fun hiResMotionPulse() {
-        hiResLastMotion = SystemClock.elapsedRealtime()
-        hiResApplyJob?.cancel()
-        hiResApplyJob = uploadScope.launch {
-            releaseHiResOverlays(null)
+        hiResRefreshPending = true
+        startHiResRefreshIfNeeded()
+        hiResSettleJob?.cancel()
+        hiResSettleJob = uploadScope.launch {
             delay(TallPageHiResPolicy.REST_SETTLE_MS)
-            applyHiResFloors()
+            hiResRefreshPending = true
+            startHiResRefreshIfNeeded()
         }
     }
 
-    /** Applies the hi-res floors for the visible pages once the viewer settled. */
-    private suspend fun applyHiResFloors() {
+    /** CICLO LIVE: launches the refresh loop unless one is already draining. */
+    private fun startHiResRefreshIfNeeded() {
         if (destroyed) return
-        if (!TallPageHiResPolicy.enabled(hiResFlagOn(), singleTileGuarantee)) return
-        if (!TallPageHiResPolicy.settled(
-                SystemClock.elapsedRealtime() - hiResLastMotion,
-                hiResCurrentZoom(),
-            )
-        ) {
-            return
-        }
-        val deviceLimit = imageBackend.maxTextureDimension()
-        for (request in collectHiResFloorRequests()) {
-            if (destroyed) return
-            val page = request.page
-            if (synchronized(hiResOverlays) { hiResOverlays.containsKey(page) }) continue
-            val image = synchronized(gpuImages) { gpuImages[page] } ?: continue
-            // CALIDAD TOTAL (orden del usuario 2026-12-09): only a RUTA B FALLBACK page
-            // gains a re-render — a region-route page is stored AS TILES and already draws
-            // at full resolution (its floor would only re-decode pixels the strip shows);
-            // a normal page fits one texture and was always full resolution (bit for bit
-            // today).
-            if (!TallPageHiResPolicy.floorNeeded(
-                    frameExceedsOneTexture = !SingleTileFramePolicy.fitsOneTexture(
-                        image.width,
-                        image.height,
-                        deviceLimit,
-                    ),
-                    storedAsTiles = image.isTiled,
-                )
-            ) {
-                continue
+        if (hiResRefreshJob?.isActive == true) return
+        hiResRefreshJob = uploadScope.launch {
+            while (hiResRefreshPending && !destroyed) {
+                hiResRefreshPending = false
+                refreshHiResFloorsOnce()
             }
-            val rect = TallPageHiResPolicy.visibleFrameRect(
-                request.scaleX,
-                request.scaleY,
-                request.offsetX,
-                request.offsetY,
-                image.width,
-                image.height,
-            ) ?: continue
-            val region = TallPageHiResPolicy.regionFor(rect, image.width, image.height, deviceLimit) ?: continue
-            try {
-                val overlay = decodeHiResRegion(page, region, image.width, image.height)
-                synchronized(hiResOverlays) { hiResOverlays[page] = overlay }
-                onHiResFloorsChanged()
-                S1Diag.record {
-                    "p${page.number} mode=${RegionDecodePolicy.modeLabel(navigation)} hi-res " +
-                        "región ${region.width}x${region.height}@${region.sourceX},${region.sourceY} -> " +
-                        "textura ok (doble piso)"
+        }
+    }
+
+    /**
+     * CICLO LIVE: one refresh pass — for each placed page the layer must cover, decode
+     * the live region ([TallPageHiResPolicy.regionForLive]: the visible window plus
+     * read-ahead margins, ONE texture) when the reader escaped the current overlay's
+     * coverage, and swap the overlay ATOMICALLY (the swap is a single map put; the old
+     * overlay keeps drawing until its texture is released after the new one is live —
+     * never a coverage gap, never black).
+     */
+    private suspend fun refreshHiResFloorsOnce() {
+        hiResRefreshMutex.withLock {
+            if (destroyed) return@withLock
+            if (!TallPageHiResPolicy.enabled(hiResFlagOn(), singleTileGuarantee)) return@withLock
+            val deviceLimit = imageBackend.maxTextureDimension()
+            for (request in collectHiResFloorRequests()) {
+                if (destroyed) return@withLock
+                val page = request.page
+                val image = synchronized(gpuImages) { gpuImages[page] } ?: continue
+                // CALIDAD TOTAL (orden del usuario 2026-12-09): only a RUTA B FALLBACK page
+                // gains a re-render — a region-route page is stored AS TILES and already
+                // draws at full resolution (its floor would only re-decode pixels the
+                // strip shows); a normal page fits one texture and was always full
+                // resolution (bit for bit today).
+                if (!TallPageHiResPolicy.floorNeeded(
+                        frameExceedsOneTexture = !SingleTileFramePolicy.fitsOneTexture(
+                            image.width,
+                            image.height,
+                            deviceLimit,
+                        ),
+                        storedAsTiles = image.isTiled,
+                    )
+                ) {
+                    continue
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                // Degradar AL FALLAR, no por defecto: the safe floor stays, jamás negro.
-                S1Diag.record {
-                    "p${page.number} mode=${RegionDecodePolicy.modeLabel(navigation)} hi-res " +
-                        "región ${region.width}x${region.height}@${region.sourceX},${region.sourceY} -> " +
-                        "falló (${e.message}) — el piso se queda (doble piso)"
-                }
-                logcat(LogPriority.WARN, e) {
-                    "page ${page.number}: hi-res rest floor failed; the safe floor stays"
+                val visible = TallPageHiResPolicy.visibleFrameRect(
+                    request.scaleX,
+                    request.scaleY,
+                    request.offsetX,
+                    request.offsetY,
+                    image.width,
+                    image.height,
+                ) ?: continue
+                val covered = synchronized(hiResOverlays) { hiResOverlays[page]?.covered }
+                if (!TallPageHiResPolicy.needsRefresh(covered, visible, deviceLimit)) continue
+                val region = TallPageHiResPolicy.regionForLive(
+                    visible,
+                    image.width,
+                    image.height,
+                    deviceLimit,
+                ) ?: continue
+                try {
+                    val overlay = decodeHiResRegion(page, region, image.width, image.height)
+                    val replaced = synchronized(hiResOverlays) { hiResOverlays.put(page, overlay) }
+                    // The swapped-out overlay keeps drawing until this release completes —
+                    // the swap above was atomic, and the wrapper below dies BEFORE its
+                    // texture, so no frame ever samples a closed texture.
+                    replaced?.let { old ->
+                        withContext(NonCancellable) {
+                            old.wrapper.destroyed = true
+                            runCatching { imageBackend.releaseRegionTiles(listOf(old.tile)) }
+                        }
+                    }
+                    onHiResFloorsChanged()
+                    S1Diag.record {
+                        "p${page.number} mode=${RegionDecodePolicy.modeLabel(navigation)} hi-res live " +
+                            "región ${region.width}x${region.height}@${region.sourceX},${region.sourceY} -> " +
+                            "textura ok (visible ${visible.width}x${visible.height} nítida)"
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    // Degradar AL FALLAR, no por defecto: the current overlay (if any)
+                    // stays — its covered region keeps drawing native pixels, jamás negro.
+                    S1Diag.record {
+                        "p${page.number} mode=${RegionDecodePolicy.modeLabel(navigation)} hi-res live " +
+                            "región ${region.width}x${region.height}@${region.sourceX},${region.sourceY} -> " +
+                            "falló (${e.message}) — la capa actual se queda (live)"
+                    }
+                    logcat(LogPriority.WARN, e) {
+                        "page ${page.number}: hi-res live layer refresh failed; the floor stays"
+                    }
                 }
             }
         }
@@ -300,7 +343,7 @@ abstract class AndroidxWebGpuBaseViewer(
         frameWidth: Int,
         frameHeight: Int,
     ): HiResFloorOverlay {
-        val stream = page.stream?.invoke() ?: error("hi-res floor has no stream to decode")
+        val stream = page.stream?.invoke() ?: error("hi-res layer has no stream to decode")
         stream.use { input ->
             val dec = ImageDecoder.open(input)
             try {
@@ -332,6 +375,7 @@ abstract class AndroidxWebGpuBaseViewer(
                     // view): its tiles land over their source rect inside the page's quad —
                     // the exact geometry the region route built for its bands.
                     wrapper = GlesSurfaceRenderer.PageImage(listOf(tile), frameWidth, frameHeight),
+                    covered = region,
                 )
             } finally {
                 dec.close()

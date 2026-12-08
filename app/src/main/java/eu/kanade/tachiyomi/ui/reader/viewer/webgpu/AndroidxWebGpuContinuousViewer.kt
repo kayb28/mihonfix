@@ -135,16 +135,16 @@ class AndroidxWebGpuContinuousViewer(
      *  until the user opts in). */
     private var zoomGestures by mutableStateOf(false)
 
-    // S1 doble piso (DOCUMENTO INSTRUCTIVO 2026-12-06): the rest floor for the continuous
-    // EXPERIMENTAL strip (WEBTOON / CONTINUOUS_VERTICAL — both carry the single-tile
-    // guarantee): the floor stays the safe presentation, the visible region re-renders
-    // at full resolution once the strip settles.
+    // S1 doble piso, CICLO LIVE (reporte de dispositivo del 2026-12-09): the live hi-res
+    // layer for the continuous EXPERIMENTAL strip (WEBTOON / CONTINUOUS_VERTICAL — both
+    // carry the single-tile guarantee): the floor stays the ALWAYS-VISIBLE safe
+    // presentation, and the layer follows the scroll — [drawVisible] snapshots every
+    // visible page's placement here, the base viewer decodes the native-resolution
+    // region each overlay must cover as the reader moves.
 
-    /** The placements [drawVisible] last composed, for the rest floor's region math. */
+    /** The placements [drawVisible] last composed, for the live layer's region math. */
     @Volatile
     private var lastHiResRequests: List<HiResFloorRequest> = emptyList()
-
-    override fun hiResCurrentZoom(): Float = zoom
 
     override fun collectHiResFloorRequests(): List<HiResFloorRequest> = lastHiResRequests
 
@@ -166,7 +166,8 @@ class AndroidxWebGpuContinuousViewer(
         val consumed = target - scrollPos
         if (consumed != 0f) {
             scrollPos = target
-            // S1 doble piso: motion — the overlays go, the settle window re-arms.
+            // S1 doble piso, CICLO LIVE: motion — the refresh re-arms (the overlay
+            // stays, drawing its native pixels).
             hiResMotionPulse()
         }
         // The consumed amount goes back in the scrollable's own units, so the fling and the
@@ -525,6 +526,9 @@ class AndroidxWebGpuContinuousViewer(
         viewerScope.launch {
             relayout()
             drawVisible()
+            // S1 doble piso, CICLO LIVE: a freshly stored page is a refresh trigger too —
+            // a giant's live layer must apply at chapter open, before the first scroll.
+            hiResMotionPulse()
         }
     }
 
@@ -655,7 +659,8 @@ class AndroidxWebGpuContinuousViewer(
     /** Toggles fit ↔ 2,5× about the tapped point — the paged viewer's own semantics (capa T4). */
     private fun onDoubleTap(offset: Offset, container: IntSize) {
         if (layoutPages.isEmpty()) return
-        // S1 doble piso: motion — the overlays go, the settle window re-arms.
+        // S1 doble piso, CICLO LIVE: motion — the refresh re-arms (the overlay stays,
+        // drawing its native pixels).
         hiResMotionPulse()
         val next = ContinuousZoomPolicy.applyDoubleTap(
             zoom = zoom,
@@ -946,7 +951,7 @@ class AndroidxWebGpuContinuousViewer(
             val offsetY = (viewport / 2f - (pageTop + pageHeight / 2f - scroll) * zoom) /
                 viewport * 2f
             draws.add(GlesSurfaceRenderer.PageDraw(image, scaleX, scaleY, 2f * panX / width, offsetY))
-            // S1 doble piso: snapshot the placement for the rest floor's visible-region math.
+            // S1 doble piso, CICLO LIVE: snapshot the placement for the live layer's math.
             requests.add(HiResFloorRequest(layoutPages[index], scaleX, scaleY, 2f * panX / width, offsetY))
             // S1 doble piso: the floor's overlay draws AFTER its page (painter's order) with
             // the SAME transform — it lands exactly over its source rectangle; the safe floor

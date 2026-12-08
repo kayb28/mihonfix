@@ -95,23 +95,23 @@ class BasePreferences(
 
     /**
      * S1 doble piso (DOCUMENTO INSTRUCTIVO del usuario 2026-12-06 «Restaurar la calidad
-     * total de páginas altas en el EXPERIMENTAL (sin pantalla negra)»): the hi-res REST
-     * floor for the EXPERIMENTAL's tall pages — at rest the visible region re-renders at
-     * full resolution over the RUTA B single-tile floor (en movimiento → piso seguro, 1
-     * tesela, jamás negra). Off by default (§5 Paso 3.3: el cambio toca modos que hoy
-     * funcionan — el piso seguro es la presentación actual; precedente PR #70: apagar
-     * restaura el estado sin build nueva). Solo los modos verticales, donde la degradación
-     * corresponde; el paginador horizontal ya dibuja las gigantes NÍTIDAS (P2 fork.55).
+     * total de páginas altas en el EXPERIMENTAL (sin pantalla negra)»): the hi-res floor
+     * for the EXPERIMENTAL's tall pages — the visible region re-renders at full
+     * resolution over the RUTA B single-tile floor (1 tesela, jamás negra).
      *
-     * CALIDAD TOTAL (orden del usuario 2026-12-09): the region route now plans every
-     * mode's tall pages on the native GLES backend, so the vertical giants draw NÍTIDAS
-     * from the first frame by default — this floor only re-renders at rest the rare
-     * pages the region route could not tile (its abort hands them to the full-frame
-     * ladder, where RUTA B's guarantee degrades them to one texture).
+     * CICLO LIVE (reporte de dispositivo del 2026-12-09, sobre fork.66: «Páginas
+     * negras… cada que muevo la pantalla deba de hacerlo… las grandes quedan en negro»):
+     * the layer is now LIVE and default ON — it follows the scroll (the overlay is kept
+     * in motion and re-decodes whenever the viewport escapes the region it covers),
+     * because it is the DELIVERER of the giants' native resolution: the multi-tile draw
+     * stayed black on this device through TWO backends (Fallo I androidx.webgpu · fork.66
+     * GLES, volcado 2026-12-08 18:32), so every mode's tall pages ride the soft
+     * single-tile floor plus this live layer. OFF restores the pure soft floor (solo el
+     * piso seguro), sin build nueva — precedente PR #70.
      */
     val androidxWebGpuTallPageHiRes: Preference<Boolean> = preferenceStore.getBoolean(
         "pref_androidx_webgpu_tall_page_hi_res_key",
-        false,
+        true,
     )
 
     val installationId: Preference<String> = preferenceStore.getString(Preference.appStateKey("installation_id"), "")

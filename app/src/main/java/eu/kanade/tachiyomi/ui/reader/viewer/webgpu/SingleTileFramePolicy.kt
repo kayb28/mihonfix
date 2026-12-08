@@ -24,6 +24,17 @@ package eu.kanade.tachiyomi.ui.reader.viewer.webgpu
  * texture upload or assembly): the giant degrades to one texture and stays visible,
  * never black. The horizontal pager keeps its guarantee-off conduct exactly as P2 left
  * it (fork.52: a giant trusted frame places as delivered).
+ *
+ * CICLO LIVE (reporte de dispositivo del 2026-12-09 «las grandes quedan en negro», sobre
+ * fork.66): the guarantee is UNIVERSAL again — every mode, the horizontal pager included.
+ * The fork.66 round falsified the "the bug lived in androidx.webgpu" theory: the GLES
+ * backend's webtoon giants (S1DIAG 2026-12-08 18:32: 13/13 and 11/11 bands «texture ok»,
+ * placement correct) stayed BLACK while the 1-tile full-frames drew in the same session —
+ * the multi-tile DRAW is dead on this device in the continuous viewers of BOTH backends.
+ * No mode hands the draw a multi-tile page now: the giants ride this single-tile soft
+ * floor plus the LIVE hi-res layer ([TallPageHiResPolicy.regionForLive]), which delivers
+ * the reading window at native resolution. A future device round that proves the
+ * multi-tile draw re-arms the region route by policy alone.
  */
 object SingleTileFramePolicy {
 
