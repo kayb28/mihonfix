@@ -13,48 +13,48 @@ import org.junit.jupiter.api.Test
  * placement it draws with ([LongStripFitPolicy], fit-width with a top-pinned window).
  *
  * Contratos (§5 Paso 2.2 del instructivo + los que la verificación §2 del Paso 1 añade +
- * CALIDAD TOTAL 2026-12-09):
- *  1. los modos que NO necesitan la degradación dibujan página alta a calidad completa;
+ * CALIDAD TOTAL 2026-12-09 + CICLO LIVE 2026-12-09):
+ *  1. el piso de 1 tesela es UNIVERSAL — NINGÚN modo entrega al draw una página
+ *     multi-tesela (el draw que quedó negro en el dispositivo a través de DOS backends);
  *  2. los verticales conservan el piso de 1 tesela: jamás pantalla negra;
  *  3. el modo viaja desde toViewer; sin mutación a runtime;
- *  4. el doble piso: piso seguro siempre debajo + re-render hi-res de la región visible
- *     en reposo, SOLO en verticales y con la flag ON, degradar AL FALLAR (nuevo — rojo
- *     sobre el skeleton);
- *  5. CALIDAD TOTAL: el piso hi-res solo cubre a la página RUTA B de FALLO (la ruta por
- *     regiones guarda los gigantes COMO TESELAS — nítidas desde el primer frame).
+ *  4. CICLO LIVE: la capa hi-res SIGUE el desplazamiento — se mantiene en movimiento y
+ *     re-decodifica cuando el viewport escapa de la región cubierta (márgenes de lectura),
+ *     con la flag ON (default ON), degradar AL FALLAR;
+ *  5. la capa solo cubre a la página RUTA B de fallo (frame sobre el límite de 1 textura,
+ *     guardada en UNA sola — la ruta por regiones queda gateada como referencia).
  */
 class TallPageHiResPolicyTest {
 
-    // ---------------- Contrato 1 (regresión) ----------------
-    // [V código main 22b47f082 + git: el kill-switch UNIFORME de RUTA B fork.53 degradó el
-    // paginador horizontal «sin querer» (cita del usuario en REGISTRO bf977d86e) y el P2
-    // fork.55 (PR #65, merge-commit 494814cb2) lo revirtió POR MODO — hoy el horizontal
-    // recupera la conducta nativa fork.52: ruta por regiones viva, gigantes NÍTIDAS.]
+    // ---------------- Contrato 1 (CICLO LIVE) ----------------
+    // [V código main + git: el kill-switch por modo de P2 (fork.55) dejaba vivo el draw
+    // multi-tesela del paginador horizontal; CALIDAD TOTAL (fork.66) lo revivió en TODOS
+    // los modos — y el reporte de dispositivo del 2026-12-09 («las grandes quedan en
+    // negro», volcado S1DIAG 2026-12-08 18:32) lo falsó: en el backend GLES los gigantes
+    // webtoon (13/13 y 11/11 bandas «texture ok», colocación correcta) siguieron NEGROS
+    // mientras los full-frames de 1 tesela dibujaban en la MISMA sesión. La garantía de 1
+    // tesela es UNIVERSAL desde entonces — la calidad nativa de la ventana de lectura la
+    // entrega la capa LIVE (contrato 4).]
     @Test
-    fun `contrato 1 - el paginador horizontal no degrada la página alta (el descuido de fork 53 está revertido)`() {
-        RegionDecodePolicy.routeKilled(ReadingMode.LEFT_TO_RIGHT) shouldBe false
-        RegionDecodePolicy.routeKilled(ReadingMode.RIGHT_TO_LEFT) shouldBe false
-        RegionDecodePolicy.singleTileGuaranteed(ReadingMode.LEFT_TO_RIGHT) shouldBe false
-        RegionDecodePolicy.singleTileGuaranteed(ReadingMode.RIGHT_TO_LEFT) shouldBe false
-        // Su BitmapFactory fallback arranca por presupuesto de píxeles (fork.52), no por 1 tesela:
-        SingleTileFramePolicy.fallbackStartSample(800, 49740, 16384, singleTileGuarantee = false) shouldBe 2
+    fun `contrato 1 - el piso de 1 tesela es universal - ningún modo entrega una página multi-tesela al draw`() {
+        for (mode in ReadingMode.entries) {
+            RegionDecodePolicy.routeKilled(mode) shouldBe true
+            RegionDecodePolicy.singleTileGuaranteed(mode) shouldBe true
+        }
+        // Su BitmapFactory fallback arranca SIEMPRE en un peldaño de 1 tesela:
+        SingleTileFramePolicy.fallbackStartSample(800, 49740, 16384, singleTileGuarantee = true) shouldBe 4
     }
 
     // ---------------- Contrato 2 (regresión) ----------------
-    // [V: RUTA B §1.2 — en los verticales la garantía de EXACTAMENTE 1 tesela es el seguro
-    // anti-negro; no se elimina (§4 del instructivo), se convierte en el piso siempre
-    // presente. CALIDAD TOTAL (2026-12-09): la garantía es ahora el PISO DE FALLO — la
-    // ruta por regiones se planifica también en los verticales (los gigantes se guardan
-    // COMO TESELAS y dibujan nítidas desde el primer frame); la garantía solo ata a la
-    // escalera full-frame cuando la ruta por regiones aborta.]
+    // [V: RUTA B §1.2 — la garantía de EXACTAMENTE 1 tesela es el seguro anti-negro; no se
+    // elimina (§4 del instructivo), es el piso siempre presente. CICLO LIVE: universal.]
     @Test
-    fun `contrato 2 - los verticales planifican la ruta por regiones y conservan el piso de 1 tesela de fallo`() {
+    fun `contrato 2 - todos los modos conservan el piso de 1 tesela (jamás negro)`() {
         for (mode in listOf(ReadingMode.VERTICAL, ReadingMode.WEBTOON, ReadingMode.CONTINUOUS_VERTICAL)) {
-            RegionDecodePolicy.routeKilled(mode) shouldBe false
+            RegionDecodePolicy.routeKilled(mode) shouldBe true
             RegionDecodePolicy.singleTileGuaranteed(mode) shouldBe true
         }
-        // El repro p2 cae al peldaño 200x12435 en el límite REAL 16384 cuando la ruta por
-        // regiones aborta: VISIBLE, jamás negro.
+        // El repro p2 cae al peldaño 200x12435 en el límite REAL 16384: VISIBLE, jamás negro.
         SingleTileFramePolicy.sampleRungFor(800, 49740, 16384) shouldBe 4
         SingleTileFramePolicy.fitsOneTexture(200, 12435, 16384) shouldBe true
     }
@@ -62,9 +62,8 @@ class TallPageHiResPolicyTest {
     // ---------------- Contrato 3 ----------------
     // [V: toViewer pasa navigation al constructor (val, sin setter — P2 PR #65); las
     // decisiones son funciones puras del modo; la coherencia de las 6 etiquetas es el
-    // volcado S1DIAG del V9. CALIDAD TOTAL (2026-12-09): los DOS ejes quedan
-    // DESACOPLADOS — la ruta por regiones viva en TODOS los modos; la garantía de 1
-    // tesela (piso de fallo) solo en los verticales.]
+    // volcado S1DIAG del V9. CICLO LIVE: la ruta por regiones está gateada en TODOS los
+    // modos — el volcado lee route=full-frame (kill-switch RUTA B) en cada uno.]
     @Test
     fun `contrato 3 - el eje de modo viaja con el visor y no muta a runtime`() {
         val labels = mapOf(
@@ -77,16 +76,13 @@ class TallPageHiResPolicyTest {
         )
         labels.forEach { (mode, label) ->
             RegionDecodePolicy.modeLabel(mode) shouldBe label
-            // CALIDAD TOTAL: la ruta por regiones se planifica en CADA modo — jamás un
-            // modo la mata (el kill-switch por modo se retiró con androidx.webgpu).
-            RegionDecodePolicy.routeKilled(mode) shouldBe false
+            RegionDecodePolicy.routeKilled(mode) shouldBe true
         }
     }
 
-    // ---------------- Contrato 4 (NUEVO — rojo sobre el skeleton) ----------------
+    // ---------------- Contrato 4 (CICLO LIVE) ----------------
     @Test
-    fun `contrato 4 - el piso hi-res se activa SOLO con la flag ON y en los modos con garantía (los verticales)`() {
-        // Rojo sobre el skeleton: HOY no existe ningún piso hi-res (el stub devuelve false).
+    fun `contrato 4 - la capa live se activa con la flag ON (default) y la garantía universal`() {
         TallPageHiResPolicy.enabled(flagOn = true, singleTileGuarantee = true) shouldBe true
         TallPageHiResPolicy.enabled(flagOn = false, singleTileGuarantee = true) shouldBe false
         TallPageHiResPolicy.enabled(flagOn = true, singleTileGuarantee = false) shouldBe false
@@ -94,12 +90,13 @@ class TallPageHiResPolicyTest {
     }
 
     // ---------------- Contrato 5 (CALIDAD TOTAL, 2026-12-09) ----------------
-    // [V: la ruta por regiones guarda los gigantes verticales COMO TESELAS (nítidas desde
-    // el primer frame) — el piso hi-res en reposo solo cubre a las páginas RUTA B de
-    // FALLO: frame sobre el límite de 1 textura y guardadas en UNA sola.]
+    // [V: con la ruta por regiones gateada, toda página guardada es de 1 textura; la capa
+    // cubre a las que su FRAME excede una textura (las RUTA B — blandas). El caso
+    // storedAsTiles queda como contrato del día en que el draw multi-tesela se pruebe en
+    // dispositivo y la ruta se rearme por policy.]
     @Test
-    fun `contrato 5 - el piso hi-res solo cubre a la página RUTA B de fallo (1 textura, frame sobre el límite)`() {
-        // El repro p2 800x49740 caído al piso de fallo (200x12435 en una textura):
+    fun `contrato 5 - la capa live solo cubre a la página RUTA B (1 textura, frame sobre el límite)`() {
+        // El repro p2 800x49740 caído al piso (200x12435 en una textura):
         TallPageHiResPolicy.floorNeeded(frameExceedsOneTexture = true, storedAsTiles = false) shouldBe true
         // La MISMA página ya teselada por la ruta por regiones (nítida de origen):
         TallPageHiResPolicy.floorNeeded(frameExceedsOneTexture = true, storedAsTiles = true) shouldBe false
@@ -107,13 +104,6 @@ class TallPageHiResPolicyTest {
         TallPageHiResPolicy.floorNeeded(frameExceedsOneTexture = false, storedAsTiles = false) shouldBe false
         // Degenerado (teselada pero «cabe» — jamás real, la policy no lo promete):
         TallPageHiResPolicy.floorNeeded(frameExceedsOneTexture = false, storedAsTiles = true) shouldBe false
-    }
-
-    @Test
-    fun `contrato 4 - en reposo — ventana de asentamiento y solo a fit (zoom 1)`() {
-        TallPageHiResPolicy.settled(msSinceLastMotion = 349, zoom = 1f) shouldBe false
-        TallPageHiResPolicy.settled(msSinceLastMotion = 350, zoom = 1f) shouldBe true
-        TallPageHiResPolicy.settled(msSinceLastMotion = 5_000, zoom = 1.5f) shouldBe false
     }
 
     @Test
@@ -197,5 +187,68 @@ class TallPageHiResPolicyTest {
             49740,
             16384,
         ) shouldBe null
+    }
+
+    // ---------------- Contrato 4 LIVE (nuevo, 2026-12-09) ----------------
+    // La capa sigue el desplazamiento: coverage + márgenes.
+    @Test
+    fun `LIVE - sin capa cubierta el refresh es inmediato, y con cobertura se calma`() {
+        val visible = TallPageHiResPolicy.VisibleRect(0, 24461, 800, 26239)
+        // Sin overlay aún → refresh:
+        TallPageHiResPolicy.needsRefresh(covered = null, visible, deviceLimit = 16384) shouldBe true
+        // La región viva del caso del dispositivo: visible 1778 px de alto + márgenes,
+        // cortada al techo 4096 (el corte muerde PRIMERO el margen de arriba):
+        val region = TallPageHiResPolicy.regionForLive(visible, 800, 50000, deviceLimit = 16384)!!
+        region.sourceX shouldBe 0
+        region.width shouldBe 800
+        region.height shouldBe 4096
+        // El target visible queda cubierto:
+        (visible.top >= region.sourceY) shouldBe true
+        (visible.bottom <= region.sourceY + region.height) shouldBe true
+        // Con la región cubierta, el mismo viewport NO pide refresh (el lector está dentro):
+        TallPageHiResPolicy.needsRefresh(region, visible, deviceLimit = 16384) shouldBe false
+    }
+
+    @Test
+    fun `LIVE - el refresh solo dispara cuando el lector escapa de la cobertura`() {
+        // La región cubre [24461, 28557] del eje Y del marco:
+        val region = GpuTilePlanPolicy.Tile(sourceX = 0, sourceY = 24461, width = 800, height = 4096)
+        val inside = TallPageHiResPolicy.VisibleRect(0, 25000, 800, 26000)
+        TallPageHiResPolicy.needsRefresh(region, inside, deviceLimit = 16384) shouldBe false
+        // Un scroll de una pantalla dentro de la cobertura sigue calmado:
+        val stillInside = TallPageHiResPolicy.VisibleRect(0, 26000, 800, 27000)
+        TallPageHiResPolicy.needsRefresh(region, stillInside, deviceLimit = 16384) shouldBe false
+        // El fondo del viewport cruza el borde cubierto (28557 + tolerancia) → refresh:
+        val escaped = TallPageHiResPolicy.VisibleRect(0, 27500, 800, 28600)
+        TallPageHiResPolicy.needsRefresh(region, escaped, deviceLimit = 16384) shouldBe true
+        // Y hacia arriba (re-lectura) también:
+        val escapedUp = TallPageHiResPolicy.VisibleRect(0, 23400, 800, 24400)
+        TallPageHiResPolicy.needsRefresh(region, escapedUp, deviceLimit = 16384) shouldBe true
+    }
+
+    @Test
+    fun `LIVE - el margen se expande con la ventana visible y se corta al marco`() {
+        // Ventana en el tope del capítulo: el margen de arriba se recorta al marco (y=0):
+        val visible = TallPageHiResPolicy.VisibleRect(0, 0, 800, 1778)
+        val region = TallPageHiResPolicy.regionForLive(visible, 800, 50000, deviceLimit = 16384)!!
+        region.sourceY shouldBe 0
+        // target 1778 + margen abajo 1778 = 3556 ≤ techo 4096 → completo:
+        region.height shouldBe 3556
+        SingleTileFramePolicy.fitsOneTexture(region.width, region.height, 16384) shouldBe true
+    }
+
+    @Test
+    fun `LIVE - un target más grande que el techo se satisfacible (el corte lee el orden de lectura)`() {
+        // Ventana visible que excede el techo de banda (gigante muy minificado): el target
+        // de cobertura se corta al techo (top-priority — la posición de lectura) y la
+        // región resultante lo cubre ENTERO — el refresh no puede entrar en bucle:
+        val visible = TallPageHiResPolicy.VisibleRect(0, 30000, 800, 30000 + 4096 + 500)
+        val target = TallPageHiResPolicy.coverageTarget(visible, deviceLimit = 16384)
+        target.height shouldBe 4096
+        target.top shouldBe 30000
+        val region = TallPageHiResPolicy.regionForLive(visible, 800, 50000, deviceLimit = 16384)!!
+        (target.top >= region.sourceY) shouldBe true
+        (target.bottom <= region.sourceY + region.height) shouldBe true
+        TallPageHiResPolicy.needsRefresh(region, visible, deviceLimit = 16384) shouldBe false
     }
 }

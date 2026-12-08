@@ -35,57 +35,53 @@ object RegionDecodePolicy {
     // 1-tile full-frames (p1/p4/p5) did in the SAME session → [I] the failure lived in
     // the multi-tile DRAW stretch (the band textures never reached the androidx.webgpu
     // draw call), not in a parameter — five cycles of parameters never touched it.
-    // The route's code (tilesFor, regionBandCeiling, uploadRegionTile) stayed as
-    // reference — gated PER MODE by [routeKilled] (P2). CALIDAD TOTAL (orden del usuario
-    // 2026-12-09 «el nuevo visor experimental aún dibuja las páginas altas en baja
-    // calidad… debería poder dibujar las páginas en su calidad completa», repro S1 p2
-    // 800x49740 del cap. 373 en modo vertical): the androidx.webgpu runtime that never
-    // drew a region band is RETIRED (fork.64, the WebGPU-retirement order) — on the
-    // native GLES backend the multi-tile draw is a plain multi-quad draw (drawPlacedPages
-    // / drawSinglePage walk GpuTilePlanPolicy.tileQuad per tile, and
-    // ContinuousTileSelectionPolicy culls the continuous frame to the viewport), so the
-    // failure RUTA B was built
-    // against no longer has an engine. The per-mode kill-switch is retired with it: the
-    // region route is planned in EVERY mode, the vertical giants included — full quality
-    // from the first frame, not only at rest. RUTA B's single-tile guarantee stays ARMED
-    // as the fallback floor ([singleTileGuaranteed] binds the full-frame ladder the
-    // region route hands the page to when it aborts — visible, never black).
+    // The route's code (tilesFor, regionBandCeiling, uploadRegionTile) stays as
+    // reference. P2 (fork.55) gated it PER MODE (killed in the verticals only). CALIDAD
+    // TOTAL (fork.66) reopened it in EVERY mode on the theory that the multi-tile bug
+    // had lived in androidx.webgpu. The device falsified that theory the same day:
+    // the 2026-12-08 18:32 S1DIAG dump on fork.66 shows the webtoon giants (p2 800x50000
+    // tiles=13, p3 800x44615 tiles=11) planned, banded, uploaded — 24/24 bands «texture
+    // ok», colocación correcta (aspect=0.016 pageHeight=76250) — and BLACK on screen
+    // while the 1-tile full-frames (p1/p4/p5) drew in the SAME session, exactly the
+    // fork.52 signature of Fallo I: the multi-tile DRAW stretch is dead on this device
+    // in the continuous viewers of BOTH backends, and no parameter ever touched it.
+    // CICLO LIVE (reporte del 2026-12-09 «las grandes quedan en negro»): the region
+    // route is RETIRED from page STORAGE in every mode again — a giant rides the RUTA B
+    // single-tile soft floor (visible, jamás negra) plus the LIVE hi-res layer
+    // ([TallPageHiResPolicy.regionForLive] — the same region machinery, single tile, cut
+    // to the visible reading window), which delivers the visible pixels at NATIVE
+    // resolution while the reader scrolls. The per-band decode path stays gated here as
+    // reference for the day a device round proves the multi-tile draw.
 
     /**
-     * CALIDAD TOTAL (orden del usuario 2026-12-09): NO mode kills the region route — the
-     * per-mode kill-switch P2 installed against the androidx.webgpu multi-tile bug (Fallo
-     * I: bands created «texture ok» that never reached the draw call) retired with that
-     * runtime in fork.64. On the native GLES backend every mode plans the region route for
-     * its tall pages, the vertical giants included: bands at the HQ-effective ceiling
-     * ([DeviceTextureLimitPolicy.regionBandCeiling]), each decoded alone (the full frame
-     * never sits in CPU memory), drawn nítidas from the first frame. The single wire is
-     * still [AndroidxWebGpuBaseViewer.decodeAndUpload]'s tilesFor call — now
-     * unconditional, in every mode.
+     * CICLO LIVE (reporte de dispositivo del 2026-12-09, sobre fork.66): the region
+     * route is retired in EVERY mode — the multi-tile draw is unproven on the user's
+     * device in the verticals of BOTH backends (Fallo I · fork.66 GLES), and the
+     * horizontal pager has no device round on GLES either. Tall pages store on the
+     * full-frame RUTA B ladder (one soft single-tile floor, always visible) and the
+     * native-resolution pixels of the reading window arrive through the LIVE hi-res
+     * layer ([TallPageHiResPolicy]), which decodes its single-tile regions through
+     * the SAME [tilesFor]/[uploadRegionTile] machinery this gate protects. The single
+     * wire is still [AndroidxWebGpuBaseViewer.decodeAndUpload]'s tilesFor branch.
      */
-    fun routeKilled(mode: ReadingMode): Boolean = false
+    fun routeKilled(mode: ReadingMode): Boolean = true
 
     /**
-     * RUTA B §1.2 + CALIDAD TOTAL (orden del usuario 2026-12-09): the single-tile
-     * guarantee is the FALLBACK FLOOR of the vertical modes — it no longer binds the
-     * page's first presentation (the region route draws the vertical giants nítidas
-     * now); it binds the full-frame ladder the region route hands the page to when it
-     * aborts (a band that will not decode, an out-of-memory band, a failed texture
-     * upload or assembly): the giant falls to the one-texture rung and stays VISIBLE,
-     * never black. In the horizontal pager the guarantee stays off exactly as P2 left
-     * it (fork.52 native conduct: a giant trusted frame places as delivered).
+     * RUTA B §1.2 + CICLO LIVE (2026-12-09): the single-tile guarantee is now UNIVERSAL —
+     * every mode's full-frame ladder may only place a frame that fits ONE texture, so no
+     * mode can ever hand the draw a multi-tile page (the draw that stays black on this
+     * device). The horizontal pager's fork.52 «place as delivered» conduct is retired with
+     * it: its giants ride the same soft floor + live layer, and a future device round
+     * that proves the multi-tile draw re-arms the route by policy alone.
      */
-    fun singleTileGuaranteed(mode: ReadingMode): Boolean = !isHorizontalPager(mode)
-
-    private fun isHorizontalPager(mode: ReadingMode): Boolean =
-        mode == ReadingMode.LEFT_TO_RIGHT || mode == ReadingMode.RIGHT_TO_LEFT
+    fun singleTileGuaranteed(mode: ReadingMode): Boolean = true
 
     /**
-     * P2 + CALIDAD TOTAL: the S1DIAG route line's mode tag — the dump must read coherent
-     * per mode (mode=l2r route=region tiles=4 / mode=webtoon route=region tiles=13 —
-     * since the 2026-12-09 order the route is the same in every mode; only the page and
-     * its tile count differ). Labels are the reading modes the user names; DEFAULT never
-     * reaches the webgpu viewers (toViewer degrades it to the stock pager) and still
-     * labels defensively.
+     * P2 + CALIDAD TOTAL + CICLO LIVE: the S1DIAG route line's mode tag — the dump must
+     * read coherent per mode (since the 2026-12-09 black-pages report every mode reads
+     * route=full-frame (kill-switch RUTA B) tiles=1; only the mode tag differs). Labels
+     * are the reading modes the user names; DEFAULT never reaches the webgpu viewers
+     * (toViewer degrades it to the stock pager) and still labels defensively.
      */
     fun modeLabel(mode: ReadingMode): String = when (mode) {
         ReadingMode.LEFT_TO_RIGHT -> "l2r"
