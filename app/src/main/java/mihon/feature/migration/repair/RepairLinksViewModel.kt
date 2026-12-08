@@ -11,6 +11,8 @@ import eu.kanade.domain.manga.model.toSManga
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.data.library.UpdateError
 import eu.kanade.tachiyomi.data.library.UpdateErrorStore
+import eu.kanade.tachiyomi.data.search.SourceSearchIsolationPolicy
+import eu.kanade.tachiyomi.data.search.SourceSearchIsolationPolicy.SourceSearchOutcome
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.HttpSource
 import kotlinx.coroutines.CancellationException
@@ -24,15 +26,18 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import logcat.LogPriority
 import mihon.domain.manga.model.toDomainManga
 import mihon.domain.migration.usecases.MigrateMangaUseCase
 import mihon.domain.source.interactor.UpdateMangaFromRemote
 import mihon.feature.migration.list.search.SmartSourceSearchEngine
 import mihon.feature.migration.repair.TitleMatcher.MatchResult.NeedsReview.Reason
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChapterSummaryByMangaId
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
@@ -251,13 +256,29 @@ class RepairLinksViewModel(
                 )
             }
 
-            // Concurrencia real: coroutineScope + async(Dispatchers.IO) + awaitAll, con
+            // Concurrencia real: supervisorScope + async(Dispatchers.IO) + awaitAll, con
             // Semaphore(3) solo como límite de paralelismo. Sin delays artificiales: las
             // búsquedas de todas las mangas se lanzan de inmediato y avanzan en paralelo.
-            coroutineScope {
+            // Fallo J: el lote es supervisor y cada ítem se protege — un fallo inesperado
+            // de UN título (una excepción fuera de sus guards internos) queda marcado en
+            // el propio ítem como SEARCH_ERROR y la simulación sigue con los demás.
+            supervisorScope {
                 brokenMangas.mapIndexed { index, manga ->
                     async(Dispatchers.IO) {
-                        val proposedRepair = searchRepair(manga)
+                        val proposedRepair = try {
+                            searchRepair(manga)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Throwable) {
+                            logcat(LogPriority.WARN, e) {
+                                "RepairLinks: search for \"${manga.title}\" (manga ${manga.id}) " +
+                                    "failed unexpectedly: ${e.message}"
+                            }
+                            ProposedRepair(
+                                currentManga = manga,
+                                status = ProposedRepair.Status.SEARCH_ERROR,
+                            )
+                        }
 
                         // Publicar el resultado de este item de forma atómica; el progreso
                         // avanza a medida que cada corrutina termina.
@@ -302,7 +323,10 @@ class RepairLinksViewModel(
 
         val found = AtomicBoolean(false)
         val hadError = AtomicBoolean(false)
-        val candidates = coroutineScope {
+        // Fallo J: supervisorScope — a failure isolated per source must never cancel the
+        // sibling searches of the batch (a plain coroutineScope let one source's 404 take
+        // the whole resolver, and the parent, down).
+        val candidates = supervisorScope {
             sources.map { source ->
                 async(Dispatchers.IO) {
                     // In-flight searches still finish, but nothing new is launched once an
@@ -311,8 +335,25 @@ class RepairLinksViewModel(
                     if (found.get()) return@async null
                     searchSemaphore.withPermit {
                         if (found.get()) return@withPermit null
+                        // Fallo J guard: one failing candidate source (404/5xx/parse) means
+                        // "THIS source contributes no candidates" — logged, flagged for the
+                        // item's error verdict, and the batch moves on. The per-source
+                        // timeout stays withTimeoutOrNull's job (null → unavailable).
                         val results = withTimeoutOrNull(CROSS_SOURCE_TIMEOUT_MS) {
-                            source.getSearchManga(1, title, source.getFilterList()).mangas
+                            when (
+                                val outcome = SourceSearchIsolationPolicy.searchIsolated {
+                                    source.getSearchManga(1, title, source.getFilterList()).mangas
+                                }
+                            ) {
+                                is SourceSearchOutcome.Success -> outcome.results
+                                is SourceSearchOutcome.SourceFailed -> {
+                                    logcat(LogPriority.WARN, outcome.error) {
+                                        "CrossSourceResolver: source ${source.id} (${source.name}) " +
+                                            "unavailable for \"${title}\": ${outcome.error.message}"
+                                    }
+                                    null
+                                }
+                            }
                         }
                         if (results == null) {
                             hadError.set(true)
@@ -347,7 +388,19 @@ class RepairLinksViewModel(
                 publishRepairs(current, updatedList, progressDone = current.progressCurrent)
             }
 
-            val repaired = searchRepair(item.currentManga)
+            val repaired = try {
+                searchRepair(item.currentManga)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                // Fallo J: mismo guard per-ítem que la simulación — un reintento que
+                // revienta inesperadamente queda en el propio ítem, jamás en el padre.
+                logcat(LogPriority.WARN, e) {
+                    "RepairLinks: retry for \"${item.currentManga.title}\" (manga ${item.currentManga.id}) " +
+                        "failed unexpectedly: ${e.message}"
+                }
+                item.copy(status = ProposedRepair.Status.SEARCH_ERROR)
+            }
             _state.update { current ->
                 val updatedList = current.items.toMutableList()
                 updatedList[updatedList.indexOfFirst { it.currentManga.id == mangaId }] = repaired
