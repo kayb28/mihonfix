@@ -32,54 +32,6 @@ private const val GL_TEXTURE_MAX_ANISOTROPY_EXT = 0x84FE
 private const val GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT = 0x84FF
 
 /**
- * GLSL ES 3.00 port of the WebGPU pipeline's vertex stage — same quad, same UV flip. The
- * source must start at `#version` ([.trim] drops the raw string's opening newline) and its
- * constructor lists carry NO trailing comma: the GLSL ES 3.00 grammar has no production for
- * a comma before the closing parenthesis, and the drivers that reject it (ANGLE, Mali,
- * PowerVR, Adreno) fail glCompileShader — the fork.64 device round's «El visor experimental
- * no puede dibujar en esta sesión; usando HQ» was exactly that comma.
- */
-private val VERTEX_SHADER = """
-#version 300 es
-uniform vec4 uQuad;
-out vec2 vUv;
-const vec2 QUAD[6] = vec2[6](
-    vec2(-1.0, -1.0),
-    vec2(1.0, -1.0),
-    vec2(-1.0, 1.0),
-    vec2(-1.0, 1.0),
-    vec2(1.0, -1.0),
-    vec2(1.0, 1.0)
-);
-void main() {
-    vec2 unit = QUAD[gl_VertexID];
-    gl_Position = vec4(unit * uQuad.xy + uQuad.zw, 0.0, 1.0);
-    // Decoder frames are top-first while NDC is y-up: flip v to keep pages upright.
-    vUv = vec2(unit.x * 0.5 + 0.5, 0.5 - unit.y * 0.5);
-}
-""".trim()
-
-/** GLSL ES 3.00 port of the WebGPU pipeline's fragment stage — same sampling, same color
- * math. Starts at `#version` exactly like [VERTEX_SHADER]. */
-private val FRAGMENT_SHADER = """
-#version 300 es
-precision highp float;
-in vec2 vUv;
-uniform sampler2D uPage;
-uniform vec2 uColorOp;
-out vec4 outColor;
-void main() {
-    vec4 color = texture(uPage, vUv);
-    // Same order the stock ColorMatrix composes them: grayscale first (saturation 0, the
-    // same luminance weights ColorMatrix.setToSaturation uses), then color inversion.
-    float gray = dot(color.rgb, vec3(0.213, 0.715, 0.072));
-    color.rgb = mix(color.rgb, vec3(gray), uColorOp.x);
-    color.rgb = mix(color.rgb, vec3(1.0) - color.rgb, uColorOp.y);
-    outColor = color;
-}
-""".trim()
-
-/**
  * Renders reader pages onto an Android [Surface] with native OpenGL ES 3 — the alternative to
  * WebGPU the user ordered (2026-12-08: «busca una alternativa a webgpu y métela en ese visor,
  * debe entregar la misma o mayor calidad que WebGPU»), a drop-in successor of
@@ -728,8 +680,8 @@ class GlesSurfaceRenderer : GpuImageBackend<GlesSurfaceRenderer.PageImage> {
     /** Compiles and links the two-shader pipeline; stores [program] and its uniform locations. */
     private fun buildProgram() {
         releaseProgram()
-        val vertex = compileShader(GLES30.GL_VERTEX_SHADER, VERTEX_SHADER)
-        val fragment = compileShader(GLES30.GL_FRAGMENT_SHADER, FRAGMENT_SHADER)
+        val vertex = compileShader(GLES30.GL_VERTEX_SHADER, GlesShaders.VERTEX_SHADER)
+        val fragment = compileShader(GLES30.GL_FRAGMENT_SHADER, GlesShaders.FRAGMENT_SHADER)
         val linked = GLES30.glCreateProgram()
         if (linked == 0) throw IllegalStateException("GLES: glCreateProgram failed")
         try {
