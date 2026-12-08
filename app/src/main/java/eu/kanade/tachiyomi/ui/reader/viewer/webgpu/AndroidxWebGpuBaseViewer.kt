@@ -1093,33 +1093,50 @@ abstract class AndroidxWebGpuBaseViewer(
                 // V8 OK y el cierre de Fallo H): la ruta por regiones NO se planificaba
                 // JAMÁS en los modos VERTICALES — allí vivía el negro (B2).
                 //
-                // CALIDAD TOTAL (orden del usuario 2026-12-09 «el nuevo visor experimental
-                // aún dibuja las páginas altas en baja calidad… debería poder dibujar las
-                // páginas en su calidad completa», repro S1 p2 800x49740 cap. 373 en modo
-                // vertical): el kill-switch POR MODO se RETIRA — protegía contra el bug
-                // multi-tesela de androidx.webgpu (bandas creadas «texture ok» que jamás
-                // llegaron al draw call) y ese runtime está RETIRADO (fork.64); con el
-                // backend GLES el multi-tile es un multi-quad trivial. La ruta por
-                // regiones se planifica en TODOS los modos (los verticales incluidos —
-                // gigantes NÍTIDAS desde el primer frame); la garantía de 1 tesela de
-                // RUTA B queda como PISO DE FALLO: si la ruta por regiones aborta, la
-                // escalera full-frame de abajo la aplica (visible, jamás negra).
+                // CALIDAD TOTAL (fork.66) retiró el kill-switch en TODOS los modos sobre
+                // la teoría «el bug multi-tesela vivía en androidx.webgpu» — y la ronda de
+                // dispositivo del 2026-12-09 la FALSÓ: en fork.66 (GLES) los gigantes
+                // webtoon subieron 24/24 bandas «texture ok» y quedaron NEGROS mientras
+                // los full-frames de 1 tesela dibujaban en la MISMA sesión (volcado
+                // 2026-12-08 18:32) — el draw multi-tesela está muerto en los verticales
+                // de este dispositivo a través de DOS backends.
+                //
+                // CICLO LIVE (reporte de dispositivo del 2026-12-09 «las grandes quedan
+                // en negro»): el kill-switch vuelve, ahora UNIVERSAL — ningún modo
+                // planifica la ruta por regiones para GUARDAR la página; los gigantes
+                // cabalgan el piso blando de 1 tesela RUTA B (visible, jamás negra) y su
+                // resolución nativa la entrega la capa hi-res LIVE ([TallPageHiResPolicy]
+                // — la MISMA maquinaria de regiones, en la única forma probada en el
+                // dispositivo: UNA tesela, cortada a la ventana de lectura). Este es el
+                // ÚNICO cable del kill-switch, otra vez por policy.
+                val regionRouteKilled = RegionDecodePolicy.routeKilled(navigation)
                 val bandCeiling = DeviceTextureLimitPolicy.regionBandCeiling(deviceLimit)
-                val tiles = RegionDecodePolicy.tilesFor(
-                    frameWidth = dec.width,
-                    frameHeight = dec.height,
-                    maxTextureDimension = bandCeiling,
-                )
-                val byRegions = RegionDecodePolicy.shouldDecodeByRegion(tiles, realDimensions, dec.width, dec.height)
-                // S1 RUTA B (§1.3) + CALIDAD TOTAL: la línea de ruta trae el MODO (mode=)
-                // y tiles=N — el volcado debe leerse coherente por modo (checklist §2 V9):
-                // la ruta es la misma en todos los modos desde el 2026-12-09.
+                val tiles = if (regionRouteKilled) {
+                    emptyList()
+                } else {
+                    RegionDecodePolicy.tilesFor(
+                        frameWidth = dec.width,
+                        frameHeight = dec.height,
+                        maxTextureDimension = bandCeiling,
+                    )
+                }
+                val byRegions = !regionRouteKilled &&
+                    RegionDecodePolicy.shouldDecodeByRegion(tiles, realDimensions, dec.width, dec.height)
+                // S1 RUTA B (§1.3) + CICLO LIVE: la línea de ruta trae el MODO (mode=) — el
+                // volcado debe leerse coherente por modo: desde el 2026-12-09 TODOS los
+                // modos leen route=full-frame (kill-switch RUTA B) tiles=1.
                 S1Diag.record {
                     val mode = RegionDecodePolicy.modeLabel(navigation)
-                    val route = if (byRegions) "region" else "full-frame"
-                    "p${page.number} mode=$mode decode route=$route tiles=${tiles.size} " +
-                        "file=${realDimensions?.let { "${it.width}x${it.height}" } ?: "unparsed"} " +
-                        "dec=${dec.width}x${dec.height} deviceLimit=$deviceLimit bandCeiling=$bandCeiling"
+                    if (regionRouteKilled) {
+                        "p${page.number} mode=$mode route=full-frame (kill-switch RUTA B) tiles=1 " +
+                            "file=${realDimensions?.let { "${it.width}x${it.height}" } ?: "unparsed"} " +
+                            "dec=${dec.width}x${dec.height} deviceLimit=$deviceLimit"
+                    } else {
+                        val route = if (byRegions) "region" else "full-frame"
+                        "p${page.number} mode=$mode decode route=$route tiles=${tiles.size} " +
+                            "file=${realDimensions?.let { "${it.width}x${it.height}" } ?: "unparsed"} " +
+                            "dec=${dec.width}x${dec.height} deviceLimit=$deviceLimit bandCeiling=$bandCeiling"
+                    }
                 }
                 if (byRegions) {
                     if (decodeAndUploadByRegions(page, dec, tiles, deviceLimit)) return
