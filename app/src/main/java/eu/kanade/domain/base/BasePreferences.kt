@@ -44,10 +44,11 @@ class BasePreferences(
     val highQualityRenderer: Preference<Boolean> = preferenceStore.getBoolean("pref_high_quality_renderer_key", false)
 
     /**
-     * WebGPU migration experiment: paged modes build [AndroidxWebGpuViewer] (androidx.webgpu)
-     * instead of the ca.mpreg HQ viewer. Off by default; the HQ path is untouched while this is
-     * false. When the androidx.webgpu runtime cannot draw on the device, the reader falls back to
-     * the viewer below for the rest of the session. Remove once the migration owns the paged reader.
+     * WebGPU migration experiment (legacy, read-only migration source): paged modes build
+     * [AndroidxWebGpuViewer] (rendering via native GLES since the 2026-12-08 order) instead
+     * of the ca.mpreg HQ viewer. Off by default; the HQ path is untouched while this is
+     * false. When the EXPERIMENTAL runtime cannot draw on the device, the reader falls back to
+     * the viewer below for the rest of the session.
      */
     val androidxWebGpuViewer: Preference<Boolean> = preferenceStore.getBoolean("pref_androidx_webgpu_viewer_key", false)
 
@@ -61,7 +62,7 @@ class BasePreferences(
      * Unified viewer mode for the reader.
      * STOCK = stock pager/webtoon viewers.
      * HQ = ca.mpreg WebGPU high-quality viewer.
-     * EXPERIMENTAL = androidx.webgpu viewer (falls back on device failure).
+     * EXPERIMENTAL = the fork's own viewer (native GLES backend; falls back on device failure).
      *
      * Fix D2: one-shot migration — the legacy flags are read exactly once, on the first launch
      * after this build installs (key absent), and the result is WRITTEN to the unified key.

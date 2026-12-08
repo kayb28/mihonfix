@@ -17,7 +17,7 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
  * is the contract, and the full frame never exists in CPU memory.
  *
  * The route only takes pages the CURRENT full-frame path would tile anyway ([tilesFor] is
- * the same plan [AndroidxWebGpuSurfaceRenderer.createFromImage] walks), and only when the
+ * the same plan [GlesSurfaceRenderer.createFromImage] walks), and only when the
  * decoder's own header is consistent with the file's independent parse: a decoder that caps
  * its header stays on the full-frame trust loop, where the file's header is the reference and
  * PR #59's proportional ladder still decides.

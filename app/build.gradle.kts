@@ -37,7 +37,7 @@ android {
     defaultConfig {
         applicationId = "app.mihonfix"
 
-        versionCode = 63
+        versionCode = 64
         versionName = "0.21.3"
 
         resValue("string", "app_name", "Mihon Fix")
@@ -338,10 +338,6 @@ dependencies {
     // Tests
     testImplementation(libs.bundles.test)
     testRuntimeOnly(libs.junit.platform.launcher)
-    // Puts androidx.webgpu's classes (no natives) on the JVM test classpath: the probe test then
-    // exercises exactly the "library cannot load" path — System.loadLibrary throws
-    // UnsatisfiedLinkError, an Error that used to escape probeRuntime() and crash the reader.
-    testImplementation(libs.webgpu)
 
     // For detecting memory leaks; see https://square.github.io/leakcanary/
     // debugImplementation(libs.leakCanary.android)

@@ -80,7 +80,8 @@ private const val HEADER_PARSE_BYTES = 256 * 1024
 private const val BIG_PAGE_DIMENSION = 8192
 
 /**
- * Shared page lifecycle for the androidx.webgpu viewers (WebGPU migration phases 4-8): owning the
+ * Shared page lifecycle for the EXPERIMENTAL viewers (the androidx.webgpu migration's phases
+ * 4-8, on the native GLES backend since the WebGPU-retirement order of 2026-12-08): owning the
  * render surface and the GPU environment behind it, presenting the pages around the current one
  * with their loader watchers, capping the live page textures through the testable
  * [AndroidxWebGpuPageCachePolicy], and handing the reader back when the runtime cannot draw.
@@ -125,8 +126,8 @@ abstract class AndroidxWebGpuBaseViewer(
     protected var loadedChapters: ViewerChapters? = null
     protected var current by mutableStateOf<ReaderPage?>(null)
 
-    protected val imageBackend = AndroidxWebGpuSurfaceRenderer()
-    protected val gpuImages = mutableMapOf<ReaderPage, AndroidxWebGpuSurfaceRenderer.PageImage>()
+    protected val imageBackend = GlesSurfaceRenderer()
+    protected val gpuImages = mutableMapOf<ReaderPage, GlesSurfaceRenderer.PageImage>()
 
     /**
      * P2 (ORDEN COMPLEMENTARIA §1, Prioridad 2 «kill-switch por modo»): whether RUTA B's
@@ -142,7 +143,7 @@ abstract class AndroidxWebGpuBaseViewer(
     // total de páginas altas en el EXPERIMENTAL (sin pantalla negra)»): the hi-res REST
     // floor. The RUTA B single-tile texture stays the ALWAYS-PRESENT safe floor; at rest
     // the visible region re-renders at FULL resolution through the region machinery
-    // ([AndroidxWebGpuSurfaceRenderer.uploadRegionTile] — the same per-band trust the
+    // ([GlesSurfaceRenderer.uploadRegionTile] — the same per-band trust the
     // region route applies), SOLO en los modos verticales ([singleTileGuarantee]) y con
     // la flag ON (BasePreferences, default OFF — §5 Paso 3.3, precedente PR #70). Any
     // failure → the floor stays (degradar al fallar, no por defecto). The overlay tile is
@@ -163,8 +164,8 @@ abstract class AndroidxWebGpuBaseViewer(
 
     /** The overlay's owner: the loose tile (released via releaseRegionTiles) + its draw wrapper. */
     private class HiResFloorOverlay(
-        val tile: AndroidxWebGpuSurfaceRenderer.PageTile,
-        val wrapper: AndroidxWebGpuSurfaceRenderer.PageImage,
+        val tile: GlesSurfaceRenderer.PageTile,
+        val wrapper: GlesSurfaceRenderer.PageImage,
     )
 
     /** Last motion instant (SystemClock.elapsedRealtime); written on the UI thread only. */
@@ -191,7 +192,7 @@ abstract class AndroidxWebGpuBaseViewer(
     protected open fun onHiResFloorsChanged() {}
 
     /** The overlay wrapper for [page], or null — the viewers' draw paths read this. */
-    protected fun hiResOverlayFor(page: ReaderPage): AndroidxWebGpuSurfaceRenderer.PageImage? =
+    protected fun hiResOverlayFor(page: ReaderPage): GlesSurfaceRenderer.PageImage? =
         synchronized(hiResOverlays) { hiResOverlays[page]?.wrapper?.takeIf { !it.destroyed } }
 
     /**
@@ -305,7 +306,7 @@ abstract class AndroidxWebGpuBaseViewer(
                     // The wrapper is the overlay's DRAW handle (the loose tile's page-shaped
                     // view): its tiles land over their source rect inside the page's quad —
                     // the exact geometry the region route built for its bands.
-                    wrapper = AndroidxWebGpuSurfaceRenderer.PageImage(listOf(tile), frameWidth, frameHeight),
+                    wrapper = GlesSurfaceRenderer.PageImage(listOf(tile), frameWidth, frameHeight),
                 )
             } finally {
                 dec.close()
@@ -495,14 +496,18 @@ abstract class AndroidxWebGpuBaseViewer(
     }
 
     /**
-     * The embedded surface, gated on the androidx.webgpu probe. [contentDescription] is what
+     * The embedded surface, gated on the GLES runtime probe. [contentDescription] is what
      * TalkBack reads for the page: callers keep it in sync with their current page and its
      * presentation state.
      */
     @Composable
     protected fun SurfaceHost(modifier: Modifier, contentDescription: String) {
         LaunchedEffect(Unit) {
-            if (!AndroidxWebGpuProbe.probe()) requestFallback()
+            // The GLES backend's own runtime gate (the WebGPU-era probe's successor): the
+            // pure policy picks the backend, and a driver whose EGL cannot bring up a GLES 3
+            // context hands the reader back — the fallback path stays armed.
+            val backend = ExperimentalRendererPolicy.renderer()
+            if (ExperimentalRendererPolicy.requiresRuntimeProbe(backend) && !GlesProbe.probe()) requestFallback()
         }
         // The surface clears to the reader's theme colour, never plain black: wherever a page
         // does not cover - gaps between pages, side padding, a page still uploading - the stock
@@ -546,7 +551,7 @@ abstract class AndroidxWebGpuBaseViewer(
      * open: [onChange] re-pushes them into the renderer and redraws. The stock viewers receive
      * the same pair through [eu.kanade.tachiyomi.ui.reader.viewer.LocalPageColorFilter]; the
      * androidx viewers draw on a SurfaceView, so the transform happens in the renderer's shader
-     * ([AndroidxWebGpuSurfaceRenderer.setColorFilter]) instead.
+     * ([GlesSurfaceRenderer.setColorFilter]) instead.
      */
     @Composable
     protected fun ReaderColorFilterEffect(onChange: () -> Unit) {
@@ -687,7 +692,7 @@ abstract class AndroidxWebGpuBaseViewer(
         } else {
             pages.subList(windowRange.first, windowRange.last + 1)
         }
-        val released = mutableListOf<AndroidxWebGpuSurfaceRenderer.PageImage>()
+        val released = mutableListOf<GlesSurfaceRenderer.PageImage>()
         synchronized(gpuImages) {
             readingOrder.clear()
             pages.forEachIndexed { index, page -> readingOrder[page] = index }
@@ -740,7 +745,7 @@ abstract class AndroidxWebGpuBaseViewer(
      * re-decodes from its stream when the reader walks back to it.
      */
     private fun trimCache() {
-        val evicted: List<Pair<ReaderPage, AndroidxWebGpuSurfaceRenderer.PageImage>>
+        val evicted: List<Pair<ReaderPage, GlesSurfaceRenderer.PageImage>>
         synchronized(gpuImages) {
             evicted = if (destroyed) {
                 emptyList()
@@ -1275,7 +1280,7 @@ abstract class AndroidxWebGpuBaseViewer(
      * band decodes ALONE through the per-band trust ladder ([decodeRegionBand]) and uploads
      * right away, so at most one band's pixels (26-52MB for the 800x49740 repro, not the
      * 159MB full frame) is alive in CPU memory at any moment. The placement is unchanged:
-     * the assembled [AndroidxWebGpuSurfaceRenderer.PageImage] carries the same full-frame
+     * the assembled [GlesSurfaceRenderer.PageImage] carries the same full-frame
      * dimensions and the same tile rectangles the full-frame route plans, so the paged fit
      * ([LongStripFitPolicy]) and the continuous layout place it exactly as before.
      *
@@ -1295,7 +1300,7 @@ abstract class AndroidxWebGpuBaseViewer(
         tiles: List<GpuTilePlanPolicy.Tile>,
         deviceLimit: Int,
     ): Boolean {
-        val uploaded = ArrayList<AndroidxWebGpuSurfaceRenderer.PageTile>(tiles.size)
+        val uploaded = ArrayList<GlesSurfaceRenderer.PageTile>(tiles.size)
         try {
             for (tile in tiles) {
                 val band = decodeRegionBand(page, dec, tile) ?: return false
@@ -1578,8 +1583,8 @@ abstract class AndroidxWebGpuBaseViewer(
     }
 
     /** Stores [image] as the page's own and reports it — the exit both decode engines share. */
-    private suspend fun storeImage(page: ReaderPage, image: AndroidxWebGpuSurfaceRenderer.PageImage) {
-        var rejected: AndroidxWebGpuSurfaceRenderer.PageImage? = null
+    private suspend fun storeImage(page: ReaderPage, image: GlesSurfaceRenderer.PageImage) {
+        var rejected: GlesSurfaceRenderer.PageImage? = null
         val stored = synchronized(gpuImages) {
             when {
                 // Torn down, or the chapters swapped while this page decoded and it
@@ -1674,7 +1679,7 @@ abstract class AndroidxWebGpuBaseViewer(
     private fun requestFallback() {
         if (fallbackRequested) return
         fallbackRequested = true
-        logcat(LogPriority.WARN) { "androidx.webgpu viewer cannot draw; falling back to the HQ/stock viewer" }
+        logcat(LogPriority.WARN) { "EXPERIMENTAL (GLES) viewer cannot draw; falling back to the HQ/stock viewer" }
         activity.requestAndroidxWebGpuFallback()
     }
 }

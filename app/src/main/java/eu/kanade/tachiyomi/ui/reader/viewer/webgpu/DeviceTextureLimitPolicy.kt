@@ -45,8 +45,8 @@ object DeviceTextureLimitPolicy {
      * default — so the region bands are planned at min(real limit, 4096): never above the
      * HQ default, never above the device (a weaker device keeps its own ceiling). The real
      * limit stays the REFERENCE everywhere else: the S1DIAG line logs it, the per-band
-     * guard ([AndroidxWebGpuSurfaceRenderer.uploadRegionTile]) and the full-frame route
-     * ([AndroidxWebGpuSurfaceRenderer.createFromImage]) keep [slicingCeiling] uncapped.
+     * guard ([GlesSurfaceRenderer.uploadRegionTile]) and the full-frame route
+     * ([GlesSurfaceRenderer.createFromImage]) keep [slicingCeiling] uncapped.
      * The only wire for this decision is AndroidxWebGpuBaseViewer.decodeAndUpload's
      * tilesFor() call.
      */

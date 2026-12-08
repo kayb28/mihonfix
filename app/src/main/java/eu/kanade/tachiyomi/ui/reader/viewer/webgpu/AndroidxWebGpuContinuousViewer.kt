@@ -61,8 +61,9 @@ private const val CONTINUOUS_PRELOAD_AHEAD = 5
 private const val CONTINUOUS_CACHE_SIZE = 1 + CONTINUOUS_PRELOAD_AHEAD + CONTINUOUS_PRELOAD_BEHIND + 2
 
 /**
- * Continuous (webtoon-style) viewer on androidx.webgpu (WebGPU migration, phase 5: the continuous
- * mode). Extends [AndroidxWebGpuBaseViewer] for the surface lifecycle, the windowed page
+ * Continuous (webtoon-style) viewer of the EXPERIMENTAL backend (WebGPU migration phase 5:
+ * the continuous mode; native GLES backend since the WebGPU-retirement order of 2026-12-08).
+ * Extends [AndroidxWebGpuBaseViewer] for the surface lifecycle, the windowed page
  * presentation and the page cache; what it adds is a scrollable vertical document.
  *
  * The three loaded chapters are laid out as one long strip at surface width, pages stacked by
@@ -929,7 +930,7 @@ class AndroidxWebGpuContinuousViewer(
         val scroll = scrollPos.coerceAtLeast(0f)
         val top = scroll
         val bottom = scroll + effectiveViewport
-        val draws = ArrayList<AndroidxWebGpuSurfaceRenderer.PageDraw>()
+        val draws = ArrayList<GlesSurfaceRenderer.PageDraw>()
         val requests = ArrayList<HiResFloorRequest>()
         for (index in layoutPages.indices) {
             val pageTop = offsets[index]
@@ -944,14 +945,14 @@ class AndroidxWebGpuContinuousViewer(
             val scaleY = pageHeight * zoom / viewport
             val offsetY = (viewport / 2f - (pageTop + pageHeight / 2f - scroll) * zoom) /
                 viewport * 2f
-            draws.add(AndroidxWebGpuSurfaceRenderer.PageDraw(image, scaleX, scaleY, 2f * panX / width, offsetY))
+            draws.add(GlesSurfaceRenderer.PageDraw(image, scaleX, scaleY, 2f * panX / width, offsetY))
             // S1 doble piso: snapshot the placement for the rest floor's visible-region math.
             requests.add(HiResFloorRequest(layoutPages[index], scaleX, scaleY, 2f * panX / width, offsetY))
             // S1 doble piso: the floor's overlay draws AFTER its page (painter's order) with
             // the SAME transform — it lands exactly over its source rectangle; the safe floor
             // always stays underneath.
             hiResOverlayFor(layoutPages[index])?.let {
-                draws.add(AndroidxWebGpuSurfaceRenderer.PageDraw(it, scaleX, scaleY, 2f * panX / width, offsetY))
+                draws.add(GlesSurfaceRenderer.PageDraw(it, scaleX, scaleY, 2f * panX / width, offsetY))
             }
         }
         lastHiResRequests = requests

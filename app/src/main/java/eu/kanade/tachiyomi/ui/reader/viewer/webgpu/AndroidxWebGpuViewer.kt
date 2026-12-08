@@ -30,14 +30,15 @@ private const val DOUBLE_TAP_ZOOM = ViewerGesturePolicy.DOUBLE_TAP_ZOOM
 private const val PAGE_TURN_EDGE_TOLERANCE_PX = 1f
 
 /**
- * Paged viewer on androidx.webgpu (WebGPU migration, phase 7: pinch zoom and pan). Extends
+ * Paged viewer of the EXPERIMENTAL backend (WebGPU migration phase 7: pinch zoom and pan;
+ * native GLES backend since the WebGPU-retirement order of 2026-12-08). Extends
  * [AndroidxWebGpuBaseViewer] for the surface lifecycle, the windowed page presentation and the
  * page cache; what it adds is drawing the current page full-screen and the paged interactions.
  *
  * Selected by the unified viewer preference
  * [eu.kanade.domain.base.BasePreferences.webGpuViewerMode] set to EXPERIMENTAL
  * ([eu.kanade.tachiyomi.ui.reader.setting.ReadingMode] builds this viewer in that mode; STOCK
- * and HQ keep the stock and ca.mpreg HQ viewers). When the androidx.webgpu runtime cannot
+ * and HQ keep the stock and ca.mpreg HQ viewers). When the GLES runtime cannot
  * draw on the device, the reader degrades to the HQ viewer for the rest of the session.
  *
  * The drawn page is a plain tap-and-zoom surface: taps are forwarded to
@@ -47,11 +48,11 @@ private const val PAGE_TURN_EDGE_TOLERANCE_PX = 1f
  * zoomed page, a double tap toggles between fit and [DOUBLE_TAP_ZOOM] about the tapped
  * point, and a long press opens the stock page dialog. Every page starts fitted;
  * zoom and pan never show empty margins around a zoomed page
- * ([AndroidxWebGpuSurfaceRenderer.setTransform] clamps per frame). While the current page
+ * ([GlesSurfaceRenderer.setTransform] clamps per frame). While the current page
  * is not on the surface yet, the overlay shows its loader progress or, on failure, the stock
  * [ReaderError] whose Retry routes by the page's loader state.
  *
- * If this viewer cannot draw — the androidx.webgpu probe fails, or the surface bring-up throws —
+ * If this viewer cannot draw — the GLES probe fails, or the surface bring-up throws —
  * the shared base hands the reader back through [ReaderActivity.requestAndroidxWebGpuFallback],
  * which rebuilds the reader on the HQ (or, as a last resort, stock) viewer for the rest of the
  * session, instead of stranding the user on a black surface.
@@ -281,7 +282,7 @@ class AndroidxWebGpuViewer(
      * Pinch and pan. Zoom keeps the point under the pinch centroid stationary, a pinch collapsing
      * below fit snaps back to fit, and a page that fits cannot pan — the renderer clamps the pan
      * per frame, this only feeds it what the fingers did. The anchor math works in center-relative
-     * coordinates because the renderer scales about the surface center ([AndroidxWebGpuSurfaceRenderer]
+     * coordinates because the renderer scales about the surface center ([GlesSurfaceRenderer]
      * "zoom about the page center, then pan"); using raw coordinates from the top-left corner made
      * double taps land on the wrong point and pinches drift.
      */
