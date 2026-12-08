@@ -42,7 +42,7 @@ class DualPageHolder(
     readerThemedContext: Context,
     private val viewer: DualPagePagerViewer,
     private val page: ReaderPage,
-    secondPage: ReaderPage?,
+    private val secondPage: ReaderPage?,
     isReversed: Boolean,
 ) : LinearLayout(readerThemedContext), ViewPagerAdapter.PositionableView {
 
