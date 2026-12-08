@@ -31,8 +31,15 @@ private const val GL_TEXTURE_MAX_ANISOTROPY_EXT = 0x84FE
 /** The same extension's device maximum query. */
 private const val GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT = 0x84FF
 
-/** GLSL ES 3.00 port of the WebGPU pipeline's vertex stage — same quad, same UV flip. */
-private const val VERTEX_SHADER = """
+/**
+ * GLSL ES 3.00 port of the WebGPU pipeline's vertex stage — same quad, same UV flip. The
+ * source must start at `#version` ([.trim] drops the raw string's opening newline) and its
+ * constructor lists carry NO trailing comma: the GLSL ES 3.00 grammar has no production for
+ * a comma before the closing parenthesis, and the drivers that reject it (ANGLE, Mali,
+ * PowerVR, Adreno) fail glCompileShader — the fork.64 device round's «El visor experimental
+ * no puede dibujar en esta sesión; usando HQ» was exactly that comma.
+ */
+private val VERTEX_SHADER = """
 #version 300 es
 uniform vec4 uQuad;
 out vec2 vUv;
@@ -42,7 +49,7 @@ const vec2 QUAD[6] = vec2[6](
     vec2(-1.0, 1.0),
     vec2(-1.0, 1.0),
     vec2(1.0, -1.0),
-    vec2(1.0, 1.0),
+    vec2(1.0, 1.0)
 );
 void main() {
     vec2 unit = QUAD[gl_VertexID];
@@ -50,10 +57,11 @@ void main() {
     // Decoder frames are top-first while NDC is y-up: flip v to keep pages upright.
     vUv = vec2(unit.x * 0.5 + 0.5, 0.5 - unit.y * 0.5);
 }
-"""
+""".trim()
 
-/** GLSL ES 3.00 port of the WebGPU pipeline's fragment stage — same sampling, same color math. */
-private const val FRAGMENT_SHADER = """
+/** GLSL ES 3.00 port of the WebGPU pipeline's fragment stage — same sampling, same color
+ * math. Starts at `#version` exactly like [VERTEX_SHADER]. */
+private val FRAGMENT_SHADER = """
 #version 300 es
 precision highp float;
 in vec2 vUv;
@@ -69,7 +77,7 @@ void main() {
     color.rgb = mix(color.rgb, vec3(1.0) - color.rgb, uColorOp.y);
     outColor = color;
 }
-"""
+""".trim()
 
 /**
  * Renders reader pages onto an Android [Surface] with native OpenGL ES 3 — the alternative to
