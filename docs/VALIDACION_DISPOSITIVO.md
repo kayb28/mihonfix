@@ -438,7 +438,7 @@ Nota: los puntos 4–7 corresponden a P5–P8; si alguna prioridad no llegara a 
 **NO OK →** ciclo aparte con la pantalla y el paso exactos en la fila «Visor experimental de doble página (A11…)» de `docs/PROBLEMAS.md`. **OK →** la fila se cierra con la confirmación del usuario.
 
 
-## Ronda «GLES» (EXPERIMENTAL: backend GLES nativo en sustitución de androidx.webgpu — EN RAMA, PR por abrir)
+## Ronda «GLES» (EXPERIMENTAL: backend GLES nativo en sustitución de androidx.webgpu — MERGEADO en fork.64 / build `v0.21.3-fork.64`)
 
 **Requisito:** backend EXPERIMENTAL (Ajustes de la app → Renderizador del lector → **Experimental (GLES)**). Corre sobre la build que incluya el merge de la rama `feat/visor-experimental-gles`. La ronda puede ser la MISMA sesión de dispositivo pendiente (V18 + checklist unificado §2 + V9 + V15 + V16 + «Doble página») — las rondas pendientes del EXPERIMENTAL re-verifican SOBRE ESTE BACKEND NUEVO, que es justo el punto de esta fila.
 
