@@ -420,3 +420,9 @@ Hecho: diagnóstico con anclas ([V] crossSourceSearch llamaba getSearchManga dir
 📲 BUILD PARA INSTALAR: release `v0.21.3-fork.62` — APK `MihonFix-0.21.3-build-a2dcd59-20261208-0005-arm64.apk` (35.329.826 B ≈ 33.7 MiB), sha256 `2cd869704f63bc3626d225c1c3b93b01be1ae680b0166b18647cbff911281aa0`, firma ESTABLE (instala ENCIMA de fork.61, sin desinstalar), versionCode 62.
 Nota: la V18 corre EN DISPOSITIVO sobre fork.62 (repro de 3 pasos de la orden §4 — con/sin auto-update y con logs CrossSourceResolver:) y puede ser la MISMA sesión que el checklist unificado §2 + V9 + V15 + V16 + V16bis/V17 + share.
 Necesito: tu V18 — con el OK se cierra la fila Fallo J; si algo cruje, el log del crash abre el ciclo aparte (R9).
+
+[GLM | 2026-12-08 04:05 UTC | Encargo directo: visor experimental nuevo (A11 doble página)]
+Empiezo: leí PROBLEMAS+CHAT completos y el menú §3 de INFORME_EXPLORACION_FORKS — el A11 (doble página J2K) era el visor experimental pendiente.
+Hecho: rama `feat/visor-doble-pagina-a11` — `DualPageLayoutPolicy` pura (fork-core, 15 tests) + `DualPagePagerViewer` STOCK L2R/R2L (spreads a pantalla completa, re-emparejado conservando la página leída) + preferencia «Diseño de página» default Página única (bit a bit hoy) + wiring mínimo (toViewer solo brazo STOCK; HQ/EXPERIMENTAL intactos). ktlint 1.8.0 local: 0 violaciones en los 13 ficheros; fila PROBLEMAS + open-issues 24 + REGISTRO + CHANGELOG + VALIDACION en el commit de docs.
+Falta: PR en cuanto abra la rama, doble verde de la CI (sin SDK en sandbox) y la ronda «Doble página» del usuario tras el merge con orden expresa.
+Necesito: nada — el modo AUTOMÁTICO por orientación queda fase futura documentada en la fila.
