@@ -104,7 +104,7 @@ class RegionDecodePolicyTest {
         RegionDecodePolicy.shouldDecodeByRegion(tiles, real, decoderWidth = 4000, decoderHeight = 300) shouldBe false
     }
 
-    // ------------------------------------- P2 (kill-switch por modo) + CALIDAD TOTAL (2026-12-09)
+    // ------------------------------------- P2 (kill-switch por modo) + CALIDAD TOTAL + CICLO LIVE
     //
     // [V usuario B2, 2026-12-05]: the fork.52 black pages lived ONLY in the VERTICAL modes
     // (continuous + strip paging) — the horizontal pager (L2R/R2L) drew PERFECT with the
@@ -112,36 +112,30 @@ class RegionDecodePolicyTest {
     // pager only and every vertical mode KEPT RUTA B (the single-tile guarantee — visible,
     // never black).
     //
-    // CALIDAD TOTAL (orden del usuario 2026-12-09 «el nuevo visor experimental aún dibuja
-    // las páginas altas en baja calidad… debería poder dibujar las páginas en su calidad
-    // completa», repro S1 p2 800x49740 cap. 373 en modo vertical): the per-mode kill-switch
-    // is RETIRED — it protected against the androidx.webgpu multi-tile bug (Fallo I: bands
-    // created «texture ok» that never reached the draw call) and that runtime is GONE
-    // (fork.64, native GLES backend): the region route is planned in EVERY mode, the
-    // vertical giants included — full quality from the first frame. The single-tile
-    // guarantee stays as the FALLBACK floor (singleTileGuaranteed below, unchanged).
+    // CALIDAD TOTAL (fork.66) retired the kill-switch in every mode on the theory that the
+    // multi-tile bug had lived in androidx.webgpu. CICLO LIVE (reporte de dispositivo del
+    // 2026-12-09 «las grandes quedan en negro», volcado S1DIAG 2026-12-08 18:32 sobre
+    // fork.66): the device falsified that theory — the GLES webtoon giants (13/13 and
+    // 11/11 bands «texture ok», placement correct) stayed BLACK while the 1-tile
+    // full-frames drew in the same session, the exact Fallo I signature. The route is
+    // retired in EVERY mode again (a giant rides the RUTA B soft floor + the LIVE hi-res
+    // layer of TallPageHiResPolicy, which reuses this same tilesFor/uploadRegionTile
+    // machinery), and the single-tile guarantee is UNIVERSAL: no mode hands the draw a
+    // multi-tile page.
     @Test
-    fun `P2 l2r keeps the region route - the horizontal native quality returns`() {
-        RegionDecodePolicy.routeKilled(ReadingMode.LEFT_TO_RIGHT) shouldBe false
+    fun `CICLO LIVE - every mode kills the multi-tile region route for page storage`() {
+        RegionDecodePolicy.routeKilled(ReadingMode.LEFT_TO_RIGHT) shouldBe true
+        RegionDecodePolicy.routeKilled(ReadingMode.RIGHT_TO_LEFT) shouldBe true
+        RegionDecodePolicy.routeKilled(ReadingMode.VERTICAL) shouldBe true
+        RegionDecodePolicy.routeKilled(ReadingMode.WEBTOON) shouldBe true
+        RegionDecodePolicy.routeKilled(ReadingMode.CONTINUOUS_VERTICAL) shouldBe true
+        RegionDecodePolicy.routeKilled(ReadingMode.DEFAULT) shouldBe true
     }
 
     @Test
-    fun `P2 r2l keeps the region route - the horizontal native quality returns`() {
-        RegionDecodePolicy.routeKilled(ReadingMode.RIGHT_TO_LEFT) shouldBe false
-    }
-
-    @Test
-    fun `CALIDAD TOTAL - the vertical modes plan the region route too (no mode is killed)`() {
-        RegionDecodePolicy.routeKilled(ReadingMode.VERTICAL) shouldBe false
-        RegionDecodePolicy.routeKilled(ReadingMode.WEBTOON) shouldBe false
-        RegionDecodePolicy.routeKilled(ReadingMode.CONTINUOUS_VERTICAL) shouldBe false
-        RegionDecodePolicy.routeKilled(ReadingMode.DEFAULT) shouldBe false
-    }
-
-    @Test
-    fun `CALIDAD TOTAL - the single-tile guarantee stays as the vertical fallback floor`() {
-        RegionDecodePolicy.singleTileGuaranteed(ReadingMode.LEFT_TO_RIGHT) shouldBe false
-        RegionDecodePolicy.singleTileGuaranteed(ReadingMode.RIGHT_TO_LEFT) shouldBe false
+    fun `CICLO LIVE - the single-tile guarantee is universal (no multi-tile page reaches the draw)`() {
+        RegionDecodePolicy.singleTileGuaranteed(ReadingMode.LEFT_TO_RIGHT) shouldBe true
+        RegionDecodePolicy.singleTileGuaranteed(ReadingMode.RIGHT_TO_LEFT) shouldBe true
         RegionDecodePolicy.singleTileGuaranteed(ReadingMode.VERTICAL) shouldBe true
         RegionDecodePolicy.singleTileGuaranteed(ReadingMode.WEBTOON) shouldBe true
         RegionDecodePolicy.singleTileGuaranteed(ReadingMode.CONTINUOUS_VERTICAL) shouldBe true
