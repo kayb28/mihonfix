@@ -71,6 +71,14 @@ class GlesSurfaceRenderer : GpuImageBackend<GlesSurfaceRenderer.PageImage> {
         val width: Int,
         val height: Int,
     ) {
+        /**
+         * CALIDAD TOTAL (orden del usuario 2026-12-09): whether this image is stored as
+         * SEVERAL tiles — a region-route page already drawn at full resolution. The hi-res
+         * rest floor reads it to skip pages that need no re-render (only a RUTA B
+         * fallback page, single-tile over the limit, is soft).
+         */
+        val isTiled: Boolean get() = tiles.size > 1
+
         @Volatile
         internal var destroyed = false
     }

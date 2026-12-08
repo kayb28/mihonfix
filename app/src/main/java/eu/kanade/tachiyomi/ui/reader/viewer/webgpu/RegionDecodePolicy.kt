@@ -35,30 +35,44 @@ object RegionDecodePolicy {
     // 1-tile full-frames (p1/p4/p5) did in the SAME session → [I] the failure lived in
     // the multi-tile DRAW stretch (the band textures never reached the androidx.webgpu
     // draw call), not in a parameter — five cycles of parameters never touched it.
-    // The route's code (tilesFor, regionBandCeiling, uploadRegionTile) stays as
-    // reference — now gated PER MODE by [routeKilled] (P2).
+    // The route's code (tilesFor, regionBandCeiling, uploadRegionTile) stayed as
+    // reference — gated PER MODE by [routeKilled] (P2). CALIDAD TOTAL (orden del usuario
+    // 2026-12-09 «el nuevo visor experimental aún dibuja las páginas altas en baja
+    // calidad… debería poder dibujar las páginas en su calidad completa», repro S1 p2
+    // 800x49740 del cap. 373 en modo vertical): the androidx.webgpu runtime that never
+    // drew a region band is RETIRED (fork.64, the WebGPU-retirement order) — on the
+    // native GLES backend the multi-tile draw is a plain multi-quad draw (drawPlacedPages
+    // / drawSinglePage walk GpuTilePlanPolicy.tileQuad per tile, and
+    // ContinuousTileSelectionPolicy culls the continuous frame to the viewport), so the
+    // failure RUTA B was built
+    // against no longer has an engine. The per-mode kill-switch is retired with it: the
+    // region route is planned in EVERY mode, the vertical giants included — full quality
+    // from the first frame, not only at rest. RUTA B's single-tile guarantee stays ARMED
+    // as the fallback floor ([singleTileGuaranteed] binds the full-frame ladder the
+    // region route hands the page to when it aborts — visible, never black).
 
     /**
-     * P2 (ORDEN COMPLEMENTARIA §1, Prioridad 2 «kill-switch por modo», sucesora de RUTA B
-     * — V7 COMPLETA): the region route is retired ONLY in the modes where the black pages
-     * lived. [V usuario B2, 2026-12-05]: the fork.52 black pages lived ONLY in the VERTICAL
-     * modes (continuous + strip paging) — the horizontal pager (L2R/R2L) drew PERFECT with
-     * the native region route (bands at the HQ-effective ceiling, the giant pages NÍTIDAS),
-     * and RUTA B's UNIFORM kill-switch (fork.53) degraded it by accident (giants soft at
-     * ~200px). In the vertical modes RUTA B's own anchors keep holding: the fork.52 dumps
-     * show the multi-tile DRAW stretch never drew a band there while the 1-tile
-     * full-frames did — there the single-tile guarantee stays. The order's own split
-     * (checklist §2 V9): «horizontal L2R/R2L → gigantes NÍTIDAS nativas; tira → visibles,
-     * jamás negras». The single wire of the decision is
-     * [AndroidxWebGpuBaseViewer.decodeAndUpload]'s tilesFor branch — now per mode.
+     * CALIDAD TOTAL (orden del usuario 2026-12-09): NO mode kills the region route — the
+     * per-mode kill-switch P2 installed against the androidx.webgpu multi-tile bug (Fallo
+     * I: bands created «texture ok» that never reached the draw call) retired with that
+     * runtime in fork.64. On the native GLES backend every mode plans the region route for
+     * its tall pages, the vertical giants included: bands at the HQ-effective ceiling
+     * ([DeviceTextureLimitPolicy.regionBandCeiling]), each decoded alone (the full frame
+     * never sits in CPU memory), drawn nítidas from the first frame. The single wire is
+     * still [AndroidxWebGpuBaseViewer.decodeAndUpload]'s tilesFor call — now
+     * unconditional, in every mode.
      */
-    fun routeKilled(mode: ReadingMode): Boolean = !isHorizontalPager(mode)
+    fun routeKilled(mode: ReadingMode): Boolean = false
 
     /**
-     * P2: the single-tile guarantee (RUTA B §1.2) lives ONLY where RUTA B lives — the
-     * vertical modes. In the horizontal pager the fork.52 native conduct returns: the
-     * region route's bands, and a full-frame/fallback that may exceed one texture exactly
-     * as fork.52 did (it drew PERFECT there — [V usuario B2]).
+     * RUTA B §1.2 + CALIDAD TOTAL (orden del usuario 2026-12-09): the single-tile
+     * guarantee is the FALLBACK FLOOR of the vertical modes — it no longer binds the
+     * page's first presentation (the region route draws the vertical giants nítidas
+     * now); it binds the full-frame ladder the region route hands the page to when it
+     * aborts (a band that will not decode, an out-of-memory band, a failed texture
+     * upload or assembly): the giant falls to the one-texture rung and stays VISIBLE,
+     * never black. In the horizontal pager the guarantee stays off exactly as P2 left
+     * it (fork.52 native conduct: a giant trusted frame places as delivered).
      */
     fun singleTileGuaranteed(mode: ReadingMode): Boolean = !isHorizontalPager(mode)
 
@@ -66,11 +80,12 @@ object RegionDecodePolicy {
         mode == ReadingMode.LEFT_TO_RIGHT || mode == ReadingMode.RIGHT_TO_LEFT
 
     /**
-     * P2 (ORDEN COMPLEMENTARIA §1, Prioridad 2): the S1DIAG route line's mode tag — the dump
-     * must read coherent per mode (mode=l2r route=region tiles=4 / mode=webtoon
-     * route=full-frame (kill-switch RUTA B) tiles=1). Labels are the reading modes the user
-     * names; DEFAULT never reaches the webgpu viewers (toViewer degrades it to the stock
-     * pager) and still labels defensively.
+     * P2 + CALIDAD TOTAL: the S1DIAG route line's mode tag — the dump must read coherent
+     * per mode (mode=l2r route=region tiles=4 / mode=webtoon route=region tiles=13 —
+     * since the 2026-12-09 order the route is the same in every mode; only the page and
+     * its tile count differ). Labels are the reading modes the user names; DEFAULT never
+     * reaches the webgpu viewers (toViewer degrades it to the stock pager) and still
+     * labels defensively.
      */
     fun modeLabel(mode: ReadingMode): String = when (mode) {
         ReadingMode.LEFT_TO_RIGHT -> "l2r"

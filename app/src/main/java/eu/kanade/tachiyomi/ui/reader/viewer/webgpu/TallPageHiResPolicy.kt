@@ -25,6 +25,17 @@ import kotlin.math.roundToInt
  *    DEFAULT-soft giants (the RUTA B signed cost: «VISIBILITY, not parity»), and the
  *    instructive's own opción 2 (this policy) closes it without touching the floor.
  *
+ * CALIDAD TOTAL (orden del usuario 2026-12-09 «el nuevo visor experimental aún dibuja
+ * las páginas altas en baja calidad… debería poder dibujar las páginas en su calidad
+ * completa»): the DEFAULT-soft gap itself is now closed upstream of this floor — the
+ * region route is planned in EVERY mode on the native GLES backend (fork.64 retired
+ * androidx.webgpu, whose multi-tile bug RUTA B was built against), so the vertical
+ * giants store AS TILES and draw nítidas from the first frame. This floor stays as the
+ * REST re-render for the pages the region route could NOT tile (its abort hands them to
+ * the full-frame ladder, where RUTA B's guarantee degrades them to one texture): the
+ * doble piso's shape is unchanged — in motion the safe floor, at rest the hi-res region
+ * — it just covers the rare fallback pages now ([floorNeeded]).
+ *
  * Pure decisions, JVM-testable (same pattern as SingleTileFramePolicy /
  * ContinuousZoomPolicy). The wiring — the viewers' rest detection and the hi-res overlay
  * tile — is the only caller; on any failure the floor stays and the page NEVER goes
@@ -50,6 +61,18 @@ object TallPageHiResPolicy {
      */
     fun enabled(flagOn: Boolean, singleTileGuarantee: Boolean): Boolean =
         flagOn && singleTileGuarantee
+
+    /**
+     * CALIDAD TOTAL (orden del usuario 2026-12-09): whether a stored page still needs the
+     * hi-res rest floor at all — only a RUTA B FALLBACK page does (single texture, frame
+     * over the one-texture limit → soft). A page the region route stored AS TILES already
+     * draws at full resolution in every frame (nítida in motion and at rest), so its
+     * floor would only re-decode pixels the strip already shows; a page that fits one
+     * texture was always full resolution (bit for bit today). The wiring's skip guard is
+     * the only caller.
+     */
+    fun floorNeeded(frameExceedsOneTexture: Boolean, storedAsTiles: Boolean): Boolean =
+        frameExceedsOneTexture && !storedAsTiles
 
     /**
      * Whether the viewer counts as «en reposo»: the last motion pulse is at least

@@ -15,6 +15,15 @@ package eu.kanade.tachiyomi.ui.reader.viewer.webgpu
  * the error state, retryable — never worse, never multi-tile. The signed cost: the giants
  * stay VISIBLE but soft (p2 800x49740 → 200x12435 at the real 16384 limit; p3 800x48309
  * → 200x12078) — RUTA B guarantees VISIBILITY, not parity.
+ *
+ * CALIDAD TOTAL (orden del usuario 2026-12-09): this guarantee is now the FALLBACK FLOOR
+ * of the vertical modes — the region route plans every mode's tall pages on the native
+ * GLES backend (fork.64 retired androidx.webgpu, whose multi-tile bug this guarantee was
+ * built against), so the guarantee only binds the full-frame ladder a page falls to when
+ * the region route ABORTS (a band that will not decode, an out-of-memory band, a failed
+ * texture upload or assembly): the giant degrades to one texture and stays visible,
+ * never black. The horizontal pager keeps its guarantee-off conduct exactly as P2 left
+ * it (fork.52: a giant trusted frame places as delivered).
  */
 object SingleTileFramePolicy {
 

@@ -12,13 +12,16 @@ import org.junit.jupiter.api.Test
  * (JPEG 800x49740, cap. 373 «Subiendo de Nivel 10.000 años en el futuro») and the paged
  * placement it draws with ([LongStripFitPolicy], fit-width with a top-pinned window).
  *
- * Contratos (§5 Paso 2.2 del instructivo + los que la verificación §2 del Paso 1 añade):
+ * Contratos (§5 Paso 2.2 del instructivo + los que la verificación §2 del Paso 1 añade +
+ * CALIDAD TOTAL 2026-12-09):
  *  1. los modos que NO necesitan la degradación dibujan página alta a calidad completa;
  *  2. los verticales conservan el piso de 1 tesela: jamás pantalla negra;
  *  3. el modo viaja desde toViewer; sin mutación a runtime;
  *  4. el doble piso: piso seguro siempre debajo + re-render hi-res de la región visible
  *     en reposo, SOLO en verticales y con la flag ON, degradar AL FALLAR (nuevo — rojo
- *     sobre el skeleton).
+ *     sobre el skeleton);
+ *  5. CALIDAD TOTAL: el piso hi-res solo cubre a la página RUTA B de FALLO (la ruta por
+ *     regiones guarda los gigantes COMO TESELAS — nítidas desde el primer frame).
  */
 class TallPageHiResPolicyTest {
 
@@ -39,14 +42,19 @@ class TallPageHiResPolicyTest {
 
     // ---------------- Contrato 2 (regresión) ----------------
     // [V: RUTA B §1.2 — en los verticales la garantía de EXACTAMENTE 1 tesela es el seguro
-    // anti-negro; no se elimina (§4 del instructivo), se convierte en el piso siempre presente.]
+    // anti-negro; no se elimina (§4 del instructivo), se convierte en el piso siempre
+    // presente. CALIDAD TOTAL (2026-12-09): la garantía es ahora el PISO DE FALLO — la
+    // ruta por regiones se planifica también en los verticales (los gigantes se guardan
+    // COMO TESELAS y dibujan nítidas desde el primer frame); la garantía solo ata a la
+    // escalera full-frame cuando la ruta por regiones aborta.]
     @Test
-    fun `contrato 2 - los verticales conservan el piso de 1 tesela (jamás pantalla negra)`() {
+    fun `contrato 2 - los verticales planifican la ruta por regiones y conservan el piso de 1 tesela de fallo`() {
         for (mode in listOf(ReadingMode.VERTICAL, ReadingMode.WEBTOON, ReadingMode.CONTINUOUS_VERTICAL)) {
-            RegionDecodePolicy.routeKilled(mode) shouldBe true
+            RegionDecodePolicy.routeKilled(mode) shouldBe false
             RegionDecodePolicy.singleTileGuaranteed(mode) shouldBe true
         }
-        // El repro p2 cae al peldaño 200x12435 en el límite REAL 16384: VISIBLE, jamás multi-tile.
+        // El repro p2 cae al peldaño 200x12435 en el límite REAL 16384 cuando la ruta por
+        // regiones aborta: VISIBLE, jamás negro.
         SingleTileFramePolicy.sampleRungFor(800, 49740, 16384) shouldBe 4
         SingleTileFramePolicy.fitsOneTexture(200, 12435, 16384) shouldBe true
     }
@@ -54,7 +62,9 @@ class TallPageHiResPolicyTest {
     // ---------------- Contrato 3 ----------------
     // [V: toViewer pasa navigation al constructor (val, sin setter — P2 PR #65); las
     // decisiones son funciones puras del modo; la coherencia de las 6 etiquetas es el
-    // volcado S1DIAG del V9.]
+    // volcado S1DIAG del V9. CALIDAD TOTAL (2026-12-09): los DOS ejes quedan
+    // DESACOPLADOS — la ruta por regiones viva en TODOS los modos; la garantía de 1
+    // tesela (piso de fallo) solo en los verticales.]
     @Test
     fun `contrato 3 - el eje de modo viaja con el visor y no muta a runtime`() {
         val labels = mapOf(
@@ -67,8 +77,9 @@ class TallPageHiResPolicyTest {
         )
         labels.forEach { (mode, label) ->
             RegionDecodePolicy.modeLabel(mode) shouldBe label
-            // Un solo eje por modo, decidido en el punto de decisión — jamás una constante uniforme:
-            RegionDecodePolicy.routeKilled(mode) shouldBe RegionDecodePolicy.singleTileGuaranteed(mode)
+            // CALIDAD TOTAL: la ruta por regiones se planifica en CADA modo — jamás un
+            // modo la mata (el kill-switch por modo se retiró con androidx.webgpu).
+            RegionDecodePolicy.routeKilled(mode) shouldBe false
         }
     }
 
@@ -80,6 +91,22 @@ class TallPageHiResPolicyTest {
         TallPageHiResPolicy.enabled(flagOn = false, singleTileGuarantee = true) shouldBe false
         TallPageHiResPolicy.enabled(flagOn = true, singleTileGuarantee = false) shouldBe false
         TallPageHiResPolicy.enabled(flagOn = false, singleTileGuarantee = false) shouldBe false
+    }
+
+    // ---------------- Contrato 5 (CALIDAD TOTAL, 2026-12-09) ----------------
+    // [V: la ruta por regiones guarda los gigantes verticales COMO TESELAS (nítidas desde
+    // el primer frame) — el piso hi-res en reposo solo cubre a las páginas RUTA B de
+    // FALLO: frame sobre el límite de 1 textura y guardadas en UNA sola.]
+    @Test
+    fun `contrato 5 - el piso hi-res solo cubre a la página RUTA B de fallo (1 textura, frame sobre el límite)`() {
+        // El repro p2 800x49740 caído al piso de fallo (200x12435 en una textura):
+        TallPageHiResPolicy.floorNeeded(frameExceedsOneTexture = true, storedAsTiles = false) shouldBe true
+        // La MISMA página ya teselada por la ruta por regiones (nítida de origen):
+        TallPageHiResPolicy.floorNeeded(frameExceedsOneTexture = true, storedAsTiles = true) shouldBe false
+        // Una página normal (cabe en una textura — siempre fue resolución completa):
+        TallPageHiResPolicy.floorNeeded(frameExceedsOneTexture = false, storedAsTiles = false) shouldBe false
+        // Degenerado (teselada pero «cabe» — jamás real, la policy no lo promete):
+        TallPageHiResPolicy.floorNeeded(frameExceedsOneTexture = false, storedAsTiles = true) shouldBe false
     }
 
     @Test

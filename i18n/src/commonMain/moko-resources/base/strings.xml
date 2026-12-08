@@ -498,7 +498,7 @@
     <string name="pref_webgpu_continuous_zoom">Zoom in the experimental continuous reader</string>
     <string name="pref_webgpu_continuous_zoom_summary">Pinch and double-tap zoom in the experimental webtoon and continuous vertical modes. The paged modes already zoom.</string>
     <string name="pref_webgpu_tall_page_hi_res">Sharp tall pages at rest (experimental reader)</string>
-    <string name="pref_webgpu_tall_page_hi_res_summary">In the experimental vertical modes, re-render the visible part of tall pages at full resolution when the reader is still. The safe single-tile floor stays underneath while moving.</string>
+    <string name="pref_webgpu_tall_page_hi_res_summary">Tall pages already render at full resolution in the experimental vertical modes (native region tiling). This re-renders at rest only the rare pages that fell back to the safe single-tile floor.</string>
     <string name="webgpu_surface_page">Page %1$d</string>
     <string name="webgpu_surface_page_loading">Page %1$d, loading</string>
     <string name="webgpu_surface_page_failed">Page %1$d, failed to load</string>

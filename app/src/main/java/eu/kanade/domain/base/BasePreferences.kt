@@ -102,6 +102,12 @@ class BasePreferences(
      * funcionan — el piso seguro es la presentación actual; precedente PR #70: apagar
      * restaura el estado sin build nueva). Solo los modos verticales, donde la degradación
      * corresponde; el paginador horizontal ya dibuja las gigantes NÍTIDAS (P2 fork.55).
+     *
+     * CALIDAD TOTAL (orden del usuario 2026-12-09): the region route now plans every
+     * mode's tall pages on the native GLES backend, so the vertical giants draw NÍTIDAS
+     * from the first frame by default — this floor only re-renders at rest the rare
+     * pages the region route could not tile (its abort hands them to the full-frame
+     * ladder, where RUTA B's guarantee degrades them to one texture).
      */
     val androidxWebGpuTallPageHiRes: Preference<Boolean> = preferenceStore.getBoolean(
         "pref_androidx_webgpu_tall_page_hi_res_key",
