@@ -290,5 +290,5 @@ tabla abajo). Es el estado rojo esperado antes de los commits verdes.
 
 <!-- build-state: versionCode=62 versionName=0.21.3 applicationId=app.mihonfix -->
 
-<!-- open-issues: 22 -->
+<!-- open-issues: 23 -->
 <!-- code(62) (2026-12-07): 22 = 19 anteriores + 3 filas nuevas de los ciclos correctivos de dispositivo (D1 interruptor hi-res sin efecto en tira · D2 paginado salta gigantes sin marco · D3 botón «Compartir diagnóstico S1»), registradas con protocolo y pendientes de la sesión de dispositivo del usuario (V16bis/V17/3-pasos). -->
