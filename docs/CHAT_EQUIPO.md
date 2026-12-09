@@ -494,3 +494,9 @@ Empiezo: orden del usuario — proceder con el nivel 2 (prosa vigente A→B), so
 Hecho: fase 2 en rama `docs/limpieza-fase2` (AGENTS §§3–4 · HISTORIA · ESTADO vigente · VALIDACION nota T6 · REGISTRO tramo); checker SIN ERRORES tras cada commit.
 Falta: CI de la PR y orden de merge del usuario; luego el nivel 3 (PR #44, P5/P6, ramas).
 Necesito: nada — sin código, sin bump, sin build nueva.
+
+[Namu | 2026-12-09 23:28 UTC | higiene ramas]
+Empiezo: orden del usuario — registrar la higiene de ramas 100 → 35 en REGISTRO.
+Hecho: tramo en REGISTRO (5 archive/* creadas · 70 ramas borradas por web · verificación 35 restantes); checker SIN ERRORES.
+Falta: orden de merge de esta PR y de la PR #82 (fase 3).
+Necesito: nada — docs-only, sin bump, sin build nueva.
