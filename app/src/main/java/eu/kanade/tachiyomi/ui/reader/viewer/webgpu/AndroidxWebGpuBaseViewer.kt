@@ -134,6 +134,21 @@ abstract class AndroidxWebGpuBaseViewer(
     protected val gpuImages = mutableMapOf<ReaderPage, GlesSurfaceRenderer.PageImage>()
 
     /**
+     * CICLO LIVE ciclo 2 (reporte de dispositivo del 2026-12-09 sobre fork.68: «ya
+     * probé la build no hay más negro pero la calidad baja aún continúa"): the FILE frame
+     * each stored page was decoded FROM — the decode's own reference (the file header's
+     * independent parse, the decoder's header without one), recorded at store time. The
+     * single-tile guarantee downsamples every giant until it FITS one texture (that is
+     * what makes it a single tile — p2 800x49740 → 200x12435), so the STORED dims can
+     * never tell the live layer "this page is taller than one texture": fork.68 read
+     * them and the layer never engaged for the giants, exactly the pages it exists for.
+     * The layer's candidate check and region geometry read THIS map
+     * ([TallPageHiResPolicy.overlayFrame]); it mirrors [gpuImages]' lifecycle under the
+     * same monitor — put on store, removed on trim, cleared wherever the images die.
+     */
+    private val pageFrameRefs = mutableMapOf<ReaderPage, FrameDecodeTrustPolicy.Size>()
+
+    /**
      * RUTA B §1.2 + CALIDAD TOTAL (orden del usuario 2026-12-09): whether RUTA B's
      * single-tile guarantee binds THIS viewer — the vertical modes. Since the region
      * route is planned in EVERY mode on the native GLES backend (whose multi-quad draw
@@ -253,6 +268,16 @@ abstract class AndroidxWebGpuBaseViewer(
      * coverage, and swap the overlay ATOMICALLY (the swap is a single map put; the old
      * overlay keeps drawing until its texture is released after the new one is live —
      * never a coverage gap, never black).
+     *
+     * CICLO LIVE ciclo 2 (reporte de dispositivo del 2026-12-09 sobre fork.68: «ya probé
+     * la build no hay más negro pero la calidad baja aún continúa"): the pass's math
+     * runs in the FILE frame — the decode's recorded reference ([pageFrameRefs]),
+     * EXIF-orientated to the stored frame ([TallPageHiResPolicy.overlayFrame]) — NEVER the
+     * stored image's own dims. The single-tile guarantee downsamples every giant until
+     * it FITS one texture (that is what makes it a single tile), so the stored dims can
+     * never say "this page is taller than one texture": fork.68 fed floorNeeded the
+     * stored dims and the layer NEVER engaged for the giants — the soft floor drew
+     * forever and the quality stayed at the sample's, with the toggle ON or OFF.
      */
     private suspend fun refreshHiResFloorsOnce() {
         hiResRefreshMutex.withLock {
@@ -263,18 +288,28 @@ abstract class AndroidxWebGpuBaseViewer(
                 if (destroyed) return@withLock
                 val page = request.page
                 val image = synchronized(gpuImages) { gpuImages[page] } ?: continue
-                // CALIDAD TOTAL (orden del usuario 2026-12-09): only a RUTA B FALLBACK page
-                // gains a re-render — a region-route page is stored AS TILES and already
-                // draws at full resolution (its floor would only re-decode pixels the
-                // strip shows); a normal page fits one texture and was always full
-                // resolution (bit for bit today).
-                if (!TallPageHiResPolicy.floorNeeded(
-                        frameExceedsOneTexture = !SingleTileFramePolicy.fitsOneTexture(
-                            image.width,
-                            image.height,
-                            deviceLimit,
-                        ),
+                // CICLO LIVE ciclo 2: the FILE frame — the reference recorded at store
+                // time, orientated to the stored frame; the stored dims only when the
+                // reference is missing or inconsistent (never worse than fork.68).
+                val reference = synchronized(gpuImages) { pageFrameRefs[page] }
+                val frame = TallPageHiResPolicy.overlayFrame(
+                    referenceWidth = reference?.width,
+                    referenceHeight = reference?.height,
+                    storedWidth = image.width,
+                    storedHeight = image.height,
+                )
+                // CALIDAD TOTAL (orden del usuario 2026-12-09) + ciclo 2: only a page
+                // whose FILE frame exceeds one texture gains a re-render — a
+                // region-route page is stored AS TILES and already draws at full
+                // resolution; a normal page fits one texture and was always full
+                // resolution (bit for bit today). The soft floor's own dims ALWAYS fit
+                // (the guarantee sampled it until they did) — the check must read the
+                // FILE frame, which is exactly what fork.68 got wrong.
+                if (!TallPageHiResPolicy.needsOverlay(
+                        frameWidth = frame.width,
+                        frameHeight = frame.height,
                         storedAsTiles = image.isTiled,
+                        deviceLimit = deviceLimit,
                     )
                 ) {
                     continue
@@ -284,19 +319,29 @@ abstract class AndroidxWebGpuBaseViewer(
                     request.scaleY,
                     request.offsetX,
                     request.offsetY,
-                    image.width,
-                    image.height,
+                    frame.width,
+                    frame.height,
                 ) ?: continue
                 val covered = synchronized(hiResOverlays) { hiResOverlays[page]?.covered }
                 if (!TallPageHiResPolicy.needsRefresh(covered, visible, deviceLimit)) continue
                 val region = TallPageHiResPolicy.regionForLive(
                     visible,
-                    image.width,
-                    image.height,
+                    frame.width,
+                    frame.height,
                     deviceLimit,
                 ) ?: continue
+                // CICLO LIVE ciclo 2: the overlay tile's SOURCE RECT lives in the STORED
+                // frame — the space the wrapper's own placement maps (the renderer's
+                // tileQuad) — while the decode cuts [region] in the FILE frame.
+                val placement = TallPageHiResPolicy.placementRect(
+                    region = region,
+                    frameWidth = frame.width,
+                    frameHeight = frame.height,
+                    storedWidth = image.width,
+                    storedHeight = image.height,
+                )
                 try {
-                    val overlay = decodeHiResRegion(page, region, image.width, image.height)
+                    val overlay = decodeHiResRegion(page, region, placement, image.width, image.height)
                     val replaced = synchronized(hiResOverlays) { hiResOverlays.put(page, overlay) }
                     // The swapped-out overlay keeps drawing until this release completes —
                     // the swap above was atomic, and the wrapper below dies BEFORE its
@@ -310,6 +355,7 @@ abstract class AndroidxWebGpuBaseViewer(
                     onHiResFloorsChanged()
                     S1Diag.record {
                         "p${page.number} mode=${RegionDecodePolicy.modeLabel(navigation)} hi-res live " +
+                            "marco=${frame.width}x${frame.height} (piso ${image.width}x${image.height}) " +
                             "región ${region.width}x${region.height}@${region.sourceX},${region.sourceY} -> " +
                             "textura ok (visible ${visible.width}x${visible.height} nítida)"
                     }
@@ -320,6 +366,7 @@ abstract class AndroidxWebGpuBaseViewer(
                     // stays — its covered region keeps drawing native pixels, jamás negro.
                     S1Diag.record {
                         "p${page.number} mode=${RegionDecodePolicy.modeLabel(navigation)} hi-res live " +
+                            "marco=${frame.width}x${frame.height} " +
                             "región ${region.width}x${region.height}@${region.sourceX},${region.sourceY} -> " +
                             "falló (${e.message}) — la capa actual se queda (live)"
                     }
@@ -332,16 +379,23 @@ abstract class AndroidxWebGpuBaseViewer(
     }
 
     /**
-     * Decodes [region] at full resolution (sample 1) and uploads it as the overlay's loose
-     * tile — the region route's own per-band trust ([decodeRegionBand]'s contract): the
-     * delivered frame must keep the region's proportions, a squashed band never reaches the
-     * placement, the floor stays instead.
+     * CICLO LIVE ciclo 2: decodes [region] — the live layer's rectangle in the FILE
+     * frame — at full resolution (sample 1) and uploads it as the overlay's loose tile
+     * with [placement] as its SOURCE RECT in the STORED frame (the space the wrapper's
+     * own placement maps, [TallPageHiResPolicy.placementRect]). The per-band trust
+     * ([decodeRegionBand]'s contract) stays: the delivered frame must keep the region's
+     * proportions, a squashed band never reaches the placement, the floor stays instead.
+     * [wrapperWidth]/[wrapperHeight] are the STORED frame's dims — the wrapper must be
+     * page-shaped exactly (the paged route's overlay guard compares it to the page
+     * image, and the page quad's own aspect IS the stored frame's, proportionally equal
+     * to the file's).
      */
     private suspend fun decodeHiResRegion(
         page: ReaderPage,
         region: GpuTilePlanPolicy.Tile,
-        frameWidth: Int,
-        frameHeight: Int,
+        placement: GpuTilePlanPolicy.Tile,
+        wrapperWidth: Int,
+        wrapperHeight: Int,
     ): HiResFloorOverlay {
         val stream = page.stream?.invoke() ?: error("hi-res layer has no stream to decode")
         stream.use { input ->
@@ -368,13 +422,13 @@ abstract class AndroidxWebGpuBaseViewer(
                             "${region.width}x${region.height}'s proportions",
                     )
                 }
-                val tile = imageBackend.uploadRegionTile(region, frame.image, frame.width, frame.height)
+                val tile = imageBackend.uploadRegionTile(placement, frame.image, frame.width, frame.height)
                 return HiResFloorOverlay(
                     tile = tile,
                     // The wrapper is the overlay's DRAW handle (the loose tile's page-shaped
                     // view): its tiles land over their source rect inside the page's quad —
                     // the exact geometry the region route built for its bands.
-                    wrapper = GlesSurfaceRenderer.PageImage(listOf(tile), frameWidth, frameHeight),
+                    wrapper = GlesSurfaceRenderer.PageImage(listOf(tile), wrapperWidth, wrapperHeight),
                     covered = region,
                 )
             } finally {
@@ -519,6 +573,7 @@ abstract class AndroidxWebGpuBaseViewer(
                     // bring the pages around the current one onto the fresh one.
                     synchronized(gpuImages) {
                         gpuImages.clear()
+                        pageFrameRefs.clear()
                     }
                     presentation.clear()
                     updatePageWindow()
@@ -546,6 +601,7 @@ abstract class AndroidxWebGpuBaseViewer(
                 // The textures died with the renderer about to stop; decodes still running
                 // could only fail against it.
                 gpuImages.clear()
+                pageFrameRefs.clear()
                 uploadJobs.values.forEach { it.cancel() }
             }
             // S1 doble piso: the loose overlay tiles are not page images — they go through
@@ -704,6 +760,7 @@ abstract class AndroidxWebGpuBaseViewer(
         imageBackend.stop()
         synchronized(gpuImages) {
             gpuImages.clear()
+            pageFrameRefs.clear()
             readingOrder.clear()
             watchJobs.clear()
             uploadJobs.clear()
@@ -830,6 +887,7 @@ abstract class AndroidxWebGpuBaseViewer(
                             refIndex,
                         ) ?: break
                         val image = gpuImages.remove(victim) ?: break
+                        pageFrameRefs.remove(victim)
                         presentation.remove(victim)
                         add(victim to image)
                     }
@@ -1252,7 +1310,7 @@ abstract class AndroidxWebGpuBaseViewer(
                         S1Diag.record {
                             "p${page.number} full-frame trusted frame=${frame.width}x${frame.height} sample=$sample"
                         }
-                        frame.use { full -> storeDecoded(page, full) }
+                        frame.use { full -> storeDecoded(page, full, refWidth, refHeight) }
                         return
                     }
                     val retry = FrameDecodeTrustPolicy.nextSample(sample)
@@ -1303,7 +1361,7 @@ abstract class AndroidxWebGpuBaseViewer(
                             S1Diag.record {
                                 "p${page.number} full-frame accepted-as-delivered frame=${frame.width}x${frame.height}"
                             }
-                            frame.use { full -> storeDecoded(page, full) }
+                            frame.use { full -> storeDecoded(page, full, refWidth, refHeight) }
                             return
                         }
                         // S1 ciclo 2: a non-proportional frame is the Fallo F signature — the
@@ -1335,7 +1393,7 @@ abstract class AndroidxWebGpuBaseViewer(
                                             "does not fit one texture; error state",
                                     )
                                 }
-                                storeDecoded(page, full)
+                                storeDecoded(page, full, refWidth, refHeight)
                             }
                         }
                         return
@@ -1434,7 +1492,14 @@ abstract class AndroidxWebGpuBaseViewer(
                 }
                 return false
             }
-            storeImage(page, assembled)
+            storeImage(
+                page,
+                assembled,
+                // The region route's own gate guarantees the decoder header matches the
+                // file's (headerConsistent), so the decoder's oriented dims ARE the
+                // reference this assembly was decoded from.
+                FrameDecodeTrustPolicy.Size(dec.width, dec.height),
+            )
             // Ownership moved to the page.
             uploaded.clear()
             return true
@@ -1533,9 +1598,24 @@ abstract class AndroidxWebGpuBaseViewer(
         return frame
     }
 
-    /** Uploads the decoded frame and stores it as the page's image, exactly as before S1. */
-    private suspend fun storeDecoded(page: ReaderPage, full: ImageDecoder.Frame) {
-        storeImage(page, imageBackend.createFromImage(full.image, full.width, full.height))
+    /**
+     * Uploads the decoded frame and stores it as the page's image, exactly as before S1 —
+     * with the decode's own reference ([refWidth]/[refHeight]) recorded for the live
+     * layer (CICLO LIVE ciclo 2): the stored image can be a proportional SAMPLE of the
+     * reference (the single-tile guarantee), and only the reference still knows the
+     * page's real size.
+     */
+    private suspend fun storeDecoded(
+        page: ReaderPage,
+        full: ImageDecoder.Frame,
+        refWidth: Int,
+        refHeight: Int,
+    ) {
+        storeImage(
+            page,
+            imageBackend.createFromImage(full.image, full.width, full.height),
+            FrameDecodeTrustPolicy.Size(refWidth, refHeight),
+        )
     }
 
     /**
@@ -1655,7 +1735,13 @@ abstract class AndroidxWebGpuBaseViewer(
                     "placed=${bitmap.width}x${bitmap.height} sample=$sample"
             }
             try {
-                storeImage(page, imageBackend.createFromBitmap(bitmap))
+                storeImage(
+                    page,
+                    imageBackend.createFromBitmap(bitmap),
+                    // The fallback's whole contract: a proportional inSampleSize decode OF
+                    // the reference — the reference is what it was decoded from.
+                    FrameDecodeTrustPolicy.Size(refWidth, refHeight),
+                )
             } finally {
                 bitmap.recycle()
             }
@@ -1663,8 +1749,17 @@ abstract class AndroidxWebGpuBaseViewer(
         }
     }
 
-    /** Stores [image] as the page's own and reports it — the exit both decode engines share. */
-    private suspend fun storeImage(page: ReaderPage, image: GlesSurfaceRenderer.PageImage) {
+    /**
+     * Stores [image] as the page's own and reports it — the exit both decode engines share.
+     * [reference] is the FILE frame the decode started from (CICLO LIVE ciclo 2: the
+     * stored image can be a proportional sample of it — the single-tile guarantee — and
+     * the live layer's candidate check and region geometry need the REAL size).
+     */
+    private suspend fun storeImage(
+        page: ReaderPage,
+        image: GlesSurfaceRenderer.PageImage,
+        reference: FrameDecodeTrustPolicy.Size,
+    ) {
         var rejected: GlesSurfaceRenderer.PageImage? = null
         val stored = synchronized(gpuImages) {
             when {
@@ -1679,6 +1774,7 @@ abstract class AndroidxWebGpuBaseViewer(
 
                 else -> {
                     gpuImages[page] = image
+                    pageFrameRefs[page] = reference
                     pageMachine.ready(page, presentation)
                     pageFailureBreaker.onPageSuccess()
                     true
