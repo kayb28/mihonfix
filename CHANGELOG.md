@@ -358,8 +358,6 @@
 ### Investigado y documentado (sin sobreventa)
 - El empaquetado interno del APK (orden/timestamps de las entradas del zip) lo controla AGP, no Gradle: el determinism check es el que MIDE la realidad por commit — verde = determinista con ese toolchain.
 - La firma v2/v3 del APK podría llevar metadatos del firmante dependientes del reloj: si el job saliera rojo con el mismo input, esa es la causa documentada (no se promete más de lo cumplible — AGENTS.md §2).
-# [Mihon Fix — P7: motor web secundario, gatillo «todos los fallos» (W1–W5)] - 2026-11-27
-
 ## [Mihon Fix — T-15.8: política de merges preautorizados (PROPUESTA, no aplicada)] - 2026-11-29
 
 > Rama `docs/t15-8-politica-merges`, PR abierto SIN MERGE. BORRADOR: no modifica AGENTS.md
