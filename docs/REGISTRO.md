@@ -2680,3 +2680,15 @@ Nota de operación: la lista REST `/actions/runs` tardó ~40 min en indexar las 
 **Verificación:** `scripts/check_docs_consistency.py --check` en local: SIN ERRORES (4 documentos vivos, 0 errores, 0 avisos) tras cada commit. Incidente del checker en el camino: la primera versión de HISTORIA citaba el prefijo sha256 `c267ac6b` en una línea que menciona `main` y la Regla 3 lo leyó como sha de git inexistente — se retiró el sha256 de esa línea (el hash completo vive en REGISTRO/CHANGELOG, docs históricos excluidos de la regla) y el checker volvió a verde.
 
 **Estado:** Fase 2 en rama, pendiente de CI de la PR y de orden de merge. Nivel 3 (PR #44, mover P5/P6 a la zona del fork, conteo de abiertos, ramas) queda para la fase siguiente, con decisión del usuario.
+
+---
+
+## 2026-12-09 — CIERRE DE 4 FALLOS MÁS POR VEREDICTO DEL USUARIO (orden del usuario 2026-12-09 20:44 −03)
+
+**Motivo:** el usuario siguió revisando la lista de fallos: Fallo G no existe (se llega con long-press), Fallo I y D1 corregidos en fork.69, D3 reprobado y funciona.
+
+**Cerradas (docs-only, sin bump, sin release, sin build nueva):** Fallo G — «Editar dominio» no era un fallo: el usuario verificó en dispositivo (2026-12-09) que se alcanza manteniendo presionado unos segundos el icono de la extensión; la entrada ya estaba verificada íntegra en `main` (anclas G1/G2). Fallo I — páginas gigantes en negro: corregido en fork.69 (validación del usuario, 2026-12-09). D1 — flag «Páginas altas nítidas en reposo» sin efecto: corregido en fork.69 (validación del usuario, 2026-12-09). D3 — botón «Compartir diagnóstico S1»: el usuario reprobó y funciona (2026-12-09); resuelta entre fork.67 y fork.69 según su estimación. Solo cambia la celda Estado de cada fila (el Detalle y las anclas quedan intactos) y el marcador `open-issues` de `docs/ESTADO.md` de 26 → 22 (las cuatro filas contaban como «Abierto»).
+
+**Queda abierto de ese grupo:** Portadas (fix MERGEADO, PR #46 → fork.43, pendiente validación en dispositivo). D2 sigue pendiente de decisión del usuario: opción A (feature marco) vs opción B (fallo visible, recomendada por el agente).
+
+**Nota de orden:** esta PR se corta de `main` (`c1357cd11`), donde el marcador es 26. Si las PRs #82 (fase 3, marcador 28) y #84 (cierre de 5 fallos, marcador 22) se mergean antes, el marcador deberá reconciliarse en el orden de merge (cada cierre resta sus filas «Abierto»: esta PR resta 4).

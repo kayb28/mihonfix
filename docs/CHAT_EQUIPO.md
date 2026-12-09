@@ -494,3 +494,9 @@ Empiezo: orden del usuario — proceder con el nivel 2 (prosa vigente A→B), so
 Hecho: fase 2 en rama `docs/limpieza-fase2` (AGENTS §§3–4 · HISTORIA · ESTADO vigente · VALIDACION nota T6 · REGISTRO tramo); checker SIN ERRORES tras cada commit.
 Falta: CI de la PR y orden de merge del usuario; luego el nivel 3 (PR #44, P5/P6, ramas).
 Necesito: nada — sin código, sin bump, sin build nueva.
+
+[Namu | 2026-12-09 23:45 UTC | cierre fallos G, I, D1, D3]
+Empiezo: veredicto del usuario — G no existe (long-press), I y D1 corregidos en 69, D3 reprobado y funciona.
+Hecho: 4 filas cerradas en PROBLEMAS (Fallo G · I · D1 · D3) + marcador 26 → 22; checker SIN ERRORES.
+Falta: orden de merge de esta PR; decisión D2 (A marco vs B fallo visible) y validación de Portadas.
+Necesito: nada — docs-only, sin bump, sin build nueva.
