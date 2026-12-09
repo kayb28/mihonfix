@@ -1,6 +1,6 @@
 # Registro de cambios — MihonFix (fork kayb28)
 
-Diario operativo de la rama `feature/webgpu-clean`: **todo** cambio queda anotado aquí, por pequeño que sea, con fecha y hora, motivo, build en la que se aplicó y si queda pendiente confirmar que el arreglo tuvo efecto.
+Diario operativo de `main`: **todo** cambio queda anotado aquí, por pequeño que sea, con fecha y hora, motivo, build en la que se aplicó y si queda pendiente confirmar que el arreglo tuvo efecto.
 
 **Convenciones**
 
@@ -2640,3 +2640,27 @@ Nota de operación: la lista REST `/actions/runs` tardó ~40 min en indexar las 
 6. **Entrega:** UN commit docs-only (`docs/PROBLEMAS.md` + `docs/INFORME_D4.md` + `docs/ESTADO.md` + este tramo + CHAT_EQUIPO ≤5 líneas). Checker Regla 2 SIN ERRORES en local antes del push; verificación post-push remoto == local. `sin build` — la instalable vigente sigue siendo `v0.21.3-fork.69`.
 
 **Estado:** D4 CERRADA con ancla (regla §1.2); fila de mejora ABIERTA esperando su ciclo; nada más reabierto ni re-cerrado (D1–D3 intactas). Bloque 📲: **Ninguna — encargo sin build nueva**.
+
+---
+
+## 2026-12-09 — LIMPIEZA DOCS FASE 1 (orden del usuario 2026-12-09 19:10 −03): clasificar por dificultad y corregir de menor a mayor, solo docs
+
+**Orden del usuario:** clasificar los problemas según su dificultad y ejecutar correcciones siempre con justificación clara, empezando por las de menor dificultad y escalando; la documentación debe reflejar dónde empezó A, cómo pasó a B y así sucesivamente; borrar está permitido en tanto siempre permanezca una copia en el fork (si hay dos se borra una, si hay una se actualiza y se clasifica). Fase de limpiar, ordenar y actualizar **sin cambios en el código ni en las reglas**, salvo conflicto entre reglas donde la segunda nació porque la primera causó un fallo (entonces se conserva la segunda). Nada de esto toca código, CI ni versionado.
+
+**Clasificación (informe completo en la entrega de la sesión; resumen):**
+- Nivel 0 — trivial, sin pérdida de contenido: formato roto, duplicado exacto, encabezado huérfano, etiqueta estancada, cabecera con rama muerta.
+- Nivel 1 — fácil, solo actualizar el Estado de una fila con su propio Detalle/merge verificado en git (sin cambiar el estado abierto/cerrado).
+- Nivel 2 — medio, reescribir prosa desactualizada de los docs vivos (AGENTS §3/§4, HISTORIA, ESTADO «vigente», VALIDACION cabecera) siguiendo la cadena A→B con anclas de git.
+- Nivel 3 — difícil, decisiones del usuario: PR #44 (mergear/cerrar/dejar + sus 4 decisiones), mover P5/P6 a la zona del fork (rompe el append-only de I14 por orden explícita), conteo de abiertos («Abierta»/«Corregido-pendiente») y ramas: 98 remotas, 69 mergeadas sin archivar bajo `archive/*`.
+
+**Fase 1 ejecutada (esta rama, docs-only, sin bump, sin release, sin build nueva):**
+1. `docs/PROBLEMAS.md` — 8 filas, solo la celda Estado (ninguna cambia de abierto a cerrado, marcador `open-issues: 26` intacto): Fallo E recupera su `|` inicial (L16: no era fila de tabla ni la contaba el checker); Fallo D → fix ruta (a) MERGEADO (PR #52 → fork.46, merge `ae5451d03`); Portadas → fix MERGEADO (PR #46 → fork.43, merge `b8a989b09`); R2b → fix MERGEADO (PR #57 → fork.47, merge `b82d3b747`); A1/A3/A4 → features MERGEADAS (PR #49/#50/#51 → fork.45); T-15.5 → «3/6 migradas, desbloqueada 2026-12-02» (su propio Detalle ya decía DESBLOQUEADA y CHAT_EQUIPO 2026-12-03 registra las 3 policies migradas).
+2. `AGENTS.md` — borrada la segunda copia exacta del bloque de ramas mergeadas (§3, 7 líneas duplicadas); queda una copia íntegra.
+3. `CHANGELOG.md` — borrado el encabezado huérfano `# [Mihon Fix — P7: motor web secundario…]` (L361, sin cuerpo; la entrada completa vive en L471 como `##`); ningún contenido perdido.
+4. `docs/REGISTRO.md` — cabecera: «Diario operativo de la rama `feature/webgpu-clean`» → «Diario operativo de `main`» (rama archivada; el diario cubre `main` desde el 17/11).
+5. `docs/TRASPASO.md` — nota de snapshot al inicio (04/11/2026, rama archivada, no es el estado vigente); contenido intacto.
+6. `README.md` — banner sin la etiqueta «versión final consolidada (17/11/2026)» (29 merges después; el marcador `build-state` 69 ya dice la versión vigente).
+
+**Verificación:** `scripts/check_docs_consistency.py --check` en local: SIN ERRORES (4 documentos vivos, 0 errores, 0 avisos). Push docs-only a la rama `docs/limpieza-fase1`, PR por abrir SIN MERGE hasta orden del usuario.
+
+**Estado:** Fase 1 en rama, pendiente de CI de la PR y de orden de merge. Niveles 2–3 quedan para las fases siguientes, en ese orden.
