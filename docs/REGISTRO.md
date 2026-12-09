@@ -2680,3 +2680,15 @@ Nota de operación: la lista REST `/actions/runs` tardó ~40 min en indexar las 
 **Verificación:** `scripts/check_docs_consistency.py --check` en local: SIN ERRORES (4 documentos vivos, 0 errores, 0 avisos) tras cada commit. Incidente del checker en el camino: la primera versión de HISTORIA citaba el prefijo sha256 `c267ac6b` en una línea que menciona `main` y la Regla 3 lo leyó como sha de git inexistente — se retiró el sha256 de esa línea (el hash completo vive en REGISTRO/CHANGELOG, docs históricos excluidos de la regla) y el checker volvió a verde.
 
 **Estado:** Fase 2 en rama, pendiente de CI de la PR y de orden de merge. Nivel 3 (PR #44, mover P5/P6 a la zona del fork, conteo de abiertos, ramas) queda para la fase siguiente, con decisión del usuario.
+
+---
+
+## 2026-12-09 — CIERRE DE 5 FALLOS POR VALIDACIÓN DEL USUARIO EN DISPOSITIVO (orden del usuario 2026-12-09 20:39 −03)
+
+**Motivo:** el usuario revisó la lista de fallos y dictaminó que, de las siete filas abiertas con fix mergeado y solo pendientes de validación, solo Portadas sigue pendiente. Las otras cinco se cierran por su validación en dispositivo de hoy.
+
+**Cerradas (docs-only, sin bump, sin release, sin build nueva):** Fallo A — zoom (fase zoom MERGEADA, PR #70 → fork.60); Fallo D — WebP truncado (fix ruta (a) MERGEADO, PR #52 → fork.46, cierre por uso diario); Fallo E — textura 800×50000 (corregido en código T-E, merge `5145d3cb0`); R2b — salto al primer desliz (fix MERGEADO, PR #57 → fork.47, cierre por uso diario); Calidad total — doble piso (MERGEADO, PR #71 → fork.61). Solo cambia la celda Estado de cada fila (el Detalle y las anclas quedan intactos) y el marcador `open-issues` de `docs/ESTADO.md` de 26 → 22 (22 = 26 − 4 filas «Abierto» cerradas; Fallo E no contaba como «Abierto» en el marcador).
+
+**Queda abierto de ese grupo:** Portadas (fix MERGEADO, PR #46 → fork.43, pendiente validación en dispositivo). D2 sigue pendiente de decisión del usuario: opción A (feature marco) vs opción B (fallo visible, recomendada por el agente).
+
+**Nota de orden:** esta PR se corta de `main` (`c1357cd11`), donde el marcador es 26. Si la PR #82 (fase 3) se mergea antes, su marcador 28 deberá reconciliarse a 23 al mergear esta (28 − 5 filas cerradas, contando que en la #82 Fallo E sí empieza por «Abierto»).
