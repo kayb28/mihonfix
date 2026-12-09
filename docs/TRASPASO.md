@@ -1,5 +1,9 @@
 # Traspaso de estado — rama `feature/webgpu-clean`
 
+> **SNAPSHOT del 04/11/2026, rama archivada — no es el estado vigente.**
+> Se conserva tal cual como historia; el estado vigente vive en
+> `docs/ESTADO.md` y el diario operativo en `docs/REGISTRO.md`.
+
 - Repositorio: `kayb28/mihon` (fork WebGPU de Mihon)
 - Rama: `feature/webgpu-clean`
 - Fecha del traspaso: 04/11/2026, 08:30 (hora de São Paulo)
