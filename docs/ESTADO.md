@@ -291,4 +291,4 @@ tabla abajo). Es el estado rojo esperado antes de los commits verdes.
 <!-- build-state: versionCode=69 versionName=0.21.3 applicationId=app.mihonfix -->
 
 <!-- open-issues: 26 -->
-<!-- code(62) (2026-12-07): 22 = 19 anteriores + 3 filas nuevas de los ciclos correctivos de dispositivo (D1 interruptor hi-res sin efecto en tira · D2 paginado salta gigantes sin marco · D3 botón «Compartir diagnóstico S1»), registradas con protocolo y pendientes de la sesión de dispositivo del usuario (V16bis/V17/3-pasos). -->
+<!-- code(63) (2026-12-09): 26 = −1 (fila «Fallo J» a Cerrado — cierre D4: la auditoría fork.62→69 ancla PR #72/ea614f95e) + 1 (fila nueva de mejora del reparador: motivo del fallo + botón de reporte) = neto 0. Pruebas, auditoría y vacío documentado de los logs en docs/INFORME_D4.md. -->
