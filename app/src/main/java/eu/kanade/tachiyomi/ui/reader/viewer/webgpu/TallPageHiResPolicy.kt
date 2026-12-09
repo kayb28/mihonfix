@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.reader.viewer.webgpu
 
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -217,4 +218,107 @@ object TallPageHiResPolicy {
      * every two viewports of forward reading.
      */
     private const val LIVE_MARGIN_VIEWPORTS = 1.0f
+
+    /**
+     * CICLO LIVE ciclo 2 (reporte de dispositivo del 2026-12-09 sobre fork.68: «ya probé
+     * la build no hay más negro pero la calidad baja aún continúa»): whether a stored page
+     * needs the live layer at all — [floorNeeded] fed with the FILE frame ([overlayFrame]),
+     * never the stored image's own dims. The single-tile guarantee downsamples every giant
+     * until it FITS one texture (that is exactly what makes it a single tile — p2 800x49740
+     * → 200x12435), so the STORED dims of a soft floor can never say "this page is taller
+     * than one texture": fork.68 fed [floorNeeded] the stored dims and the layer NEVER
+     * engaged for precisely the pages it was built for — the giants stayed at the sample's
+     * resolution forever, with the toggle ON or OFF. The wiring's only caller is
+     * [AndroidxWebGpuBaseViewer.refreshHiResFloorsOnce].
+     */
+    fun needsOverlay(
+        frameWidth: Int,
+        frameHeight: Int,
+        storedAsTiles: Boolean,
+        deviceLimit: Int,
+    ): Boolean = floorNeeded(
+        frameExceedsOneTexture = !SingleTileFramePolicy.fitsOneTexture(
+            frameWidth,
+            frameHeight,
+            deviceLimit,
+        ),
+        storedAsTiles = storedAsTiles,
+    )
+
+    /**
+     * CICLO LIVE ciclo 2: the frame the layer's region math runs in — the FILE reference
+     * the decode recorded for the page (the file's own header parse, the decoder's header
+     * without one), EXIF-orientated to match the stored frame, when the two are
+     * proportional (the trust ladder's own check — the stored frame is a proportional rung
+     * of the reference, or the reference itself); the stored frame's own dims otherwise
+     * (no reference, or an inconsistent one — fork.68's conduct, never worse). The
+     * orientation matters because `decode(region)` cuts in the DECODER's oriented space,
+     * the same space the stored frame lives in, while a raw header parse can still carry
+     * the pre-EXIF turn.
+     */
+    fun overlayFrame(
+        referenceWidth: Int?,
+        referenceHeight: Int?,
+        storedWidth: Int,
+        storedHeight: Int,
+    ): FrameDecodeTrustPolicy.Size {
+        if (referenceWidth == null || referenceHeight == null ||
+            referenceWidth <= 0 || referenceHeight <= 0 ||
+            storedWidth <= 0 || storedHeight <= 0
+        ) {
+            return FrameDecodeTrustPolicy.Size(storedWidth, storedHeight)
+        }
+        if (!FrameDecodeTrustPolicy.acceptsDeliveredFrame(
+                referenceWidth = referenceWidth,
+                referenceHeight = referenceHeight,
+                frameWidth = storedWidth,
+                frameHeight = storedHeight,
+            )
+        ) {
+            return FrameDecodeTrustPolicy.Size(storedWidth, storedHeight)
+        }
+        // EXIF quarter turn: keep the orientation whose aspect matches the stored frame's.
+        val storedAspect = storedWidth.toFloat() / storedHeight
+        val referenceAspect = referenceWidth.toFloat() / referenceHeight
+        val directDrift = abs(referenceAspect / storedAspect - 1f)
+        val turnedDrift = abs(referenceAspect * storedAspect - 1f)
+        return if (directDrift <= turnedDrift) {
+            FrameDecodeTrustPolicy.Size(referenceWidth, referenceHeight)
+        } else {
+            FrameDecodeTrustPolicy.Size(referenceHeight, referenceWidth)
+        }
+    }
+
+    /**
+     * CICLO LIVE ciclo 2: the overlay tile's SOURCE RECT, in the STORED frame's
+     * coordinates — the space the wrapper's own placement maps (the renderer's
+     * tileQuad), while [region] is the decode's rectangle in the FILE frame. Proportional
+     * and clamped: the ceil rounding of a sample rung leaves the two frames' aspects a
+     * hair apart, and the sub-pixel placement drift that costs is invisible.
+     */
+    fun placementRect(
+        region: GpuTilePlanPolicy.Tile,
+        frameWidth: Int,
+        frameHeight: Int,
+        storedWidth: Int,
+        storedHeight: Int,
+    ): GpuTilePlanPolicy.Tile {
+        if (frameWidth <= 0 || frameHeight <= 0 || storedWidth <= 0 || storedHeight <= 0) {
+            return region
+        }
+        val sx = storedWidth.toFloat() / frameWidth
+        val sy = storedHeight.toFloat() / frameHeight
+        val left = (region.sourceX * sx).roundToInt().coerceIn(0, storedWidth - 1)
+        val top = (region.sourceY * sy).roundToInt().coerceIn(0, storedHeight - 1)
+        val right = ((region.sourceX + region.width) * sx).roundToInt()
+            .coerceIn(left + 1, storedWidth)
+        val bottom = ((region.sourceY + region.height) * sy).roundToInt()
+            .coerceIn(top + 1, storedHeight)
+        return GpuTilePlanPolicy.Tile(
+            sourceX = left,
+            sourceY = top,
+            width = right - left,
+            height = bottom - top,
+        )
+    }
 }

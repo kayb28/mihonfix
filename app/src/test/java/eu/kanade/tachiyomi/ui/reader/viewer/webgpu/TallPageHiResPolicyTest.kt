@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test
  * placement it draws with ([LongStripFitPolicy], fit-width with a top-pinned window).
  *
  * Contratos (§5 Paso 2.2 del instructivo + los que la verificación §2 del Paso 1 añade +
- * CALIDAD TOTAL 2026-12-09 + CICLO LIVE 2026-12-09):
+ * CALIDAD TOTAL 2026-12-09 + CICLO LIVE 2026-12-09 + CICLO LIVE ciclo 2 2026-12-09):
  *  1. el piso de 1 tesela es UNIVERSAL — NINGÚN modo entrega al draw una página
  *     multi-tesela (el draw que quedó negro en el dispositivo a través de DOS backends);
  *  2. los verticales conservan el piso de 1 tesela: jamás pantalla negra;
@@ -22,7 +22,13 @@ import org.junit.jupiter.api.Test
  *     re-decodifica cuando el viewport escapa de la región cubierta (márgenes de lectura),
  *     con la flag ON (default ON), degradar AL FALLAR;
  *  5. la capa solo cubre a la página RUTA B de fallo (frame sobre el límite de 1 textura,
- *     guardada en UNA sola — la ruta por regiones queda gateada como referencia).
+ *     guardada en UNA sola — la ruta por regiones queda gateada como referencia);
+ *  6. CICLO LIVE ciclo 2 (reporte fork.68 «no hay más negro pero la calidad baja aún
+ *     continúa»): el candidato y la geometría de la capa leen el marco del ARCHIVO (la
+ *     referencia del decode, orientada al EXIF) — NUNCA las dims del piso guardado, que
+ *     caben en una textura POR DISEÑO y jamás delatan al gigante; la tesela nítida
+ *     aterriza sobre su franja proporcional del marco guardado (el espacio que el
+ *     placement del wrapper mapea).
  */
 class TallPageHiResPolicyTest {
 
@@ -250,5 +256,98 @@ class TallPageHiResPolicyTest {
         (target.top >= region.sourceY) shouldBe true
         (target.bottom <= region.sourceY + region.height) shouldBe true
         TallPageHiResPolicy.needsRefresh(region, visible, deviceLimit = 16384) shouldBe false
+    }
+
+    // ---------------- Contrato 6 (CICLO LIVE ciclo 2, reporte fork.68) ----------------
+    // [V: «ya probé la build no hay más negro pero la calidad baja aún continúa» — el
+    // reporte de dispositivo del 2026-12-09 sobre fork.68. La capa LIVE estaba MUERTA para
+    // los gigantes: la garantía de 1 tesela reduce cada gigante (p2 800x49740 → piso
+    // 200x12435) hasta que CABE en una textura, así que las dims GUARDADAS jamás dicen
+    // «esta página es más alta que una textura» — y fork.68 alimentó el candidato con las
+    // dims guardadas. La capa solo puede decidir con el marco del ARCHIVO (la referencia
+    // del decode) y su geometría de región cortar en ese mismo marco.]
+
+    @Test
+    fun `ciclo 2 - el candidato lee el marco del ARCHIVO, no el piso guardado`() {
+        // EL BUG de fork.68: el gigante guardado como piso blando de 1 tesela (200x12435,
+        // cabe) con marco de archivo 800x49740 (NO cabe) → la capa SÍ debe cubrirlo:
+        TallPageHiResPolicy.needsOverlay(
+            frameWidth = 800,
+            frameHeight = 49740,
+            storedAsTiles = false,
+            deviceLimit = 16384,
+        ) shouldBe true
+        // La lectura equivocada de fork.68 (las dims del piso guardado) daba exactamente
+        // lo contrario — la aserción del piso cabe es la firma del bug:
+        SingleTileFramePolicy.fitsOneTexture(200, 12435, 16384) shouldBe true
+        // Página normal (el marco entero cabe en una textura) → sin capa, bit a bit hoy:
+        TallPageHiResPolicy.needsOverlay(1330, 1920, storedAsTiles = false, deviceLimit = 16384) shouldBe false
+        // Página guardada COMO TESELAS (nítida de origen — la ruta rearmada algún día):
+        TallPageHiResPolicy.needsOverlay(800, 49740, storedAsTiles = true, deviceLimit = 16384) shouldBe false
+        // Límite ilegible → suelo de spec 8192: el gigante sigue excediendo:
+        TallPageHiResPolicy.needsOverlay(800, 49740, storedAsTiles = false, deviceLimit = 0) shouldBe true
+    }
+
+    @Test
+    fun `ciclo 2 - overlayFrame resuelve el marco del archivo orientado al EXIF`() {
+        // Sin referencia (header no parseable) → el marco guardado (jamás peor):
+        TallPageHiResPolicy.overlayFrame(null, null, 200, 12435) shouldBe
+            FrameDecodeTrustPolicy.Size(200, 12435)
+        // Referencia proporcional (el peldaño x4 del repro) → la referencia:
+        TallPageHiResPolicy.overlayFrame(800, 49740, 200, 12435) shouldBe
+            FrameDecodeTrustPolicy.Size(800, 49740)
+        // El cuarto de vuelta EXIF: el header crudo trae la página acostada — la
+        // referencia se ORIENTA al espacio del decoder (donde decode(region) corta):
+        TallPageHiResPolicy.overlayFrame(49740, 800, 200, 12435) shouldBe
+            FrameDecodeTrustPolicy.Size(800, 49740)
+        // Referencia INCONSISTENTE (la firma del Fallo F — header capado) → el marco
+        // guardado, jamás una geometría contra un marco en el que no se confía:
+        TallPageHiResPolicy.overlayFrame(800, 1777, 200, 12435) shouldBe
+            FrameDecodeTrustPolicy.Size(200, 12435)
+        // Degenerados → el marco guardado:
+        TallPageHiResPolicy.overlayFrame(0, 49740, 200, 12435) shouldBe
+            FrameDecodeTrustPolicy.Size(200, 12435)
+        TallPageHiResPolicy.overlayFrame(800, -1, 200, 12435) shouldBe
+            FrameDecodeTrustPolicy.Size(200, 12435)
+        // El marco del archivo de una página NORMAL es su propio marco (1:1, sin sample):
+        TallPageHiResPolicy.overlayFrame(1330, 1920, 1330, 1920) shouldBe
+            FrameDecodeTrustPolicy.Size(1330, 1920)
+    }
+
+    @Test
+    fun `ciclo 2 - el rect de colocación vive en el marco guardado (la tesela nítida aterriza sobre su franja)`() {
+        // Región del archivo (0,0,800,16384) → su franja proporcional en el piso
+        // 200x12435 — el espacio que el placement del wrapper mapea:
+        TallPageHiResPolicy.placementRect(
+            GpuTilePlanPolicy.Tile(sourceX = 0, sourceY = 0, width = 800, height = 16384),
+            frameWidth = 800,
+            frameHeight = 49740,
+            storedWidth = 200,
+            storedHeight = 12435,
+        ) shouldBe GpuTilePlanPolicy.Tile(sourceX = 0, sourceY = 0, width = 200, height = 4096)
+        // Franja a mitad de tira: la escala proporcional exacta del peldaño x4:
+        TallPageHiResPolicy.placementRect(
+            GpuTilePlanPolicy.Tile(sourceX = 0, sourceY = 20000, width = 800, height = 4096),
+            frameWidth = 800,
+            frameHeight = 49740,
+            storedWidth = 200,
+            storedHeight = 12435,
+        ) shouldBe GpuTilePlanPolicy.Tile(sourceX = 0, sourceY = 5000, width = 200, height = 1024)
+        // El ceil del peldaño (49741/4 = 12435.25 → 12436 guardado): la ÚLTIMA franja
+        // del archivo (48000..49741) aterriza al final del marco guardado, dentro, jamás
+        // fuera (verificado en exacto: 48000·12436/49741 = 12000.72 → 12001):
+        val ceilRect = TallPageHiResPolicy.placementRect(
+            GpuTilePlanPolicy.Tile(sourceX = 0, sourceY = 48000, width = 800, height = 1741),
+            frameWidth = 800,
+            frameHeight = 49741,
+            storedWidth = 200,
+            storedHeight = 12436,
+        )
+        (ceilRect.sourceY + ceilRect.height <= 12436) shouldBe true
+        ceilRect.sourceY shouldBe 12001
+        ceilRect.height shouldBe 435
+        // Degenerado (marco nulo) → el rect llega tal cual (jamás inventa geometría):
+        val passthrough = GpuTilePlanPolicy.Tile(sourceX = 10, sourceY = 20, width = 30, height = 40)
+        TallPageHiResPolicy.placementRect(passthrough, 0, 49740, 200, 12435) shouldBe passthrough
     }
 }

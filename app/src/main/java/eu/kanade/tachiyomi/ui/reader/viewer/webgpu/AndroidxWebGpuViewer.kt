@@ -199,9 +199,12 @@ class AndroidxWebGpuViewer(
 
     override fun onPageStored(page: ReaderPage) {
         if (page === current) {
-            // S1 doble piso: the current page's (re)stored frame re-arms its floor.
-            hiResMotionPulse()
+            // CICLO LIVE ciclo 2: the snapshot BEFORE the pulse — the refresh pass reads
+            // lastHiResPlacement the moment it runs, so a pulse fired before the snapshot
+            // raced a stale placement and the pass did nothing until the next motion
+            // (fork.68's «solo dibuja cuando muevo la pantalla» in its at-rest form).
             renderCurrentPage()
+            hiResMotionPulse()
         }
     }
 
