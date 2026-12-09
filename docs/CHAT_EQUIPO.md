@@ -482,3 +482,9 @@ Necesito: tu re-ronda «GLES» sobre fork.69 — punto 3: gigante VISIBLE siempr
 Hecho: fila «Fallo J» → Cerrado con ancla (auditoría con clon: en 44 commits del tramo solo `ea614f95e`/PR #72 tocó la ruta del crash — fork.62 mató el crash; el usuario lo corroboró: 3/3 sin crash en fork.69) + fila NUEVA de mejora del reparador (motivo del fallo + botón de reporte) esperando su ciclo + `docs/INFORME_D4.md` nuevo (pruebas P1/P3/P4/positiva/P5, auditoría §1.1 y el vacío documentado de los 3 logs) + open-issues neto 0 (26).
 Falta: nada del agente en esta orden — la mejora del reparador NO se implementa aquí.
 Necesito del USUARIO: orden de ciclo propio para la fila de mejora (patrón serie roja → PR → release) y la re-ronda «GLES» de fork.69 que sigue pendiente.
+
+[Namu | 2026-12-09 22:12 UTC | limpieza docs fase 1]
+Empiezo: orden del usuario — clasificar por dificultad y corregir de menor a mayor, solo docs.
+Hecho: fase 1 en rama `docs/limpieza-fase1` (PROBLEMAS 8 filas · AGENTS duplicado · CHANGELOG huérfano P7 · REGISTRO cabecera · TRASPASO snapshot · README banner); checker SIN ERRORES.
+Falta: CI de la PR y orden de merge del usuario; luego fases 2–3 (prosa viva A→B, PR #44, P5/P6).
+Necesito: nada — sin código, sin bump, sin build nueva.
