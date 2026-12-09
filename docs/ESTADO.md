@@ -1,27 +1,26 @@
 # ESTADO.md — estado del repositorio
 
-## Estado vigente (actualizado 2026-11-30 UTC)
+## Estado vigente (actualizado 2026-12-09 UTC)
 
-> Encargo PROMPT 13 (coherencia documental) + PROMPT CORRECTIVO (2026-11-30). Verificado
-> contra **clon fresco de `origin`** (`git ls-remote`, `git merge-base --is-ancestor`,
-> `app/build.gradle.kts`) y contra la **API de GitHub** (autenticada) el 2026-11-30:
-> `/pulls?state=open`, `/actions/runs?branch=main` e `/issues` (vía
-> `scripts/check_ci_estado.py`, correctivo I15). Ningún dato estimado.
+> Actualización 2026-12-09 (limpieza docs fase 2). Verificado contra **clon de
+> `origin`** (`git log`, `app/build.gradle.kts`) y contra la **API de GitHub**
+> (autenticada) el 2026-12-09: `/pulls?state=open` e `/issues?state=open`.
+> Ningún dato estimado. Lo anterior a esta fecha vive en las secciones
+> históricas de abajo y en `docs/REGISTRO.md`.
 
 | Dato | Valor | Evidencia |
 |---|---|---|
-| Punta de `main` | `1888789b4` («fix(compile): colisión #20↔#39 — DomainOverrideRule vive en fork.core.network», 30/11 20:03 UTC; tren de la orden 2026-12-02: 9 merges + bump `beafcf272` + fix) | API + clon, 2026-11-30 |
-| versionCode / versionName / applicationId | 41 / «0.21.3» / `app.mihonfix` | `app/build.gradle.kts:40` (bump de la orden §6.5a, commit `beafcf272`, mismo commit que los marcadores); BUILD-INFO de la release `v0.21.3-fork.41`: `versionCode=41` verificado en el binario; `check_docs_consistency.py --check`: SIN ERRORES |
-| PRs mergeados 29–30/11 (consolidación PROMPT 16-C) | #24 `4531469f1a` · #27 `523a9e0e7f` · #28 `50bd93bceb` · #30 `ad38a7f307` · #29 `c00e20668f` (+fix directo `20ddc64e5`) · #40 `a765abc5bc` · #31 `4554a00f91` · #36 `72e5d3079b` · #32 `39c9c727fa` · #35 `ca900b1d46` · #37 `bf50c45613` · #38 `1d1164a399` · #39 `df543f9038` — 13 merges con run ids en `docs/REGISTRO.md` (entrada «CONSOLIDACIÓN 2026-11-29/30») | historia de `main` + REGISTRO 30/11 |
-| PRs de bugfix #20–#26 | **MERGEADOS 2026-12-02** (orden del usuario §2.2): #22 `4d5f5af` (re-reparto post-#39) · #26 `828a059` · #21 `697f2a8` · #23 `b9f61fb` · #25 `5cbe292` · #20 `58fa20a` + fix de integración `1888789` (colisión #20↔#39); antes del tren, fixes de la auditoría en las ramas (`be9a315`/`6cf8cad`/`9a608ae`) | API `/pulls?state=open` (0 abiertos) + historia de `main` |
-| PRs del PROMPT CORRECTIVO | **MERGEADOS 2026-12-02** (orden del usuario §2.2c): #41 `9b81d8a` · #42 `ab56de4` · #43 `a18a18a` — REGISTRO keep-all en cada merge (convención #15/#16/#18) | API + historia de `main` |
-| CI de la punta `1888789b4` | **Doble verde**: «Build & Test» `46502031491` + «Build APK» `46502031689` (30/11) — todos los jobs success, Determinism en `main` success (= IDENTICAL, primera medición en main); Publish publicó `v0.21.3-fork.41`. Historia del tren: #22 solo → doble verde (`46497242740`/`46497242768`); primer push del lote `beafcf272` → rojo por la colisión #20↔#39 (`46500527035`/`46500528327`, causa raíz + fix `1888789`) | API `/actions/runs?branch=main`, 30/11 |
-| Build instalable vigente (corregida) | `1888789b4` → release **`v0.21.3-fork.41`**: APK `MihonFix-0.21.3-build-1888789-20261130-2003-arm64.apk`, sha256 `8f65446bdcab533c86bb84cdddd27a2d44eb23c2cd8825a399f925d79e11e527` (triple verificado 3/3: BUILD-INFO == digest del asset == descarga), 35.272.914 bytes, cert `DE7889F3…D1296AD0` **ESTABLE** (verificado con `scripts/verify_apk_signature.py` — instala ENCIMA de df543f9 sin desinstalar); artefacto `INSTALAR-1888789b49a…`. Incluye: Fallo F (LongStripFitPolicy), Fallo G, T-C, T-D, P8-fixes, P10 (ver `docs/INFORME_RECONCILIACION.md` §2.3) | release `v0.21.3-fork.41` + BUILD-INFO + verificación local del agente |
+| Punta de `main` | `aa42f1d2e` («merge: PR #80 — docs: limpieza fase 1», 09/12; antes `1df418e`, cierre D4; antes `5df3d32b3`, merge PR #79) | historia de `main` + API, 2026-12-09 |
+| versionCode / versionName / applicationId | 69 / «0.21.3» / `app.mihonfix` | `app/build.gradle.kts:40`; BUILD-INFO de la release `v0.21.3-fork.69`: `versionCode=69` verificado en el binario; `check_docs_consistency.py --check`: SIN ERRORES |
+| PRs mergeados 02–09/12 (35 merges) | #45 Fallo F ciclo 2 · #46 fork.43 · #48 fork.44 · #47/#49/#50/#51 fork.45 · #52/#53/#55/#56 fork.46 · #57 fork.47 · #58 fork.48 · #59 fork.49 · #60 fork.50 · #61 fork.51 · #62 fork.52 · #63 fork.53 · #64 fork.54 · #65 fork.55 · #66 fork.56 · #67 fork.57 · #68 fork.58 · #69 fork.59 · #70 fork.60 · #71 fork.61 · #72 fork.62 · #73 fork.63 · #74 fork.64 · #75 fork.65 · #76 fork.66 · #77+#78 fork.67/68 · #79 fork.69 · #80 docs, sin bump (salvo #54, cerrada sin merge) | historia de `main` + REGISTRO 02–09/12 |
+| CI de la punta de código `5df3d32b3` | **Doble verde**: «Build & Test» `48203439841` + «Build APK» `48203440063` (09/12) — todos los jobs success, Determinism success (= IDENTICAL); Publish publicó `v0.21.3-fork.69`. La punta `aa42f1d2e` es un merge solo-docs (Build APK no dispara, T-15.3) y no cambia la build | API `/actions/runs?branch=main`, 09/12 |
+| Build instalable vigente | `5df3d32b3` → release **`v0.21.3-fork.69`**: APK `MihonFix-0.21.3-build-5df3d32-20261209-0116-arm64.apk`, sha256 `c267ac6b…fbc55` (triple verificado 3/3: BUILD-INFO == digest del asset == descarga), 35.331.886 bytes, cert `DE7889F3…D1296AD0` **ESTABLE** (instala ENCIMA de fork.68 sin desinstalar); artefacto `INSTALAR-5df3d32`. Incluye: CICLO LIVE ciclo 2 (la capa live lee el MARCO DEL ARCHIVO, no el piso guardado) | release `v0.21.3-fork.69` + BUILD-INFO + verificación de la CI |
 | Fallo E | **Corregido en código** (T-E, merge `5145d3cb0`); pendiente de validación en dispositivo | `docs/PROBLEMAS.md` + merge en `main` |
-| Fallo D | Abierto (WebP truncado en STOCK/HQ, alcance Bloque B) | `docs/PROBLEMAS.md` |
-| Verificación autenticada de CI/PRs (correctivo I15) | `scripts/check_ci_estado.py` (rama `correctivo/proceso`, PR #42): PRs abiertos, runs por rama/sha y checks de un PR contra la API autenticada; token SOLO del entorno (`GITHUB_TOKEN`), nunca del repo ni de disco; testeado en vivo el 30/11 (PR #41 mergeable clean; `main` VERDE) | PR #42 + REGISTRO 30/11 |
+| Fallo D | Abierto — fix ruta (a) MERGEADO (PR #52 → fork.46, `ae5451d03`); cierre por uso diario; ruta (b) aplazada al rebase v0.21.4 | `docs/PROBLEMAS.md` |
+| PRs abiertos | 1: #44 (docs: compactación del sistema documental (A–E) + ratificaciones R1–R3; SIN MERGE hasta orden explícita del usuario) | API `/pulls?state=open`, 09/12 |
+| Issues abiertos | 0 | API `/issues?state=open`, 09/12 |
+| Verificación autenticada de CI/PRs (correctivo I15) | `scripts/check_ci_estado.py`: PRs abiertos, runs por rama/sha y checks de un PR contra la API autenticada; token SOLO del entorno (`GITHUB_TOKEN`), nunca del repo ni de disco | PR #42 + REGISTRO 30/11 |
 | URLs pre-rename en docs históricos (correctivo I6) | 13 líneas con `github.com/kayb28/mihon/actions…`/`…mihon/releases…` viven en `CHANGELOG.md` y 3 informes; GitHub responde **301** y redirige a `kayb28/mihonfix` (verificado 30/11: funcionan, no canónicas). Nota de rename añadida al final de los 3 informes (PR #41); `CHANGELOG.md` no se toca (solo recibe cambios visibles en build, criterio del PR #27) — sus 4 líneas quedan cubiertas por esta fila | correctivo I6, 30/11 |
-| Issues abiertos | 0 | API `/issues?state=open`, 30/11 |
 
 **Nota sobre la corrección de la cabecera histórica:** el diagnóstico de abajo decía
 que este archivo estaba «sin commit — archivo nuevo sin seguimiento». Eso fue cierto el
