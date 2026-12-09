@@ -2,17 +2,17 @@
 
 <!-- build-state: versionCode=69 versionName=0.21.3 applicationId=app.mihonfix -->
 
-> Última actualización: **2026-11-27 14:48 UTC** (build consolidada `2f4e0b8dc`, versionCode 59 tras el bump del 2026-12-06 — merge PR #69 (P7 HQ: el plan inicial del capítulo no se bloquea en la primera página (rolling 3→5, el mismo que el visor)); revisión de coherencia 2026-11-29) · Compilada a partir del histórico de git (151 commits propios + consolidación v4), `docs/REGISTRO.md`, `docs/TRASPASO.md`, `CHANGELOG.md` y los manifiestos de trabajo.
+> Última actualización: **2026-12-09** (punta `aa42f1d2e` — merge PR #80, limpieza docs fase 1; build vigente `v0.21.3-fork.69`, versionCode 69, merge PR #79 CICLO LIVE ciclo 2, 2026-12-09; revisión de coherencia 2026-12-09) · Compilada a partir del histórico de git (151 commits propios + consolidación v4), `docs/REGISTRO.md`, `docs/TRASPASO.md`, `CHANGELOG.md` y los manifiestos de trabajo.
 >
 > Este documento responde a tres preguntas: **qué es este fork, cómo llegó hasta aquí y dónde vive cada cosa.** El detalle operativo día a día sigue en [`docs/REGISTRO.md`](REGISTRO.md) (el diario oficial: todo cambio nuevo se anota ahí), el traspaso técnico extenso en [`docs/TRASPASO.md`](TRASPASO.md) y el changelog formal por build en [`CHANGELOG.md`](../CHANGELOG.md).
 
 ## Qué es este fork
 
-- **MihonFix** — fork personal de [mihonapp/mihon](https://github.com/mihonapp/mihon), base **v0.21.3 upstream** (merge-base `e588e0435`), numeración propia `Mihon Fix 0.21.3`, versionCode **40** (verificado en `app/build.gradle.kts` el 2026-11-29 UTC; subió de 39 a 40 en `f588644`, 2026-11-17 18:16 UTC — «version final consolidada de MihonFix», PR #1).
+- **MihonFix** — fork personal de [mihonapp/mihon](https://github.com/mihonapp/mihon), base **v0.21.3 upstream** (merge-base `e588e0435`), numeración propia `Mihon Fix 0.21.3`, versionCode **69** (verificado en `app/build.gradle.kts` el 2026-12-09; subió de 40 a 41 en `beafcf272`, 2026-12-02 — tren de merges de la orden 2026-12-02 — y de 68 a 69 en `5df3d32b3`, 2026-12-09 — merge PR #79, CICLO LIVE ciclo 2).
 - `applicationId` **`app.mihonfix`** (puede convivir instalada junto a la app oficial). Sin Firebase ni telemetría: la CI compila con `-Pinclude-telemetry=false` porque no hay `google-services.json` de cliente.
-- **Aportes principales**: reparador de enlaces robusto (almacén de errores sincronizado, resolvedor secundario, motor web de respaldo vía WebView, pasada en calma anti-errores de ráfaga), gestión de fuentes con clasificación propia y agrupación de biblioteca por fuente, visor experimental `androidx.webgpu` (pagado y continuo), extensiones embebidas **MHScans** y **Emperor Scan**, e informes de fuentes problemáticas tras la actualización.
-- **Distribución**: sin releases de GitHub. Los APKs viven como artefactos de la CI «Build APK» con nombre `MihonFix-0.21.3-build-<sha>-arm64.apk`. Desde `ef0ece3` (06/11) hay **firma estable**: las builds nuevas se instalan encima de la anterior sin desinstalar.
-- Las dos CI del fork: **«Build APK»** (propia, corre en todo push) y **«Build & Test»** (la CI de upstream, corre en push a `main`, ignora `**.md`). `release.yml` y `update_website.yml` están dormidas en el fork (disparan solo con tags `v*` / releases, y la de releases está acotada a `mihonapp/mihon`).
+- **Aportes principales**: reparador de enlaces robusto (almacén de errores sincronizado, resolvedor secundario, motor web de respaldo vía WebView, pasada en calma anti-errores de ráfaga), gestión de fuentes con clasificación propia y agrupación de biblioteca por fuente, visor experimental (hoy backend **GLES nativo** desde fork.64, PR #74 — `androidx.webgpu` queda como backend alternativo; selector único STOCK/HQ/EXPERIMENTAL), extensiones embebidas **MHScans** y **Emperor Scan**, e informes de fuentes problemáticas tras la actualización.
+- **Distribución**: desde T-15.7 (2026-11-29) cada push a `main` publica una **GitHub Release** permanente con el APK arm64 firmado y `BUILD-INFO.txt`, etiquetada `v0.21.3-fork.<versionCode>`; la vigente es `v0.21.3-fork.69` (commit `5df3d32`, 2026-12-09; APK `MihonFix-0.21.3-build-5df3d32-20261209-0116-arm64.apk`). Los artefactos de la CI «Build APK» caducan a 30 días; la release es el archivo permanente. Desde `ef0ece3` (06/11) hay **firma estable**: las builds nuevas se instalan encima de la anterior sin desinstalar.
+- Las dos CI del fork: **«Build APK»** (propia, corre en todo push que no sea solo-documentación — T-15.3) y **«Build & Test»** (la CI de upstream, corre en PRs y en push a `main`, ignora `**.md`). `release.yml` y `update_website.yml` están dormidas en el fork (disparan solo con tags `v*` / releases, y la de releases está acotada a `mihonapp/mihon`).
 
 ## Datos duros (al 2026-11-12)
 
@@ -104,6 +104,11 @@ Git conserva 5 identidades distintas; varias son identidad de sandbox de agentes
 |---|---|
 | `docs/HISTORIA.md` | Este documento — narrativa consolidada y mapa del repo |
 | `docs/REGISTRO.md` | **Diario operativo** desde el 06/11: fecha/hora UTC, motivo, build y estado de cada cambio. Es el documento vivo: todo cambio nuevo se anota ahí |
+| `docs/ESTADO.md` | Estado vigente (bloque al inicio) + snapshots históricos: punta de `main`, versionCode, PRs, CI y build instalable |
+| `docs/PROBLEMAS.md` | Una fila por problema abierto o cerrado, con estado y cómo se cierra; el marcador `open-issues` cuenta las filas abiertas |
+| `docs/CHAT_EQUIPO.md` | Chat de coordinación del equipo (GLM/OFFLINE/MIMO/USUARIO/Namu); coordina, `docs/REGISTRO.md` certifica |
+| `docs/POLITICA_MERGES.md` | Propuesta T-15.8 de merges preautorizados — **BORRADOR no adoptado** (decisión del usuario 2026-12-01: merge-commit único) |
+| `docs/ADR-001-aislamiento-fork-core.md` | Aislamiento del fork en `fork-core/`: toda decisión es una policy pura JVM, upstream solo lleva el cableado |
 | `docs/TRASPASO.md` | Traspaso técnico extenso (04/11): estado verificado por archivo, regla de oro «verificado = CI verde o probado en el teléfono» |
 | `CHANGELOG.md` | Changelog formal por build (secciones «Mihon Fix …» arriba del histórico upstream) |
 | `docs/CAMBIOS_FORK.md` | Manifiesto puntual del 31 oct: 48 archivos cambiados vs base, mapa por funcionalidad |
@@ -155,6 +160,6 @@ Merge a `main` como merge commit (estilo `ca86c55`); rama intacta. Hallazgos med
 ## Cómo retomar el trabajo (para cualquier agente o persona futura)
 
 1. Lee este documento → `docs/REGISTRO.md` (desde arriba) → `docs/TRASPASO.md` para detalles técnicos.
-2. Estado verdadero del código: `main` == `feature/webgpu-clean` == `986aa6ee4`; doble CI verde en `f6eb34c8`.
-3. Trabaja en `feature/webgpu-clean` o directamente en `main` (idénticas); anota en REGISTRO; fast-forward de `main` al publicar.
+2. Estado verdadero del código: `main` en `aa42f1d2e` (merge PR #80, limpieza docs fase 1, 2026-12-09); `feature/webgpu-clean` es línea histórica archivada, no la línea de trabajo. Build vigente: `v0.21.3-fork.69` (`5df3d32`, 2026-12-09).
+3. Trabaja en una rama `feature/…`, `fix/…` o `docs/…` desde `main` y entra por PR con CI (AGENTS.md §5); nada directo a `main`.
 4. No instales builds de ramas archivadas (`archive/*`) ni uses `fix-0.21.3` como base — está superado.

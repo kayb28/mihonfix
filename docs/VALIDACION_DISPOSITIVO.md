@@ -1,5 +1,15 @@
 # VALIDACIÓN EN DISPOSITIVO — T6 (máquina de estados de página)
 
+> **Nota de clasificación (2026-12-09, limpieza docs fase 2):** la cabecera de
+> este archivo (T6, build `c2de25f`, 25/11) es el **encargo original** con el que
+> nació el documento y se conserva tal cual. El estado vigente de validación
+> vive en la **cola**: V17 (CICLO 2, paginado L2R/R2L), V18 (Fallo J),
+> «Doble página» A11 (fork.63) y la **ronda «GLES» sobre `v0.21.3-fork.69`**
+> (CICLO LIVE ciclo 2, PR #79), más el **CHECKLIST UNIFICADO DE CIERRE**
+> (ORDEN COMPLEMENTARIA §2, una sesión sobre la última release del bloque).
+> La build vigente para instalar es `v0.21.3-fork.69`, no la `c2de25f` de
+> esta cabecera.
+
 **Build:** `MihonFix-0.21.3-build-c2de25f-arm64.apk` · sha256 `1428beb316184ea7e559705471a0f17e52219d71732b8750bcd7b1defda2cf43` · firma estable verificada (cert SHA-256 `DE7889F3…D1296AD0` — instala ENCIMA, sin desinstalar)
 **Encargo:** T6a cableado de `ViewerPageStateMachine` · **CI verde:** run 45647679860 (15:39 UTC) en `feat/t6-page-state-machine-wiring` (`c2de25f`, 197 tests) — rama sin mergear a `main` hasta checklist aprobada
 **Estado del agente:** **ESPERANDO VALIDACIÓN EN DISPOSITIVO** — el cierre de T6 lo firma el usuario con esta checklist. La CI verde NO sustituye al dispositivo.

@@ -1,6 +1,6 @@
 # AGENTS.md — guía para agentes en este repositorio
 
-_Fork de Mihon («MihonFix», repo kayb28/mihonfix). Última actualización de esta guía: 2026-11-27._
+_Fork de Mihon («MihonFix», repo kayb28/mihonfix). Última actualización de esta guía: 2026-12-09 (fase 2 de limpieza docs: §§3–4 al estado vigente)._
 _La fuente de la verdad para estado y CI es GitHub (convenciones en `docs/REGISTRO.md`)._
 
 <!-- build-state: versionCode=69 versionName=0.21.3 applicationId=app.mihonfix -->
@@ -106,28 +106,31 @@ _La fuente de la verdad para estado y CI es GitHub (convenciones en `docs/REGIST
 - `main` y toda rama **no mergeada** (PRs abiertos, trabajo en curso de otros encargos) no se tocan nunca. `kayb28-patch-1` (datos forenses subidos a mano por el usuario) requiere decisión explícita del usuario.
 - Herramienta: `python3 scripts/archive_branch.py` (por defecto `--dry-run`; `--apply` exige `--push-url` y solo actúa sobre ramas mergeadas — las `evidence/*` solo con `--include-evidence`). El inventario vigente y su aprobación viven en `docs/REGISTRO.md`: **el usuario aprueba antes de aplicar**.
 
-(Estado verificado contra GitHub el 2026-11-27, tras el merge del PR #14.)
+(Estado verificado contra GitHub y el clon el 2026-12-09, tras el merge de la PR #80.)
 
-(Estado verificado el 2026-11-29 UTC contra el clon de `origin` y la API de GitHub
-autenticada (`/pulls?state=open`, `/actions/runs?branch=main`): nºs de PR, rama base y
-run ids reales; pertenencia de cada rama a `main` con `git merge-base --is-ancestor`.)
-- `main` — rama de distribución. Punta: `c196c915` («docs: REGISTRO — consolidación
-  final», 27/11; antes `bd4aa16e`, merge PR #14 de P7; antes `7d10926`, PR #13 de T6).
-  Integra los PRs **#15–#19** mergeados el 27/11 (`#15` T-E → `5145d3cb0`, `#16` T-REB →
-  `f6638e8be`, `#17` T-B → `efa411fa6`, `#18` T-P8 → `2f4e0b8dc`, `#19` T-D1 →
-  `8d7f056d3`). Las builds de `main` se instalan encima (firma estable, versionCode 69 — bump 2026-12-09, orden «merge #79 (CICLO LIVE ciclo 2: la capa live leía las dims del piso guardado — ahora lee el marco del archivo)»).
-  CI verde (API actions, re-verificada 29/11): punta `2f4e0b8dc` runs `46018000401`
-  (Build & Test) / `46018002350` (Build APK); punta `c196c915` runs `46020221580`
-  (Build APK) / `46020221578` (Build & Test) — todas success 27/11.
+(Estado verificado el 2026-12-09 UTC contra el clon de `origin` y la API de GitHub
+autenticada (`/pulls?state=open`, `/issues?state=open`): nºs de PR y rama base
+reales; pertenencia de cada rama a `main` con `git merge-base --is-ancestor`.)
+- `main` — rama de distribución. Punta: `aa42f1d2e` («merge: PR #80 — docs: limpieza
+  fase 1», 09/12; antes `1df418e`, cierre D4 del 09/12; antes `5df3d32b3`, merge PR #79
+  CICLO LIVE ciclo 2). Integra los PRs **#15–#19** mergeados el 27/11 (`#15` T-E →
+  `5145d3cb0`, `#16` T-REB → `f6638e8be`, `#17` T-B → `efa411fa6`, `#18` T-P8 →
+  `2f4e0b8dc`, `#19` T-D1 → `8d7f056d3`), el tren de la orden 2026-12-02 (#20–#26 +
+  #41–#43, bump 40 → 41 en `beafcf272`) y los merges #44–#79 hasta fork.69 (09/12),
+  más la limpieza docs fase 1 (PR #80, solo docs, sin bump).
+  Las builds de `main` se instalan encima (firma estable, versionCode 69 — bump 2026-12-09, orden «merge #79 (CICLO LIVE ciclo 2: la capa live leía las dims del piso guardado — ahora lee el marco del archivo)»).
+  CI verde en la punta de código `5df3d32b3` (09/12): runs `48203439841`
+  (Build & Test) / `48203440063` (Build APK) — ambas success. La punta `aa42f1d2e`
+  es un merge solo-docs (Build APK no dispara, T-15.3) y no cambia la build.
 - **Ramas MERGEADAS en `main` (verificado por `git merge-base --is-ancestor`, clon
-  2026-11-29)**: `feat/p8-domain-override` (PR #18, `2f4e0b8d`), `fix/fallo-e-textura`
+  2026-12-09)**: `feat/p8-domain-override` (PR #18, `2f4e0b8d`), `fix/fallo-e-textura`
   (PR #15, `5145d3cb`), `feat/p5-reintentar-titulos-error` (PR #17, `efa411fa`),
   `docs/consolidacion-2026-11-27` (PR #19, `8d7f056d`). Quedan como archivo histórico.
-- **PRs abiertos (no mergeados en `main`, verificado en clon 29/11; nºs de PR y rama base
-  verificados por API 29/11)**: `fix/p8-descubribilidad` (#20), 
-  `fix/fallo-f-calidad` (#21), `feat/p8-fixes` (#22), `fix/p10-auditoria-p0p1` (#23),
-  `docs/forensics-continuidad-apk-p11` (#24), `fix/t-c-reintento-sin-efecto` (#25),
-  `feat/t-d-actualizar-segun-filtros` (#26). Merge solo con orden explícita del usuario.
+  (Las #20–#26 y #41–#43 también están mergeadas desde el tren del 2026-12-02;
+  la lista completa de merges vive en la historia de `main`.)
+- **PRs abiertos (verificado por API 2026-12-09): solo la #44** (docs: compactación
+  del sistema documental (A–E) + ratificaciones R1–R3, rama `correctivo/compactacion-docs`).
+  **SIN MERGE hasta orden explícita del usuario.** Issues abiertos: **0**.
 - **Ramas de evidencia `evidence/*`** (`evidence/f-red`, `evidence/p8-red`,
   `evidence/t-c-red`, `evidence/t-d-red`): commits rojos intencionales; **nunca
   mergeados**.
@@ -141,17 +144,22 @@ run ids reales; pertenencia de cada rama a `main` con `git merge-base --is-ances
 - `fix/viewer-refactor-t1-t7` — T1–T7, squash `c8d2f52` en `main`.
 - `ci/branch-checks` — job «Spotless & Unit Tests» por push (C6/C7), mergeada `ca86c55`.
 
-## 4. Qué está verificado y qué no (corte: 2026-11-29)
+## 4. Qué está verificado y qué no (corte: 2026-12-09)
 
 Verificado:
-- **Build consolidada `2f4e0b8dc`** (main, 27/11): versionCode 40 → 41 (bump del 2026-12-02), firma ESTABLE, APK
-  `MihonFix-0.21.3-build-2f4e0b8-20261127-1448-arm64.apk`, sha256
-  `eaf9aeb2…a6948add` (`eaf9aeb26af19eaa6937c6059d67f3827aa884b14fffd0a02027f525a6948add`),
-  35.245.426 bytes, runs `46018000401` (Build & Test) / `46018002350` (Build APK) — API
-  actions re-verificada el 29/11. Es la build vigente para instalar.
+- **Build vigente `v0.21.3-fork.69`** (main, 09/12): versionCode 68 → 69 (bump del
+  merge PR #79, `5df3d32b3`, CICLO LIVE ciclo 2), firma ESTABLE, APK
+  `MihonFix-0.21.3-build-5df3d32-20261209-0116-arm64.apk`, sha256
+  `c267ac6b…fbc55` (`c267ac6b0deab2b3ce423974452a6bc7d8c2055dfda867bfef1861fcee1fbc55`),
+  35.331.886 bytes, runs `48203439841` (Build & Test) / `48203440063` (Build APK) —
+  doble verde en main. Es la build vigente para instalar. Cadena A→B: fork.41
+  (`1888789b4`, 30/11) → fork.69 (`5df3d32b3`, 09/12); la punta `aa42f1d2e`
+  (merge PR #80, limpieza docs fase 1) solo añade docs y no cambia la build.
 - **Fallo E cerrado en código** por T-E: teselado GPU del visor WebGPU, merge
   `5145d3cb0` (PR #15, 27/11, en `main` — verificado por `git merge-base --is-ancestor`).
-- Punta de `main` = `c196c915` (27/11), integra PRs #15–#19 (verificado en clon 29/11).
+- Punta de `main` = `aa42f1d2e` (09/12, merge PR #80), integra PRs #15–#19 (27/11),
+  el tren 2026-12-02 (#20–#26 + #41–#43, bump 40 → 41 en `beafcf272`) y los merges
+  #44–#79 hasta fork.69 (verificado en clon 09/12).
 - PR #1 **mergeeado en `main`** el 2026-11-17 18:16 UTC, incluido el fix de compilación
   `UNSAFE_CALL` (`2222d6ca057494b49f183f3d9ddabe283b84737d`, «cuerpo nulo de la sesión
   del fallback WebView tratado como fallo controlado»). Rutas en `main`:
@@ -162,9 +170,10 @@ Verificado:
   el cert estable; CI verde en `18dc37a` (runs 44449995174 / 44449995252).
 
 Pendiente de dispositivo (bloquea el cierre):
-- **Checklist de dispositivo sobre la build consolidada `2f4e0b8dc`** (lista en
-  `docs/REGISTRO.md`, 27/11): instalación encima, icono/nombre, webtoon ≥50000 px sin
-  crash, botón Reintentar, «Editar dominio». Sin validación del usuario, no hay cierre.
+- **Checklist de dispositivo sobre la build vigente `v0.21.3-fork.69`** (ronda «GLES»
+  punto 3, V9/V15/V16 y checklist unificado §2 en `docs/VALIDACION_DISPOSITIVO.md`):
+  gigantes VISIBLES siempre + región de lectura NÍTIDA en reposo y en scroll, sin
+  mover la pantalla. Sin validación del usuario, no hay cierre.
 - Las rutas reales de WebView (mundo de página, POST binario, puente legacy) siguen
   **sin validar en dispositivo**: verificadas solo por inspección, harness JS local y
   tests JVM del protocolo de sesión. «Confirmado» solo cuando el usuario lo valide en
@@ -173,12 +182,12 @@ Pendiente de dispositivo (bloquea el cierre):
   y 205 tests, pero **pendiente de validación en dispositivo** (checklist Ronda 2).
 
 Pendiente de orden de merge / abierto:
-- **Fallo D** (WebP truncado en visor STOCK/HQ): sigue **ABIERTO** (`docs/PROBLEMAS.md`);
-  alcance para Bloque B, sin fix.
-- PRs abiertos #20–#26 (ramas `fix/p8-descubribilidad`, `fix/fallo-f-calidad`,
-  `feat/p8-fixes`, `fix/p10-auditoria-p0p1`, `docs/forensics-continuidad-apk-p11`,
-  `fix/t-c-reintento-sin-efecto`, `feat/t-d-actualizar-segun-filtros`): ninguno
-  mergeado (verificado en clon 29/11); nºs de PR y rama base verificados por API 29/11.
+- **Fallo D** (WebP truncado en visor STOCK/HQ): fix ruta (a) **MERGEADO** (PR #52 →
+  fork.46, `ae5451d03`); sigue **ABIERTO** en `docs/PROBLEMAS.md` hasta uso diario
+  del usuario; ruta (b) aplazada al rebase v0.21.4.
+- PRs #20–#26: **MERGEADOS el 2026-12-02** (tren de la orden, bump 40 → 41 en
+  `beafcf272`). PR abierta: **solo la #44** (compactación docs, SIN MERGE hasta
+  orden explícita del usuario); issues abiertos: **0** (verificado por API 09/12).
 
 No verificado o pendiente:
 - ⚠️ Los harnesses JVM locales (fuera del repo, efímeros — véase §2) compilan SOLO los

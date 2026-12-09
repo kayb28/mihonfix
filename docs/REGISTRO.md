@@ -2664,3 +2664,19 @@ Nota de operación: la lista REST `/actions/runs` tardó ~40 min en indexar las 
 **Verificación:** `scripts/check_docs_consistency.py --check` en local: SIN ERRORES (4 documentos vivos, 0 errores, 0 avisos). Push docs-only a la rama `docs/limpieza-fase1`, PR por abrir SIN MERGE hasta orden del usuario.
 
 **Estado:** Fase 1 en rama, pendiente de CI de la PR y de orden de merge. Niveles 2–3 quedan para las fases siguientes, en ese orden.
+
+---
+
+## 2026-12-09 — LIMPIEZA DOCS FASE 2 (orden del usuario 2026-12-09 19:18 −03): nivel 2 — prosa vigente A→B, solo docs
+
+**Orden del usuario:** «Si está bien puedes proceder» — sobre la fase 1 (PR #80, mergeada 2026-12-09 con merge-commit `aa42f1d2e`, regla §5.9; sin CI en la PR por diseño: Build & Test excluye `**.md` en PRs y Build APK ignora pushes solo-docs). Fase 2 = nivel 2 de la clasificación de la fase 1: reescribir la prosa desactualizada de los documentos vivos siguiendo la cadena A→B con anclas verificadas en git, sin reescribir la historia fechada. Sin cambios en el código ni en las reglas (AGENTS.md §5 intacta).
+
+**Fase 2 ejecutada (esta rama, docs-only, sin bump, sin release, sin build nueva):**
+1. `AGENTS.md` §§3–4 — punta `c196c915` (27/11), PRs #20–#26 abiertos y build vigente fork.41 → punta `aa42f1d2e` (merge PR #80, 09/12; antes `1df418e` cierre D4; antes `5df3d32b3` merge PR #79), tren 2026-12-02 (#20–#26 + #41–#43, bump 40 → 41 en `beafcf272`), merges #44–#79 hasta fork.69 (doble verde `48203439841`/`48203440063`), PR abierta solo la #44, issues 0 (API 09/12). Fallo D: fix ruta (a) mergeado (PR #52 → fork.46, `ae5451d03`), abierto hasta uso diario.
+2. `docs/HISTORIA.md` — cabecera (fecha, build, versionCode) y «Qué es este fork»: versionCode 40 → 69 (40 → 41 en `beafcf272`, 68 → 69 en `5df3d32b3`); «sin releases de GitHub» → releases por push desde T-15.7 (vigente fork.69); visor experimental hoy GLES (PR #74, fork.64), WebGPU alternativo; «main == feature/webgpu-clean == 986aa6ee4» → main `aa42f1d2e`, rama archivada; trabajo en rama + PR (AGENTS §5). Mapa de documentos: añadidos ESTADO, PROBLEMAS, CHAT_EQUIPO, POLITICA_MERGES (borrador no adoptado) y ADR-001. La sección «Datos duros (al 2026-11-12)» es snapshot fechado y se conserva tal cual.
+3. `docs/ESTADO.md` — solo el bloque «Estado vigente»: punta `1888789b4`, versionCode 41, fork.41 (30/11) → punta `aa42f1d2e`, versionCode 69, fork.69 (`5df3d32b3`, doble verde `48203439841`/`48203440063`, sha256 `c267ac6b…fbc55`, 35.331.886 B, cert ESTABLE); 35 merges 02–09/12 (PRs #45–#80 salvo #54, cerrada sin merge); Fallo D mergeado; PR abierta solo la #44, issues 0. Las secciones de snapshot histórico se conservan.
+4. `docs/VALIDACION_DISPOSITIVO.md` — nota al inicio que clasifica la cabecera T6 (build `c2de25f`, 25/11) como el encargo original y remite al estado vigente de validación en la cola (V17, V18, «Doble página» A11, ronda «GLES» sobre fork.69, CHECKLIST UNIFICADO DE CIERRE §2). Los checklists no se reescriben.
+
+**Verificación:** `scripts/check_docs_consistency.py --check` en local: SIN ERRORES (4 documentos vivos, 0 errores, 0 avisos) tras cada commit. Incidente del checker en el camino: la primera versión de HISTORIA citaba el prefijo sha256 `c267ac6b` en una línea que menciona `main` y la Regla 3 lo leyó como sha de git inexistente — se retiró el sha256 de esa línea (el hash completo vive en REGISTRO/CHANGELOG, docs históricos excluidos de la regla) y el checker volvió a verde.
+
+**Estado:** Fase 2 en rama, pendiente de CI de la PR y de orden de merge. Nivel 3 (PR #44, mover P5/P6 a la zona del fork, conteo de abiertos, ramas) queda para la fase siguiente, con decisión del usuario.

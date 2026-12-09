@@ -488,3 +488,9 @@ Empiezo: orden del usuario — clasificar por dificultad y corregir de menor a m
 Hecho: fase 1 en rama `docs/limpieza-fase1` (PROBLEMAS 8 filas · AGENTS duplicado · CHANGELOG huérfano P7 · REGISTRO cabecera · TRASPASO snapshot · README banner); checker SIN ERRORES.
 Falta: CI de la PR y orden de merge del usuario; luego fases 2–3 (prosa viva A→B, PR #44, P5/P6).
 Necesito: nada — sin código, sin bump, sin build nueva.
+
+[Namu | 2026-12-09 22:23 UTC | limpieza docs fase 2]
+Empiezo: orden del usuario — proceder con el nivel 2 (prosa vigente A→B), solo docs.
+Hecho: fase 2 en rama `docs/limpieza-fase2` (AGENTS §§3–4 · HISTORIA · ESTADO vigente · VALIDACION nota T6 · REGISTRO tramo); checker SIN ERRORES tras cada commit.
+Falta: CI de la PR y orden de merge del usuario; luego el nivel 3 (PR #44, P5/P6, ramas).
+Necesito: nada — sin código, sin bump, sin build nueva.
