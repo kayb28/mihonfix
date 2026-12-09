@@ -140,13 +140,6 @@ run ids reales; pertenencia de cada rama a `main` con `git merge-base --is-ances
 - `fix/reparador-enlaces-tests` — PR #9, MERGEADA (`00f465d`).
 - `fix/viewer-refactor-t1-t7` — T1–T7, squash `c8d2f52` en `main`.
 - `ci/branch-checks` — job «Spotless & Unit Tests» por push (C6/C7), mergeada `ca86c55`.
-- `feat/t6-page-state-machine-wiring` — MERGEADA en `main` (PR #13, `7d10926`).
-  Su predecesora `feat/reader-page-state-wiring` queda como archivo histórico.
-- `fix/migration-guard-fixes` — MERGEADA (`152027f`).
-- `docs/coherencia-post-auditoria-reparador` — PR #8, MERGEADA (`b5a1323`).
-- `fix/reparador-enlaces-tests` — PR #9, MERGEADA (`00f465d`).
-- `fix/viewer-refactor-t1-t7` — T1–T7, squash `c8d2f52` en `main`.
-- `ci/branch-checks` — job «Spotless & Unit Tests» por push (C6/C7), mergeada `ca86c55`.
 
 ## 4. Qué está verificado y qué no (corte: 2026-11-29)
 
