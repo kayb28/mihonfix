@@ -2612,3 +2612,16 @@ Nota de operación: la lista REST `/actions/runs` tardó ~40 min en indexar las 
 6. **Falta:** doble verde de la rama (Build APK con Spotless & Unit Tests + Build & Test del PR) → merge con bump 68→69 + marcadores build-state en los 4 docs vivos (Regla 1, UN push) → release `v0.21.3-fork.69` → re-ronda «GLES» del usuario sobre la build nueva (gigantes: VISIBLES siempre + la región de lectura NÍTIDA en reposo y siguiendo el scroll, SIN mover la pantalla).
 
 **Estado:** EN RAMA `fix/gles-live-marco-archivo` (base `54c31cb46`, fork.68), PR POR ABRIR SIN MERGE; fila de PROBLEMAS actualizada en el MISMO commit (Regla 1).
+
+## 2026-12-09 — MERGE PR #79 — EXPERIMENTAL/GLES (CICLO LIVE ciclo 2): la capa live estaba MUERTA para los gigantes en fork.68 — el candidato y la geometría leen el MARCO DEL ARCHIVO → release v0.21.3-fork.69
+
+**Reporte del usuario (2026-12-09, hora local São Paulo): «Vale entonces solo nos quedamos así?, están los datos pero aún así no se puede arreglar? Por qué no lo intentas?» — sobre fork.68: «ya probé la build no hay más negro pero la calidad baja aún continúa»; diagnóstico, rama y docs de rama en la entrada anterior.**
+
+1. **CI de la rama DOBLE VERDE sobre la punta `17bbc7d72`:** «Build APK» run `48201776343` (Spotless & Unit Tests ✓ + Build Release APK ✓ + Verify Build Output ✓) y «Build & Test» run `48201838252` ✓. CERO fix-ups de estilo.
+2. **Merge-commit `5df3d32b3`** (padres `54c31cb46` + `17bbc7d72`, commits de la rama `fix/gles-live-marco-archivo` conservados — 3: fix · contratos · docs de rama) con **bump versionCode 68→69 + marcadores build-state en los 4 docs vivos + claims versionCode + fila «EXPERIMENTAL/GLES — páginas altas aún en BAJA CALIDAD…» con el ciclo 2 MERGEADO DENTRO del commit** (Regla 1, UN push: `54c31cb46..5df3d32b3`). GitHub marcó PR #79 merged con ese sha.
+3. **Doble verde COMPLETO de main sobre `5df3d32b3`:** «Build & Test» run `48203439841` + «Build APK» run `48203440063` success.
+4. **Release `v0.21.3-fork.69` publicada y TRIPLE verificada por la CI:** `MihonFix-0.21.3-build-5df3d32-20261209-0116-arm64.apk`, sha256 `c267ac6b0deab2b3ce423974452a6bc7d8c2055dfda867bfef1861fcee1fbc55` (35.331.886 B ≈ 33,7 MiB), certSha256 `DE7889F3…296AD0` ESTABLE (instala ENCIMA de fork.68 sin desinstalar), versionCode 69 confirmado (BUILD-INFO == release body).
+5. **Higiene (T-15.4):** la rama fusionada `fix/gles-live-marco-archivo` BORRADA tras el merge (el historial vive en main y en el PR #79).
+6. **Qué queda ABIERTO:** la fila «EXPERIMENTAL/GLES — páginas altas aún en BAJA CALIDAD…» cierra SOLO con la re-ronda «GLES» del usuario sobre **fork.69** (punto 3: gigantes VISIBLES siempre + la región de lectura NÍTIDA a resolución nativa EN REPOSO, sin mover la pantalla, siguiendo el scroll — ajuste «Páginas altas nítidas (lector experimental)» default ON). HQ y STOCK: CERO líneas tocadas (R10).
+
+**Estado:** ciclo 2 MERGEADO (PR #79 → fork.69), release TRIPLE verificada, doble verde completo; fila ABIERTA hasta la re-ronda «GLES» del usuario sobre fork.69 (regla de oro: la CI no cierra filas).
