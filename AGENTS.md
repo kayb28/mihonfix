@@ -324,7 +324,7 @@ Descartar la firma con evidencia antes de asumirla. Forense del 16/11: **todas**
 
 ## 8. Estado vivo de la documentación (marcador `build-state`, T-15.2)
 
-Los documentos que hablan del estado *vigente* — `AGENTS.md`, `docs/HISTORIA.md`, `docs/ESTADO.md`, `README.md` — llevan este marcador HTML (en `docs/ESTADO.md`, al final del fichero: su cabecera está en reestructuración por el PR #27):
+Los documentos que hablan del estado *vigente* — `AGENTS.md`, `docs/HISTORIA.md`, `docs/ESTADO.md`, `README.md` — llevan este marcador HTML (en `docs/ESTADO.md`, al final del fichero: su cabecera se reestructuró en el PR #27, mergeado el 29/11, y el bloque «Estado vigente» se actualizó en la limpieza docs fase 2 el 09/12):
 
 ```
 <!-- build-state: versionCode=69 versionName=0.21.3 applicationId=app.mihonfix -->
