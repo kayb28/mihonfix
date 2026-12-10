@@ -569,3 +569,8 @@ Segundo rojo: compileDebugKotlin UNRESOLVED_REFERENCE — 4 imports que
 la PR olvidó (appGraph en AndroidxWebGpuViewer; drop/onEach/launchIn
 en WebGpuViewer). Fix en commit 3106fc3b7, ktlint limpio. Falta: CI
 verde sobre la punta + merge.
+
+[Namu | 2026-12-10 05:42 UTC | Merge #96 + bump 69 → 70]
+PR #96 mergeada (a768ba16b, CI doble verde). Bump a 70 en rama
+chore/bump-versioncode-70 (6fe0607fe, checker limpio). Al mergear
+se publica la release fork.70. La PR #94 queda para re-aplicar.
