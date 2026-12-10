@@ -532,3 +532,7 @@ Notas nuevas: P4 contador de la notificación desaparece; P6 sigue pero
 menos, duda de falsos negativos; A1 «última fuente» casi nunca se publica
 (1 hueco dinámico) y se muestra con el nombre de la fuente. PR abierta,
 SIN MERGE. Marcador 16 → 15.
+[Namu | 2026-12-10 02:20 UTC | nota A11 (re-aplicación, supersede #93)]
+Misma nota A11 re-aplicada sobre main a87549535 tras el merge de la #92.
+PR #93 cerrada como superseded. Esta es la #94, SIN MERGE. La fila sigue
+abierta: el dual solo tiene efecto en HQ y las opciones están en inglés.

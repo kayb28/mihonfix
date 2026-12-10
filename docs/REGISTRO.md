@@ -2797,3 +2797,17 @@ Segunda tanda de la revisión de las 17 filas abiertas por el usuario: A4 valida
 ### Estado
 - PR abierta, SIN MERGE hasta orden explícita del usuario.
 - P7 (retraso de la primera página, también en EXPERIMENTAL a veces): en revisión de código por subagente (encargo del usuario 2026-12-09 22:50 −03); diagnóstico pendiente.
+
+---
+
+## 2026-12-10 — NOTA A11 (re-aplicación): RESULTADOS DE LA RONDA «DOBLE PÁGINA» DEL USUARIO (2026-12-09 23:06 −03)
+
+### Motivo
+Re-aplicación de la PR #93, cerrada sin merge como superseded: al mergear la PR #92 (merge-commit `a87549535`) esta PR conflictó en `docs/REGISTRO.md` y `docs/CHAT_EQUIPO.md` (ambas añaden tramos al mismo final). El contenido es el mismo; solo cambia la base (`a87549535`) y este tramo.
+
+### Cambios en esta PR (rama `docs/nota-a11-ronda-doble-pagina-r2`, base main `a87549535`)
+- `docs/PROBLEMAS.md`: nota en el Detalle de A11 con los resultados de la ronda «Doble página» en fork.69: (1) la función solo tiene efecto en el visor HQ; en stock y en experimental no tiene efecto. Hay DOS ajustes distintos: el de stock («Diseño de página») en Ajustes del lector → Modo de lectura, y el de HQ («Vista de doble página»: Never / Always / When wide) en los ajustes propios del visor HQ; el experimental no tiene doble página. (2) En HQ con páginas largas el dual empareja las dos tiras lado a lado y cada una queda aplastada a la mitad del ancho, con bandas negras. (3) En manga paginado no duplica la página (una sola, 1/20). (4) Las opciones del dual de HQ están en inglés: `dual_page_view_never/always/wide` sin traducción al español en i18n (las de stock sí están traducidas). La fila sigue abierta; la ronda no pasa emparejado ni spread a pantalla completa.
+- Checker local SIN ERRORES. Docs-only, sin bump/release/build.
+
+### Estado
+- PR #93 cerrada sin merge como superseded (comentario 7572544075). Esta PR #94 es su reemplazo, SIN MERGE hasta orden explícita del usuario.
