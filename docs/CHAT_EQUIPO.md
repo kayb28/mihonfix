@@ -521,3 +521,8 @@ D2 y S1 cerrados por validación del usuario en fork.69: la gigante
 800x50000 dibuja (piso + tesela nítida live) en continuo, l2r, r2l y
 vertical — volcado S1DIAG 21:15–21:16. La decisión A/B de D2 queda sin
 objeto. PR abierta, SIN MERGE. Marcador 19 → 17.
+[Namu | 2026-12-10 00:52 UTC | cierre GLES baja calidad + nota P7]
+GLES baja calidad cerrada por el veredicto fork.69 del usuario (misma
+evidencia que S1/D2). Nota nueva en P7: el retraso de la 1ª página también
+pasa a veces en el EXPERIMENTAL, sin condición conocida. PR abierta,
+SIN MERGE. Marcador 17 → 16.
