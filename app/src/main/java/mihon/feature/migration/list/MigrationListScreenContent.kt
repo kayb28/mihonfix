@@ -79,6 +79,7 @@ fun MigrationListScreenContent(
     onMigrate: (Long) -> Unit,
     onCopy: (Long) -> Unit,
     onRetry: (Long) -> Unit,
+    onSearchByDescription: (Long) -> Unit,
     openMigrationDialog: (Boolean) -> Unit,
 ) {
     Scaffold(
@@ -183,6 +184,7 @@ fun MigrationListScreenContent(
                         onMigrate = { onMigrate(item.manga.id) },
                         onCopy = { onCopy(item.manga.id) },
                         onRetry = { onRetry(item.manga.id) },
+                        onSearchByDescription = { onSearchByDescription(item.manga.id) },
                     )
                 }
             }
@@ -204,6 +206,7 @@ fun MigrationListItem(
     originalChapterCount: Int? = null,
     metadataVerdict: MetadataMatcher.MetadataVerdict? = null,
     chaptersBehind: Int? = null,
+    matchedByDescription: Boolean = false,
 ) {
     Column(
         modifier = modifier
@@ -281,6 +284,15 @@ fun MigrationListItem(
                         } else {
                             MaterialTheme.colorScheme.onSecondary
                         },
+                    )
+                }
+                // Description picks get their own badge: the match came from the synopsis,
+                // not the title — and it never joins the bulk run.
+                if (matchedByDescription) {
+                    Badge(
+                        text = stringResource(MR.strings.migrationListScreen_descriptionMatchBadge),
+                        color = MaterialTheme.colorScheme.tertiary,
+                        textColor = MaterialTheme.colorScheme.onTertiary,
                     )
                 }
             }
@@ -446,6 +458,7 @@ fun MigrationListItemResult(
                     originalChapterCount = originalChapterCount,
                     metadataVerdict = result.metadataVerdict,
                     chaptersBehind = result.chaptersBehind,
+                    matchedByDescription = result.matchedByDescription,
                 )
             }
         }
@@ -461,6 +474,7 @@ private fun MigrationListItemAction(
     onMigrate: () -> Unit,
     onCopy: () -> Unit,
     onRetry: () -> Unit,
+    onSearchByDescription: () -> Unit,
 ) {
     var menuExpanded by rememberSaveable { mutableStateOf(false) }
     val closeMenu = { menuExpanded = false }
@@ -504,6 +518,22 @@ private fun MigrationListItemAction(
                             onSearchManually()
                         },
                     )
+                    // «Buscar por descripción»: only when the row holds no preselected
+                    // match — re-searching an exact/manual pick could lose it.
+                    val showSearchByDescription = when (result) {
+                        MigratingManga.SearchResult.NotFound, MigratingManga.SearchResult.Error -> true
+                        is MigratingManga.SearchResult.Success -> !result.isPreselected
+                        MigratingManga.SearchResult.Searching -> false
+                    }
+                    if (showSearchByDescription) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(MR.strings.migrationListScreen_searchByDescriptionActionLabel)) },
+                            onClick = {
+                                closeMenu()
+                                onSearchByDescription()
+                            },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text(stringResource(MR.strings.migrationListScreen_skipActionLabel)) },
                         onClick = {

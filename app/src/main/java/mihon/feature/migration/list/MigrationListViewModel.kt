@@ -42,6 +42,7 @@ import mihon.feature.migration.list.search.ScoredManga
 import mihon.feature.migration.list.search.SmartSourceSearchEngine
 import mihon.feature.migration.repair.MetadataMatcher
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.data.source.SourceDescriptionFetcher
 import tachiyomi.domain.chapter.interactor.GetChapterSummaryByMangaId
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
@@ -59,6 +60,7 @@ class MigrationListViewModel(
     private val getChapterSummaryByMangaId: GetChapterSummaryByMangaId,
     private val migrateManga: MigrateMangaUseCase,
     private val updateMangaFromRemote: UpdateMangaFromRemote,
+    private val descriptionFetcher: SourceDescriptionFetcher,
 ) : ViewModel() {
 
     val state: StateFlow<MigrationListViewModel.State>
@@ -125,6 +127,7 @@ class MigrationListViewModel(
         isSingleResult: Boolean = false,
         metadataVerdict: MetadataMatcher.MetadataVerdict? = null,
         chaptersBehind: Int? = null,
+        matchedByDescription: Boolean = false,
     ): SearchResult.Success {
         val chapterInfo = getChapterInfo(id)
         val source = sourceManager.getOrStub(source).getNameForMangaInfo()
@@ -139,6 +142,7 @@ class MigrationListViewModel(
             isSingleResult = isSingleResult,
             metadataVerdict = metadataVerdict,
             chaptersBehind = chaptersBehind,
+            matchedByDescription = matchedByDescription,
         )
     }
 
@@ -170,7 +174,7 @@ class MigrationListViewModel(
      * "no alternatives found". Reused by [retrySearch] so a failed pass runs the exact same
      * code as the initial one.
      */
-    private suspend fun runSearch(manga: MigratingManga, sources: List<Source>) {
+    private suspend fun runSearch(manga: MigratingManga, sources: List<Source>, byDescription: Boolean = false) {
         if (manga.searchResult.value != SearchResult.Searching) return
         if (!manga.migrationScope.isActive) return
 
@@ -186,7 +190,7 @@ class MigrationListViewModel(
                         async innerAsync@{
                             sourceSemaphore.withPermit {
                                 try {
-                                    val result = searchSource(manga.manga, source, deepSearchMode)
+                                    val result = searchSource(manga.manga, source, deepSearchMode, byDescription)
                                     if (result == null || result.second.chapterCount == 0) return@innerAsync null
                                     result
                                 } catch (e: CancellationException) {
@@ -220,7 +224,7 @@ class MigrationListViewModel(
                     var firstHit: Pair<ScoredManga, ChapterInfo>? = null
                     sources.forEach { source ->
                         val result = try {
-                            searchSource(manga.manga, source, deepSearchMode)
+                            searchSource(manga.manga, source, deepSearchMode, byDescription)
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
@@ -260,6 +264,7 @@ class MigrationListViewModel(
                     scored.isSingleResult,
                     scored.metadataVerdict,
                     scored.chaptersBehind,
+                    scored.matchedByDescription,
                 )
             }
             searchHadError -> SearchResult.Error
@@ -295,6 +300,27 @@ class MigrationListViewModel(
     }
 
     /**
+     * Per-row description search («Buscar por descripción» in the row menu): the user
+     * explicitly asks THIS row to be searched by description — the automatic pass never
+     * does it. Offered only when the row holds no preselected match (nothing to lose:
+     * re-searching an exact/manual pick could replace it with a weaker one). The result
+     * lands on the row like any other pick, marked «Coincide por descripción», and it
+     * never joins the bulk run.
+     */
+    fun searchByDescription(mangaId: Long) {
+        val manga = items.find { it.manga.id == mangaId } ?: return
+        val current = manga.searchResult.value
+        val canSearchByDescription = current is SearchResult.NotFound || current is SearchResult.Error ||
+            (current is SearchResult.Success && !current.isPreselected)
+        if (!canSearchByDescription) return
+        manga.searchResult.value = SearchResult.Searching
+        state.update { it.copy(migrationComplete = false) }
+        viewModelScope.launch(Dispatchers.IO) {
+            runSearch(manga, migrationSources(), byDescription = true)
+        }
+    }
+
+    /**
      * Search errors propagate on purpose: the callers mark the failing source, so a network
      * outage lands on [SearchResult.Error] (retryable) instead of silently reading as a clean
      * "no match". Only a match that turns out to be the manga itself returns null.
@@ -303,6 +329,7 @@ class MigrationListViewModel(
         manga: Manga,
         source: Source,
         deepSearchMode: Boolean,
+        byDescription: Boolean = false,
     ): Pair<ScoredManga, ChapterInfo>? {
         // The exact-match pass (hybrid pick) must only reject same-URL candidates on the manga's
         // own source. On other sources the pass still runs — an identical normalized title is an
@@ -311,7 +338,16 @@ class MigrationListViewModel(
         val currentUrl = if (source.id == manga.source) manga.url else ""
         // Author/genres of the library manga feed the evidence-aware exact pass (M1):
         // without them the pass cannot tell a verified match from a vacuous one.
-        val searchResult = if (deepSearchMode) {
+        val searchResult = if (byDescription) {
+            smartSearchEngine.descriptionSearch(
+                source,
+                manga.title,
+                manga.description,
+                currentUrl,
+                manga.author,
+                manga.genre,
+            ) { src, url -> descriptionFetcher.fetch(src, url, null) }
+        } else if (deepSearchMode) {
             smartSearchEngine.deepSearch(source, manga.title, currentUrl, manga.author, manga.genre)
         } else {
             smartSearchEngine.regularSearch(source, manga.title, currentUrl, manga.author, manga.genre)
@@ -367,12 +403,21 @@ class MigrationListViewModel(
             titleLevel,
             fallbackToTitle = preferences.migrationMetadataFallbackToTitle.get(),
         )
-        if (!identified) {
+        if (!identified && !searchResult.matchedByDescription) {
             logcat(LogPriority.INFO) {
                 "Migration candidate from source ${source.id} rejected for manga ${manga.id}: " +
                     "identity title=$titleLevel verdict=$metadataVerdict"
             }
             return null
+        }
+        if (!identified) {
+            // Description picks keep the identity gate informational: the description is
+            // the evidence, the chapter gate below still enforces viability, and the pick
+            // never joins the bulk run — the user reviews it on the row.
+            logcat(LogPriority.INFO) {
+                "Migration candidate from source ${source.id} accepted by description for manga ${manga.id} " +
+                    "despite identity title=$titleLevel verdict=$metadataVerdict"
+            }
         }
 
         // ---- GATE B: viability for migration ------------------------------------------
@@ -431,6 +476,7 @@ class MigrationListViewModel(
             isSingleResult = searchResult.isSingleResult,
             metadataVerdict = metadataVerdict,
             chaptersBehind = chaptersBehind.takeIf { it > 0 },
+            matchedByDescription = searchResult.matchedByDescription,
         )
         return scored to getChapterInfo(localManga.id)
     }
@@ -500,7 +546,7 @@ class MigrationListViewModel(
             val failedIds = mutableSetOf<Long>()
             val attemptedCount = items.count { entry ->
                 (entry.searchResult.value as? SearchResult.Success)
-                    ?.let { it.isPreselected || includeNonExact } == true
+                    ?.isBulkEligible(includeNonExact) == true
             }
             try {
                 items.forEachIndexed { index, manga ->
@@ -509,9 +555,11 @@ class MigrationListViewModel(
                         // Preselected entries (exact-title matches and manual picks) migrate
                         // unattended; fuzzy/single-result candidates keep their search result so
                         // the user reviews them on the list. When the user explicitly opts in via
-                        // the confirmation dialog, those candidates join the bulk run too.
+                        // the confirmation dialog, those candidates join the bulk run too —
+                        // except description matches, which never join it (strict rule: they
+                        // only migrate by explicit per-row selection).
                         val target = (manga.searchResult.value as? SearchResult.Success)
-                            ?.takeIf { it.isPreselected || includeNonExact }
+                            ?.takeIf { it.isBulkEligible(includeNonExact) }
                             ?.manga
                         if (target != null) {
                             migrateManga(current = manga.manga, target = target, replace = replace)
@@ -542,7 +590,7 @@ class MigrationListViewModel(
                 items.filter { entry ->
                     entry.manga.id !in failedIds &&
                         (entry.searchResult.value as? SearchResult.Success)
-                            ?.let { it.isPreselected || includeNonExact } == true
+                            ?.isBulkEligible(includeNonExact) == true
                 }
                     .forEach { removeManga(it) }
                 items.filter { it.manga.id in failedIds }
@@ -630,13 +678,18 @@ class MigrationListViewModel(
         }
         // Non-exact candidates (fuzzy and single-result) are not migrated unless the user
         // ticks the opt-in in the confirmation dialog; they get their own count there.
+        // Description matches are not in that count: the tick never includes them.
         val nonExactCount = items.count { entry ->
-            (entry.searchResult.value as? SearchResult.Success)?.isPreselected == false
+            val success = entry.searchResult.value as? SearchResult.Success
+            success != null && !success.isPreselected && success.canJoinBulkByOptIn
         }
         val skippedCount = items.count { entry ->
-            when (entry.searchResult.value) {
+            when (val result = entry.searchResult.value) {
                 SearchResult.NotFound, SearchResult.Error -> true
-                SearchResult.Searching, is SearchResult.Success -> false
+                // A description match never joins the bulk run, so the dialog counts it as
+                // skipped (its row still offers «Migrar ahora»).
+                is SearchResult.Success -> result.matchedByDescription
+                SearchResult.Searching -> false
             }
         }
         state.update { state ->

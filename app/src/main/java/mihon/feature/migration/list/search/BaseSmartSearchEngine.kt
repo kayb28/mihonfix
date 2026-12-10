@@ -10,7 +10,7 @@ typealias SearchAction<T> = suspend (String) -> List<T>
 
 abstract class BaseSmartSearchEngine<T>(
     private val extraSearchParams: String? = null,
-    private val eligibleThreshold: Double = MIN_ELIGIBLE_THRESHOLD,
+    protected val eligibleThreshold: Double = MIN_ELIGIBLE_THRESHOLD,
 ) {
     protected val normalizedLevenshtein = NormalizedLevenshtein()
 
@@ -19,7 +19,8 @@ abstract class BaseSmartSearchEngine<T>(
     /**
      * Fetches candidates for every query and ranks them by [calculateDistance], dropping entries
      * below [eligibleThreshold]. A single query with a single candidate keeps the legacy
-     * auto-accept behavior (distance 1.0) instead of being scored.
+     * auto-accept behavior (distance 1.0) instead of being scored. [calculateDistance] is
+     * suspend so a subclass can fetch a detail (a description) while scoring.
      *
      * Exposed so subclasses can post-process the ranked candidates — e.g. the hybrid exact-match
      * pass in [SmartSourceSearchEngine] — without re-fetching anything.
@@ -27,7 +28,7 @@ abstract class BaseSmartSearchEngine<T>(
     protected suspend fun rankedCandidates(
         searchAction: SearchAction<T>,
         queries: List<String>,
-        calculateDistance: (T) -> Double,
+        calculateDistance: suspend (T) -> Double,
     ): List<SearchEntry<T>> {
         return supervisorScope {
             queries.map { query ->

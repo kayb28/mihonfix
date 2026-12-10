@@ -48,6 +48,10 @@ object DescriptionSearchPolicy {
     private const val COMMON_TOKEN_SHARE_NUMERATOR = 3
     private const val COMMON_TOKEN_SHARE_DENOMINATOR = 5
 
+    /** Anchors are tokens of at least this length; longer ones are whole sentences. */
+    private const val MIN_ANCHOR_LENGTH = 4
+    private const val MAX_ANCHOR_LENGTH = 24
+
     fun modeFromName(name: String?): DescriptionSearchMode =
         DescriptionSearchMode.entries.firstOrNull { it.name == name } ?: DescriptionSearchMode.TITLE
 
@@ -139,6 +143,19 @@ object DescriptionSearchPolicy {
         val right = candidateDescription?.takeIf { it.isNotBlank() }?.let { transliterate(it).normalize() }
             ?: return 0
         return sharedAnchors(left, right)
+    }
+
+    /**
+     * The longest distinctive anchor of a description — a proper name to search by when
+     * the title shares nothing with the library title. Only tokens of 4–24 letters count:
+     * shorter ones are stopwords or two-syllable names, longer ones are whole sentences
+     * (CJK text without spaces). Null when the description carries no usable anchor.
+     */
+    fun longestAnchor(description: String?, transliterate: (String) -> String = { it }): String? {
+        val normalized = description?.takeIf { it.isNotBlank() }?.let { transliterate(it).normalize() } ?: return null
+        return anchorTokens(normalized)
+            .filter { it.length in MIN_ANCHOR_LENGTH..MAX_ANCHOR_LENGTH }
+            .maxByOrNull { it.length }
     }
 
     /**

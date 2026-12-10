@@ -925,6 +925,7 @@
     <string name="migrationListScreen.matchWithoutChapterToast">No se ha encontrado ningún capítulo, por lo que no se puede utilizar para migrar</string>
     <string name="migrationListScreen.exactMatchBadge">EXACTO</string>
     <string name="migrationListScreen.singleResultBadge">ÚNICO RESULTADO</string>
+    <string name="migrationListScreen.descriptionMatchBadge">Coincide por descripción</string>
     <string name="migrationListScreen.metadataMatchLabel">Coincide: %1$s</string>
     <string name="migrationListScreen.metadataNoDataLabel">Sin datos para validar</string>
     <string name="migrationListScreen.chaptersBehindLabel">Va %1$d caps atrás</string>
@@ -939,7 +940,7 @@
     <string name="migration_error_generic">Error al migrar. Revisa tu conexión e inténtalo de nuevo.</string>
     <string name="migrationListScreen.migrateDialog.cancelLabel">Cancelar</string>
     <string name="migrationListScreen.migrateDialog.includeNonExact">Migrar también las coincidencias no exactas (%1$d)</string>
-    <string name="migrationListScreen.migrateDialog.includeNonExactHint">Estas coincidencias se encontraron por similitud del título, o la fuente devolvió un único resultado sin verificar. Revisa las portadas y los capítulos de la lista antes de continuar.</string>
+    <string name="migrationListScreen.migrateDialog.includeNonExactHint">Estas coincidencias se encontraron por similitud del título, o la fuente devolvió un único resultado sin verificar. Las coincidencias por descripción nunca se incluyen — migralas desde su fila. Revisa las portadas y los capítulos de la lista antes de continuar.</string>
     <string name="migrationListScreen.migrateDialog.copyLabel">Copiar</string>
     <string name="migrationListScreen.progressDialog.cancelLabel">Cancelar</string>
     <string name="migrationListScreen.copyActionLabel">Copiar</string>
@@ -948,6 +949,7 @@
     <string name="migrationListScreen.retrySearchActionLabel">Reintentar búsqueda</string>
     <string name="migrationListScreenTitleWithProgress">Migrando (%1$d/%2$d)</string>
     <string name="migrationListScreen.migrateNowActionLabel">Migrar ahora</string>
+    <string name="migrationListScreen.searchByDescriptionActionLabel">Buscar por descripción</string>
     <string name="pref_hide_missing_chapter_indicators">Ocultar los indicadores de capítulos que falten</string>
     <string name="pref_display_images_description">Ver imágenes en las descripciones de manga</string>
     <string name="pref_disallow_non_ascii_filenames">Prohibir los nombres de archivo que no sean ASCII</string>

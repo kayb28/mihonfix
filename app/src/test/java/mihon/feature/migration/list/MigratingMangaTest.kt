@@ -39,4 +39,45 @@ class MigratingMangaTest {
     fun `fuzzy title is not preselected`() {
         assertFalse(success(isExactTitle = false, exactUnverified = false).isPreselected)
     }
+
+    @Test
+    fun `fuzzy title joins the bulk run only with the opt-in`() {
+        val fuzzy = success(isExactTitle = false, exactUnverified = false)
+        assertFalse(fuzzy.isBulkEligible(includeNonExact = false))
+        assertTrue(fuzzy.isBulkEligible(includeNonExact = true))
+    }
+
+    @Test
+    fun `a description match never joins the bulk run, even with the opt-in`() {
+        val byDescription = MigratingManga.SearchResult.Success(
+            manga = tachiyomi.domain.manga.model.Manga.create(),
+            chapterCount = 1,
+            latestChapter = null,
+            source = "test",
+            similarity = 0.9,
+            isExactTitle = false,
+            matchedByDescription = true,
+        )
+        assertFalse(byDescription.isPreselected)
+        assertFalse(byDescription.canJoinBulkByOptIn)
+        assertFalse(byDescription.isBulkEligible(includeNonExact = true))
+        assertFalse(byDescription.isBulkEligible(includeNonExact = false))
+    }
+
+    @Test
+    fun `a title match from a description search is a normal bulk candidate`() {
+        // The engine only marks matchedByDescription when the description decided the
+        // pick; a title-strong pick from that search keeps the normal bulk rules.
+        val titlePick = MigratingManga.SearchResult.Success(
+            manga = tachiyomi.domain.manga.model.Manga.create(),
+            chapterCount = 1,
+            latestChapter = null,
+            source = "test",
+            similarity = 0.95,
+            isExactTitle = false,
+            matchedByDescription = false,
+        )
+        assertTrue(titlePick.canJoinBulkByOptIn)
+        assertTrue(titlePick.isBulkEligible(includeNonExact = true))
+    }
 }

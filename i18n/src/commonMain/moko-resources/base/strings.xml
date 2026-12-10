@@ -1167,6 +1167,7 @@
     <string name="migrationListScreen.searchManuallyActionLabel">Search manually</string>
     <string name="migrationListScreen.skipActionLabel">Don\'t migrate</string>
     <string name="migrationListScreen.migrateNowActionLabel">Migrate now</string>
+    <string name="migrationListScreen.searchByDescriptionActionLabel">Search by description</string>
     <string name="migrationListScreen.copyNowActionLabel">Copy now</string>
     <string name="migrationListScreen.exitDialogTitle">Stop migrating?</string>
     <string name="migrationListScreen.exitDialog.stopLabel">Stop</string>
@@ -1175,11 +1176,12 @@
     <string name="migrationListScreen.migrateDialog.migrateLabel">Migrate</string>
     <string name="migrationListScreen.migrateDialog.cancelLabel">Cancel</string>
     <string name="migrationListScreen.migrateDialog.includeNonExact">Also migrate non-exact matches (%1$d)</string>
-    <string name="migrationListScreen.migrateDialog.includeNonExactHint">These matches were found by title similarity, or the source returned a single unverified result. Check the covers and chapter counts in the list before continuing.</string>
+    <string name="migrationListScreen.migrateDialog.includeNonExactHint">These matches were found by title similarity, or the source returned a single unverified result. Description matches are never included — migrate them from their row. Check the covers and chapter counts in the list before continuing.</string>
     <string name="migrationListScreen.progressDialog.cancelLabel">Cancel</string>
     <string name="migrationListScreen.matchWithoutChapterToast">No chapters found, this entry cannot be used for migration</string>
     <string name="migrationListScreen.exactMatchBadge">EXACT</string>
     <string name="migrationListScreen.singleResultBadge">ONLY RESULT</string>
+    <string name="migrationListScreen.descriptionMatchBadge">Matched by description</string>
     <string name="migrationListScreen.metadataMatchLabel">Matches: %1$s</string>
     <string name="migrationListScreen.metadataNoDataLabel">No data to validate</string>
     <string name="migrationListScreen.chaptersBehindLabel">%1$d chapters behind</string>

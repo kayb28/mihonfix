@@ -77,6 +77,14 @@ class MigratingManga(
              * Null when there is no gap to flag; purely informational.
              */
             val chaptersBehind: Int? = null,
+            /**
+             * True when the match was decided by the description, not the title
+             * («Buscar por descripción»): it never joins the bulk run through the
+             * «Include non-exact matches» tick — only an explicit per-row migration
+             * («Migrar ahora») moves it. The user chose this candidate by hand, in
+             * effect, by running the description search on its row and reviewing it.
+             */
+            val matchedByDescription: Boolean = false,
         ) : SearchResult {
             /**
              * Entries the bulk Migrate/Copy action processes unattended: exact-title matches and
@@ -87,6 +95,19 @@ class MigratingManga(
              */
             val isPreselected: Boolean
                 get() = (isExactTitle && !exactUnverified) || similarity == null
+
+            /** A description match never joins the bulk run through the opt-in tick. */
+            val canJoinBulkByOptIn: Boolean
+                get() = !matchedByDescription
+
+            /**
+             * Whether the bulk Migrate/Copy action processes this entry: preselected entries
+             * always do; non-exact ones only when the user opts in AND the match is not by
+             * description — the strict rule: a description match only migrates by explicit
+             * per-row selection.
+             */
+            fun isBulkEligible(includeNonExact: Boolean): Boolean =
+                isPreselected || (includeNonExact && canJoinBulkByOptIn)
         }
     }
 }

@@ -78,6 +78,7 @@ class MigrationListScreen(private val mangaIds: Collection<Long>, private val ex
             onMigrate = { viewModel.migrateNow(mangaId = it, replace = true) },
             onCopy = { viewModel.migrateNow(mangaId = it, replace = false) },
             onRetry = { viewModel.retrySearch(it) },
+            onSearchByDescription = viewModel::searchByDescription,
             openMigrationDialog = viewModel::showMigrateDialog,
         )
 
