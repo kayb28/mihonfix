@@ -7,7 +7,7 @@ import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.SManga
-import io.kotest.matchers.collections.shouldContainExactlyInOrder
+import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -107,22 +107,22 @@ class GlobalSearchRelevanceWireTest {
     private fun viewModel(query: String, filterOn: Boolean): GlobalSearchViewModel {
         preferences.filterIrrelevantSearchResults.set(filterOn)
 
-        val source = mockk<Source> {
-            every { id } returns 1L
-            every { name } returns "Catálogo Entero"
-            every { lang } returns "es"
-            every { supportsLatest } returns false
-            every { getFilterList() } returns FilterList()
-            coEvery { getSearchManga(any(), any(), any()) } returns MangasPage(wholeCatalogue(), false)
-        }
-        val sourceManager = mockk<SourceManager> {
-            every { sources } returns MutableStateFlow(listOf(source))
-            coEvery { getAll() } returns listOf(source)
-            coEvery { get(any()) } returns source
-            coEvery { getOrStub(any()) } returns source
-            coEvery { getOnlineSources() } returns emptyList()
-            coEvery { getStubSources() } returns emptyList()
-        }
+        val source = mockk<Source>()
+        every { source.id } returns 1L
+        every { source.name } returns "Catálogo Entero"
+        every { source.lang } returns "es"
+        every { source.supportsLatest } returns false
+        every { source.getFilterList() } returns FilterList()
+        coEvery { source.getSearchManga(any(), any(), any()) } returns MangasPage(wholeCatalogue(), false)
+
+        val sourceManager = mockk<SourceManager>()
+        every { sourceManager.sources } returns MutableStateFlow(listOf(source))
+        coEvery { sourceManager.getAll() } returns listOf(source)
+        coEvery { sourceManager.get(any()) } returns source
+        coEvery { sourceManager.getOrStub(any()) } returns source
+        coEvery { sourceManager.getOnlineSources() } returns emptyList()
+        coEvery { sourceManager.getStubSources() } returns emptyList()
+
         val networkToLocalManga = mockk<NetworkToLocalManga>()
         coEvery { networkToLocalManga.invoke(any<List<Manga>>()) } answers { firstArg() }
 
@@ -153,7 +153,7 @@ class GlobalSearchRelevanceWireTest {
     fun `filter ON - a whole-catalogue answer filters down to the titles sharing a query token`() =
         runTest {
             val vm = viewModel(query = "one piece", filterOn = true)
-            vm.awaitDeliveredTitles() shouldContainExactlyInOrder listOf(
+            vm.awaitDeliveredTitles() shouldBe listOf(
                 "One Piece — Vol. 1",
                 "One Punch Man",
             )
@@ -164,7 +164,7 @@ class GlobalSearchRelevanceWireTest {
     @Test
     fun `filter OFF - the whole catalogue rides through bit a bit`() = runTest {
         val vm = viewModel(query = "one piece", filterOn = false)
-        vm.awaitDeliveredTitles() shouldContainExactlyInOrder wholeCatalogue().map { it.title }
+        vm.awaitDeliveredTitles() shouldBe wholeCatalogue().map { it.title }
     }
 
     // ------------------------------------------------ contract: no significant tokens never filters
@@ -173,6 +173,6 @@ class GlobalSearchRelevanceWireTest {
     fun `filter ON and a query with no significant tokens never filters - the policy cannot decide`() =
         runTest {
             val vm = viewModel(query = "de la el", filterOn = true)
-            vm.awaitDeliveredTitles() shouldContainExactlyInOrder wholeCatalogue().map { it.title }
+            vm.awaitDeliveredTitles() shouldBe wholeCatalogue().map { it.title }
         }
 }
