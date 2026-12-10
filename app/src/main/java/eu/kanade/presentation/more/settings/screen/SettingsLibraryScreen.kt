@@ -136,6 +136,10 @@ object SettingsLibraryScreen : SearchableSettings {
         val filterCompleted by libraryPreferences.filterCompleted.collectAsState()
         val filterUpdateError by libraryPreferences.filterUpdateError.collectAsState()
         val downloadedOnly by basePreferences.downloadedOnly.collectAsState()
+        // The «Except <label>» format string is resolved here, in composable
+        // scope: stringResource is @Composable and cannot be called inside the
+        // plain lambda passed to activeFilterLabels (non-inline).
+        val exceptFormat = stringResource(MR.strings.auto_update_filter_except)
         val autoFilterLabels = LibraryUpdateScope.activeFilterLabels(
             LibraryUpdateFilters(
                 downloaded = if (downloadedOnly) TriState.ENABLED_IS else filterDownloaded,
@@ -153,7 +157,7 @@ object SettingsLibraryScreen : SearchableSettings {
                 completed = stringResource(MR.strings.completed),
                 updateError = stringResource(MR.strings.action_filter_update_error),
             ),
-            except = { stringResource(MR.strings.auto_update_filter_except, it) },
+            except = { exceptFormat.format(it) },
         )
 
         val included by autoUpdateCategoriesPref.collectAsState()
