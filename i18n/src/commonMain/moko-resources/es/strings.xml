@@ -45,6 +45,14 @@
     <string name="repair_links_confirm_title">¿Reparar todos los enlaces rotos?</string>
     <string name="repair_links_confirm_message">Se migrarán %1$d mangas a sus nuevas fuentes. Esta acción no se puede deshacer.</string>
     <string name="repair_links_cross_source_label">Coincidencia exacta en %1$s</string>
+    <string name="repair_links_failure_link_down">Enlace caído</string>
+    <string name="repair_links_failure_source_down">Fuente caída</string>
+    <string name="repair_links_failure_no_connection">Sin conexión</string>
+    <string name="repair_links_failure_timeout">Tiempo de espera agotado</string>
+    <string name="repair_links_failure_unknown">Error desconocido</string>
+    <string name="repair_links_failure_sources">Fuente(s): %1$s</string>
+    <string name="repair_links_action_report_error">Reportar error</string>
+    <string name="repair_links_report_chooser_title">Reportar error del reparador</string>
     <string name="repair_links_cross_source_extra">+%1$d fuentes más</string>
     <string name="repair_links_cross_source_summary">Resolubles en otras fuentes: %1$d</string>
     <string name="repair_links_action_repair_item">Reparar</string>
