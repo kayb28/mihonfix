@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.util.system
 
+import android.app.ForegroundServiceStartNotAllowedException
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkInfo
@@ -40,6 +41,11 @@ suspend fun CoroutineWorker.setForegroundSafely() {
         setForeground(getForegroundInfo())
         delay(0.5.seconds)
     } catch (e: IllegalStateException) {
+        logcat(LogPriority.ERROR, e) { "Not allowed to set foreground job" }
+    } catch (e: ForegroundServiceStartNotAllowedException) {
+        // P4: on API 31+ a denied foreground-service start arrives as this type, NOT as
+        // an IllegalStateException — the library update crashed instead of degrading
+        // to a background pass.
         logcat(LogPriority.ERROR, e) { "Not allowed to set foreground job" }
     }
 }
