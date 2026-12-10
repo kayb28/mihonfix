@@ -616,3 +616,9 @@ Migrada a fork-core con seam genérico en los tracks (TrackOutcome<T>) +
 ChapterReadFacts para P0-5; aserciones verbatim (fixtures por el seam).
 MigrateMangaUseCase: un map + dos imports. PR SIN MERGE, cero cambio de
 conducta; docs a reconciliar con la #105 al mergear.
+
+[GLM | 2026-12-10 12:49 UTC | T-15.5 escalada 3/3 — DomainOverrideStore]
+Rule-set a fork-core (DomainOverrideRuleStore) con puerto de dos funciones
+load/save; el store de core/common queda como adaptador
+PreferenceStore→puerto, API pública intacta. Contratos D1/P8-fix2
+repetidos por puerto en memoria. PR SIN MERGE; docs a reconciliar con #105/#106.

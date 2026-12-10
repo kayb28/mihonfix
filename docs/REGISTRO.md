@@ -2961,3 +2961,15 @@ Ejecución de la orden del usuario (T-15.5): migrar a fork-core las 3 policies e
 
 ### Estado
 - Cero cambio de conducta (aserciones idénticas; única firma pública nueva: los generics del seam). ktlint 1.8.0 limpio en los .kt tocados. Sin bump de versionCode, sin release. Esta rama -r2 reemplaza a la #106 (cerrada como superseded); mismo contenido, base nueva (main post-#110, con la #105 ya mergeada — la reconciliación con la #105 queda hecha). PR SIN MERGE hasta orden explícita del usuario; CI pendiente sobre la punta.
+
+## 2026-12-10 — T-15.5 escalada 3/3: DomainOverrideStore a fork-core (PR de infraestructura, SIN MERGE)
+
+### Motivo
+Ejecución de la orden del usuario (T-15.5): migrar a fork-core las 3 policies escaladas — una PR por policy, con sus tests. Tercera y última: el rule-set del DomainOverrideStore, escalado porque la persistencia vive en el `PreferenceStore` de upstream (core/common, módulo no puro). El alcance es el propuesto por el ADR-001: qué es una regla (par exacto + gemelo www.) y cómo se crea/edita/borra/busca se decide en fork-core; DÓNDE se guarda queda en core/common.
+
+### Cambios en esta rama (`infra/t15-5-domain-override-store-r2`, re-aplicación de la PR #107 sobre main `b2fa2c56`; base original `0f5f9edef`)
+- `558c6da5a`: `fork/core/network/DomainOverrideRuleStore.kt` — las decisiones del conjunto de reglas verbatim (upsert con gemelo www. de P8-fix2, delete del par, targetFor exacto case-insensitive), con el puerto de DOS funciones (`loadRules`/`saveRules`) — el mismo patrón de función del piloto (`(String) -> String?`). Tests en fork-core: los mismos contratos D1/P8-fix2 que DomainOverrideTest pinó siempre, manejados por un puerto en memoria (linkedMapOf) + 1 test de que la única vía de escritura ES el puerto.
+- `f36eb719b`: cableado — el `DomainOverrideStore` de core/common queda como el adaptador de persistencia: construye el rule store con la lectura (decode JSON de la preferencia) y la escritura (encode + set) y delega; su API pública no cambia, así que NetworkHelper y los ViewModels siguen llamándolo igual. El test end-to-end de core/common (DomainOverrideTest con InMemoryPreferenceStore) queda como está: certifica el adaptador completo.
+
+### Estado
+- Cero cambio de conducta (aserciones idénticas; el adaptador sigue pasando los mismos tests). ktlint 1.8.0 limpio en los .kt tocados. Sin bump de versionCode, sin release. Esta rama -r2 reemplaza a la #107 (cerrada como superseded); mismo contenido, base nueva (main post-#111, con #105/#106 ya mergeadas — la reconciliación queda hecha). PR SIN MERGE hasta orden explícita del usuario; CI pendiente sobre la punta. Con esta escalada, las 3 escaladas del ADR-001 quedan ejecutadas en PRs propias.
