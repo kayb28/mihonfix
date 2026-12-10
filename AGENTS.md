@@ -24,7 +24,8 @@ _La fuente de la verdad para estado y CI es GitHub (convenciones en `docs/REGIST
 ## 2. Cómo compilar y probar
 
 - Requisitos: Android SDK + JDK (versión fijada por `actions/setup-java` en
-  `.github/workflows/`); build con el wrapper `./gradlew`. CI usa Gradle 9.8.2.
+  `.github/workflows/`); build con el wrapper `./gradlew`. CI usa Gradle 9.9.3 y
+  Kotlin 2.5.0 (sync del catálogo con upstream, 2026-12-10).
 - Comandos relevantes (los que corre CI):
   - `./gradlew :core:common:compileReleaseKotlin` — compila el módulo del fallback WebView.
   - `./gradlew assembleDebug` / `assembleRelease` — APK (CI entrega arm64 como
