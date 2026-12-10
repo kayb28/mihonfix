@@ -510,3 +510,8 @@ Empiezo: orden del usuario — de las 7 con fix mergeado solo Portadas sigue pen
 Hecho: 5 filas cerradas en PROBLEMAS (Fallo A · D · E · R2b · Calidad total) + marcador 28 → 23; checker SIN ERRORES.
 Falta: orden de merge de esta PR; validación de Portadas (D2 ya validado, PR #86).
 Necesito: nada — docs-only, sin bump, sin build nueva.
+[Namu | 2026-12-09 23:45 UTC | cierre fallos G, I, D1, D3]
+Empiezo: veredicto del usuario — G no existe (long-press), I y D1 corregidos en 69, D3 reprobado y funciona.
+Hecho: 4 filas cerradas en PROBLEMAS (Fallo G · I · D1 · D3) + marcador 23 → 19; checker SIN ERRORES.
+Falta: orden de merge de esta PR; validación de Portadas (D2 ya validado, PR #86).
+Necesito: nada — docs-only, sin bump, sin build nueva.
