@@ -563,3 +563,9 @@ Push resuelto por el conector (10 commits, PR #96 abierta). CI en rojo:
 spotless (14 violaciones ktlint en AndroidxWebGpuViewer.kt). Fix en
 commit 5f13db16a con ktlint --format; re-check limpio. Falta: CI verde
 sobre la punta + merge.
+
+[Namu | 2026-12-10 05:26 UTC | PR #96 — fix imports (GLM + verificado)]
+Segundo rojo: compileDebugKotlin UNRESOLVED_REFERENCE — 4 imports que
+la PR olvidó (appGraph en AndroidxWebGpuViewer; drop/onEach/launchIn
+en WebGpuViewer). Fix en commit 3106fc3b7, ktlint limpio. Falta: CI
+verde sobre la punta + merge.
