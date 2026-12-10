@@ -1,19 +1,34 @@
 package eu.kanade.tachiyomi.data.library
 
 import eu.kanade.tachiyomi.source.model.SManga
+import fork.core.library.FilterTriState
+import fork.core.library.LibraryUpdateScope.Entry
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.domain.library.model.LibraryManga
-import tachiyomi.domain.manga.model.applyFilter
 import tachiyomi.source.local.isLocal
+import fork.core.library.LibraryUpdateFilters as CoreLibraryUpdateFilters
+import fork.core.library.LibraryUpdateScope as CoreLibraryUpdateScope
+
+// T-15.5 (PR de LibraryUpdateScope, 1 de las 3 escaladas de ADR-001): the DECISIONS of
+// the scope live in :fork-core (fork.core.library.LibraryUpdateScope — pure JVM, tested
+// there); this file keeps ONLY the seam with upstream's types: the upstream-typed
+// [LibraryUpdateFilters] (mapped field by field into fork-core's) and the entries()
+// flattening, which reads domain models (LibraryManga/SManga/isLocal) this fork module
+// must not depend on. Call sites (LibraryViewModel, LibraryUpdateWorker,
+// SettingsLibraryScreen) keep the same signatures they had before the migration — the
+// typealiases below keep their imports valid — so the wiring change is zero lines.
+
+/** Decisions, transport split and start decision: fork-core owns them. */
+typealias LibraryFilterLabels = fork.core.library.LibraryFilterLabels
+typealias ScopeTransportKind = fork.core.library.ScopeTransportKind
+typealias ScopeTransport = fork.core.library.ScopeTransport
+typealias StartDecision = fork.core.library.StartDecision
+typealias ManualStart = fork.core.library.ManualStart
 
 /**
- * T-D (PROMPT 12): the «Actualizar biblioteca según filtros» scope. It mirrors the library
- * screen's own filters (downloaded / unread / started / bookmarked / completed /
- * update-error, TriState semantics) and deliberately does NOT depend on categories — many
- * titles have none. The library list is favorites-only by construction (getLibraryManga).
- *
- * GREEN state (T-D): the scope applies the filters with the screen's TriState semantics;
- * an empty match yields an empty list so the caller can show a clear message.
+ * T-D (PROMPT 12): the six library view filters, in upstream's TriState — the type the
+ * preferences and the screen speak. The TriState semantics themselves are decided in
+ * fork-core; this class maps into them field by field.
  */
 data class LibraryUpdateFilters(
     val downloaded: TriState = TriState.DISABLED,
@@ -23,56 +38,43 @@ data class LibraryUpdateFilters(
     val completed: TriState = TriState.DISABLED,
     val updateError: TriState = TriState.DISABLED,
 ) {
-
     /** True when at least one of the six view filters is set (IS or NOT). */
     val hasActiveFilter: Boolean
-        get() = downloaded != TriState.DISABLED ||
-            unread != TriState.DISABLED ||
-            started != TriState.DISABLED ||
-            bookmarked != TriState.DISABLED ||
-            completed != TriState.DISABLED ||
-            updateError != TriState.DISABLED
+        get() = toCore().hasActiveFilter
+}
+
+private fun LibraryUpdateFilters.toCore() = CoreLibraryUpdateFilters(
+    downloaded = downloaded.toFilterTriState(),
+    unread = unread.toFilterTriState(),
+    started = started.toFilterTriState(),
+    bookmarked = bookmarked.toFilterTriState(),
+    completed = completed.toFilterTriState(),
+    updateError = updateError.toFilterTriState(),
+)
+
+/** The seam: upstream TriState → fork-core FilterTriState, constant by constant. */
+private fun TriState.toFilterTriState() = when (this) {
+    TriState.DISABLED -> FilterTriState.DISABLED
+    TriState.ENABLED_IS -> FilterTriState.ENABLED_IS
+    TriState.ENABLED_NOT -> FilterTriState.ENABLED_NOT
 }
 
 object LibraryUpdateScope {
 
-    /**
-     * The only per-title facts the scope needs, flattened from LibraryManga so the
-     * decision stays pure (no DB, no Manga model in tests).
-     */
-    data class Entry(
-        val id: Long,
-        val isDownloaded: Boolean,
-        val unreadCount: Long,
-        val hasStarted: Boolean,
-        val hasBookmarks: Boolean,
-        val isCompleted: Boolean,
-        val categories: List<Long> = emptyList(),
-    )
-
-    /** GREEN T-D: exact same TriState semantics as the library screen (applyFilter). */
+    /** GREEN T-D: the pure decision, delegated to fork-core. */
     fun ids(
         library: List<Entry>,
         filters: LibraryUpdateFilters,
         errorMangaIds: Set<Long> = emptySet(),
-    ): List<Long> = library.asSequence()
-        .filter { entry ->
-            applyFilter(filters.downloaded) { entry.isDownloaded } &&
-                applyFilter(filters.unread) { entry.unreadCount > 0 } &&
-                applyFilter(filters.started) { entry.hasStarted } &&
-                applyFilter(filters.bookmarked) { entry.hasBookmarks } &&
-                applyFilter(filters.completed) { entry.isCompleted } &&
-                applyFilter(filters.updateError) { entry.id in errorMangaIds }
-        }
-        .map { it.id }
-        .toList()
+    ): List<Long> = CoreLibraryUpdateScope.ids(library, filters.toCore(), errorMangaIds)
 
     /**
      * Builds the pure [Entry] list from the library + download counts, mirroring the
      * library screen: a title counts as downloaded when it is local or has any
      * downloaded chapter. Shared by the manual scope (LibraryViewModel) and the
      * automatic scope (LibraryUpdateWorker) so both read the screen's facts the
-     * same way and cannot drift apart.
+     * same way and cannot drift apart. The adapter side of the migration: it is the
+     * only piece that reads domain models, so it stays here.
      */
     fun entries(
         libraryManga: List<LibraryManga>,
@@ -89,161 +91,36 @@ object LibraryUpdateScope {
         )
     }
 
-    /**
-     * The include/exclude category rule of the global/automatic pass — the SAME rule
-     * the worker's else branch applies when no scope is set, extracted so both call
-     * sites cannot diverge: a title passes when it is in an included category (or
-     * no included list is set) and in NO excluded category. An excluded category
-     * always wins over an included one.
-     */
+    /** The pure category rule of the global/automatic pass, delegated to fork-core. */
     fun passesCategoryRule(
         mangaCategories: Collection<Long>,
         includedCategories: Collection<Long>,
         excludedCategories: Collection<Long>,
-    ): Boolean {
-        val included = includedCategories.isEmpty() ||
-            mangaCategories.intersect(includedCategories).isNotEmpty()
-        val excluded = mangaCategories.intersect(excludedCategories).isNotEmpty()
-        return included && !excluded
-    }
+    ): Boolean = CoreLibraryUpdateScope.passesCategoryRule(
+        mangaCategories,
+        includedCategories,
+        excludedCategories,
+    )
 
-    /**
-     * Automatic pass scope (camino 2 — the automatic update respects the library
-     * view filters): `null` when no view filter is active, so the pass stays a
-     * FULL pass bit for bit as today; otherwise the ids matching the filters,
-     * possibly empty when nothing matches — INTERSECTED with the include/exclude
-     * category rules, the same rules the global pass without a filter applies.
-     * With both category lists empty the result is identical to before.
-     */
+    /** Automatic pass scope (camino 2): the pure decision, delegated to fork-core. */
     fun autoScope(
         library: List<Entry>,
         filters: LibraryUpdateFilters,
         errorMangaIds: Set<Long> = emptySet(),
         includedCategories: Collection<Long> = emptyList(),
         excludedCategories: Collection<Long> = emptyList(),
-    ): List<Long>? {
-        if (!filters.hasActiveFilter) return null
-        val categoriesById = library.associate { it.id to it.categories }
-        return ids(library, filters, errorMangaIds).filter { id ->
-            passesCategoryRule(categoriesById[id].orEmpty(), includedCategories, excludedCategories)
-        }
-    }
+    ): List<Long>? = CoreLibraryUpdateScope.autoScope(
+        library,
+        filters.toCore(),
+        errorMangaIds,
+        includedCategories,
+        excludedCategories,
+    )
 
-    /**
-     * Names of the active view filters for display (settings indicator + progress
-     * notification), in library-screen order. ENABLED_IS shows the plain label;
-     * ENABLED_NOT shows «Except <label>» (via [except]) so a negated filter can
-     * never read as its opposite. Labels come from the caller, already localized.
-     */
+    /** Names of the active view filters for display, delegated to fork-core. */
     fun activeFilterLabels(
         filters: LibraryUpdateFilters,
         labels: LibraryFilterLabels,
         except: (String) -> String,
-    ): List<String> = listOf(
-        filters.downloaded to labels.downloaded,
-        filters.unread to labels.unread,
-        filters.started to labels.started,
-        filters.bookmarked to labels.bookmarked,
-        filters.completed to labels.completed,
-        filters.updateError to labels.updateError,
-    ).mapNotNull { (state, label) ->
-        when (state) {
-            TriState.DISABLED -> null
-            TriState.ENABLED_IS -> label
-            TriState.ENABLED_NOT -> except(label)
-        }
-    }
-}
-
-/**
- * The six filter labels, already localized, in library-screen order. The caller
- * resolves them (Compose `stringResource` in settings, `Context` resources in
- * the worker) so the decision above stays pure.
- */
-data class LibraryFilterLabels(
-    val downloaded: String,
-    val unread: String,
-    val started: String,
-    val bookmarked: String,
-    val completed: String,
-    val updateError: String,
-)
-
-// ---------------------------------------------------- T-X7 (PROMPT 14)
-
-/**
- * T-X7: how the explicit scope travels to [LibraryUpdateWorker]. WorkManager's `Data`
- * has a hard 10 KB limit: serializing the WorkSpec with a large `LongArray` of ids
- * throws `IllegalStateException` at enqueue time — at 8 bytes per id plus the
- * serialization overhead the ceiling is ~1.2xx titles, exactly the large-library case
- * this action targets.
- */
-enum class ScopeTransportKind {
-    /** The ids go inside the WorkManager `inputData` (small scopes only). */
-    DATA,
-
-    /** The ids are persisted to a cacheDir file; only the path travels in `Data`. */
-    CACHE_FILE,
-}
-
-object ScopeTransport {
-
-    /** WorkManager `Data` hard limit: 10 KB serialized WorkSpec payload. */
-    const val WORK_DATA_MAX_BYTES = 10_240
-
-    /** Serialized LongArray: 8 bytes per manga id. */
-    const val BYTES_PER_ID = 8
-
-    /**
-     * T-X7 fix (auditoría de la orden del 2026-12-02): the serialized payload is MORE
-     * than the ids alone — the key ("manga_ids" via writeUTF ≈ 11 B), the type byte and
-     * the 4-byte count push a 1280-id batch (10240 B of ids, the OLD boundary) PAST the
-     * real limit, and `Data` throws `IllegalStateException` at enqueue time — exactly
-     * the large-library crash this transport exists to prevent. A conservative
-     * overhead reserve keeps the boundary safely below the real cliff (~1278 ids).
-     */
-    const val SERIALIZATION_OVERHEAD_BYTES = 512
-
-    /**
-     * T-X7 (verde): a batch whose serialized LongArray exceeds the 10 KB limit travels
-     * as a cacheDir file; only smaller batches go inside Data.
-     */
-    fun transportFor(ids: List<Long>): ScopeTransportKind =
-        if (ids.size * BYTES_PER_ID + SERIALIZATION_OVERHEAD_BYTES <= WORK_DATA_MAX_BYTES) {
-            ScopeTransportKind.DATA
-        } else {
-            ScopeTransportKind.CACHE_FILE
-        }
-}
-
-/**
- * T-X8: what `LibraryUpdateWorker.startNow` must do, as a pure decision. The old check
- * (`workManager.isRunning(TAG)`) only saw RUNNING, so a manual work ENQUEUED (waiting
- * for network) silently discarded the new request while the snackbar claimed the new
- * scope was started.
- */
-enum class StartDecision {
-    /** Enqueue the manual work. */
-    START,
-
-    /** A manual update already exists (RUNNING, ENQUEUED or BLOCKED): do not enqueue. */
-    ALREADY_RUNNING,
-
-    /** Nothing to update: do not enqueue. */
-    EMPTY_SCOPE,
-}
-
-object ManualStart {
-
-    /**
-     * T-X8 (verde): the start decision. ENQUEUED/BLOCKED also counts — with
-     * ExistingWorkPolicy.KEEP the new request would otherwise be silently discarded,
-     * while the snackbar claimed the new scope was started.
-     */
-    fun decide(scopeSize: Int, running: Boolean, enqueuedOrBlocked: Boolean): StartDecision =
-        when {
-            scopeSize <= 0 -> StartDecision.EMPTY_SCOPE
-            running || enqueuedOrBlocked -> StartDecision.ALREADY_RUNNING
-            else -> StartDecision.START
-        }
+    ): List<String> = CoreLibraryUpdateScope.activeFilterLabels(filters.toCore(), labels, except)
 }
