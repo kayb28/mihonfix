@@ -41,6 +41,7 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsViewModel
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
+import fork.core.reader.DualPageLayoutPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import logcat.LogPriority
@@ -79,18 +80,6 @@ internal fun WebGpuViewerSettings(viewModel: ReaderSettingsViewModel) {
     }
 
     val resolved by viewModel.readingMode.collectAsState()
-    val dualPageView by viewModel.preferences.dualPageView.collectAsState()
-    if (resolved == ReadingMode.LEFT_TO_RIGHT || resolved == ReadingMode.RIGHT_TO_LEFT) {
-        SettingsChipRow(MR.strings.pref_dual_page_view) {
-            ReaderPreferences.DualPageView.entries.map {
-                FilterChip(
-                    selected = it == dualPageView,
-                    onClick = { viewModel.preferences.dualPageView.set(it) },
-                    label = { Text(stringResource(it.titleRes)) },
-                )
-            }
-        }
-    }
 
     if (resolved == ReadingMode.WEBTOON || resolved == ReadingMode.CONTINUOUS_VERTICAL) {
         val numberFormat = remember { NumberFormat.getPercentInstance() }
@@ -168,13 +157,15 @@ internal fun WebGpuViewerSettings(viewModel: ReaderSettingsViewModel) {
     HeadingItem(MR.strings.webgpu_viewer)
 
     // As the viewer decides it, with the activity's window in place of the viewer's size. Not the sheet's own window.
+    // Dual unificado (paso 2): the preview follows the single dualPageMode setting.
     val configuration = LocalConfiguration.current
+    val dualPageMode by viewModel.preferences.dualPageMode.collectAsState()
     val isDual = resolved.type is ReadingMode.ViewerType.Pager &&
-        when (dualPageView) {
-            ReaderPreferences.DualPageView.NEVER -> false
-            ReaderPreferences.DualPageView.ALWAYS -> true
-            ReaderPreferences.DualPageView.WIDE -> configuration.screenWidthDp > configuration.screenHeightDp
-        }
+        DualPageLayoutPolicy.shouldPair(
+            DualPageLayoutPolicy.DualMode.valueOf(dualPageMode.name),
+            configuration.screenWidthDp,
+            configuration.screenHeightDp,
+        )
 
     val navigationModePager by viewModel.preferences.navigationModePager.collectAsState()
     val pagerNavInverted by viewModel.preferences.pagerNavInverted.collectAsState()

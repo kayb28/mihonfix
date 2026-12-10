@@ -14,7 +14,7 @@ data class WebGpuPagedSettings(
      * What the pages are made with, so a change remakes them.
      */
     data class Page(
-        val dualPageView: ReaderPreferences.DualPageView,
+        val dualPageMode: ReaderPreferences.DualPageMode,
         val transitionAnimation: ReaderPreferences.TransitionAnimation,
         val transitionAnimationDual: ReaderPreferences.TransitionAnimation,
         val cutoutMode: ReaderPreferences.CutoutMode,

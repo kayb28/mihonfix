@@ -51,6 +51,7 @@ import eu.kanade.tachiyomi.ui.reader.viewer.mouseWheelPaging
 import eu.kanade.tachiyomi.ui.reader.viewer.position
 import eu.kanade.tachiyomi.util.system.createReaderThemeContext
 import eu.kanade.tachiyomi.util.system.readerBackgroundColor
+import fork.core.reader.DualPageLayoutPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -680,18 +681,16 @@ open class WebGpuViewer(
     /**
      * Check if dual page mode is currently active based on settings and view dimensions.
      * Dual page is never active for continuous (scrolling) viewers.
+     * Dual unificado (paso 2): the single dualPageMode setting, resolved by the shared
+     * policy — same behaviour as the old dualPageView (NEVER/ALWAYS/WIDE).
      */
     fun isDualPageMode(): Boolean {
         if (isContinuous) return false
-        return when (webgpuPaged.page.dualPageView) {
-            ReaderPreferences.DualPageView.NEVER -> false
-            ReaderPreferences.DualPageView.ALWAYS -> true
-            ReaderPreferences.DualPageView.WIDE -> {
-                val width = viewerState.width
-                val height = viewerState.height
-                width > 0 && height > 0 && width.toFloat() / height > 1f
-            }
-        }
+        return DualPageLayoutPolicy.shouldPair(
+            DualPageLayoutPolicy.DualMode.valueOf(webgpuPaged.page.dualPageMode.name),
+            viewerState.width,
+            viewerState.height,
+        )
     }
 
     /** The half a spread opens on: right reading right-to-left, left otherwise. */

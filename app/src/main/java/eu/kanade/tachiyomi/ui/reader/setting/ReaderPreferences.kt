@@ -427,15 +427,22 @@ class ReaderPreferences(
         SHIFT(MR.strings.cutout_mode_shift),
     }
 
-    enum class DualPageView(val titleRes: StringResource) {
-        NEVER(MR.strings.dual_page_view_never),
-        ALWAYS(MR.strings.dual_page_view_always),
-        WIDE(MR.strings.dual_page_view_wide),
+    /**
+     * The [dualPageView] preference, stored as its [name]. Legacy (dual unificado,
+     * paso 2): the enum survives only as the migration source's type — its title
+     * strings are gone with the retired setting.
+     */
+    enum class DualPageView {
+        NEVER,
+        ALWAYS,
+        WIDE,
     }
 
     /**
      * The unified [dualPageMode] preference, stored as its [name]. OFF is one page per
      * screen, ON pairs pages in the paged modes, AUTO pairs only on a wide viewport.
+     * The entry names mirror fork.core.reader.DualPageLayoutPolicy.DualMode — viewers
+     * map with DualMode.valueOf(name).
      */
     enum class DualPageMode(val titleRes: StringResource) {
         OFF(MR.strings.dual_page_mode_off),
