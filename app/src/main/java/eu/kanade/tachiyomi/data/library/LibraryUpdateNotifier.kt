@@ -91,6 +91,18 @@ class LibraryUpdateNotifier(
     private var lastProgressNotificationTime = 0L
 
     /**
+     * P4: the last count pair that could be rendered («X de Y», plus the scope label it
+     * was shown with). The progress notification always re-renders from it, so a call
+     * that carries no count of its own (total <= 0) or a repost of the service
+     * notification never leaves a blank or stale counter on screen.
+     */
+    @Volatile
+    private var lastShownCount: LibraryUpdateProgressPolicy.Count? = null
+
+    @Volatile
+    private var lastShownScopeLabel: String? = null
+
+    /**
      * Shows the notification containing the currently updating manga and the progress.
      *
      * Called from several update coroutines at once, so it shares the builder under a lock and skips updates that
@@ -108,19 +120,49 @@ class LibraryUpdateNotifier(
         if (current < total && now - lastProgressNotificationTime < NOTIF_PROGRESS_INTERVAL_MS) return
         lastProgressNotificationTime = now
 
-        progressNotificationBuilder
-            .setContentTitle(
-                context.stringResource(
-                    MR.strings.notification_updating_progress,
-                    percentFormatter.format(current.toFloat() / total),
-                ),
-            )
-
         // T-D (PROMPT 12): the count («X de Y títulos») next to the percentage, so the
         // user can validate the scope of the pass.
         val count = LibraryUpdateProgressPolicy.countLabel(current, total)
         if (count.shown) {
-            progressNotificationBuilder.setContentText(
+            lastShownCount = count
+            lastShownScopeLabel = scopeLabel
+        }
+
+        // P4: ALWAYS render the counter from the last known pair — the old code only
+        // wrote the text when this call carried a count, so anything that re-posted the
+        // notification without one wiped the «X de Y» the user was reading.
+        applyShownCount()
+
+        if (!securityPreferences.hideNotificationContent.get()) {
+            val updatingText = manga.joinToString("\n") { it.title.chop(40) }
+            progressNotificationBuilder.setStyle(NotificationCompat.BigTextStyle().bigText(updatingText))
+        }
+
+        val shownCount = lastShownCount
+        context.notify(
+            Notifications.ID_LIBRARY_PROGRESS,
+            progressNotificationBuilder
+                .setProgress(shownCount?.total ?: total, shownCount?.current ?: current, false)
+                .build(),
+        )
+    }
+
+    /**
+     * Renders the remembered count pair («X de Y títulos», or «X de Y (Scope)» for a
+     * filtered pass) plus its percentage onto the shared builder. No-op while no count
+     * has ever been shown.
+     */
+    private fun applyShownCount() {
+        val count = lastShownCount ?: return
+        val scopeLabel = lastShownScopeLabel
+        progressNotificationBuilder
+            .setContentTitle(
+                context.stringResource(
+                    MR.strings.notification_updating_progress,
+                    percentFormatter.format(count.current.toFloat() / count.total),
+                ),
+            )
+            .setContentText(
                 // Camino 2: a filtered automatic pass names the filters it respects,
                 // so a forgotten filter never updates the library in silence.
                 if (scopeLabel != null) {
@@ -138,19 +180,6 @@ class LibraryUpdateNotifier(
                     )
                 },
             )
-        }
-
-        if (!securityPreferences.hideNotificationContent.get()) {
-            val updatingText = manga.joinToString("\n") { it.title.chop(40) }
-            progressNotificationBuilder.setStyle(NotificationCompat.BigTextStyle().bigText(updatingText))
-        }
-
-        context.notify(
-            Notifications.ID_LIBRARY_PROGRESS,
-            progressNotificationBuilder
-                .setProgress(total, current, false)
-                .build(),
-        )
     }
 
     /**
