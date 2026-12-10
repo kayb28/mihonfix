@@ -527,7 +527,9 @@ private fun MigrationListItemAction(
                     }
                     if (showSearchByDescription) {
                         DropdownMenuItem(
-                            text = { Text(stringResource(MR.strings.migrationListScreen_searchByDescriptionActionLabel)) },
+                            text = {
+                                Text(stringResource(MR.strings.migrationListScreen_searchByDescriptionActionLabel))
+                            },
                             onClick = {
                                 closeMenu()
                                 onSearchByDescription()
