@@ -5,6 +5,7 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -16,10 +17,14 @@ import eu.kanade.presentation.reader.ReaderError
 import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
+import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import eu.kanade.tachiyomi.ui.reader.viewer.ViewerGesturePolicy
 import eu.kanade.tachiyomi.ui.webview.WebViewActivity
+import fork.core.reader.DualPageLayoutPolicy
+import fork.core.reader.DualPageSpreadPlacement
 import fork.core.reader.LongStripFitPolicy
+import kotlinx.coroutines.launch
 import tachiyomi.presentation.core.components.CombinedCircularProgressIndicator
 
 // Zoom caps and gestures come from the shared gesture policy so every viewer answers
@@ -67,6 +72,66 @@ class AndroidxWebGpuViewer(
     private var zoom = 1f
     private var panX = 0f
     private var panY = 0f
+
+    // Dual unificado (paso 5): the paged EXPERIMENTAL viewer pairs pages like stock —
+    // slots from the shared policy, per chapter, from the kinds the base viewer knows
+    // ([pageKind]). The current page is always a slot's leader; navigation steps by
+    // slots; the spread draws as two PageDraws on the placed path, with the live
+    // hi-res layer on the leader's half only (D5).
+
+    /** Whether this paged viewer pairs pages: the unified mode on this viewport — never vertical (D6). */
+    private fun isDualMode(): Boolean {
+        if (navigation != ReadingMode.LEFT_TO_RIGHT && navigation != ReadingMode.RIGHT_TO_LEFT) return false
+        return DualPageLayoutPolicy.shouldPair(
+            DualPageLayoutPolicy.DualMode.valueOf(
+                activity.settingsViewModel.preferences.dualPageMode.get().name,
+            ),
+            imageBackend.surfaceWidthPx,
+            imageBackend.surfaceHeightPx,
+        )
+    }
+
+    /** The policy slots of one chapter's pages, from the kinds the viewer knows. */
+    private fun slotsFor(pages: List<ReaderPage>): List<DualPageLayoutPolicy.Slot> =
+        DualPageLayoutPolicy.pair(
+            pages.size,
+            kind = { index ->
+                pages.getOrNull(index)?.let { pageKind(it) } ?: DualPageLayoutPolicy.PageKind.NORMAL
+            },
+            shift = activity.settingsViewModel.preferences.pagerDualPageShift.get(),
+        )
+
+    /** The slot the current page belongs to, among its chapter's pages. Null outside dual mode. */
+    private fun currentSlot(): DualPageLayoutPolicy.Slot? {
+        val page = current ?: return null
+        if (!isDualMode()) return null
+        val pages = page.chapter.pages ?: return null
+        val position = pages.indexOfFirst { it === page }.takeIf { it >= 0 } ?: return null
+        return slotsFor(pages).firstOrNull { it.first == position || it.second == position }
+    }
+
+    /** The partner page of the current slot, or null when the current page rides alone. */
+    private fun slotPartner(): ReaderPage? {
+        val page = current ?: return null
+        val slot = currentSlot() ?: return null
+        val partnerIndex = slot.second ?: return null
+        return page.chapter.pages?.getOrNull(partnerIndex)
+    }
+
+    /**
+     * Anchors the current page to its slot's leader, when it is a partner: a jump to a
+     * page, a resume or a late aspect can land the reader on the second page of a pair.
+     * Silent (no callback — the caller reports); returns whether it moved.
+     */
+    private fun anchorCurrentToSlotLeader(): Boolean {
+        val page = current ?: return false
+        val slot = currentSlot() ?: return false
+        val pages = page.chapter.pages ?: return false
+        val position = pages.indexOfFirst { it === page }.takeIf { it >= 0 } ?: return false
+        if (slot.second == null || slot.first == position) return false
+        current = pages[slot.first]
+        return true
+    }
 
     // S1 doble piso, CICLO LIVE (reporte de dispositivo del 2026-12-09): the live hi-res
     // layer for the paged EXPERIMENTAL viewer — every mode reaches it now (the guarantee
@@ -166,6 +231,25 @@ class AndroidxWebGpuViewer(
             }
         }
         ReaderColorFilterEffect { renderCurrentPage() }
+        LaunchedEffect(Unit) {
+            // Dual unificado (paso 5): the dual switch and the shift live — a change
+            // mid-read re-pairs the chapter and redraws the spread in place, without
+            // reopening the reader. The first emission is idempotent (anchor + window)
+            // and also anchors a resume that lands on a partner page.
+            val prefs = activity.appGraph.readerPreferences
+            launch {
+                prefs.dualPageMode.changes().collect {
+                    if (anchorCurrentToSlotLeader()) onCurrentChanged()
+                    updatePageWindow()
+                }
+            }
+            launch {
+                prefs.pagerDualPageShift.changes().collect {
+                    if (anchorCurrentToSlotLeader()) onCurrentChanged()
+                    updatePageWindow()
+                }
+            }
+        }
     }
 
     override fun moveForward() = moveBy(1)
@@ -179,6 +263,10 @@ class AndroidxWebGpuViewer(
      * never saving lastPageRead and never switching chapters.
      */
     override fun onCurrentChanged() {
+        // Dual unificado (paso 5): the reader's reported page is always the slot's
+        // leader — a move that lands on a partner re-anchors here, before anything
+        // reports it.
+        anchorCurrentToSlotLeader()
         // S1 doble piso, CICLO LIVE: a page turn is motion — the refresh re-arms and the
         // new page's live layer follows the page change.
         hiResMotionPulse()
@@ -198,7 +286,9 @@ class AndroidxWebGpuViewer(
     }
 
     override fun onPageStored(page: ReaderPage) {
-        if (page === current) {
+        // In dual mode the partner's store matters as much as the leader's: its texture
+        // is the spread's second half, and its aspect may re-pair the chapter.
+        if (page === current || page === slotPartner()) {
             // CICLO LIVE ciclo 2: the snapshot BEFORE the pulse — the refresh pass reads
             // lastHiResPlacement the moment it runs, so a pulse fired before the snapshot
             // raced a stale placement and the pass did nothing until the next motion
@@ -210,10 +300,20 @@ class AndroidxWebGpuViewer(
 
     /** Points the renderer at the current page's texture (null clears) and draws a frame. */
     private fun renderCurrentPage() {
+        // A late aspect can re-pair the chapter under the reader: anchor the current
+        // page to its slot's leader before drawing, so progress, the window and the
+        // hi-res layer all read the leader.
+        anchorCurrentToSlotLeader()
         // The shader applies the reader's grayscale/inverted settings; push them per draw so a
         // settings change mid-read is honored by the very next frame.
         applyColorFilter()
         val page = current
+        val slot = currentSlot()
+        val partner = slot?.second?.let { page?.chapter?.pages?.getOrNull(it) }
+        if (slot != null && partner != null && page != null) {
+            renderSpread(page, partner)
+            return
+        }
         val image = page?.let { synchronized(gpuImages) { gpuImages[it] } }
         imageBackend.setPage(image)
         // S1 doble piso: the paged route's hi-res rest overlay rides the SAME transform —
@@ -260,6 +360,83 @@ class AndroidxWebGpuViewer(
                     "fit=(${fit.scaleX},${fit.scaleY}) offset=(${fit.offsetX},${fit.offsetY})"
             }
         }
+        imageBackend.requestRender()
+    }
+
+    /**
+     * Draws the current spread: two PageDraws on the placed path, one per half, with the
+     * spread's shared zoom/pan — the placed path ignores the renderer's single-page
+     * transform, so the zoom/pan rides inside the draws. The leader goes on the reading
+     * side (right in R2L, left in L2R); the live hi-res layer covers the leader's half
+     * only, as a third draw on its placement (D5 — the partner stays on its floor
+     * texture, legible but without the sharp tile). A half whose texture is not decoded
+     * yet stays background; its loader shows in the overlay.
+     */
+    private fun renderSpread(leader: ReaderPage, partner: ReaderPage) {
+        val sw = imageBackend.surfaceWidthPx
+        val sh = imageBackend.surfaceHeightPx
+        val leaderImage = synchronized(gpuImages) { gpuImages[leader] }
+        val partnerImage = synchronized(gpuImages) { gpuImages[partner] }
+        val draws = ArrayList<GlesSurfaceRenderer.PageDraw>()
+        if (sw > 0 && sh > 0 && leaderImage != null && partnerImage != null) {
+            // Reading order: the leader reads first — right in R2L, left in L2R.
+            val leaderOnRight = navigation == ReadingMode.RIGHT_TO_LEFT
+            val (leftImage, rightImage) = if (leaderOnRight) {
+                partnerImage to leaderImage
+            } else {
+                leaderImage to partnerImage
+            }
+            val spread = DualPageSpreadPlacement.place(
+                leftFrameWidth = leftImage.width,
+                leftFrameHeight = leftImage.height,
+                rightFrameWidth = rightImage.width,
+                rightFrameHeight = rightImage.height,
+                surfaceWidth = sw,
+                surfaceHeight = sh,
+                zoom = zoom,
+                panX = panX,
+                panY = panY,
+            )
+            draws.add(
+                GlesSurfaceRenderer.PageDraw(
+                    leftImage, spread.left.scaleX, spread.left.scaleY,
+                    spread.left.offsetX, spread.left.offsetY,
+                ),
+            )
+            draws.add(
+                GlesSurfaceRenderer.PageDraw(
+                    rightImage, spread.right.scaleX, spread.right.scaleY,
+                    spread.right.offsetX, spread.right.offsetY,
+                ),
+            )
+            // D5: the live hi-res layer covers the leader's half only, on its placement.
+            val leaderHalf = if (leaderOnRight) spread.right else spread.left
+            hiResOverlayFor(leader)?.let { overlay ->
+                draws.add(
+                    GlesSurfaceRenderer.PageDraw(
+                        overlay, leaderHalf.scaleX, leaderHalf.scaleY,
+                        leaderHalf.offsetX, leaderHalf.offsetY,
+                    ),
+                )
+            }
+            // The live layer's visible-region math reads the leader's placement.
+            lastHiResPlacement = HiResFloorRequest(
+                leader, leaderHalf.scaleX, leaderHalf.scaleY, leaderHalf.offsetX, leaderHalf.offsetY,
+            )
+        } else {
+            lastHiResPlacement = null
+        }
+        // S1 ciclo 3: the observatory records the spread's own numbers.
+        S1Diag.record {
+            "p${leader.number}+p${partner.number} doble frame=${leaderImage?.width}x${leaderImage?.height}" +
+                "/${partnerImage?.width}x${partnerImage?.height} " +
+                "surface=${sw}x${sh} zoom=$zoom"
+        }
+        imageBackend.setPages(draws)
+        // A spread with neither half decoded must not leave the previous chapter's page
+        // on the surface: the placed path is empty, so the single path below it would
+        // draw its stale currentPage.
+        if (draws.isEmpty()) imageBackend.setPage(null)
         imageBackend.requestRender()
     }
 
@@ -322,7 +499,15 @@ class AndroidxWebGpuViewer(
             // width-fit (LongStripFitPolicy), so vertical drags slide the window (the
             // renderer clamps it to the page) and page turns happen only at the window's
             // edges, the same windowing HQ gives. Normal pages turn as always.
-            val panRange = tallPagePanRange(container.height.toFloat())
+            // Dual unificado (paso 5, v1): in a dual spread the tall-window edge pan is
+            // not wired — a half that windows inside its half cannot be dragged through
+            // its window at fit; the swipe turns the spread instead (zooming in and
+            // dragging still pans, through the zoom path below).
+            val panRange = if (currentSlot()?.second != null) {
+                null
+            } else {
+                tallPagePanRange(container.height.toFloat())
+            }
             val edgeTurn = when {
                 panRange == null -> true
                 !vertical -> kotlin.math.abs(pan.x) >= kotlin.math.abs(pan.y)
@@ -356,8 +541,7 @@ class AndroidxWebGpuViewer(
             zoom = 1f
             panX = 0f
             panY = 0f
-            imageBackend.setTransform(zoom, panX, panY)
-            imageBackend.requestRender()
+            refreshTransform()
             return
         }
         panX += pan.x
@@ -368,8 +552,7 @@ class AndroidxWebGpuViewer(
             panY = 0f
             swipe.reset()
         }
-        imageBackend.setTransform(zoom, panX, panY)
-        imageBackend.requestRender()
+        refreshTransform()
     }
 
     /**
@@ -417,8 +600,7 @@ class AndroidxWebGpuViewer(
             panX = 0f
             panY = 0f
         }
-        imageBackend.setTransform(zoom, panX, panY)
-        imageBackend.requestRender()
+        refreshTransform()
     }
 
     /** A new page always starts fitted; the caller renders right after. */
@@ -432,21 +614,74 @@ class AndroidxWebGpuViewer(
 
     private fun moveBy(delta: Int) {
         val chapters = loadedChapters ?: return
-        // The three loaded chapters, flattened: like the stock pager (whose adapter spans them
-        // all), a page turn at a chapter's end walks into the next chapter instead of
-        // dead-ending. Crossing over reports the page to the reader (onCurrentChanged), which
-        // loads the crossed-into chapter just like the stock flow does.
-        val pages = buildList {
-            chapters.prevChapter?.let { addAll(it.pages.orEmpty()) }
-            addAll(chapters.currChapter.pages.orEmpty())
-            chapters.nextChapter?.let { addAll(it.pages.orEmpty()) }
-        }
-        if (pages.isEmpty()) return
-        val index = current?.let { page -> pages.indexOfFirst { it === page } }?.takeIf { it >= 0 } ?: 0
-        val page = pages[(index + delta).coerceIn(pages.indices)]
+        val page = if (isDualMode() && current != null) {
+            slotStep(chapters, delta) ?: return
+        } else {
+            // The three loaded chapters, flattened: like the stock pager (whose adapter spans them
+            // all), a page turn at a chapter's end walks into the next chapter instead of
+            // dead-ending. Crossing over reports the page to the reader (onCurrentChanged), which
+            // loads the crossed-into chapter just like the stock flow does.
+            val pages = buildList {
+                chapters.prevChapter?.let { addAll(it.pages.orEmpty()) }
+                addAll(chapters.currChapter.pages.orEmpty())
+                chapters.nextChapter?.let { addAll(it.pages.orEmpty()) }
+            }
+            if (pages.isEmpty()) return
+            val index = current?.let { page -> pages.indexOfFirst { it === page } }?.takeIf { it >= 0 } ?: 0
+            pages[(index + delta).coerceIn(pages.indices)]
+        } ?: return
         if (page === current) return
         current = page
         onCurrentChanged()
         updatePageWindow()
+    }
+
+    /**
+     * The page a slot step lands on: from the slot holding the current page, [delta]
+     * slots away — the leader of the target slot. Steps across chapter boundaries (the
+     * last slot of one chapter steps to the first slot of the next); a step past the
+     * loaded chapters goes nowhere (null). A slot never mixes chapters.
+     */
+    private fun slotStep(chapters: ViewerChapters, delta: Int): ReaderPage? {
+        val ordered = listOfNotNull(chapters.prevChapter, chapters.currChapter, chapters.nextChapter)
+        val page = current ?: return null
+        val chapterPos = ordered.indexOfFirst { it === page.chapter }.takeIf { it >= 0 } ?: return null
+        val pages = page.chapter.pages ?: return null
+        val position = pages.indexOfFirst { it === page }.takeIf { it >= 0 } ?: return null
+        val slots = slotsFor(pages)
+        val ordinal = slots.indexOfFirst { it.first == position || it.second == position }
+            .takeIf { it >= 0 } ?: return null
+        var cPos = chapterPos
+        var ord = ordinal + delta
+        var cSlots = slots
+        while (ord < 0 || ord >= cSlots.size) {
+            if (ord < 0) {
+                if (cPos == 0) return null
+                cPos -= 1
+                val prevPages = ordered[cPos].pages ?: return null
+                cSlots = slotsFor(prevPages)
+                ord += cSlots.size
+            } else {
+                ord -= cSlots.size
+                if (cPos + 1 >= ordered.size) return null
+                cPos += 1
+                val nextPages = ordered[cPos].pages ?: return null
+                cSlots = slotsFor(nextPages)
+            }
+        }
+        return ordered[cPos].pages?.getOrNull(cSlots[ord].first)
+    }
+
+    /**
+     * Applies the current zoom/pan: the placed path bakes it into the draws, so a spread
+     * re-renders; the single path uses the renderer's transform.
+     */
+    private fun refreshTransform() {
+        if (currentSlot()?.second != null) {
+            renderCurrentPage()
+        } else {
+            imageBackend.setTransform(zoom, panX, panY)
+            imageBackend.requestRender()
+        }
     }
 }
