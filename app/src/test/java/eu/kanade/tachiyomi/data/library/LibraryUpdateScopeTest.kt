@@ -19,6 +19,10 @@ import tachiyomi.source.local.LocalSource
  * library filters, with the exact same TriState semantics the library screen uses
  * (tachiyomi.domain.manga.model.applyFilter) — and crucially, WITHOUT depending on
  * categories (many titles have none).
+ *
+ * The category section (cat_) covers the post-#95 fix: the automatic pass intersects
+ * the view-filter scope with the include/exclude category rules; the manual scope
+ * still ignores categories.
  */
 class LibraryUpdateScopeTest {
 
@@ -29,6 +33,7 @@ class LibraryUpdateScopeTest {
         hasStarted: Boolean = false,
         hasBookmarks: Boolean = false,
         isCompleted: Boolean = false,
+        categories: List<Long> = emptyList(),
     ) = LibraryUpdateScope.Entry(
         id = id,
         isDownloaded = isDownloaded,
@@ -36,6 +41,7 @@ class LibraryUpdateScopeTest {
         hasStarted = hasStarted,
         hasBookmarks = hasBookmarks,
         isCompleted = isCompleted,
+        categories = categories,
     )
 
     private fun scope(
@@ -114,8 +120,9 @@ class LibraryUpdateScopeTest {
 
     @Test
     fun `td_2 the scope never looks at categories`() {
-        // El alcance solo consume datos del título: las categorías ni siquiera existen
-        // en Entry — títulos sin categoría se actualizan igual.
+        // El alcance manual solo consume datos del título: aunque Entry ya lleve las
+        // categorías (las necesita el scope automático), ids() no las mira — títulos
+        // sin categoría se actualizan igual.
         val library = listOf(entry(1), entry(2, unreadCount = 3), entry(3, unreadCount = 1))
         val result = scope(library, filters = LibraryUpdateFilters(unread = TriState.ENABLED_IS))
         // El alcance no mira categorías: los que cumplen el filtro entran igual
@@ -150,9 +157,10 @@ class LibraryUpdateScopeTest {
         totalChapters: Long = 0L,
         readCount: Long = 0L,
         bookmarkCount: Long = 0L,
+        categories: List<Long> = emptyList(),
     ) = LibraryManga(
         manga = Manga.create().copy(id = id, source = source, status = status, title = "Title $id"),
-        categories = emptyList(),
+        categories = categories,
         totalChapters = totalChapters,
         readCount = readCount,
         bookmarkCount = bookmarkCount,
@@ -256,5 +264,126 @@ class LibraryUpdateScopeTest {
     fun `auto_4 no active filter yields no labels`() {
         val result = LibraryUpdateScope.activeFilterLabels(LibraryUpdateFilters(), labels) { "Except $it" }
         result shouldHaveSize 0
+    }
+
+    // ---------------------------------------------------- category rule (auto scope)
+
+    // RED state: the automatic pass (camino 2) intersects the view-filter scope with
+    // the include/exclude category rules — the same rule the global pass without a
+    // filter applies in its else branch. These tests fail until the rule exists and
+    // autoScope applies it; the manual scope keeps ignoring categories (cat_2).
+
+    private fun autoScopeWithCategories(
+        library: List<LibraryUpdateScope.Entry>,
+        filters: LibraryUpdateFilters,
+        includedCategories: Collection<Long> = emptyList(),
+        excludedCategories: Collection<Long> = emptyList(),
+        errorMangaIds: Set<Long> = emptySet(),
+    ): List<Long>? = LibraryUpdateScope.autoScope(
+        library,
+        filters,
+        errorMangaIds,
+        includedCategories,
+        excludedCategories,
+    )
+
+    @Test
+    fun `cat_1 auto scope with an excluded category drops those titles`() {
+        val library = listOf(
+            entry(1, unreadCount = 10, categories = listOf(10L)),
+            entry(2, unreadCount = 10, categories = listOf(20L)),
+            entry(3, unreadCount = 10, categories = listOf(10L, 20L)),
+        )
+        val result = autoScopeWithCategories(
+            library,
+            filters = LibraryUpdateFilters(unread = TriState.ENABLED_IS),
+            excludedCategories = listOf(20L),
+        )
+        result shouldContainExactly listOf(1L)
+    }
+
+    @Test
+    fun `cat_1 auto scope with included categories keeps only those categories`() {
+        val library = listOf(
+            entry(1, unreadCount = 10, categories = listOf(10L)),
+            entry(2, unreadCount = 10, categories = listOf(20L)),
+            entry(3, unreadCount = 10, categories = emptyList()),
+        )
+        val result = autoScopeWithCategories(
+            library,
+            filters = LibraryUpdateFilters(unread = TriState.ENABLED_IS),
+            includedCategories = listOf(10L),
+        )
+        result shouldContainExactly listOf(1L)
+    }
+
+    @Test
+    fun `cat_1 auto scope with empty included and excluded is unchanged`() {
+        val library = listOf(
+            entry(1, unreadCount = 10, categories = listOf(10L)),
+            entry(2, unreadCount = 0, categories = listOf(20L)),
+        )
+        val result = autoScopeWithCategories(
+            library,
+            filters = LibraryUpdateFilters(unread = TriState.ENABLED_IS),
+        )
+        result shouldContainExactly listOf(1L)
+    }
+
+    @Test
+    fun `cat_2 a title in an included AND excluded category stays out`() {
+        val library = listOf(
+            entry(1, unreadCount = 10, categories = listOf(10L, 20L)),
+            entry(2, unreadCount = 10, categories = listOf(10L)),
+        )
+        val result = autoScopeWithCategories(
+            library,
+            filters = LibraryUpdateFilters(unread = TriState.ENABLED_IS),
+            includedCategories = listOf(10L),
+            excludedCategories = listOf(20L),
+        )
+        result shouldContainExactly listOf(2L)
+    }
+
+    @Test
+    fun `cat_2 the manual scope still ignores categories`() {
+        // El alcance manual es la elección explícita del usuario («Actualizar según
+        // filtros»): las categorías no lo recortan aunque Entry ya las lleve.
+        val library = listOf(
+            entry(1, unreadCount = 10, categories = listOf(20L)),
+            entry(2, unreadCount = 10, categories = listOf(10L)),
+        )
+        val result = scope(
+            library,
+            filters = LibraryUpdateFilters(unread = TriState.ENABLED_IS),
+        )
+        result shouldContainExactly listOf(1L, 2L)
+    }
+
+    @Test
+    fun `cat_2 passesCategoryRule is the global-pass rule`() {
+        LibraryUpdateScope.passesCategoryRule(listOf(10L), emptyList(), emptyList()) shouldBe true
+        LibraryUpdateScope.passesCategoryRule(emptyList(), emptyList(), emptyList()) shouldBe true
+        LibraryUpdateScope.passesCategoryRule(emptyList(), listOf(10L), emptyList()) shouldBe false
+    }
+
+    @Test
+    fun `cat_2 passesCategoryRule excluded wins over included`() {
+        LibraryUpdateScope.passesCategoryRule(listOf(10L, 20L), listOf(10L), listOf(20L)) shouldBe false
+        LibraryUpdateScope.passesCategoryRule(listOf(10L), listOf(10L), listOf(20L)) shouldBe true
+        LibraryUpdateScope.passesCategoryRule(listOf(20L), listOf(10L), listOf(20L)) shouldBe false
+    }
+
+    @Test
+    fun `cat_3 entries carry the manga categories`() {
+        val library = listOf(
+            libraryManga(id = 1, categories = listOf(10L, 20L)),
+            libraryManga(id = 2),
+        )
+        val entries = LibraryUpdateScope.entries(library, downloadCounts = emptyMap())
+        entries.map { it.id to it.categories } shouldContainExactly listOf(
+            1L to listOf(10L, 20L),
+            2L to emptyList(),
+        )
     }
 }
