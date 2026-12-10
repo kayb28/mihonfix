@@ -2859,3 +2859,15 @@ Encargo del usuario (2026-12-09 23:44 −03): extender la doble página del stoc
 ### Adenda (2026-12-10 05:26 UTC) — segundo rojo: imports faltantes (:app:compileDebugKotlin)
 - Build & Test App run 48477049241 (punta `c00e7c8dc`, docs — mismo código que `5f13db16a`): paso «Run unit tests» en rojo, completed 05:09:12Z; spotless ya verde. Diagnóstico de GLM-5.3 (vía z.ai, proyecto «mihon»), verificado en código por Namu: `:app:compileDebugKotlin` falla con UNRESOLVED_REFERENCE por 4 imports que la propia PR olvidó — `AndroidxWebGpuViewer.kt:239` usa `activity.appGraph` (extensión de Context en `AppGraphUtils.kt:6`) sin `import mihon.app.di.appGraph`, y `WebGpuViewer.kt:906-908` usa `.drop(1)`/`.onEach`/`.launchIn` sin sus imports `kotlinx.coroutines.flow`. Los mismos símbolos ya se importan en los ficheros hermanos (`DualPagePagerViewer.kt`, `ReaderActivity.kt`, `AndroidxWebGpuBaseViewer.kt`). El harness JVM no lo cazó porque compila solo los ficheros declarados, con stubs.
 - Fix (commit `3106fc3b7`, un cambio): las 4 líneas de import en orden alfabético, sin cambio de comportamiento; ktlint 1.8.0 limpio sobre los dos ficheros. Pendiente: CI verde sobre la nueva punta y merge.
+
+## 2026-12-10 — MERGE PR #96 (dual unificado) + BUMP versionCode 69 → 70 (release fork.70)
+
+### Merge PR #96
+- PR #96 («feat(reader): unified dual page for stock, HQ and experimental (A11)», rama `feat/dual-unificado-hq-experimental`, base main `369597104`) mergeada con merge-commit `a768ba16b` (2026-12-10, orden del usuario 2026-12-09 23:44 −03: merge al final con CI verde para probar).
+- CI verde en la punta `18cf9a827`: «Build & Test» run 48479550178 success + «Build APK» run 48479490784 success (sobre `3106fc3b7`, mismo código). Checker SIN ERRORES.
+- La PR #94 (nota A11, docs, abierta SIN MERGE) probablemente entra en conflicto en REGISTRO/CHAT tras este merge — queda para re-aplicar; no se toca sin orden.
+- Fila A11 SIGUE ABIERTA: validación en dispositivo pendiente (el usuario es el tester), sobre fork.70. La fila de auto-update (PR #95) también sigue abierta hasta su validación.
+
+### Bump 69 → 70
+- Un bump por tren (§6.5a): `versionCode` 69 → 70 en `app/build.gradle.kts:40` (commit `6fe0607fe`, un cambio) + marcadores `build-state` en los 4 documentos vivos (AGENTS ×2, HISTORIA, ESTADO, README) + claims de versionCode sincronizados al 70, en el MISMO commit (patrón `beafcf272`). Checker local SIN ERRORES.
+- Al mergear, el push a main con el nuevo versionCode publica la release `v0.21.3-fork.70` (job «Publish GitHub Release»). Pendiente: verificar la release (APK arm64 firmado, sha256, certificado ESTABLE) y actualizar la fila «Build instalable vigente» de `docs/ESTADO.md`.
