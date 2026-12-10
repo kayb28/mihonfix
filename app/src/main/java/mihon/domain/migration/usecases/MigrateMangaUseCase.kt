@@ -9,6 +9,8 @@ import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.library.UpdateErrorStore
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
+import fork.core.migration.MigrationGuardPolicy
+import fork.core.migration.MigrationGuardPolicy.ChapterReadFacts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -27,6 +29,7 @@ import tachiyomi.domain.manga.model.MangaUpdate
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.domain.track.interactor.UpsertTrack
+import tachiyomi.domain.track.model.Track
 import kotlin.time.Clock
 
 @Inject
@@ -83,7 +86,11 @@ class MigrateMangaUseCase(
                 // P0-5 (T-10.5): only recognized numbers among READ chapters — a read
                 // chapter with chapterNumber <= 0 would clamp the max at <= 0 and mark
                 // every <= 0 target chapter as read in one stroke.
-                val maxChapterRead = MigrationGuardPolicy.maxChapterRead(prevMangaChapters)
+                // T-15.5: the policy lives in fork-core and reads the seam's
+                // ChapterReadFacts, so the Chapter list is flattened here (one map).
+                val maxChapterRead = MigrationGuardPolicy.maxChapterRead(
+                    prevMangaChapters.map { ChapterReadFacts(it.read, it.isRecognizedNumber, it.chapterNumber) },
+                )
 
                 val chapterUpdates = mangaChapters
                     .filter { it.isRecognizedNumber }
@@ -154,7 +161,7 @@ class MigrateMangaUseCase(
             val replaceEfectivo = MigrationGuardPolicy.effectiveReplace(replace, trackOutcomes)
             if (replace && !replaceEfectivo) {
                 val motivos = trackOutcomes
-                    .filterIsInstance<MigrationGuardPolicy.TrackOutcome.KeptUnmigrated>()
+                    .filterIsInstance<MigrationGuardPolicy.TrackOutcome.KeptUnmigrated<Track>>()
                     .joinToString("; ") { "'${it.track.title}' (track ${it.track.id})" }
                 throw IllegalStateException(
                     "Migration of '${current.title}' (${current.id}) to '${target.title}' " +

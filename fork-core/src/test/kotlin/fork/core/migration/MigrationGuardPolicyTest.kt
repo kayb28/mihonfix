@@ -1,30 +1,28 @@
-package mihon.domain.migration.usecases
+package fork.core.migration
 
-import kotlinx.serialization.json.JsonObject
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import tachiyomi.domain.chapter.model.Chapter
-import tachiyomi.domain.track.model.Track
 import kotlin.time.Instant
 
 /**
- * P0 correctivo (PROMPT 10, T-10.1..T-10.5): the migration decisions extracted from
- * MigrateMangaUseCase into a pure policy so they are JVM-testable (the use case itself
- * is too coupled to interactors to fake cheaply). Red state: the policy does not exist
- * yet — the module does not compile without it.
+ * P0 correctivo (PROMPT 10, T-10.1..T-10.5): the migration decisions tested JVM-pure
+ * (moved with the policy in T-15.5). Assertions are VERBATIM from the app-side test they
+ * came from; the only seam change is the fixture: upstream Track/Chapter became local
+ * fakes (the policy only passes tracks around, and Chapter enters flattened as
+ * ChapterReadFacts with the same isRecognizedNumber >= 0 rule upstream Chapter applies).
  */
 class MigrationGuardPolicyTest {
 
     // -------------------------------------------------------------- T-10.5 (P0-5)
 
-    private fun chapter(id: Long, number: Double, read: Boolean) = Chapter(
-        id = id, mangaId = 7L, read = read, bookmark = false, lastPageRead = 0,
-        dateFetch = Instant.fromEpochMilliseconds(0), sourceOrder = id,
-        url = "u$id", name = "c$id", dateUpload = null, chapterNumber = number,
-        scanlator = null, memo = JsonObject(emptyMap()),
+    private fun chapter(id: Long, number: Double, read: Boolean) = MigrationGuardPolicy.ChapterReadFacts(
+        // upstream Chapter.isRecognizedNumber: a non-negative number is recognized.
+        isRecognizedNumber = number >= 0,
+        chapterNumber = number,
+        read = read,
     )
 
     @Test
@@ -47,12 +45,10 @@ class MigrationGuardPolicyTest {
 
     // -------------------------------------------------------------- T-10.4 (P0-4)
 
-    private fun track(id: Long, mangaId: Long = 7L) = Track(
-        id = id, mangaId = mangaId, trackerId = 3L, remoteId = 11L, libraryId = null,
-        title = "t$id", lastChapterRead = 0.0, totalChapters = 0, status = 0,
-        score = 0.0, remoteUrl = "", startDate = null, finishDate = null,
-        private = false,
-    )
+    /** The seam's track fake: the policy never reads a track, only passes it around. */
+    private data class FakeTrack(val id: Long, val mangaId: Long)
+
+    private fun track(id: Long, mangaId: Long = 7L) = FakeTrack(id, mangaId)
 
     @Test
     fun `T-10-4 a migrated track is upserted`() {
