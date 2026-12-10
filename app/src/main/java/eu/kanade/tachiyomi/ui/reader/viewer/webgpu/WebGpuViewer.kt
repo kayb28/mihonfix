@@ -70,7 +70,6 @@ import mihon.app.di.appGraph
 import tachiyomi.core.common.util.system.logcat
 import java.io.FilterInputStream
 import java.lang.ref.WeakReference
-import java.util.TreeSet
 import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.min
@@ -155,12 +154,6 @@ open class WebGpuViewer(
     // Each page's status watcher, from startPageLoad. Under [lock].
     private val watchJobs = HashMap<PageKey, Job>()
 
-    /**
-     * Indices of the pages that take a spread to themselves, by chapter - see [spreadStartIndex].
-     * Outlives [pageCache]: every page after one of these depends on it, long since evicted.
-     */
-    private val loneIndices = HashMap<Long?, TreeSet<Int>>()
-
     /** Chapters [preloadChapterThenRetry] is already waiting on, by id. */
     private val chapterPreloadsInFlight = HashSet<Long?>()
 
@@ -170,11 +163,11 @@ open class WebGpuViewer(
      */
     internal enum class SpreadPosition { LEFT, RIGHT, SINGLE }
 
-    /** Above this, an untagged page is a spread already, not half of one. */
-    private val wideAspect = 1.2f
-
-    /** How far two untagged pages' aspect ratios may differ and still pair. */
-    private val pairAspectTolerance = 0.1f
+    /**
+     * How close a wide page's half must be to a decoded neighbour's shape to count as
+     * the same sheet (wide-page zoom).
+     */
+    private val wideZoomAspectTolerance = 0.1f
 
     private sealed class PageKey {
         data class Reader(val chapterId: Long?, val index: Int) : PageKey()
@@ -595,22 +588,37 @@ open class WebGpuViewer(
             }
 
         /**
-         * Which half of a spread this page is on - derived until the file tags it. Without that a
-         * still-loading page stays SINGLE, never pairs, and its ring draws mid-screen; deriving it
-         * live also re-decides it on a rotation in or out of dual mode.
-         *
-         * Untagged goes by [wideAspect] first, then [derivedSpreadPosition].
+         * The policy kind of this page: a spread or a strip rides alone, everything else
+         * pairs. A SINGLE tag maps to WIDE (alone either way); a LEFT/RIGHT tag pairs,
+         * with the side the tag says; otherwise the decoded aspect decides — a page
+         * still loading pairs, its aspect is unknown, not a spread.
+         */
+        internal val pageKind: DualPageLayoutPolicy.PageKind
+            get() = when {
+                taggedSpreadPosition == SpreadPosition.SINGLE -> DualPageLayoutPolicy.PageKind.WIDE
+                taggedSpreadPosition != null -> DualPageLayoutPolicy.PageKind.NORMAL
+                else -> aspectRatio?.let { DualPageLayoutPolicy.kindOfRatio(it) }
+                    ?: DualPageLayoutPolicy.PageKind.NORMAL
+            }
+
+        /**
+         * Which half of a spread this page is on - the file's tag wins; otherwise the
+         * slot the shared policy puts it in: alone or outside dual mode it stays SINGLE
+         * (a still-loading page never pairs, so its ring draws mid-screen), first of a
+         * pair it takes the reading side, second the other side. Deriving it live also
+         * re-decides it on a rotation in or out of dual mode.
          */
         internal val spreadPosition: SpreadPosition
             get() {
                 taggedSpreadPosition?.let { return it }
-                if (standsAlone) return SpreadPosition.SINGLE
-                return derivedSpreadPosition(page)
+                if (!isDualPageMode()) return SpreadPosition.SINGLE
+                val slot = slotOf(page) ?: return SpreadPosition.SINGLE
+                return when {
+                    slot.second == null -> SpreadPosition.SINGLE
+                    slot.first == page.index -> anchorPosition
+                    else -> partnerPosition
+                }
             }
-
-        /** True when nothing may share this page's spread - it is one already. */
-        internal val standsAlone: Boolean
-            get() = taggedSpreadPosition == SpreadPosition.SINGLE || (aspectRatio ?: 0f) > wideAspect
 
         override var imagePage: ImagePage = ProgressPage(this@WebGpuViewer)
 
@@ -699,77 +707,61 @@ open class WebGpuViewer(
     private val partnerPosition get() = if (isReversed) SpreadPosition.LEFT else SpreadPosition.RIGHT
 
     /**
-     * Which half a page falls on when nothing tags the file: alternating from its spread's start,
-     * anchor then partner. SINGLE outside dual page mode, so nothing pairs while one page fills
-     * the viewer.
+     * The slot the shared policy puts [page] in, among its chapter's pages — computed live
+     * from the kinds the cache knows right now, so a decode re-pairs the chapter without
+     * any stored pairing state (the old lone-indices table is gone). Pages not decoded
+     * yet read as NORMAL and pair; the shift is the shared checkbox, same as stock.
+     * Reads the cache under [lock].
      */
-    private fun derivedSpreadPosition(page: ReaderPage): SpreadPosition {
-        if (!isDualPageMode()) return SpreadPosition.SINGLE
-        val offset = page.index - spreadStartIndex(page.chapter.chapter.id, page.index)
-        return if (offset >= 0 && offset % 2 == 0) anchorPosition else partnerPosition
+    private fun slotOf(page: ReaderPage): DualPageLayoutPolicy.Slot? {
+        val pages = page.chapter.pages ?: return null
+        val chapterId = page.chapter.chapter.id
+        val slots = synchronized(lock) {
+            DualPageLayoutPolicy.pair(
+                pages.size,
+                kind = { index ->
+                    (findInCache(PageKey.Reader(chapterId, index)) as? ViewerReaderPage)?.pageKind
+                        ?: DualPageLayoutPolicy.PageKind.NORMAL
+                },
+                shift = settingsViewModel.preferences.pagerDualPageShift.get(),
+            )
+        }
+        return slots.firstOrNull { it.first == page.index || it.second == page.index }
     }
 
     /**
-     * Where the spread holding [index] starts: just past the last page before it that took one to
-     * itself, so the page after a detected spread opens the next one instead of inheriting a parity
-     * that page broke. Defaults to 1 - page 0 is the cover, and pairs with nothing.
-     */
-    private fun spreadStartIndex(chapterId: Long?, index: Int): Int {
-        val lone = synchronized(lock) { loneIndices[chapterId]?.lower(index) } ?: return 1
-        return lone + 1
-    }
-
-    /** Registers whether [page] stands alone, for [spreadStartIndex]. Must hold [lock]. */
-    private fun noteIfLone(page: ViewerReaderPage) {
-        val indices = loneIndices.getOrPut(page.page.chapter.chapter.id) { TreeSet() }
-        if (page.standsAlone) indices.add(page.page.index) else indices.remove(page.page.index)
-    }
-
-    /**
-     * Whether these two may share a spread, beyond their positions agreeing. Both tagged is taken
-     * as read; a pair resting on page order needs the same shape - halves of one sheet scan alike.
-     * Undecoded pairs anyway, or a loading page draws its ring mid-screen.
-     */
-    private fun canPairShapes(anchor: ViewerReaderPage, partner: ViewerReaderPage): Boolean {
-        if (anchor.taggedSpreadPosition != null && partner.taggedSpreadPosition != null) return true
-        val a = anchor.aspectRatio ?: return true
-        val b = partner.aspectRatio ?: return true
-        return abs(a - b) <= pairAspectTolerance
-    }
-
-    /**
-     * Get the anchor page for a spread.
+     * Get the anchor page for a spread: the first page of the slot holding [page].
      * RTL: anchor is RIGHT, for LEFT page returns previous RIGHT
      * LTR: anchor is LEFT, for RIGHT page returns previous LEFT
      */
     private fun getSpreadAnchor(page: ViewerPage): ViewerPage {
         if (!isDualPageMode()) return page
-        if (page !is ViewerReaderPage) return page
-
-        if (page.spreadPosition == partnerPosition) {
-            val prev = page.prev as? ViewerReaderPage ?: return page
-            if (prev.page.chapter == page.page.chapter && prev.spreadPosition == anchorPosition &&
-                canPairShapes(prev, page)
-            ) {
-                return prev
-            }
-        }
-
-        return page
+        val readerPage = page as? ViewerReaderPage ?: return page
+        val slot = slotOf(readerPage.page) ?: return page
+        if (slot.second == null || slot.first == readerPage.page.index) return page
+        val anchor = (readerPage.prev as? ViewerReaderPage)
+            ?.takeIf { it.page.chapter == readerPage.page.chapter && it.page.index == slot.first }
+            ?: return page
+        return anchor
     }
 
     /** Who [page] pairs with, or null. One verdict for [buildSpreadPage] and [progressPage]. */
     private fun spreadPartner(page: ViewerReaderPage): ViewerReaderPage? {
         if (!isDualPageMode()) return null
-        if (page.spreadPosition != anchorPosition) return null
-        val next = (page.next as? ViewerReaderPage)?.takeIf { it.page.chapter == page.page.chapter } ?: return null
-        return next.takeIf { it.spreadPosition == partnerPosition && canPairShapes(page, it) }
+        val slot = slotOf(page.page) ?: return null
+        if (slot.second == null || slot.first != page.page.index) return null
+        return (page.next as? ViewerReaderPage)
+            ?.takeIf { it.page.chapter == page.page.chapter && it.page.index == slot.second }
     }
 
-    /** Page to report progress for - the spread's lastmost page, not the anchor. */
+    /**
+     * Page to report progress for - the spread's LEADING page, not its last: the same
+     * page the stock dual reports, so progress saving and re-opening land on the pair
+     * the user started (before this change it reported the spread's last page).
+     */
     private fun progressPage(page: ViewerPage): ViewerReaderPage? {
         val readerPage = page as? ViewerReaderPage ?: return null
-        return spreadPartner(readerPage) ?: readerPage
+        return getSpreadAnchor(readerPage) as? ViewerReaderPage
     }
 
     private fun buildSpreadPage(page: ViewerPage): ImagePage {
@@ -907,6 +899,13 @@ open class WebGpuViewer(
                 onPageSettingsChanged()
             }
         }
+        // Dual unificado (paso 4): a live toggle of the shared pairing shift re-pairs the
+        // chapter on the spot — the slots re-derive on the next render, so an invalidate
+        // is all it takes (the anchor re-derives from the new slots).
+        settingsViewModel.preferences.pagerDualPageShift.changes()
+            .drop(1)
+            .onEach { if (isDualPageMode()) viewerState.invalidate() }
+            .launchIn(scope)
         if (isContinuous) {
             settingsViewModel.longStrip.collectChanges(scope) { old, _ ->
                 if (old != null) {
@@ -1063,7 +1062,6 @@ open class WebGpuViewer(
             pageCache.clear()
             deferredCleanup.forEach { imageBackend.destroy(it) }
             deferredCleanup.clear()
-            loneIndices.clear()
             chapterPreloadsInFlight.clear()
             lock.notifyAll()
         }
@@ -1600,7 +1598,8 @@ open class WebGpuViewer(
                             }
                         }
                     }
-                    noteIfLone(page)
+                    // The decode finished: the page's kind is now known, so the chapter's
+                    // slots re-derive on the next render (no stored pairing state).
                     viewerState.invalidate()
                 }
             }
@@ -1659,7 +1658,7 @@ open class WebGpuViewer(
         // Wide page: half of it is wider than the screen aspect ratio or matches a decoded neighbour's shape
         val isWide = listOf(viewerPageFor(page)?.prev, viewerPageFor(page)?.next)
             .mapNotNull { (it as? ViewerReaderPage)?.aspectRatio }
-            .any { abs(aspectRatio / 2f - it) <= pairAspectTolerance } ||
+            .any { abs(aspectRatio / 2f - it) <= wideZoomAspectTolerance } ||
             (aspectRatio > 2f * screenW.toFloat() / screenH)
         if (!isWide) return false
 
