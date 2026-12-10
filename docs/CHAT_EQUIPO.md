@@ -580,3 +580,8 @@ PR #97 mergeada (6cfee2657). Release v0.21.3-fork.70 publicada:
 APK 35.331.482 B, sha256 triple verificado, cert ESTABLE.
 Estado vigente al día en docs/cierre-fork70-estado-vigente.
 Aviso: PR #98 nueva, no es de este encargo.
+
+[Namu | 2026-12-10 06:54 UTC | Re-aplicación r3 nota A11]
+Nota A11 re-aplicada sobre main bebee61fc (rama -r3, 2 commits,
+checker limpio). PR de reemplazo SIN MERGE. La #94 se cierra
+como superseded.

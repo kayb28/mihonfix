@@ -2879,3 +2879,15 @@ Encargo del usuario (2026-12-09 23:44 −03): extender la doble página del stoc
 - Release **`v0.21.3-fork.70`** publicada (job «Publish GitHub Release»): APK `MihonFix-0.21.3-build-6cfee26-20261210-0555-arm64.apk`, 35.331.482 bytes, sha256 `9d42039e24694ca19a5568889b2ca27b3227cd92687c733a6dfcb928cf7acbf6` (triple verificado 3/3: BUILD-INFO == digest del asset == descarga), cert `DE7889F34D731EF961794F0837B78B86D025387F20E036F357C94742D1296AD0` **ESTABLE** (instala ENCIMA de fork.69 sin desinstalar), `package=app.mihonfix`, `versionCode=70`. Es la build para instalar y probar (auto-update PR #95 + dual unificado PR #96).
 - Estado vigente al día en esta rama (`docs/cierre-fork70-estado-vigente`): punta de `main`, versionCode, PRs mergeados 10/12, CI, build instalable y PRs abiertos (3: #44, #94, #98) en `docs/ESTADO.md`; claims en `AGENTS.md` §§3–4 y `docs/HISTORIA.md`. Checker SIN ERRORES.
 - Aviso: PR #98 («fix(library): auto-update filter scope intersects the category rules», rama `fix/auto-update-category-intersection`) apareció abierta durante este cierre — no es de este encargo y no se toca. Issues abiertos: 0 (verificado por API 2026-12-10).
+
+## 2026-12-10 — RE-APLICACIÓN r3 NOTA A11 (PR #94 → reemplazo, SIN MERGE)
+
+### Motivo
+La PR #94 (nota A11, docs, rama `docs/nota-a11-ronda-doble-pagina-r2`) conflictó tras los merges #95/#96/#97/#99, como estaba previsto. Se re-aplica su contenido reconciliado sobre main actual `bebee61fc` en la rama `docs/nota-a11-ronda-doble-pagina-r3`, con orden del usuario (2026-12-10 03:54 −03).
+
+### Cambios en esta rama
+- `fe8fcda5f`: nota A11 (ronda fork.69, texto final corregido) insertada en la fila A11 de `docs/PROBLEMAS.md`, antes de la nota DUAL UNIFICADO, con un puente que indica que el encargo aparte se ejecutó después (TAREA 2, PR #96, mergeada 2026-12-10). Sin cambio de marcador (sigue en 16): es una nota en una fila ya abierta, no una fila nueva.
+- Checker local SIN ERRORES.
+
+### Estado
+- Rama `docs/nota-a11-ronda-doble-pagina-r3` con 2 commits, PR de reemplazo SIN MERGE hasta orden explícita del usuario. La PR #94 se cierra como superseded con comentario. Sin bump de versionCode.
