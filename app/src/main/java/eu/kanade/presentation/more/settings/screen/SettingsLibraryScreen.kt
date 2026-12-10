@@ -140,15 +140,16 @@ object SettingsLibraryScreen : SearchableSettings {
         // scope: stringResource is @Composable and cannot be called inside the
         // plain lambda passed to activeFilterLabels (non-inline).
         val exceptFormat = stringResource(MR.strings.auto_update_filter_except)
+        val autoFilters = LibraryUpdateFilters(
+            downloaded = if (downloadedOnly) TriState.ENABLED_IS else filterDownloaded,
+            unread = filterUnread,
+            started = filterStarted,
+            bookmarked = filterBookmarked,
+            completed = filterCompleted,
+            updateError = filterUpdateError,
+        )
         val autoFilterLabels = LibraryUpdateScope.activeFilterLabels(
-            LibraryUpdateFilters(
-                downloaded = if (downloadedOnly) TriState.ENABLED_IS else filterDownloaded,
-                unread = filterUnread,
-                started = filterStarted,
-                bookmarked = filterBookmarked,
-                completed = filterCompleted,
-                updateError = filterUpdateError,
-            ),
+            autoFilters,
             LibraryFilterLabels(
                 downloaded = stringResource(MR.strings.label_downloaded),
                 unread = stringResource(MR.strings.action_filter_unread),
@@ -159,6 +160,22 @@ object SettingsLibraryScreen : SearchableSettings {
             ),
             except = { exceptFormat.format(it) },
         )
+
+        // Aviso de pase vacío (APARTE PR #98): las restricciones de
+        // «Actualizaciones inteligentes» aplican ENCIMA del filtro; si un par
+        // filtro/restricción vacía el pase por construcción, el indicador lo
+        // dice y nombra la restricción que lo vacía.
+        val mangaRestrictions by libraryPreferences.autoUpdateMangaRestrictions.collectAsState()
+        val emptyRestrictionLabels = LibraryUpdateScope.emptyPassRestrictions(autoFilters, mangaRestrictions)
+            .mapNotNull { key ->
+                when (key) {
+                    MANGA_HAS_UNREAD -> stringResource(MR.strings.pref_update_only_completely_read)
+                    MANGA_NON_READ -> stringResource(MR.strings.pref_update_only_started)
+                    MANGA_NON_COMPLETED -> stringResource(MR.strings.pref_update_only_non_completed)
+                    MANGA_OUTSIDE_RELEASE_PERIOD -> stringResource(MR.strings.pref_update_only_in_release_period)
+                    else -> null
+                }
+            }
 
         val included by autoUpdateCategoriesPref.collectAsState()
         val excluded by autoUpdateCategoriesExcludePref.collectAsState()
@@ -205,10 +222,15 @@ object SettingsLibraryScreen : SearchableSettings {
                     subtitle = if (autoFilterLabels.isEmpty()) {
                         stringResource(MR.strings.pref_library_update_auto_filters_none)
                     } else {
-                        stringResource(
+                        val active = stringResource(
                             MR.strings.pref_library_update_auto_filters_active,
                             autoFilterLabels.joinToString(", "),
                         )
+                        if (emptyRestrictionLabels.isEmpty()) {
+                            active
+                        } else {
+                            "$active\n${stringResource(MR.strings.auto_update_empty_pass_warning, emptyRestrictionLabels.joinToString(", "))}"
+                        }
                     },
                     visible = autoUpdateInterval > 0,
                 ),

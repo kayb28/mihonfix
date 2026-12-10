@@ -3,6 +3,8 @@ package eu.kanade.tachiyomi.data.library
 import eu.kanade.tachiyomi.source.model.SManga
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.domain.library.model.LibraryManga
+import tachiyomi.domain.library.service.LibraryPreferences.Companion.MANGA_HAS_UNREAD
+import tachiyomi.domain.library.service.LibraryPreferences.Companion.MANGA_NON_COMPLETED
 import tachiyomi.domain.manga.model.applyFilter
 import tachiyomi.source.local.isLocal
 
@@ -121,6 +123,46 @@ object LibraryUpdateScope {
             TriState.DISABLED -> null
             TriState.ENABLED_IS -> label
             TriState.ENABLED_NOT -> except(label)
+        }
+    }
+
+    /**
+     * Empty-pass warning (APARTE PR #98, forma 1 aprobada por el usuario): the
+     * «Actualizaciones inteligentes» restrictions apply ON TOP of the automatic
+     * filter scope, and some filter/restriction pairs leave the pass EMPTY by
+     * construction — the filter selects exactly the set the restriction drops —
+     * so the automatic update updates nothing and nobody is told.
+     *
+     * Derived from the worker's per-title predicates
+     * ([LibraryUpdateWorker.addMangaToQueue]): MANGA_NON_COMPLETED drops every
+     * completed title, MANGA_HAS_UNREAD drops every title with unread chapters.
+     * A pair empties the pass only when the filter forces every in-scope title
+     * to satisfy the restriction's drop condition:
+     * - completed ENABLED_IS + MANGA_NON_COMPLETED
+     * - unread ENABLED_IS + MANGA_HAS_UNREAD
+     * MANGA_NON_READ cannot empty by construction: the worker only skips a
+     * not-started title when it already has chapters (totalChapters > 0), so a
+     * started-NOT scope still keeps the chapterless ones.
+     * MANGA_OUTSIDE_RELEASE_PERIOD depends on each title's nextUpdate, and the
+     * category rules on library contents — neither can empty the pass by
+     * construction from preferences alone, so they are not detected here.
+     *
+     * Returns the offending restriction keys (in settings-entry order), empty
+     * when the pass cannot be empty by construction. Only meaningful when a
+     * filter is active; without one the pass is the full library.
+     */
+    fun emptyPassRestrictions(
+        filters: LibraryUpdateFilters,
+        restrictions: Set<String>,
+    ): List<String> {
+        if (!filters.hasActiveFilter) return emptyList()
+        return buildList {
+            if (filters.unread == TriState.ENABLED_IS && MANGA_HAS_UNREAD in restrictions) {
+                add(MANGA_HAS_UNREAD)
+            }
+            if (filters.completed == TriState.ENABLED_IS && MANGA_NON_COMPLETED in restrictions) {
+                add(MANGA_NON_COMPLETED)
+            }
         }
     }
 }

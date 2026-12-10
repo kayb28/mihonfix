@@ -817,6 +817,7 @@
     <string name="pref_library_update_auto_filters_title">Filtros de biblioteca en la actualización automática</string>
     <string name="pref_library_update_auto_filters_active">La actualización automática solo revisa los títulos que coinciden con: %1$s</string>
     <string name="pref_library_update_auto_filters_none">La actualización automática revisa toda la biblioteca (sin filtros de biblioteca activos)</string>
+    <string name="auto_update_empty_pass_warning">⚠️ Con estos filtros y restricciones, la actualización automática no actualizará ningún título: %1$s</string>
     <string name="onboarding_storage_help_info">¿Acabas de actualizar desde una versión más antigua y no sabes qué hacer? Échale un vistazo a la guía de almacenamiento.</string>
     <string name="onboarding_storage_help_action">Guía de almacenamiento</string>
     <string name="theme_nord">Norteño</string>
