@@ -24,6 +24,7 @@ import eu.kanade.tachiyomi.ui.reader.viewer.ViewerBackendPolicy
 import eu.kanade.tachiyomi.ui.reader.viewer.ViewerPagePresentationController
 import eu.kanade.tachiyomi.ui.reader.viewer.ViewerPageStateMachine
 import eu.kanade.tachiyomi.util.system.readerBackgroundColor
+import fork.core.reader.DualPageLayoutPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -769,6 +770,20 @@ abstract class AndroidxWebGpuBaseViewer(
         pageMachine.reset()
         loadedChapters = null
         current = null
+    }
+
+    /**
+     * Dual unificado (paso 5): the policy kind of [page] from what the viewer knows of its
+     * frame — the trusted header size first (the file's own dims, recorded at store time),
+     * else the uploaded texture's dims, else NORMAL: a page still unknown pairs, and the
+     * slot re-pairs when its aspect is learned. Both maps live under the [gpuImages]
+     * monitor, so one lock reads both.
+     */
+    protected fun pageKind(page: ReaderPage): DualPageLayoutPolicy.PageKind {
+        val size = synchronized(gpuImages) {
+            pageFrameRefs[page] ?: gpuImages[page]?.let { FrameDecodeTrustPolicy.Size(it.width, it.height) }
+        } ?: return DualPageLayoutPolicy.PageKind.NORMAL
+        return DualPageLayoutPolicy.kindOf(size.width, size.height)
     }
 
     /**

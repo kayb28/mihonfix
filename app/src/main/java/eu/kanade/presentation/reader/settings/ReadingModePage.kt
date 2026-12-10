@@ -118,32 +118,23 @@ private fun ColumnScope.PagerViewerSettings(viewModel: ReaderSettingsViewModel) 
         pref = viewModel.preferences.navigateToPan,
     )
 
-    // A11 (traspaso backlog): the experimental dual-page layout only applies to the stock
-    // horizontal pagers, so the row is only offered there — vertical and webtoon navigations
-    // never pair pages, and the HQ/EXPERIMENTAL backends keep their own single page.
+    // A11 (traspaso backlog) + dual unificado (paso 2): the single page-layout row
+    // applies to the three backends' horizontal pagers — vertical and webtoon
+    // navigations never pair pages.
     val resolvedReadingMode by viewModel.readingMode.collectAsState()
     if (resolvedReadingMode == ReadingMode.LEFT_TO_RIGHT || resolvedReadingMode == ReadingMode.RIGHT_TO_LEFT) {
-        val pagerPageLayout by viewModel.preferences.pagerPageLayout.collectAsState()
-        SettingsChipRow(MR.strings.pref_pager_page_layout) {
-            ReaderPreferences.PagerPageLayout.entries.map { layout ->
+        val dualPageMode by viewModel.preferences.dualPageMode.collectAsState()
+        SettingsChipRow(MR.strings.pref_dual_page_mode) {
+            ReaderPreferences.DualPageMode.entries.map { mode ->
                 FilterChip(
-                    selected = pagerPageLayout == layout,
-                    onClick = { viewModel.preferences.pagerPageLayout.set(layout) },
-                    label = {
-                        Text(
-                            stringResource(
-                                when (layout) {
-                                    ReaderPreferences.PagerPageLayout.SINGLE -> MR.strings.pager_page_layout_single
-                                    ReaderPreferences.PagerPageLayout.DUAL -> MR.strings.pager_page_layout_dual
-                                },
-                            ),
-                        )
-                    },
+                    selected = dualPageMode == mode,
+                    onClick = { viewModel.preferences.dualPageMode.set(mode) },
+                    label = { Text(stringResource(mode.titleRes)) },
                 )
             }
         }
 
-        if (pagerPageLayout == ReaderPreferences.PagerPageLayout.DUAL) {
+        if (dualPageMode != ReaderPreferences.DualPageMode.OFF) {
             CheckboxItem(
                 label = stringResource(MR.strings.pref_pager_dual_page_shift),
                 pref = viewModel.preferences.pagerDualPageShift,

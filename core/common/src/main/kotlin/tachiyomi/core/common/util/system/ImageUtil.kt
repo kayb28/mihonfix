@@ -111,6 +111,18 @@ object ImageUtil {
     }
 
     /**
+     * Check whether the image is tall (which we consider a long strip).
+     *
+     * @return true if the height is greater than twice the width — the same threshold
+     * as [fork.core.reader.DualPageLayoutPolicy.TALL_RATIO], mirrored here because
+     * core/common cannot depend on fork-core.
+     */
+    fun isTallImage(imageSource: BufferedSource): Boolean {
+        val options = extractImageOptions(imageSource)
+        return options.outHeight > 2 * options.outWidth
+    }
+
+    /**
      * Extract the 'side' part from [BufferedSource] and return it as [BufferedSource].
      */
     fun splitInHalf(imageSource: BufferedSource, side: Side): BufferedSource {

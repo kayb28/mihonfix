@@ -1,5 +1,17 @@
 # Changelog
 
+## [Mihon Fix — Dual unificado HQ + experimental (TAREA 2)] - 2026-12-10
+
+> Un solo ajuste «Diseño de página» (OFF/ON/AUTO) para STOCK, HQ y EXPERIMENTAL paginado, con migración one-shot de los dos ajustes viejos. Rama `feat/dual-unificado-hq-experimental` (base main `369597104`), SIN PUSH por falta de `GIT_TOKEN`, SIN MERGE; fila A11 de `docs/PROBLEMAS.md` SIGUE ABIERTA hasta la ronda «Doble página» ampliada × 3 visores sobre fork.70. Detalle por commit: tramo de `docs/REGISTRO.md`.
+
+### Changed
+- **Ajuste único `dualPageMode`:** OFF = página única, ON = doble página, AUTO = doble solo en apaisado. Una sola fila en los ajustes del lector; la fila «Dual page view» del HQ desaparece (su vista previa sigue el ajuste único). Migración one-shot: cualquier dual legacy → ON; si no, WIDE legacy → AUTO; si no, OFF; nunca sobrescribe una elección guardada.
+- **Policy extendida (`DualPageLayoutPolicy`):** `PageKind {NORMAL, WIDE, TALL}` — una tira larga (h > 2w) va SOLA en los tres visores (cierra en código el fallo de la ronda fork.69: dos tiras aplastadas lado a lado en HQ); `shouldPair(mode, w, h)` decide por visor y orientación.
+- **Stock:** reporta kinds (no solo ancha) y lee `dualPageMode` + `shouldPair`; sin cambio de conducta salvo que las tiras largas ya no se emparejan.
+- **HQ:** empareja por slots de la policy — el progreso reporta la página LÍDER del par, la portada empareja por defecto (salvo shift) y el umbral de spread pasa a 1.0. El toggle de shift re-empareja en vivo.
+- **Experimental paginado:** empareja por slots por capítulo; el spread se dibuja con dos `PageDraw` (líder a la derecha en R2L), zoom/pan de la unidad, hi-res solo en la mitad líder (v1). La navegación avanza por slots, también entre capítulos.
+- **D9 — ajuste a pantalla forzado en paginado:** el pager stock y las mitades del dual fuerzan FIT_SCREEN; en HQ los overrides de ampliación quedan solo para el continuo. Es lo que pidió el usuario: la página cabe entera en cualquier dispositivo, en horizontal y en vertical.
+
 ## [Mihon Fix — Actualización automática respeta los filtros de la biblioteca (camino 2)] - 2026-12-10
 
 > Camino 2 aprobado por el usuario (2026-12-09 23:44 −03): la automática cada 12 h pasa por los 2689 títulos aunque con los filtros aplicados queden 1350 — el worker nunca leía los 6 filtros de vista. PR #95 abierta, SIN MERGE hasta orden explícita del usuario; fila nueva «Actualización automática ignora los filtros de vista» en `docs/PROBLEMAS.md`, ABIERTA hasta la validación en dispositivo. Detalle por commit: tramo de `docs/REGISTRO.md`.

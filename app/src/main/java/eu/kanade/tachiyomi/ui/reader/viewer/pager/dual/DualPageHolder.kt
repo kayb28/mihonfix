@@ -9,6 +9,7 @@ import android.widget.LinearLayout
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.reader.model.ChapterTransition
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
+import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageErrorView
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageImageView
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderProgressIndicator
@@ -17,6 +18,7 @@ import eu.kanade.tachiyomi.ui.reader.viewer.recoverFromImageDecodeFailure
 import eu.kanade.tachiyomi.ui.reader.viewer.transitionDownloadState
 import eu.kanade.tachiyomi.util.system.dpToPx
 import eu.kanade.tachiyomi.widget.ViewPagerAdapter
+import fork.core.reader.DualPageLayoutPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
@@ -180,10 +182,20 @@ private class DualPageImageHolder(
             // Splitting, merging and sampling the background decode the image, which is CPU work
             val (isAnimated, background) = withContext(Dispatchers.Default) {
                 val isAnimated = ImageUtil.isAnimatedAndSupported(buffer)
-                // A11: this is the ONLY place the pairing can learn a page is a spread —
-                // report it before drawing, so the viewer re-joins and the spread takes the
-                // whole screen instead of half of it (the J2K "fullPage" mechanism).
-                viewer.onPageAspectKnown(page, !isAnimated && ImageUtil.isWideImage(buffer))
+                // A11: this is the ONLY place the pairing can learn a page's kind — report
+                // it before drawing, so the viewer re-joins and a spread or a strip takes
+                // the whole screen instead of half of it (the J2K "fullPage" mechanism).
+                // Animated pages (GIFs) keep their frames, so they stay NORMAL.
+                val kind = if (isAnimated) {
+                    DualPageLayoutPolicy.PageKind.NORMAL
+                } else if (ImageUtil.isWideImage(buffer)) {
+                    DualPageLayoutPolicy.PageKind.WIDE
+                } else if (ImageUtil.isTallImage(buffer)) {
+                    DualPageLayoutPolicy.PageKind.TALL
+                } else {
+                    DualPageLayoutPolicy.PageKind.NORMAL
+                }
+                viewer.onPageAspectKnown(page, kind)
                 val background = if (!isAnimated && viewer.general.automaticBackground) {
                     ImageUtil.chooseBackground(context, buffer.peek().inputStream())
                 } else {
@@ -197,7 +209,10 @@ private class DualPageImageHolder(
                     isAnimated,
                     Config(
                         zoomDuration = viewer.general.doubleTapAnimDuration,
-                        minimumScaleType = viewer.paged.page.imageScaleType.value,
+                        // D9 (dual unificado): in paged mode the page always fits its half
+                        // of the screen — same as the stock pager, the "Método de
+                        // ampliación" setting no longer applies here.
+                        minimumScaleType = ReaderPreferences.ScaleType.FIT_SCREEN.value,
                         cropBorders = viewer.paged.page.cropBorders,
                         zoomStartPosition = viewer.imageZoomType,
                         landscapeZoom = viewer.paged.page.landscapeZoom,

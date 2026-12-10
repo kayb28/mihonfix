@@ -13,7 +13,21 @@ import kotlin.random.Random
 class DualPageLayoutPolicyTest {
 
     private fun slotsOf(count: Int, wide: Set<Int> = emptySet(), shift: Boolean = false) =
-        DualPageLayoutPolicy.pair(count, wide = { it in wide }, shift = shift)
+        slotsOfKind(
+            count,
+            kinds = wide.associateWith { DualPageLayoutPolicy.PageKind.WIDE },
+            shift = shift,
+        )
+
+    private fun slotsOfKind(
+        count: Int,
+        kinds: Map<Int, DualPageLayoutPolicy.PageKind> = emptyMap(),
+        shift: Boolean = false,
+    ) = DualPageLayoutPolicy.pair(
+        count,
+        kind = { kinds[it] ?: DualPageLayoutPolicy.PageKind.NORMAL },
+        shift = shift,
+    )
 
     private fun slot(first: Int, second: Int?) = DualPageLayoutPolicy.Slot(first, second)
 
@@ -145,6 +159,152 @@ class DualPageLayoutPolicyTest {
             val wide = buildSet { repeat(count) { if (rng.nextBoolean()) add(it) } }
             slotsOf(count, wide).forEach { slot ->
                 assertTrue(slot.second !in wide, "wide page ${slot.second} must ride alone")
+            }
+        }
+    }
+
+    // --- tall pages (unified dual: a long strip rides alone like a spread) ---
+
+    @Test
+    fun `a tall strip takes the whole screen and resets parity`() {
+        assertEquals(
+            listOf(slot(0, null), slot(1, null), slot(2, 3), slot(4, null)),
+            slotsOfKind(5, kinds = mapOf(1 to DualPageLayoutPolicy.PageKind.TALL)),
+        )
+    }
+
+    @Test
+    fun `a tall strip as the second of a pair breaks it`() {
+        assertEquals(
+            listOf(slot(0, null), slot(1, null), slot(2, 3)),
+            slotsOfKind(4, kinds = mapOf(1 to DualPageLayoutPolicy.PageKind.TALL)),
+        )
+        assertEquals(
+            listOf(slot(0, 1), slot(2, null), slot(3, null)),
+            slotsOfKind(4, kinds = mapOf(2 to DualPageLayoutPolicy.PageKind.TALL)),
+        )
+    }
+
+    @Test
+    fun `mixed run pairs spreads and strips alone and keeps the rest in order`() {
+        // Pages: 0, 1(spread), 2, 3, 4(strip), 5, 6, 7, 8
+        val slots = slotsOfKind(
+            9,
+            kinds = mapOf(
+                1 to DualPageLayoutPolicy.PageKind.WIDE,
+                4 to DualPageLayoutPolicy.PageKind.TALL,
+            ),
+        )
+        assertEquals(
+            listOf(
+                slot(0, null), // cannot pair with the spread at 1
+                slot(1, null), // spread
+                slot(2, 3),
+                slot(4, null), // strip
+                slot(5, 6),
+                slot(7, 8),
+            ),
+            slots,
+        )
+    }
+
+    @Test
+    fun `shift on an already-broken parity (tall opening) changes nothing`() {
+        assertEquals(
+            slotsOfKind(5, kinds = mapOf(0 to DualPageLayoutPolicy.PageKind.TALL)),
+            slotsOfKind(5, kinds = mapOf(0 to DualPageLayoutPolicy.PageKind.TALL), shift = true),
+            "a tall opening page already shifts the pairing boundary",
+        )
+    }
+
+    @Test
+    fun `isTallPage is height over twice the width, strictly`() {
+        assertEquals(false, DualPageLayoutPolicy.isTallPage(100, 199), "just under the ratio pairs")
+        assertEquals(false, DualPageLayoutPolicy.isTallPage(100, 200), "exactly twice as tall still pairs")
+        assertTrue(DualPageLayoutPolicy.isTallPage(100, 201))
+        assertTrue(DualPageLayoutPolicy.isTallPage(800, 50000), "a manhwa strip rides alone")
+        assertEquals(false, DualPageLayoutPolicy.isTallPage(800, 800), "square pages pair")
+        assertEquals(false, DualPageLayoutPolicy.isTallPage(1600, 800), "a spread is wide, not tall")
+    }
+
+    @Test
+    fun `kindOf classifies by frame dimensions`() {
+        assertEquals(DualPageLayoutPolicy.PageKind.WIDE, DualPageLayoutPolicy.kindOf(1600, 800))
+        assertEquals(DualPageLayoutPolicy.PageKind.TALL, DualPageLayoutPolicy.kindOf(800, 50000))
+        assertEquals(DualPageLayoutPolicy.PageKind.NORMAL, DualPageLayoutPolicy.kindOf(800, 1200))
+        assertEquals(DualPageLayoutPolicy.PageKind.NORMAL, DualPageLayoutPolicy.kindOf(100, 200))
+    }
+
+    @Test
+    fun `kindOfRatio classifies by width-over-height ratio with the same thresholds`() {
+        assertEquals(DualPageLayoutPolicy.PageKind.WIDE, DualPageLayoutPolicy.kindOfRatio(2.0f))
+        assertEquals(DualPageLayoutPolicy.PageKind.TALL, DualPageLayoutPolicy.kindOfRatio(0.4f))
+        assertEquals(DualPageLayoutPolicy.PageKind.NORMAL, DualPageLayoutPolicy.kindOfRatio(0.5f))
+        assertEquals(DualPageLayoutPolicy.PageKind.NORMAL, DualPageLayoutPolicy.kindOfRatio(0.7f))
+        assertEquals(DualPageLayoutPolicy.PageKind.NORMAL, DualPageLayoutPolicy.kindOfRatio(1.0f))
+    }
+
+    // --- shouldPair (unified dual mode against the viewport) ---
+
+    @Test
+    fun `shouldPair is off never, on always, auto only on a wide viewport`() {
+        val off = DualPageLayoutPolicy.DualMode.OFF
+        val on = DualPageLayoutPolicy.DualMode.ON
+        val auto = DualPageLayoutPolicy.DualMode.AUTO
+        assertEquals(false, DualPageLayoutPolicy.shouldPair(off, 1920, 1080))
+        assertEquals(false, DualPageLayoutPolicy.shouldPair(off, 1080, 1920))
+        assertEquals(true, DualPageLayoutPolicy.shouldPair(on, 1920, 1080))
+        assertEquals(true, DualPageLayoutPolicy.shouldPair(on, 1080, 1920))
+        assertEquals(true, DualPageLayoutPolicy.shouldPair(on, 0, 0))
+        assertEquals(true, DualPageLayoutPolicy.shouldPair(auto, 1920, 1080))
+        assertEquals(false, DualPageLayoutPolicy.shouldPair(auto, 1080, 1920))
+        assertEquals(false, DualPageLayoutPolicy.shouldPair(auto, 1080, 1080), "a square viewport is not wide")
+        assertEquals(false, DualPageLayoutPolicy.shouldPair(auto, 0, 0), "an unknown viewport never pairs")
+        assertEquals(false, DualPageLayoutPolicy.shouldPair(auto, 0, 1080))
+    }
+
+    // --- invariants over hostile inputs (P2: validate before acting) ---
+
+    @Test
+    fun `every page appears exactly once and in order, whatever the kind set`() {
+        val rng = Random(0xA11 + 2)
+        repeat(200) {
+            val count = rng.nextInt(0, 40)
+            val kinds = buildMap {
+                repeat(count) {
+                    when (rng.nextInt(0, 4)) {
+                        1 -> put(it, DualPageLayoutPolicy.PageKind.WIDE)
+                        2 -> put(it, DualPageLayoutPolicy.PageKind.TALL)
+                    }
+                }
+            }
+            val slots = slotsOfKind(count, kinds)
+            val seen = slots.flatMap { listOfNotNull(it.first, it.second) }
+            assertEquals((0 until count).toList(), seen, "run of $count with kinds=$kinds")
+            assertEquals(count, seen.size, "no page may appear twice: run of $count with kinds=$kinds")
+        }
+    }
+
+    @Test
+    fun `a slot never holds a wide or tall page as second`() {
+        val rng = Random(0xA11 + 3)
+        repeat(200) {
+            val count = rng.nextInt(0, 30)
+            val kinds = buildMap {
+                repeat(count) {
+                    when (rng.nextInt(0, 4)) {
+                        1 -> put(it, DualPageLayoutPolicy.PageKind.WIDE)
+                        2 -> put(it, DualPageLayoutPolicy.PageKind.TALL)
+                    }
+                }
+            }
+            slotsOfKind(count, kinds).forEach { slot ->
+                val secondKind = slot.second?.let { kinds[it] } ?: DualPageLayoutPolicy.PageKind.NORMAL
+                assertEquals(
+                    DualPageLayoutPolicy.PageKind.NORMAL,
+                    secondKind,
+                    "page ${slot.second} ($secondKind) must ride alone",
+                )
             }
         }
     }

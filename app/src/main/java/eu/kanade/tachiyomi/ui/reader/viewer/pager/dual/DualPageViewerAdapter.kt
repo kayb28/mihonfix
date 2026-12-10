@@ -7,6 +7,7 @@ import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
 import eu.kanade.tachiyomi.util.system.createReaderThemeContext
 import eu.kanade.tachiyomi.widget.ViewPagerAdapter
+import fork.core.reader.DualPageLayoutPolicy
 import tachiyomi.core.common.util.system.logcat
 
 /**
@@ -42,11 +43,11 @@ class DualPageViewerAdapter(
     }
 
     /**
-     * Re-joins the screens after a page decoded as a wide spread (or not) and keeps the
+     * Re-joins the screens after a page decoded as [kind] and keeps the
      * pager on the same page — the J2K "full page" re-join, scoped to the pairing.
      */
-    fun onPageAspectKnown(page: ReaderPage, isWide: Boolean) {
-        if (!pagerItems.onPageAspectKnown(page, isWide)) return
+    fun onPageAspectKnown(page: ReaderPage, kind: DualPageLayoutPolicy.PageKind) {
+        if (!pagerItems.onPageAspectKnown(page, kind)) return
         val update = pagerItems.rejoin(viewer.pager.currentItem)
         notifyDataSetChanged()
         update.position?.let { viewer.pager.setCurrentItem(it, false) }

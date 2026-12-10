@@ -202,7 +202,7 @@ class ReaderSettingsViewModel(
      * Settings only the paged WebGPU viewers use.
      */
     val webgpuPaged = settings(
-        preferences.dualPageView,
+        preferences.dualPageMode,
         preferences.transitionAnimation,
         preferences.transitionAnimationDual,
         preferences.cutoutMode,
@@ -213,7 +213,7 @@ class ReaderSettingsViewModel(
     ) {
         WebGpuPagedSettings(
             page = WebGpuPagedSettings.Page(
-                dualPageView = dualPageView.get(),
+                dualPageMode = dualPageMode.get(),
                 transitionAnimation = transitionAnimation.get(),
                 transitionAnimationDual = transitionAnimationDual.get(),
                 cutoutMode = cutoutMode.get(),

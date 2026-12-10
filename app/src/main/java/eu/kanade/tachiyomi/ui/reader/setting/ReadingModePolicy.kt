@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.ui.reader.setting
 
+import fork.core.reader.DualPageLayoutPolicy
+
 /**
  * Pure decision layer for viewer selection (P1 separation: navigation × backend × degradation).
  *
@@ -45,11 +47,19 @@ object ReadingModePolicy {
     private val HORIZONTAL_PAGER_FLAGS = setOf(1, 2)
 
     /**
-     * A11 (traspaso backlog): whether the stock horizontal pager runs the dual-page viewer —
-     * the user picked the double layout AND the navigation is a horizontal pager. Vertical
-     * and webtoon navigations never pair pages; a corrupt/unresolved flag degrades to the
-     * single-page viewer instead of throwing.
+     * A11 (traspaso backlog) + dual unificado (paso 3): whether the stock horizontal pager
+     * runs the dual-page viewer — the unified [mode] pairs on this viewport ([viewportWidth]
+     * x [viewportHeight], in dp like the settings preview) AND the navigation is a
+     * horizontal pager. Vertical and webtoon navigations never pair pages; a
+     * corrupt/unresolved flag degrades to the single-page viewer instead of throwing.
+     * Rotation recreates the activity, so AUTO re-evaluates against the new viewport.
      */
-    fun dualPagerApplies(dualLayoutSelected: Boolean, navigationFlag: Int?): Boolean =
-        dualLayoutSelected && resolveFlag(navigationFlag) in HORIZONTAL_PAGER_FLAGS
+    fun dualPagerApplies(
+        mode: DualPageLayoutPolicy.DualMode,
+        navigationFlag: Int?,
+        viewportWidth: Int,
+        viewportHeight: Int,
+    ): Boolean =
+        resolveFlag(navigationFlag) in HORIZONTAL_PAGER_FLAGS &&
+            DualPageLayoutPolicy.shouldPair(mode, viewportWidth, viewportHeight)
 }
