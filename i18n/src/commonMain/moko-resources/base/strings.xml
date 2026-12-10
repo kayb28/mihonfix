@@ -93,6 +93,14 @@
     <string name="repair_links_confirm_title">Repair all broken links?</string>
     <string name="repair_links_confirm_message">This will migrate %1$d manga to their new sources. This action cannot be undone.</string>
     <string name="repair_links_cross_source_label">Exact match in %1$s</string>
+    <string name="repair_links_failure_link_down">Broken link</string>
+    <string name="repair_links_failure_source_down">Source down</string>
+    <string name="repair_links_failure_no_connection">No connection</string>
+    <string name="repair_links_failure_timeout">Timed out</string>
+    <string name="repair_links_failure_unknown">Unknown error</string>
+    <string name="repair_links_failure_sources">Source(s): %1$s</string>
+    <string name="repair_links_action_report_error">Report error</string>
+    <string name="repair_links_report_chooser_title">Report repair error</string>
     <string name="repair_links_cross_source_extra">+%1$d more sources</string>
     <string name="repair_links_cross_source_summary">Resolvable in other sources: %1$d</string>
     <string name="repair_links_action_repair_item">Repair</string>
