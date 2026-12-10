@@ -2988,3 +2988,18 @@ Fila «Reparador: mostrar el MOTIVO del fallo (404 / red / fuente caída) en vez
 
 ### Estado
 - ktlint 1.8.0 limpio en los .kt tocados. Sin bump de versionCode, sin release, sin merge. Esta rama -r2 reemplaza a la #108 (cerrada como superseded); mismo contenido, base nueva (main post-#112, con #105/#106/#107 ya mergeadas — la reconciliación queda hecha). La clasificación es heurística sobre el mensaje de la excepción (palabra-borde 4xx/5xx): en caso de duda muestra el mensaje técnico exacto al lado, nunca una etiqueta sin respaldo. Pendiente: CI verde sobre la punta + validación en dispositivo del usuario (checklist en la PR).
+
+## 2026-12-10 — TREN DE MERGES #104 + #110–#113 + BUMP versionCode 70 → 71 (release fork.71)
+
+### Merges (todos con merge-commit, orden del usuario 2026-12-10 14:32 −03: «mergear todo en orden y cortar fork.71»)
+- PR #104 («description search», rama `feature/description-search`, base main `0f5f9edef`) mergeada con merge-commit `02eb18a2`.
+- PR #110 (reemplazo -r2 de la #105, LibraryUpdateScope a fork-core, rama `infra/t15-5-library-update-scope-r2`) mergeada con merge-commit `9884806b`. #105 cerrada como superseded.
+- PR #111 (reemplazo -r2 de la #106, MigrationGuardPolicy a fork-core, rama `infra/t15-5-migration-guard-r2`) mergeada con merge-commit `b2fa2c56`. #106 cerrada como superseded.
+- PR #112 (reemplazo -r2 de la #107, DomainOverrideStore a fork-core, rama `infra/t15-5-domain-override-store-r2`) mergeada con merge-commit `40224400`. #107 cerrada como superseded.
+- PR #113 (reemplazo -r2 de la #108, reparador motivo del fallo + «Reportar error», rama `feat/repair-failure-reason-r2`) mergeada con merge-commit `0451824a7`. #108 cerrada como superseded. CI verde: «Build & Test» run 48626308239 success sobre el head exacto `32c7cb31a` + «Build APK» run 48626013156 success (sobre `e603771b`, último estado con código).
+- Las #105–#108 originales conflictaron solo en docs (CHANGELOG/REGISTRO/CHAT_EQUIPO/AGENTS/ADR-001) contra el main nuevo tras #104; el código mergeaba limpio. Re-aplicación con el patrón -r2: rama nueva desde el main vigente, commits re-aplicados en orden, docs reconciliados (entrada CHANGELOG arriba, tramos REGISTRO/CHAT al final). SHAs obsoletos de #104/#105 corregidos en el REGISTRO dentro del tramo de la #105-r2. Checker SIN ERRORES en cada -r2.
+- Con este tren, T-15.5 queda 6/6: las 3 escalaciones a fork-core (LibraryUpdateScope, MigrationGuardPolicy, DomainOverrideStore) mergeadas. La fila de T-15.5 en docs/PROBLEMAS.md sigue diciendo «3/6 migradas» — pendiente de actualizar (no la tocó ninguna PR del tren).
+
+### Bump 70 → 71
+- Un bump por tren (§6.5a): `versionCode` 70 → 71 en `app/build.gradle.kts:40` (commit `de14f2d9`, un cambio) + marcadores `build-state` en los 4 documentos vivos (AGENTS ×2, HISTORIA, ESTADO, README) + claims de versionCode sincronizados al 71, en el MISMO commit (patrón `6fe0607fe`). Checker local SIN ERRORES.
+- Al mergear, el push a main con el nuevo versionCode publica la release `v0.21.3-fork.71` (job «Publish GitHub Release»). Pendiente: verificar la release (APK arm64 firmado, sha256, certificado ESTABLE) y actualizar la fila «Build instalable vigente» de `docs/ESTADO.md` + el §4 de `AGENTS.md`.

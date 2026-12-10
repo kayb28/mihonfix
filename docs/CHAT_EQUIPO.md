@@ -628,3 +628,9 @@ Policy pura en fork-core clasifica el fallo (enlace caído 404/410, fuente
 caída otros 4xx/5xx, timeout, sin conexión, desconocido); SEARCH_ERROR/FAILED
 muestran motivo + fuentes + mensaje técnico, y «Reportar error» abre el share
 sheet (sin envío a servidores). Fila SIGUE ABIERTA. PR SIN MERGE.
+
+[Namu | 2026-12-10 19:33 UTC | Tren #104 + #110–#113 + bump 70 → 71]
+Tren mergeado con merge-commit: #104 (02eb18a2), #110 (9884806b), #111
+(b2fa2c56), #112 (40224400), #113 (0451824a7). Bump a 71 en rama
+chore/bump-versioncode-71 (de14f2d9, checker limpio). Al mergear
+se publica la release fork.71.
