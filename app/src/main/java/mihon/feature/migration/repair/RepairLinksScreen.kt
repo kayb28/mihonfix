@@ -1,5 +1,7 @@
 package mihon.feature.migration.repair
 
+import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -36,7 +39,10 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.manga.components.BaseMangaListItem
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.ui.browse.migration.search.MigrateSearchScreen
+import fork.core.repair.RepairFailureKind
+import fork.core.repair.RepairFailureReason
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.BugReport
 import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.DoneAll
 import mihon.icons.materialsymbols.rounded.Refresh
@@ -336,6 +342,9 @@ class RepairLinksScreen : Screen() {
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.error,
                                             )
+                                            // Fila «mostrar el MOTIVO del fallo»: the classified
+                                            // reason + source(s) + technical message under the label.
+                                            FailureReasonDetails(item)
                                         }
                                         ProposedRepair.Status.FAILED -> {
                                             Text(
@@ -343,6 +352,7 @@ class RepairLinksScreen : Screen() {
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.error,
                                             )
+                                            FailureReasonDetails(item)
                                         }
                                     }
                                 }
@@ -380,6 +390,29 @@ class RepairLinksScreen : Screen() {
                                             )
                                             Text(
                                                 text = stringResource(MR.strings.repair_links_action_retry),
+                                                style = MaterialTheme.typography.labelSmall,
+                                            )
+                                        }
+                                        // Fila «mostrar el MOTIVO del fallo»: compose the report of
+                                        // this item and open the system share sheet — the app
+                                        // sends NOTHING itself (sin envío a servidores).
+                                        val context = LocalContext.current
+                                        val statusLabel = stringResource(MR.strings.repair_links_status_search_error)
+                                        val kindLabel = item.failureReason?.let { failureKindLabel(it) }
+                                        val chooserTitle = stringResource(MR.strings.repair_links_report_chooser_title)
+                                        OutlinedButton(
+                                            onClick = {
+                                                reportRepairError(context, item, statusLabel, kindLabel, chooserTitle)
+                                            },
+                                            modifier = Modifier.padding(start = MaterialTheme.padding.small),
+                                        ) {
+                                            Icon(
+                                                imageVector = MaterialSymbols.Rounded.BugReport,
+                                                contentDescription = null,
+                                                modifier = Modifier.padding(end = 4.dp),
+                                            )
+                                            Text(
+                                                text = stringResource(MR.strings.repair_links_action_report_error),
                                                 style = MaterialTheme.typography.labelSmall,
                                             )
                                         }
@@ -440,4 +473,93 @@ class RepairLinksScreen : Screen() {
             )
         }
     }
+}
+
+/**
+ * Fila «Reparador: mostrar el MOTIVO del fallo»: the localized label of one classified
+ * failure kind — «enlace caído» (404/410), «fuente caída» (5xx/otros 4xx), «sin conexión»,
+ * «tiempo de espera agotado» o «error desconocido». Decided by fork-core's
+ * RepairFailureReasonPolicy; only the localization lives here.
+ */
+@Composable
+private fun failureKindLabel(reason: RepairFailureReason): String = stringResource(
+    when (reason.kind) {
+        RepairFailureKind.LINK_DOWN -> MR.strings.repair_links_failure_link_down
+        RepairFailureKind.SOURCE_DOWN -> MR.strings.repair_links_failure_source_down
+        RepairFailureKind.NO_CONNECTION -> MR.strings.repair_links_failure_no_connection
+        RepairFailureKind.TIMEOUT -> MR.strings.repair_links_failure_timeout
+        RepairFailureKind.UNKNOWN -> MR.strings.repair_links_failure_unknown
+    },
+)
+
+/**
+ * The classified failure detail of one SEARCH_ERROR/FAILED item: the named kind, the
+ * source(s) the failed pass blames, and the raw technical message underneath — the same
+ * evidence the report button composes. Hidden when the item carries no reason (nothing
+ * was captured: the verdict alone stays, honestly unexplained).
+ */
+@Composable
+private fun FailureReasonDetails(item: ProposedRepair) {
+    val reason = item.failureReason ?: return
+    val kindLabel = failureKindLabel(reason)
+    val sources = if (item.failureSources.isNotEmpty()) {
+        " · " + stringResource(
+            MR.strings.repair_links_failure_sources,
+            item.failureSources.joinToString(", "),
+        )
+    } else {
+        ""
+    }
+    Text(
+        text = "$kindLabel$sources",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.error,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+    if (reason.technicalMessage.isNotBlank()) {
+        Text(
+            text = reason.technicalMessage,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.outline,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/**
+ * Composes the plain-text error report of one item and hands it to the system share
+ * sheet ([Intent.createChooser]). The app sends NOTHING itself — the user picks the
+ * channel (or none), sin envío a servidores.
+ */
+private fun reportRepairError(
+    context: Context,
+    item: ProposedRepair,
+    statusLabel: String,
+    kindLabel: String?,
+    chooserTitle: String,
+) {
+    val reason = item.failureReason
+    val report = buildString {
+        appendLine("MihonFix — reparador de enlaces")
+        appendLine("Título: ${item.currentManga.title}")
+        appendLine("Manga: ${item.currentManga.id} · fuente ${item.currentManga.source}")
+        appendLine("Estado: $statusLabel")
+        if (reason != null) {
+            appendLine("Motivo: ${kindLabel.orEmpty()}")
+            if (item.failureSources.isNotEmpty()) {
+                appendLine("Fuente(s): ${item.failureSources.joinToString(", ")}")
+            }
+            if (reason.technicalMessage.isNotBlank()) {
+                appendLine("Mensaje técnico: ${reason.technicalMessage}")
+            }
+        }
+    }
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, "MihonFix — error del reparador de enlaces")
+        putExtra(Intent.EXTRA_TEXT, report)
+    }
+    runCatching { context.startActivity(Intent.createChooser(send, chooserTitle)) }
 }
