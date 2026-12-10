@@ -1,7 +1,7 @@
 package fork.core.search
 
 import fork.core.search.DescriptionSearchPolicy.DescriptionSearchMode
-import io.kotest.matchers.comparables.shouldBeGreaterThanOrEqual
+import io.kotest.matchers.comparables.shouldBeGreaterThanOrEqualTo
 import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
@@ -167,9 +167,9 @@ class DescriptionSearchPolicyTest {
         val candidate = "In another city, a boy named Jinwoo discovers the System while hunting " +
             "in Seoul; the Monarch of Shadows sends his shadow army to stop the hunter " +
             "from leveling up."
-        DescriptionSearchPolicy.sharedAnchors(source, candidate) shouldBeGreaterThanOrEqual 4
+        DescriptionSearchPolicy.sharedAnchors(source, candidate) shouldBeGreaterThanOrEqualTo 4
         DescriptionSearchPolicy.isDescriptionStrong(source, candidate) shouldBe true
-        DescriptionSearchPolicy.descriptionScore(source, candidate) shouldBeGreaterThanOrEqual 0.6
+        DescriptionSearchPolicy.descriptionScore(source, candidate) shouldBeGreaterThanOrEqualTo 0.6
     }
 
     @Test
@@ -191,7 +191,7 @@ class DescriptionSearchPolicyTest {
         // wording differs, so the pair is not strong…
         DescriptionSearchPolicy.isDescriptionStrong(korean, romanized) shouldBe false
         // …but romanized, the seven shared names anchor it.
-        DescriptionSearchPolicy.sharedAnchors(korean, romanized, romanize) shouldBeGreaterThanOrEqual 4
+        DescriptionSearchPolicy.sharedAnchors(korean, romanized, romanize) shouldBeGreaterThanOrEqualTo 4
         DescriptionSearchPolicy.isDescriptionStrong(korean, romanized, romanize) shouldBe true
     }
 }
