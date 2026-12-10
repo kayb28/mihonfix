@@ -152,3 +152,19 @@ policy + tests con ese seam y dejar el adapter de UNA línea en el módulo que y
 tipos — tres PRs pequeñas, una por policy, cada una con su verificación de cero cambio de
 comportamiento. Las zonas `app/` del reparador/visor NO van a fork-core en esta fase (punto 3
 del plan de arriba, sin cambios).
+
+## Nota de ejecución (2026-12-10, T-15.5 escaladas — DomainOverrideStore)
+
+Ejecutada la tercera y última de las escaladas: el rule-set del
+DomainOverrideStore → `fork/core/network/DomainOverrideRuleStore.kt`. El
+puerto son dos funciones (`loadRules`/`saveRules`) — el mismo patrón de
+función del piloto (`(String) -> String?`): fork-core decide QUÉ es una
+regla y qué hace upsert/delete/lookup (P8-fix2 verbatim), core/common
+sigue siendo DÓNDE se guarda (preferencia JSON vía PreferenceStore). El
+`DomainOverrideStore` de core/common queda como adaptador de una lectura +
+una escritura; su API pública no cambia y su test end-to-end con
+InMemoryPreferenceStore queda como está (certifica el adaptador
+completo). Los contratos D1/P8-fix2 viven además en fork-core, manejados
+por un puerto en memoria. Con esta, las TRES escaladas del plan quedan
+ejecutadas en PRs propias (LibraryUpdateScope, MigrationGuardPolicy,
+DomainOverrideStore).
