@@ -93,9 +93,10 @@ _La fuente de la verdad para estado y CI es GitHub (convenciones en `docs/REGIST
   los ficheros de upstream solo llevan la línea de cableado. Migradas: LongStripFitPolicy
   (`fork/core/reader/`), LibraryUpdateProgressPolicy (`fork/core/library/`),
   LibraryUpdateScope (con seam `FilterTriState`, `fork/core/library/` — 2026-12-10),
-  RetryErrorsPolicy (`fork/core/library/errors/`) + el piloto DomainOverride
+  RetryErrorsPolicy (`fork/core/library/errors/`), MigrationGuardPolicy (seam genérico de tracks +
+  `ChapterReadFacts`, `fork/core/migration/` — 2026-12-10) + el piloto DomainOverride
   (helper+rule, `fork/core/network/`). Escaladas por su puerto (types del domain /
-  PreferenceStore de upstream): MigrationGuardPolicy, DomainOverrideStore — alcance
+  PreferenceStore de upstream): DomainOverrideStore — alcance
   propuesto en `docs/ADR-001-aislamiento-fork-core.md`.
 
 ## 3. Ramas

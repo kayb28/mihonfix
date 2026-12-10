@@ -1,5 +1,12 @@
 # Changelog
 
+## [Mihon Fix — T-15.5: MigrationGuardPolicy a fork-core (escalada 2 de 3)] - 2026-12-10
+
+> Infraestructura (ADR-001), cero cambio de conducta: los guards puros de la migración (P0-2 target sin capítulos, P0-3 favoriteAt del target, P0-4/T-X2 plan de tracks, R6 replace efectivo, P0-5 maxChapterRead) viven en `fork-core` con el seam genérico en los tracks (`TrackOutcome<T>` — la policy solo los mueve) y `ChapterReadFacts` (los tres hechos que P0-5 lee de un Chapter); `MigrateMangaUseCase` solo cambia un map y dos imports. Tests: aserciones verbatim en fork-core (fixtures por el seam); policy y test salen de app. PR SIN MERGE hasta orden del usuario. Detalle por commit: tramo de `docs/REGISTRO.md`.
+
+### Changed
+- **`fork.core.migration.MigrationGuardPolicy`:** las decisiones mudadas verbatim a `fork-core` (Kotlin JVM puro); el use case aplatona su lista de Chapter con UN map al seam y cierra `KeptUnmigrated<Track>` — ningún modelo de upstream entra al módulo.
+
 ## [Mihon Fix — T-15.5: LibraryUpdateScope a fork-core (escalada 1 de 3)] - 2026-12-10
 
 > Infraestructura (ADR-001), cero cambio de conducta: las decisiones puras del scope («Actualizar biblioteca según filtros», regla de categorías, transporte del scope T-X7 y arranque manual T-X8) viven en `fork-core` con el seam `FilterTriState` (espejo del TriState/`applyFilter` de upstream, que vive en módulos no puros); el lado app queda como puerto (data class con TriState de upstream + `entries()` del domain), y los 3 call sites (LibraryViewModel, LibraryUpdateWorker, SettingsLibraryScreen) no cambian ni una línea. Tests: los puros en fork-core con aserciones verbatim; el puerto con los de entries + 2 del seam. PR SIN MERGE hasta orden del usuario. Detalle por commit: tramo de `docs/REGISTRO.md`.
