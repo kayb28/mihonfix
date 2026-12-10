@@ -96,7 +96,8 @@ _La fuente de la verdad para estado y CI es GitHub (convenciones en `docs/REGIST
   RetryErrorsPolicy (`fork/core/library/errors/`), MigrationGuardPolicy (seam genérico de tracks +
   `ChapterReadFacts`, `fork/core/migration/` — 2026-12-10), DomainOverrideStore (rule-set con puerto load/save,
   `fork/core/network/DomainOverrideRuleStore` — 2026-12-10) + el piloto DomainOverride
-  (helper+rule, `fork/core/network/`). Las tres escaladas por su puerto (types del domain /
+  (helper+rule, `fork/core/network/`) — y, nacida ya bajo la regla, RepairFailureReasonPolicy
+  (fila del reparador, `fork/core/repair/` — 2026-12-10). Las tres escaladas por su puerto (types del domain /
   PreferenceStore de upstream) ya están migradas — alcance
   propuesto en `docs/ADR-001-aislamiento-fork-core.md`.
 
