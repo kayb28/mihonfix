@@ -4,9 +4,14 @@ import androidx.paging.PagingState
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.MangasPage
+import fork.core.search.DescriptionSearchPolicy
+import fork.core.search.DescriptionSearchPolicy.DescriptionSearchMode
 import fork.core.search.SearchRelevancePolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import logcat.logcat
@@ -21,6 +26,10 @@ class SourceSearchPagingSource(
     private val filters: FilterList,
     networkToLocalManga: NetworkToLocalManga,
     private val filterIrrelevantResults: () -> Boolean,
+    // Description search: the mode enum (same key the app exposes in Ajustes →
+    // Explorar) and the detail fetcher for undecided candidates.
+    private val descriptionMode: () -> DescriptionSearchMode,
+    private val fetchDescription: suspend (Source, String, String?) -> String?,
 ) : BaseSourcePagingSource(source, networkToLocalManga) {
     override suspend fun requestNextPage(source: Source, currentPage: Int): MangasPage {
         return source.getSearchManga(currentPage, query, filters)
@@ -36,16 +45,77 @@ class SourceSearchPagingSource(
      * false negative is auditable from the log. The link repair and migration engines call
      * source.getSearchManga DIRECTLY (RepairLinksViewModel.kt:315/496,
      * SmartSourceSearchEngine.kt:164) and never ride this path — INTOCABLE, untouched.
+     *
+     * Description search (DescriptionSearchPolicy) extends it in two modes, both
+     * decided per candidate: TITLE_OR_DESCRIPTION only rescues (a P6 keep is always
+     * kept; a P6 drop is kept when its description matches the query) and DESCRIPTION
+     * replaces the title criterion. A candidate whose description is unknown is
+     * Undecided: the detail fetch runs only for those, bounded per page
+     * (MAX_FETCHES_PER_PAGE). Without a description to judge by, TITLE_OR_DESCRIPTION
+     * falls back to the P6 verdict (a title miss drops) and DESCRIPTION demotes the
+     * candidate to the end of the list instead of dropping it.
      */
     override suspend fun postFilter(source: Source, mangas: List<Manga>): List<Manga> {
         if (!filterIrrelevantResults()) return mangas
-        val (kept, dropped) = mangas.partition { SearchRelevancePolicy.isRelevant(query, it.title) }
-        dropped.forEach {
-            logcat(LogPriority.INFO) {
-                "SearchFilter: ${source.name} descartó «${it.title}» (sin tokens de «$query»)"
+        val mode = descriptionMode()
+        if (mode == DescriptionSearchMode.TITLE) {
+            // P6, unchanged.
+            val (kept, dropped) = mangas.partition { SearchRelevancePolicy.isRelevant(query, it.title) }
+            dropped.forEach {
+                logcat(LogPriority.INFO) {
+                    "SearchFilter: ${source.name} descartó «${it.title}» (sin tokens de «$query»)"
+                }
+            }
+            return kept
+        }
+        val common = DescriptionSearchPolicy.commonTokens(mangas.map { it.description })
+        val kept = mutableListOf<Manga>()
+        val dropped = mutableListOf<Manga>()
+        val demoted = mutableListOf<Manga>()
+        val undecided = mutableListOf<Manga>()
+        for (manga in mangas) {
+            when {
+                // TITLE_OR_DESCRIPTION never drops what P6 keeps.
+                mode == DescriptionSearchMode.TITLE_OR_DESCRIPTION &&
+                    SearchRelevancePolicy.isRelevant(query, manga.title) -> kept += manga
+                // A one-word query can never decide by description: DESCRIPTION falls
+                // back to the title instead of fetching (and emptying the list).
+                mode == DescriptionSearchMode.DESCRIPTION &&
+                    SearchRelevancePolicy.significantTokens(query).size < 2 -> {
+                    if (SearchRelevancePolicy.isRelevant(query, manga.title)) kept += manga else dropped += manga
+                }
+                manga.description.isNullOrBlank() -> undecided += manga
+                DescriptionSearchPolicy.isRelevant(query, manga.title, manga.description, mode, common) -> kept += manga
+                else -> dropped += manga
             }
         }
-        return kept
+        // Detail fetch, only for the undecided and bounded per page — the fetcher
+        // throttles (3 concurrent) and times out (6 s) each one.
+        val toFetch = undecided.take(SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE)
+        val fetched = coroutineScope {
+            toFetch.map { manga ->
+                async { manga to fetchDescription(source, manga.url, manga.description) }
+            }.awaitAll()
+        }
+        for ((manga, description) in fetched) {
+            when {
+                description != null &&
+                    DescriptionSearchPolicy.isRelevant(query, manga.title, description, mode, common) -> kept += manga
+                description != null -> dropped += manga
+                // No description to judge by: TITLE_OR_DESCRIPTION falls back to the P6
+                // verdict (a title miss drops); DESCRIPTION demotes to the end.
+                mode == DescriptionSearchMode.DESCRIPTION -> demoted += manga
+                else -> dropped += manga
+            }
+        }
+        val overCap = undecided.drop(SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE)
+        if (mode == DescriptionSearchMode.DESCRIPTION) demoted += overCap else dropped += overCap
+        dropped.forEach {
+            logcat(LogPriority.INFO) {
+                "SearchFilter: ${source.name} descartó «${it.title}» (descripción sin coincidencia con «$query»)"
+            }
+        }
+        return kept + demoted
     }
 }
 

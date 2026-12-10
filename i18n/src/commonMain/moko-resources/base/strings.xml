@@ -647,6 +647,10 @@
       <!-- Browse section -->
     <string name="pref_hide_in_library_items">Hide entries already in library</string>
     <string name="pref_filter_irrelevant_search_results">Filter irrelevant search results</string>
+    <string name="pref_search_description_mode">Description search</string>
+    <string name="search_description_mode_title">Title only</string>
+    <string name="search_description_mode_title_or_description">Title or description</string>
+    <string name="search_description_mode_description">Description only</string>
 
       <!-- Data and storage section -->
     <string name="pref_storage_location">Storage location</string>

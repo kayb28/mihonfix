@@ -12,6 +12,7 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoresScreen
 import eu.kanade.tachiyomi.util.system.AuthenticatorUtil.authenticate
+import fork.core.search.DescriptionSearchPolicy.DescriptionSearchMode
 import mihon.app.di.appGraph
 import mihon.domain.extension.model.ContentWarning
 import tachiyomi.core.common.i18n.stringResource
@@ -48,6 +49,22 @@ object SettingsBrowseScreen : SearchableSettings {
                     Preference.PreferenceItem.SwitchPreference(
                         preference = sourcePreferences.filterIrrelevantSearchResults,
                         title = stringResource(MR.strings.pref_filter_irrelevant_search_results),
+                    ),
+                    // Description search: which criterion the manual browse search uses —
+                    // title only (P6 exactly, default), title or description (P6 plus
+                    // description rescues) or description only.
+                    Preference.PreferenceItem.ListPreference(
+                        preference = sourcePreferences.descriptionSearchMode,
+                        entries = mapOf(
+                            DescriptionSearchMode.TITLE to stringResource(MR.strings.search_description_mode_title),
+                            DescriptionSearchMode.TITLE_OR_DESCRIPTION to stringResource(
+                                MR.strings.search_description_mode_title_or_description,
+                            ),
+                            DescriptionSearchMode.DESCRIPTION to stringResource(
+                                MR.strings.search_description_mode_description,
+                            ),
+                        ),
+                        title = stringResource(MR.strings.pref_search_description_mode),
                     ),
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(MR.strings.extensionStores),
