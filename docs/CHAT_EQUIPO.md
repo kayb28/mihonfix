@@ -569,3 +569,8 @@ Segundo rojo: compileDebugKotlin UNRESOLVED_REFERENCE — 4 imports que
 la PR olvidó (appGraph en AndroidxWebGpuViewer; drop/onEach/launchIn
 en WebGpuViewer). Fix en commit 3106fc3b7, ktlint limpio. Falta: CI
 verde sobre la punta + merge.
+[Namu | 2026-12-10 05:44 UTC | auto filtrada ignora categorías]
+Bug verificado en main: con filtro activo la automática se saltaba las
+categorías (excluidas se actualizaban, incluidas se ignoraban). Fix en
+rama fix/auto-update-category-intersection: regla pura compartida,
+scope = intersección. Tests 26/26 en harness, ktlint limpio. PR SIN MERGE.
