@@ -16,6 +16,8 @@ kotlin {
 dependencies {
     // Pure JVM libraries only: the domain-override decisions need HttpUrl/Request.
     api(libs.okhttp.core)
+    // The description-search policy scores description pairs with NormalizedLevenshtein.
+    api(libs.stringSimilarity)
 
     testImplementation(libs.bundles.test)
     testRuntimeOnly(libs.junit.platform.launcher)

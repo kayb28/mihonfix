@@ -36,8 +36,9 @@ object SearchRelevancePolicy {
     /**
      * NFD-strip diacritics, lowercase, keep digit-dot-digit together ("10.000" →
      * "10000"), turn the rest of the punctuation into spaces, collapse whitespace.
+     * Shared with [DescriptionSearchPolicy], which normalizes descriptions the same way.
      */
-    private fun String.normalize(): String =
+    internal fun String.normalize(): String =
         Normalizer.normalize(this, Normalizer.Form.NFD)
             .replace(DIACRITICS, "")
             .lowercase(Locale.ROOT)
