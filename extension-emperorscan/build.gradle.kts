@@ -71,6 +71,11 @@ dependencies {
     // out of the APK.
     compileOnly(projects.sourceApi)
 
+    // source-api's Page implements core:common's ProgressListener; that supertype
+    // arrives here only as a non-leaking implementation() transitively, and Kotlin 2.5.0
+    // (MISSING_DEPENDENCY_SUPERCLASS) requires it on the compile classpath.
+    compileOnly(projects.core.common)
+
     // ConfigurableSource's setupPreferenceScreen(PreferenceScreen) — source-api
     // pulls androidx.preference as `implementation`, which does NOT leak to
     // consumers' compile classpath, so the extension needs it explicitly.

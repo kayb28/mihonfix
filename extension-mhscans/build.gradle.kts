@@ -65,6 +65,10 @@ dependencies {
     // okhttp: only the core client/Request/Response types are referenced — the host's client
     // already carries the brotli/zstd interceptors, so the core artifact is all we compile against.
     compileOnly(projects.sourceApi)
+    // source-api's Page implements core:common's ProgressListener; that supertype
+    // arrives here only as a non-leaking implementation() transitively, and Kotlin 2.5.0
+    // (MISSING_DEPENDENCY_SUPERCLASS) requires it on the compile classpath.
+    compileOnly(projects.core.common)
     compileOnly(libs.okhttp.core)
     compileOnly(libs.jsoup)
 }
