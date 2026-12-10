@@ -557,3 +557,9 @@ desde main 369597104): ajuste único dualPageMode OFF/ON/AUTO + migración,
 stock/HQ/experimental por slots de la policy, tira larga sola, D9 fit a
 pantalla forzado en paginado. Harness 55/55 verde. BLOQUEO: sin GIT_TOKEN
 no hay push/PR/merge/release; la PR #94 no se toca.
+
+[Namu | 2026-12-10 04:59 UTC | PR #96 — push + fix spotless]
+Push resuelto por el conector (10 commits, PR #96 abierta). CI en rojo:
+spotless (14 violaciones ktlint en AndroidxWebGpuViewer.kt). Fix en
+commit 5f13db16a con ktlint --format; re-check limpio. Falta: CI verde
+sobre la punta + merge.
