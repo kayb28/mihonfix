@@ -505,3 +505,8 @@ Empiezo: orden del usuario — registrar la higiene de ramas 100 → 35 en REGIS
 Hecho: tramo en REGISTRO (5 archive/* creadas · 70 ramas borradas por web · verificación 35 restantes); checker SIN ERRORES.
 Falta: orden de merge de esta PR.
 Necesito: nada — docs-only, sin bump, sin build nueva.
+[Namu | 2026-12-09 23:40 UTC | cierre fallos validados]
+Empiezo: orden del usuario — de las 7 con fix mergeado solo Portadas sigue pendiente.
+Hecho: 5 filas cerradas en PROBLEMAS (Fallo A · D · E · R2b · Calidad total) + marcador 28 → 23; checker SIN ERRORES.
+Falta: orden de merge de esta PR; validación de Portadas (D2 ya validado, PR #86).
+Necesito: nada — docs-only, sin bump, sin build nueva.
