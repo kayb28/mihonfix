@@ -532,3 +532,10 @@ Notas nuevas: P4 contador de la notificación desaparece; P6 sigue pero
 menos, duda de falsos negativos; A1 «última fuente» casi nunca se publica
 (1 hueco dinámico) y se muestra con el nombre de la fuente. PR abierta,
 SIN MERGE. Marcador 16 → 15.
+
+[Namu | 2026-12-10 02:58 UTC | auto-update respeta filtros (camino 2)]
+PR #95: la automática recomputa su scope desde los 6 filtros guardados
+(2689 → 1350 con filtros); sin filtros, pase completo como hoy; los 4
+criterios siguen aplicando sobre el scope. Indicador en Ajustes →
+Biblioteca + «· Filtros: …» en la notificación. PR abierta, SIN MERGE.
+Marcador 15 → 16. Falta: CI (checks denegados, sin reintento) + validación.
