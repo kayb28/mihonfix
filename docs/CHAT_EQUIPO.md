@@ -532,3 +532,21 @@ Notas nuevas: P4 contador de la notificación desaparece; P6 sigue pero
 menos, duda de falsos negativos; A1 «última fuente» casi nunca se publica
 (1 hueco dinámico) y se muestra con el nombre de la fuente. PR abierta,
 SIN MERGE. Marcador 16 → 15.
+
+[Namu | 2026-12-10 02:58 UTC | auto-update respeta filtros (camino 2)]
+PR #95: la automática recomputa su scope desde los 6 filtros guardados
+(2689 → 1350 con filtros); sin filtros, pase completo como hoy; los 4
+criterios siguen aplicando sobre el scope. Indicador en Ajustes →
+Biblioteca + «· Filtros: …» en la notificación. PR abierta, SIN MERGE.
+Marcador 15 → 16. Falta: CI (checks denegados, sin reintento) + validación.
+
+[Namu | 2026-12-10 03:10 UTC | PR #95 — fix CI roja]
+CI en rojo: el test nuevo no compilaba (import shouldBe de kotest 5.x
+y shouldHaveSize sobre nullable). Lógica 10/10 en harness. Fix en
+commit 244e68e8b, test recompila sin errores. Falta: CI verde + merge.
+
+[Namu | 2026-12-10 04:13 UTC | PR #95 — segundo fix CI roja]
+Segundo fallo CI: stringResource (@Composable) dentro de la lambda
+plana de activeFilterLabels en SettingsLibraryScreen.kt:156. Fix en
+commit c0633c1cf: la cadena se resuelve en ámbito composable y la
+lambda solo la formatea. Falta: CI verde sobre la punta + merge.

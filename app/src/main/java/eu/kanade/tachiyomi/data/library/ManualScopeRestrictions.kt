@@ -24,6 +24,11 @@ package eu.kanade.tachiyomi.data.library
  * picked scope. The global (auto + manual), category and source passes keep the
  * restrictions BIT FOR BIT — there the restrictions are the network-saving behavior they
  * were designed for.
+ *
+ * Camino 2 (the automatic pass respects the saved library view filters) is NOT an
+ * explicit scope: the worker recomputes it from saved UI state, so the restrictions
+ * still apply ON TOP of it — only the manual «Actualizar según filtros» pick runs
+ * without them.
  */
 object ManualScopeRestrictions {
 

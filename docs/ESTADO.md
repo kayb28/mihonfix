@@ -289,6 +289,6 @@ tabla abajo). Es el estado rojo esperado antes de los commits verdes.
 
 <!-- build-state: versionCode=69 versionName=0.21.3 applicationId=app.mihonfix -->
 
-<!-- open-issues: 15 -->
+<!-- open-issues: 16 -->
 <!-- limpieza docs fase 3 (2026-12-09): 28 = 26 + 1 (fila «Descargas de capítulos lentas en HQ», Estado «Abierta» → «Abierto»: PARADA R8, abierta de verdad) + 1 (fila «Fallo E», Estado «Corregido en código» → «Abierto»: corregido en código, pendiente de validación en dispositivo). El checker solo cuenta los Estados que empiezan por «Abierto» (Regla 4), por eso el marcador subcontaba. -->
 <!-- code(63) (2026-12-09): 26 = −1 (fila «Fallo J» a Cerrado — cierre D4: la auditoría fork.62→69 ancla PR #72/ea614f95e) + 1 (fila nueva de mejora del reparador: motivo del fallo + botón de reporte) = neto 0. Pruebas, auditoría y vacío documentado de los logs en docs/INFORME_D4.md. -->

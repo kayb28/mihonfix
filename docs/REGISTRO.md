@@ -2797,3 +2797,35 @@ Segunda tanda de la revisión de las 17 filas abiertas por el usuario: A4 valida
 ### Estado
 - PR abierta, SIN MERGE hasta orden explícita del usuario.
 - P7 (retraso de la primera página, también en EXPERIMENTAL a veces): en revisión de código por subagente (encargo del usuario 2026-12-09 22:50 −03); diagnóstico pendiente.
+
+---
+
+## 2026-12-10 — ACTUALIZACIÓN AUTOMÁTICA RESPETA LOS FILTROS DE LA BIBLIOTECA (camino 2, PR #95)
+
+### Motivo
+Encargo del usuario (2026-12-09 23:44 −03, camino 2 aprobado): la actualización automática cada 12 h pasa por los 2689 títulos de su biblioteca aunque con los filtros aplicados queden 1350. Diagnóstico verificado en código (2026-12-10 02:32 UTC): el worker/scheduler nunca lee los 6 filtros de vista; solo los lee LibraryViewModel para pintar y para la acción manual P4.
+
+### Cambios en esta PR (rama `feature/auto-update-respects-filters`, base main `a87549535`)
+- `LibraryUpdateScope.kt` + `LibraryUpdateScopeTest.kt`: capa pura compartida — `autoScope` (null = sin filtro activo → pase completo como hoy), `hasActiveFilter`, `entries()` (la manual construye sus entries por ahí, sin cambio de conducta), `activeFilterLabels` + tests del contrato (7 nuevos: autoScope null/lista/vacía, hasActiveFilter, entries, labels IS/NOT/ninguna).
+- `LibraryUpdateWorker.kt` + `LibraryUpdateNotifier.kt` + `ManualScopeRestrictions.kt`: el pase automático recomputa su scope desde los filtros guardados; solo el trabajo AUTO (la manual global mantiene su pase completo); los 4 criterios inteligentes siguen aplicándose SOBRE el scope filtrado; el pase filtrado es PARCIAL (`isFullPass` false) para que su almacén de errores no borre los de los títulos fuera del scope; la notificación nombra los filtros (`scopeLabel`) y el worker deja la línea de log con el tamaño del scope.
+- `SettingsLibraryScreen.kt` + i18n base/es: indicador en Ajustes → Biblioteca junto al intervalo (filtros activos, o pase completo si no hay ninguno); 5 cadenas nuevas (título, activa, ninguna, «Excepto %1$s», contador filtrado de la notificación).
+- `docs/PROBLEMAS.md`: fila nueva «Actualización automática ignora los filtros de vista», ABIERTA hasta la validación en dispositivo. `docs/ESTADO.md`: marcador open-issues 15 → 16.
+- `CHANGELOG.md`: entrada nueva al inicio de la zona del fork.
+- Checker local SIN ERRORES. Sin bump de versionCode (paso aparte del coordinador), sin merge, sin tocar firma/applicationId/CI. La PR #94 (nota A11, otro encargo) no se toca.
+- Verificación local: el build Gradle NO corre en el sandbox (el wrapper no puede descargar Gradle 9.8.2 — SSL — y solo hay 8.13 en caché); los 3 ficheros .kt nuevos/modificados se revisaron con kotlinc directo (solo errores de classpath ausente, mismos tipos que la versión de main; sin errores de sintaxis) y los XML de i18n parsean. CI decide.
+
+### Estado
+- PR #95 abierta, SIN MERGE hasta orden explícita del usuario.
+- CI de la PR SIN VERIFICAR: la lectura de check-runs (`pull_request_read get_check_runs`) fue denegada por el usuario en el prompt de aprobación (2026-12-10 02:58 UTC) y no se reintentó ni se buscó otra vía, por instrucción expresa. Queda para el coordinador (o un reintento con aprobación explícita del usuario): Build & Test (spotlessCheck, testDebugUnitTest, verifySqlDelightMigration) y Build APK (Spotless & Unit Tests + builds) en verde sobre la punta final de la rama (este tramo es el 6.º commit).
+- Validación en dispositivo pendiente (el usuario es el tester): con filtros activos la automática solo revisa los títulos filtrados (contador «X de Y» + línea de log); con filtros limpios vuelve al pase completo.
+
+### Adenda (2026-12-10 03:10 UTC) — CI en rojo: el test no compilaba
+- Build & Test App run 48460812859 (punta `430810b3e`): paso «Run unit tests» en rojo; el resto verde (spotless, docs). Build APK igual: job «Spotless & Unit Tests» en rojo en el paso «Unit tests». Sin logs de CI (la descarga devuelve 403: requiere admin del repo) y sin artefacto de reporte (el upload estaba skipped). Verificado vía API pública de jobs.
+- Causa (verificada con kotlinc 2.1.20 + jars kotest 6.2.6 / junit-jupiter 6.1.3, harness fuera del repo): el test NO compilaba — ningún test llegó a correr. Dos errores en `LibraryUpdateScopeTest.kt` (7 tests auto_* nuevos): el import `io.kotest.matchers.shouldBe.shouldBe` no existe en kotest 6.2.6 (`shouldBe` vive en `io.kotest.matchers`) y `result shouldHaveSize 0` sobre el `List<Long>?` de `autoScope` (infix prohibido en receptor nullable).
+- La lógica pura es correcta: harness kotlinc con el `LibraryUpdateScope` real de la rama — 10/10 (3 td_* + 7 auto_*). El harness compila solo los archivos declarados; CI decide.
+- Fix (commit `244e68e8b`, un cambio): import corregido + `result shouldBe emptyList<Long>()` (afirma no-nulo y vacío, como promete el nombre del test). El test recompila sin errores en el harness. Pendiente: CI verde sobre la nueva punta y merge.
+
+### Adenda (2026-12-10 04:13 UTC) — CI en rojo, segundo fallo: stringResource fuera de ámbito composable
+- Build & Test App run 48463701750 (punta `a566ddf8b`): paso «Run unit tests» en rojo, completed 03:23:27Z, conclusion failure (verificado por el usuario con `pull_request_read get_check_runs`, 2026-12-10 00:02 −03, tras aprobar en chat la lectura que antes había denegado por error — los botones estaban demasiado cerca).
+- Causa: error del compilador de Compose en `SettingsLibraryScreen.kt:156:24` — `stringResource` (@Composable) llamado dentro de la lambda plana `except = { ... }` pasada a `LibraryUpdateScope.activeFilterLabels`, función no-inline. La base `a87549535` compila con 0 errores, así que el error es de la PR. `activeFilterLabels` es pura a propósito y su test sigue válido.
+- Fix (commit `c0633c1cf`, un cambio): la cadena de formato «Except %1$s» se resuelve una vez en ámbito composable (`val exceptFormat = stringResource(MR.strings.auto_update_filter_except)`) y la lambda plana solo la formatea (`except = { exceptFormat.format(it) }`). Solo toca la pantalla de ajustes. Pendiente: CI verde sobre la nueva punta y merge.
