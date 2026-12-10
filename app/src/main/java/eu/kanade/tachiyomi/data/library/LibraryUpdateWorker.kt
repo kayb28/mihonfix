@@ -213,7 +213,10 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
     override suspend fun getForegroundInfo(): ForegroundInfo {
         return ForegroundInfo(
             Notifications.ID_LIBRARY_PROGRESS,
-            notifier.progressNotificationBuilder.build(),
+            // P4: built from the last shown progress — the bare builder is born without
+            // the counter, and reposting it as the service's notification wiped the
+            // «X de Y» the user was reading.
+            notifier.buildForegroundProgressNotification(),
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
             } else {
@@ -854,10 +857,14 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
             )
 
         updatingManga.add(manga)
+        // P4: ONE snapshot per call — each visiblePhase() call re-reads the pass counters,
+        // so reading .current and .total from two separate evaluations could mix numbers
+        // from different instants (e.g. the calm queue switching on between the two reads).
+        val startPhase = visiblePhase()
         notifier.showProgressNotification(
             updatingManga,
-            visiblePhase().current,
-            visiblePhase().total,
+            startPhase.current,
+            startPhase.total,
             scopeLabel = autoScopeLabel,
         )
 
@@ -867,10 +874,11 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
 
         updatingManga.remove(manga)
         completed.incrementAndFetch()
+        val endPhase = visiblePhase()
         notifier.showProgressNotification(
             updatingManga,
-            visiblePhase().current,
-            visiblePhase().total,
+            endPhase.current,
+            endPhase.total,
             scopeLabel = autoScopeLabel,
         )
     }

@@ -55,4 +55,23 @@ object LibraryUpdateProgressPolicy {
             total = mainTotal,
         )
     }
+
+    /**
+     * P4: whether a progress notification carrying [next] must actually be posted.
+     *
+     * The decision is keyed on the PAIR, not only on the clock:
+     * - [next] carries no count (total <= 0) — never posted; there is nothing to render and
+     *   re-posting a textless notification in a loop is what made the counter flaky.
+     * - [next] is the same pair already shown ([last]) — not re-posted.
+     * - [next] completes its phase (current >= total) — always posted, so the finished
+     *   state is never swallowed.
+     * - otherwise the usual time throttle applies: posting faster than [intervalMs]
+     *   since [lastPublishMs] would not render anyway.
+     */
+    fun shouldPublishCount(last: Count?, next: Count, nowMs: Long, lastPublishMs: Long, intervalMs: Long): Boolean {
+        if (!next.shown) return false
+        if (last != null && last.current == next.current && last.total == next.total) return false
+        if (next.current >= next.total) return true
+        return nowMs - lastPublishMs >= intervalMs
+    }
 }

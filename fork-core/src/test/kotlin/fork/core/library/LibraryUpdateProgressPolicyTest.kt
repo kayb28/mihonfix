@@ -35,4 +35,72 @@ class LibraryUpdateProgressPolicyTest {
     fun `td_4 no count when there is no work`() {
         LibraryUpdateProgressPolicy.countLabel(current = 0, total = 0).shown shouldBe false
     }
+
+    // P4: the publish gate — keyed on the count pair, not only on the clock.
+
+    @Test
+    fun `p4 a call without work is never published`() {
+        LibraryUpdateProgressPolicy.shouldPublishCount(
+            last = LibraryUpdateProgressPolicy.countLabel(5, 10),
+            next = LibraryUpdateProgressPolicy.countLabel(0, 0),
+            nowMs = 100_000,
+            lastPublishMs = 99_999,
+            intervalMs = 500,
+        ) shouldBe false
+    }
+
+    @Test
+    fun `p4 an unchanged pair is not re-published in a loop`() {
+        LibraryUpdateProgressPolicy.shouldPublishCount(
+            last = LibraryUpdateProgressPolicy.countLabel(5, 10),
+            next = LibraryUpdateProgressPolicy.countLabel(5, 10),
+            nowMs = 1_000_000,
+            lastPublishMs = 0,
+            intervalMs = 500,
+        ) shouldBe false
+    }
+
+    @Test
+    fun `p4 a completed pair is always published, even inside the throttle window`() {
+        LibraryUpdateProgressPolicy.shouldPublishCount(
+            last = LibraryUpdateProgressPolicy.countLabel(9, 10),
+            next = LibraryUpdateProgressPolicy.countLabel(10, 10),
+            nowMs = 100_100,
+            lastPublishMs = 100_000,
+            intervalMs = 500,
+        ) shouldBe true
+    }
+
+    @Test
+    fun `p4 a new pair inside the throttle window is skipped`() {
+        LibraryUpdateProgressPolicy.shouldPublishCount(
+            last = LibraryUpdateProgressPolicy.countLabel(5, 10),
+            next = LibraryUpdateProgressPolicy.countLabel(6, 10),
+            nowMs = 100_100,
+            lastPublishMs = 100_000,
+            intervalMs = 500,
+        ) shouldBe false
+    }
+
+    @Test
+    fun `p4 a new pair outside the throttle window is published`() {
+        LibraryUpdateProgressPolicy.shouldPublishCount(
+            last = LibraryUpdateProgressPolicy.countLabel(5, 10),
+            next = LibraryUpdateProgressPolicy.countLabel(6, 10),
+            nowMs = 100_600,
+            lastPublishMs = 100_000,
+            intervalMs = 500,
+        ) shouldBe true
+    }
+
+    @Test
+    fun `p4 the first pair is published`() {
+        LibraryUpdateProgressPolicy.shouldPublishCount(
+            last = null,
+            next = LibraryUpdateProgressPolicy.countLabel(0, 50),
+            nowMs = 100_000,
+            lastPublishMs = 0,
+            intervalMs = 500,
+        ) shouldBe true
+    }
 }
