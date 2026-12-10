@@ -585,3 +585,8 @@ Bug verificado en main: con filtro activo la automática se saltaba las
 categorías (excluidas se actualizaban, incluidas se ignoraban). Fix en
 rama fix/auto-update-category-intersection: regla pura compartida,
 scope = intersección. Tests 26/26 en harness, ktlint limpio. PR SIN MERGE.
+[Namu | 2026-12-10 09:25 UTC | Re-aplicación r4 nota A11]
+Nota A11 re-aplicada sobre main ea8edd0fa (post-merge PR #101, rama -r4,
+checker limpio): conflictaba en REGISTRO/CHAT con los tramos de la #101.
+La #102 se cierra como superseded; este reemplazo se mergea por orden
+del usuario (mismo contenido ya aprobado).
