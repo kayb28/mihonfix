@@ -526,3 +526,9 @@ GLES baja calidad cerrada por el veredicto fork.69 del usuario (misma
 evidencia que S1/D2). Nota nueva en P7: el retraso de la 1ª página también
 pasa a veces en el EXPERIMENTAL, sin condición conocida. PR abierta,
 SIN MERGE. Marcador 17 → 16.
+[Namu | 2026-12-10 01:05 UTC | cierre A4 + notas P4/P6/A1]
+A4 cerrada por validación del usuario (barra funciona, ya agregó botones).
+Notas nuevas: P4 contador de la notificación desaparece; P6 sigue pero
+menos, duda de falsos negativos; A1 «última fuente» casi nunca se publica
+(1 hueco dinámico) y se muestra con el nombre de la fuente. PR abierta,
+SIN MERGE. Marcador 16 → 15.

@@ -2778,3 +2778,22 @@ Revisión de la lista de 17 filas abiertas por el usuario: la fila «EXPERIMENTA
 
 ### Estado
 - PR abierta, SIN MERGE hasta orden explícita del usuario.
+
+---
+
+## 2026-12-10 — CIERRE A4 + NOTAS P4/P6/A1 (revisión de las 17 filas por el usuario, 2026-12-09 22:50 −03)
+
+### Motivo
+Segunda tanda de la revisión de las 17 filas abiertas por el usuario: A4 validada en dispositivo; P4, P6 y A1 aportan datos nuevos que se registran como notas en sus filas (ninguna se cierra).
+
+### Cambios en esta PR (rama `docs/cierre-a4-notas-p4-p6-a1`, base main `6d75e507f`)
+- `docs/PROBLEMAS.md`: A4 «Barra inferior del lector configurable» pasa de «Abierto» a «Cerrado — validación del usuario en dispositivo (2026-12-09)»: la barra está en la UI y funciona; el usuario ya agregó más botones con el selector de Ajustes del lector → General.
+- `docs/PROBLEMAS.md`: nota en P4 («Actualizar según filtros»): la actualización por filtros parece funcionar y el contador muestra el número correcto (coincide con la biblioteca), pero el indicador de la notificación solo aparece durante los primeros segundos y desaparece aunque la actualización sigue; no debería desaparecer. P4 sigue abierta.
+- `docs/PROBLEMAS.md`: nota en P6 («Resultados de búsqueda irrelevantes»): sigue ocurriendo pero menos. Duda abierta: si el filtro por relevancia puede causar que algunas fuentes no muestren nada aunque tengan el título buscado (falsos negativos por sobre-filtrado). P6 sigue abierta.
+- `docs/PROBLEMAS.md`: nota en A1 («Atajos de launcher»): el usuario no usa los atajos y no ve ningún botón llamado «última fuente». Verificado en código (`shortcuts.xml`, `MangaShortcutManager.kt`, `ShortcutDestinationsPolicy.kt`): los 4 atajos estáticos del manifest dejan 1 solo hueco dinámico (capacidad típica 5), «Seguir leyendo» tiene prioridad y «Última fuente» solo se publica sin historial de lectura; además su etiqueta visible es el nombre de la fuente, no «Última fuente». A1 sigue abierta.
+- `docs/ESTADO.md`: marcador open-issues 16 → 15 (recuento programático: Abierto 15, Cerrado 29, Corregido 1 — Fallo F —).
+- Checker local SIN ERRORES. Docs-only, sin bump/release/build.
+
+### Estado
+- PR abierta, SIN MERGE hasta orden explícita del usuario.
+- P7 (retraso de la primera página, también en EXPERIMENTAL a veces): en revisión de código por subagente (encargo del usuario 2026-12-09 22:50 −03); diagnóstico pendiente.
