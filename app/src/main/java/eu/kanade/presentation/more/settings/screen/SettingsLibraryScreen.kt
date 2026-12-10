@@ -18,10 +18,14 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.category.visualName
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.widget.TriStateListDialog
+import eu.kanade.tachiyomi.data.library.LibraryFilterLabels
+import eu.kanade.tachiyomi.data.library.LibraryUpdateFilters
+import eu.kanade.tachiyomi.data.library.LibraryUpdateScope
 import eu.kanade.tachiyomi.data.library.LibraryUpdateWorker
 import eu.kanade.tachiyomi.ui.category.CategoryScreen
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
+import tachiyomi.core.common.preference.TriState
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.DEVICE_CHARGING
@@ -120,6 +124,38 @@ object SettingsLibraryScreen : SearchableSettings {
 
         val autoUpdateInterval by autoUpdateIntervalPref.collectAsState()
 
+        // Camino 2: the automatic update respects the saved library view filters —
+        // this row names them, so a forgotten filter never leaves the library
+        // un-updated in silence. Same rule as the library screen: «solo
+        // descargados» forces the downloaded filter to «is».
+        val basePreferences = remember { context.appGraph.basePreferences }
+        val filterDownloaded by libraryPreferences.filterDownloaded.collectAsState()
+        val filterUnread by libraryPreferences.filterUnread.collectAsState()
+        val filterStarted by libraryPreferences.filterStarted.collectAsState()
+        val filterBookmarked by libraryPreferences.filterBookmarked.collectAsState()
+        val filterCompleted by libraryPreferences.filterCompleted.collectAsState()
+        val filterUpdateError by libraryPreferences.filterUpdateError.collectAsState()
+        val downloadedOnly by basePreferences.downloadedOnly.collectAsState()
+        val autoFilterLabels = LibraryUpdateScope.activeFilterLabels(
+            LibraryUpdateFilters(
+                downloaded = if (downloadedOnly) TriState.ENABLED_IS else filterDownloaded,
+                unread = filterUnread,
+                started = filterStarted,
+                bookmarked = filterBookmarked,
+                completed = filterCompleted,
+                updateError = filterUpdateError,
+            ),
+            LibraryFilterLabels(
+                downloaded = stringResource(MR.strings.label_downloaded),
+                unread = stringResource(MR.strings.action_filter_unread),
+                started = stringResource(MR.strings.label_started),
+                bookmarked = stringResource(MR.strings.action_filter_bookmarked),
+                completed = stringResource(MR.strings.completed),
+                updateError = stringResource(MR.strings.action_filter_update_error),
+            ),
+            except = { stringResource(MR.strings.auto_update_filter_except, it) },
+        )
+
         val included by autoUpdateCategoriesPref.collectAsState()
         val excluded by autoUpdateCategoriesExcludePref.collectAsState()
         var showCategoriesDialog by rememberSaveable { mutableStateOf(false) }
@@ -159,6 +195,18 @@ object SettingsLibraryScreen : SearchableSettings {
                         LibraryUpdateWorker.setupTask(context, it)
                         true
                     },
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(MR.strings.pref_library_update_auto_filters_title),
+                    subtitle = if (autoFilterLabels.isEmpty()) {
+                        stringResource(MR.strings.pref_library_update_auto_filters_none)
+                    } else {
+                        stringResource(
+                            MR.strings.pref_library_update_auto_filters_active,
+                            autoFilterLabels.joinToString(", "),
+                        )
+                    },
+                    visible = autoUpdateInterval > 0,
                 ),
                 Preference.PreferenceItem.MultiSelectListPreference(
                     preference = libraryPreferences.autoUpdateDeviceRestrictions,
