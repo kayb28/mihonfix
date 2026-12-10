@@ -515,3 +515,9 @@ Empiezo: veredicto del usuario — G no existe (long-press), I y D1 corregidos e
 Hecho: 4 filas cerradas en PROBLEMAS (Fallo G · I · D1 · D3) + marcador 23 → 19; checker SIN ERRORES.
 Falta: orden de merge de esta PR; validación de Portadas (D2 ya validado, PR #86).
 Necesito: nada — docs-only, sin bump, sin build nueva.
+
+[Namu | 2026-12-10 00:19 UTC | cierre D2 y S1]
+D2 y S1 cerrados por validación del usuario en fork.69: la gigante
+800x50000 dibuja (piso + tesela nítida live) en continuo, l2r, r2l y
+vertical — volcado S1DIAG 21:15–21:16. La decisión A/B de D2 queda sin
+objeto. PR abierta, SIN MERGE. Marcador 19 → 17.

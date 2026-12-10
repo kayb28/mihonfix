@@ -2734,3 +2734,31 @@ Nota de operación: la lista REST `/actions/runs` tardó ~40 min en indexar las 
 **Queda abierto de ese grupo:** Portadas (fix MERGEADO, PR #46 → fork.43, pendiente validación en dispositivo). D2 ya no está pendiente de decisión: el usuario validó su resolución en fork.69 (PR #86, abierta).
 
 **Nota de orden:** esta re-aplicación se corta de `main` (`8e4b74c1e`, tras los merges #82, #87 y #88), donde el marcador es 23; al mergear esta queda en 19 (23 − 4). Re-aplica la PR #85 (rama `docs/cierre-fallos-g-i-d1-d3`, cerrada sin merge por el mismo conflicto de rebase que las #83 y #84).
+---
+
+## 2026-12-10 — CIERRE D2 Y S1 POR VALIDACIÓN DEL USUARIO EN DISPOSITIVO (fork.69)
+
+### Motivo
+Veredicto del usuario (2026-12-09 21:17 −03, con capturas y volcado S1DIAG compartidos): en fork.69 el visor GLES dibuja y escala correctamente las páginas altas en todos los modos de lectura. D2 quedaba pendiente de esa prueba en L2R y S1 de su cierre por uso; ambas se cierran con la misma evidencia.
+
+### Historia del problema, según el testimonio del usuario (2026-12-09 21:17 −03)
+1. Problema original: el visor experimental antiguo (WebGPU) no dibujaba las páginas demasiado altas (p. ej. cap. 373 p2, 800x49740, 20.9 MB). El primer fix dejó páginas NEGRAS: dibujaba pero no eran visibles, solo en las páginas grandes y solo en tira vertical continua/discontinua. En los modos por página (derecha/izquierda, izquierda/derecha, arriba/abajo) NO existía ese problema: el visor dibujaba las páginas con toda su calidad y escalado correcto.
+2. El segundo fix (y probablemente el tercero) rompió la situación previa: se solucionó la carga degradando la calidad de imagen, pero eso afectó también a los modos donde el visor sí funcionaba — ahí nació el salto en paginado que recogió la fila D2 (fork.61).
+3. El cuarto fix añadió el ajuste «Páginas altas nítidas (lector experimental)» para solucionar ese problema, y no funcionaba (la capa live estaba muerta para las gigantes; causa raíz documentada en la PR #79, ciclo 2).
+4. El usuario pidió a GLM crear otro visor de igual o mayor calidad que WebGPU (GLES), que heredó el mismo problema de páginas altas.
+5. En fork.69 (PR #79, merge `5df3d32b3`) quedó arreglado: el visor nuevo dibuja y escala las páginas altas en todos los modos.
+
+### Evidencia (fork.69, volcado S1DIAG compartido por el usuario, sesión 21:15–21:16 −03, 1516 líneas)
+- p2 800x50000 → sample=4 → 200x12500 (RUTA B single-tile); p3 800x44615 → sample=4 → 200x11154.
+- `hi-res live marco=800x50000 (piso 200x12500) región 800x3556@0,0 -> textura ok (visible 800x1778 nítida)` en continuo, l2r, r2l y vertical (en continuo la región sigue el scroll: @0,0 → @0,205 → @0,1991 → @0,1272 → @0,3060).
+- En l2r la gigante tiene marco paginado colocado: `paginado frame=200x12500 ... fit=(1.0,28.115782)` — no se salta.
+- Ajuste «Páginas altas nítidas (lector experimental)» en ON (captura del usuario); archivo de prueba: «Subiendo de Nivel 10.000 años en el futuro - Capitulo 373 - 2.jpg», 800x49740 (39.8MP), 20.9 MB.
+
+### Cambios en esta PR (rama `docs/cierre-d2-s1-r2`, base main `6d6e17334`, tras los merges #82, #87, #88 y #89)
+- `docs/PROBLEMAS.md`: D2 y S1 pasan de «Abierto» a «Cerrado — validación del usuario en dispositivo (2026-12-09, fork.69)». La decisión A/B de D2 queda sin objeto: la página dibuja (piso blando + tesela nítida live), no hace falta ni marco reservado ni fallo visible. Corrección de registro: el salto en paginado fue una regresión de los fixes de degradación de calidad, no el síntoma original (que era solo tira vertical, páginas negras).
+- `docs/ESTADO.md`: marcador open-issues 19 → 17 (recuento programático: Abierto 17, Cerrado 27, Corregido 1 — Fallo F —).
+- Reconciliación: tras los merges #82 (28), #88 (23) y #89 (19), esta PR cierra los 2 últimos (D2, S1) y el marcador final queda en 17 (19 − 2). Re-aplica la PR #86 (rama `docs/cierre-d2-s1`, cerrada sin merge por el mismo conflicto de rebase que las #83–#85).
+- Checker local SIN ERRORES. Docs-only, sin bump/release/build.
+
+### Estado
+- PR abierta, SIN MERGE hasta orden explícita del usuario.
