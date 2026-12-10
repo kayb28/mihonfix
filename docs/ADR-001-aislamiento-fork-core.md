@@ -152,3 +152,18 @@ policy + tests con ese seam y dejar el adapter de UNA línea en el módulo que y
 tipos — tres PRs pequeñas, una por policy, cada una con su verificación de cero cambio de
 comportamiento. Las zonas `app/` del reparador/visor NO van a fork-core en esta fase (punto 3
 del plan de arriba, sin cambios).
+
+## Nota de ejecución (2026-12-10, T-15.5 escaladas — MigrationGuardPolicy)
+
+Ejecutada la segunda de las tres escaladas, con el seam previsto aquí:
+MigrationGuardPolicy → `fork/core/migration/`. El puerto son DOS piezas: las
+funciones de tracks pasan a ser genéricas en `<T>` (la policy solo mueve
+tracks entre outcomes, nunca los lee — el use case sigue llamando con Track)
+y `ChapterReadFacts` lleva los tres hechos que P0-5 lee de un Chapter
+(read / isRecognizedNumber / chapterNumber); el use case aplana su lista con
+UN map. Tests: aserciones verbatim en fork-core; los fixtures Track/Chapter
+pasan a ser `FakeTrack` y el ChapterReadFacts con la regla `>= 0` de
+upstream. `MigrateMangaUseCase` cambia un map y dos imports; la policy y su
+test salen de app. Quedan: DomainOverrideStore (y, ya en órbita del ADR
+pero fuera de sus escaladas, la fila del reparador sigue la misma regla de
+policy pura — ver `fork/core/repair/` en su propia PR).

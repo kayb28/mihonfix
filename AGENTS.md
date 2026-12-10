@@ -92,9 +92,10 @@ _La fuente de la verdad para estado y CI es GitHub (convenciones en `docs/REGIST
   fork es una policy pura en `fork-core/` (Kotlin JVM, sin Android), testeable en JVM;
   los ficheros de upstream solo llevan la línea de cableado. Migradas: LongStripFitPolicy
   (`fork/core/reader/`), LibraryUpdateProgressPolicy (`fork/core/library/`), RetryErrorsPolicy
-  (`fork/core/library/errors/`) + el piloto DomainOverride (helper+rule,
-  `fork/core/network/`). Escaladas por su puerto (types del domain / PreferenceStore de
-  upstream): LibraryUpdateScope, MigrationGuardPolicy, DomainOverrideStore — alcance
+  (`fork/core/library/errors/`), MigrationGuardPolicy (seam genérico de tracks +
+  `ChapterReadFacts`, `fork/core/migration/` — 2026-12-10) + el piloto DomainOverride
+  (helper+rule, `fork/core/network/`). Escaladas por su puerto (types del domain /
+  PreferenceStore de upstream): LibraryUpdateScope, DomainOverrideStore — alcance
   propuesto en `docs/ADR-001-aislamiento-fork-core.md`.
 
 ## 3. Ramas

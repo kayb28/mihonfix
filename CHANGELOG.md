@@ -1,5 +1,12 @@
 # Changelog
 
+## [Mihon Fix — T-15.5: MigrationGuardPolicy a fork-core (escalada 2 de 3)] - 2026-12-10
+
+> Infraestructura (ADR-001), cero cambio de conducta: los guards puros de la migración (P0-2 target sin capítulos, P0-3 favoriteAt del target, P0-4/T-X2 plan de tracks, R6 replace efectivo, P0-5 maxChapterRead) viven en `fork-core` con el seam genérico en los tracks (`TrackOutcome<T>` — la policy solo los mueve) y `ChapterReadFacts` (los tres hechos que P0-5 lee de un Chapter); `MigrateMangaUseCase` solo cambia un map y dos imports. Tests: aserciones verbatim en fork-core (fixtures por el seam); policy y test salen de app. PR SIN MERGE hasta orden del usuario. Detalle por commit: tramo de `docs/REGISTRO.md`.
+
+### Changed
+- **`fork.core.migration.MigrationGuardPolicy`:** las decisiones mudadas verbatim a `fork-core` (Kotlin JVM puro); el use case aplatona su lista de Chapter con UN map al seam y cierra `KeptUnmigrated<Track>` — ningún modelo de upstream entra al módulo.
+
 ## [Mihon Fix — Actualización automática filtrada: el scope respeta las categorías] - 2026-12-10
 
 > Con filtro de biblioteca activo, la automática (camino 2, PR #95) tomaba la rama de mangaIdSet y se saltaba las reglas de categorías incluidas/excluidas. Fix: la regla es una función pura (`LibraryUpdateScope.passesCategoryRule`) que usan el else del pase global y el scope automático — el scope es la intersección (categorías ∩ ids del filtro). La manual explícita y las pasadas por categoría/fuente no cambian; sin filtro activo, pase completo como hoy. Fila nueva en `docs/PROBLEMAS.md`, ABIERTA hasta la validación en dispositivo. Detalle por commit: tramo de `docs/REGISTRO.md`.
