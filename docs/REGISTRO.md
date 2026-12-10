@@ -2871,3 +2871,19 @@ Encargo del usuario (2026-12-09 23:44 −03): extender la doble página del stoc
 ### Bump 69 → 70
 - Un bump por tren (§6.5a): `versionCode` 69 → 70 en `app/build.gradle.kts:40` (commit `6fe0607fe`, un cambio) + marcadores `build-state` en los 4 documentos vivos (AGENTS ×2, HISTORIA, ESTADO, README) + claims de versionCode sincronizados al 70, en el MISMO commit (patrón `beafcf272`). Checker local SIN ERRORES.
 - Al mergear, el push a main con el nuevo versionCode publica la release `v0.21.3-fork.70` (job «Publish GitHub Release»). Pendiente: verificar la release (APK arm64 firmado, sha256, certificado ESTABLE) y actualizar la fila «Build instalable vigente» de `docs/ESTADO.md`.
+
+## 2026-12-10 — AVISO DE PASE VACÍO POR RESTRICCIONES SOBRE EL FILTRO (APARTE PR #98)
+
+### Motivo
+APARTE de la PR #98, aprobado por el usuario (2026-12-10 03:08 −03) en la forma 1 (texto de aviso en el indicador, nombrando la restricción si se puede): las restricciones de «Actualizaciones inteligentes» aplican ENCIMA del filtro de biblioteca, y un par filtro/restricción puede dejar el pase automático en cero títulos sin avisar (Completados + omitir completados; Con capítulos sin leer + omitir con capítulos sin leer). Medida preventiva; no cambia el pase ni el worker.
+
+### Cambios en esta rama (`feature/auto-update-empty-pass-warning`, base main `6cfee2657`)
+- `fda42fe1c`: serie roja — 10 tests `empty_1` para `LibraryUpdateScope.emptyPassRestrictions` (aún sin implementar; no compilaban).
+- `c44e58c50`: `emptyPassRestrictions` pura — detecta los dos pares que vacían el pase por construcción (mismos predicados que el worker aplica por título: MANGA_NON_COMPLETED salta todo completado, MANGA_HAS_UNREAD todo con capítulos sin leer). MANGA_NON_READ no puede vaciar por construcción (el worker solo salta un no-empezado cuando YA tiene capítulos) y MANGA_OUTSIDE_RELEASE_PERIOD depende del nextUpdate de cada título; las categorías dependen del contenido de la biblioteca — ninguno se detecta aquí. El indicador de Ajustes → Biblioteca añade una segunda línea con el aviso nombrando la restricción que lo vacía (la pantalla ya resolvía los filtros y las etiquetas; el worker, el visor y el HQ no se tocan). Cadena nueva `auto_update_empty_pass_warning` en base + es.
+- `c30ae65c6`: entrada breve en CHANGELOG (inicio de la zona del fork).
+- Sin fila nueva en PROBLEMAS: es un aviso preventivo sobre un comportamiento ya cubierto por la fila abierta de la automática filtrada (PR #95), no un problema nuevo; sin cambio de marcador.
+- Verificación local: harness JVM fuera del repo (`/tmp/harness-aviso`, kotlinc 2.4.21 + kotest 6.2.6, stubs incl. `LibraryPreferences` solo con las 4 claves) — 28/28 verde (18 previos + 10 `empty_1` nuevos). El build Gradle NO corre en el sandbox (daemon no responde); CI decide. Checker local SIN ERRORES (4 documentos vivos, 0 errores, 0 avisos).
+
+### Estado
+- Rama `feature/auto-update-empty-pass-warning` con 4 commits, SIN PUSH todavía; PR SIN MERGE hasta orden explícita del usuario. Sin bump de versionCode.
+- CI de la PR SIN VERIFICAR (pendiente del push + lectura de checks): Build & Test App y Build APK en verde sobre la punta final. Validación en dispositivo pendiente (el usuario es el tester): con filtro Completados + omitir completados, el indicador muestra el aviso; sin el par, el indicador no cambia.

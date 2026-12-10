@@ -574,3 +574,9 @@ verde sobre la punta + merge.
 PR #96 mergeada (a768ba16b, CI doble verde). Bump a 70 en rama
 chore/bump-versioncode-70 (6fe0607fe, checker limpio). Al mergear
 se publica la release fork.70. La PR #94 queda para re-aplicar.
+
+[Namu | 2026-12-10 06:17 UTC | aviso pase vacío (APARTE #98)]
+Forma 1 aprobada: el indicador de Ajustes → Biblioteca avisa cuando
+filtro + restricción vacían el pase (Completados/Unread) y nombra la
+restricción. Función pura + 10 tests, harness 28/28 verde, checker
+SIN ERRORES. Rama lista; falta push + PR SIN MERGE + CI.
