@@ -182,3 +182,19 @@ upstream. `MigrateMangaUseCase` cambia un map y dos imports; la policy y su
 test salen de app. Quedan: DomainOverrideStore (y, ya en órbita del ADR
 pero fuera de sus escaladas, la fila del reparador sigue la misma regla de
 policy pura — ver `fork/core/repair/` en su propia PR).
+
+## Nota de ejecución (2026-12-10, T-15.5 escaladas — DomainOverrideStore)
+
+Ejecutada la tercera y última de las escaladas: el rule-set del
+DomainOverrideStore → `fork/core/network/DomainOverrideRuleStore.kt`. El
+puerto son dos funciones (`loadRules`/`saveRules`) — el mismo patrón de
+función del piloto (`(String) -> String?`): fork-core decide QUÉ es una
+regla y qué hace upsert/delete/lookup (P8-fix2 verbatim), core/common
+sigue siendo DÓNDE se guarda (preferencia JSON vía PreferenceStore). El
+`DomainOverrideStore` de core/common queda como adaptador de una lectura +
+una escritura; su API pública no cambia y su test end-to-end con
+InMemoryPreferenceStore queda como está (certifica el adaptador
+completo). Los contratos D1/P8-fix2 viven además en fork-core, manejados
+por un puerto en memoria. Con esta, las TRES escaladas del plan quedan
+ejecutadas en PRs propias (LibraryUpdateScope, MigrationGuardPolicy,
+DomainOverrideStore).
