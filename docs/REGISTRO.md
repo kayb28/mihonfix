@@ -2906,3 +2906,18 @@ La PR #102 (nota A11 r3, rama `docs/nota-a11-ronda-doble-pagina-r3`, base `bebee
 
 ### Estado
 - Rama `docs/nota-a11-ronda-doble-pagina-r4`, PR solo-docs, sin CI por diseño. La PR #102 se cierra como superseded con comentario; este reemplazo se mergea con merge-commit por orden explícita del usuario (mismo contenido ya aprobado). Sin bump de versionCode, sin release.
+
+## 2026-12-10 — BÚSQUEDA POR DESCRIPCIÓN (rama feature/description-search, PR SIN MERGE)
+
+### Motivo
+El usuario pidió buscar por descripción en vez de por título en búsquedas manuales (y una acción por fila en migración): las descripciones se mantienen entre fuentes mucho más que los títulos, que a veces cambian de idioma. Diseño cerrado con Claude (chat f266dc25…); implementación en 3 commits + docs, PR SIN MERGE, sin bump.
+
+### Cambios en esta rama
+- Commit 1 (`427afeca5`): policy pura DescriptionSearchPolicy en fork-core (3 modos; umbrales 0,6 / 4 anclas; normalización compartida con P6) + tests DescriptionSearchPolicyTest + stringSimilarity en fork-core.
+- Commit 2 (`cc815bcbc`): búsqueda manual — SourceDescriptionFetcher (data, getMangaUpdate details-only, 3 concurrentes, 6 s, caché 300), paging source con modos, pref enum + ajuste en Explorar (base + es).
+- Commit 3 (`144afd5ca`): migración por fila — SmartSourceSearchEngine.descriptionSearch + matchedByDescription, menú «Buscar por descripción» + insignia, compuerta de metadatos informativa, REGLA ESTRICTA anti-bulk (isBulkEligible) + tests.
+- Docs: fila nueva en PROBLEMAS.md (Abierto, marcador 17→18), entrada CHANGELOG, tramos REGISTRO/CHAT.
+- Verificación: harness JVM local NO disponible en el sandbox (sin kotlinc/java); CI decide. Puntos abiertos de Claude verificados en código: getMangaUpdate (fetchDetails, sin Rx en data), Metro @SingleIn(AppScope) para el fetcher, compareBy explícito no necesario (el comparador de runSearch no se tocó); el parámetro minDistance de rankedCandidates resultó redundante (la distancia combinada + eligibleThreshold ya lo cubren) y no se añadió.
+
+### Estado
+- Rama `feature/description-search`, 3 commits + docs, PR SIN MERGE hasta orden explícita del usuario. Sin bump de versionCode, sin tocar visores/firma/applicationId/CI. CI pendiente de verificación (Build & Test App + Build APK). Validación en dispositivo pendiente (el usuario es el tester).

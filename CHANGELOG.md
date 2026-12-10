@@ -1,5 +1,13 @@
 # Changelog
 
+## [Mihon Fix — Búsqueda por descripción: manual en Explorar y por fila en migración] - 2026-12-10
+
+> Las descripciones se mantienen entre fuentes mucho más que los títulos (que a veces cambian de idioma). Nueva policy pura `DescriptionSearchPolicy` (fork-core) con 3 modos — TITLE (P6 intacto, default), TITLE_OR_DESCRIPTION (solo rescata) y DESCRIPTION (sustituye el título) — umbral similitud ≥ 0,6 o ≥ 4 anclas. Explorar: ajuste en Ajustes → Explorar junto a «Filtrar resultados irrelevantes» (detalle solo para indecisos, máx. 6 por página). Migración: acción POR FILA «Buscar por descripción» en el menú de la fila, con insignia «Coincide por descripción» (la pasada automática no cambia). REGLA ESTRICTA: un acierto por descripción nunca entra en bulk por el tick «Include non-exact matches», solo por selección explícita de fila. Rama `feature/description-search`, PR SIN MERGE. Fila nueva en `docs/PROBLEMAS.md`, ABIERTA hasta la validación en dispositivo. Detalle por commit: tramo de `docs/REGISTRO.md`.
+
+### Added
+- **Búsqueda por descripción en Explorar:** modo TITLE / TITLE_OR_DESCRIPTION / DESCRIPTION en Ajustes → Explorar; el fetcher trae la descripción solo para indecisos (máx. 6 por página, 3 concurrentes, 6 s, caché 300).
+- **Búsqueda por descripción por fila en migración:** «Buscar por descripción» en el menú de la fila (solo sin coincidencia preseleccionada) + insignia «Coincide por descripción»; compuerta de metadatos informativa, capítulos se mantiene; nunca entra en bulk por el tick.
+
 ## [Mihon Fix — Actualización automática filtrada: el scope respeta las categorías] - 2026-12-10
 
 > Con filtro de biblioteca activo, la automática (camino 2, PR #95) tomaba la rama de mangaIdSet y se saltaba las reglas de categorías incluidas/excluidas. Fix: la regla es una función pura (`LibraryUpdateScope.passesCategoryRule`) que usan el else del pase global y el scope automático — el scope es la intersección (categorías ∩ ids del filtro). La manual explícita y las pasadas por categoría/fuente no cambian; sin filtro activo, pase completo como hoy. Fila nueva en `docs/PROBLEMAS.md`, ABIERTA hasta la validación en dispositivo. Detalle por commit: tramo de `docs/REGISTRO.md`.

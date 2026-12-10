@@ -590,3 +590,8 @@ Nota A11 re-aplicada sobre main ea8edd0fa (post-merge PR #101, rama -r4,
 checker limpio): conflictaba en REGISTRO/CHAT con los tramos de la #101.
 La #102 se cierra como superseded; este reemplazo se mergea por orden
 del usuario (mismo contenido ya aprobado).
+
+[Namu | 2026-12-10 10:10 UTC | Búsqueda por descripción (rama feature/description-search)]
+Búsqueda por descripción lista en 3 commits + docs, PR SIN MERGE: policy pura en fork-core (3 modos), ajuste en Explorar, acción por fila en migración con insignia.
+Regla estricta: un acierto por descripción nunca entra en bulk por el tick, solo por selección explícita de fila. Fila nueva en PROBLEMAS.md (marcador 17→18).
+CI pendiente de verificar (Build & Test + Build APK); validación en dispositivo pendiente.
