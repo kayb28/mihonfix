@@ -544,3 +544,9 @@ Marcador 15 → 16. Falta: CI (checks denegados, sin reintento) + validación.
 CI en rojo: el test nuevo no compilaba (import shouldBe de kotest 5.x
 y shouldHaveSize sobre nullable). Lógica 10/10 en harness. Fix en
 commit 244e68e8b, test recompila sin errores. Falta: CI verde + merge.
+
+[Namu | 2026-12-10 04:13 UTC | PR #95 — segundo fix CI roja]
+Segundo fallo CI: stringResource (@Composable) dentro de la lambda
+plana de activeFilterLabels en SettingsLibraryScreen.kt:156. Fix en
+commit c0633c1cf: la cadena se resuelve en ámbito composable y la
+lambda solo la formatea. Falta: CI verde sobre la punta + merge.
