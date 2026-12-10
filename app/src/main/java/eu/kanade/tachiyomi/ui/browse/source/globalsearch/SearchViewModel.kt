@@ -10,6 +10,7 @@ import eu.kanade.tachiyomi.data.source.SourceHealthStore
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.applyEnabledContentFilters
+import fork.core.search.SearchRelevancePolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -23,6 +24,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import logcat.LogPriority
+import logcat.logcat
 import mihon.domain.manga.model.toDomainManga
 import tachiyomi.core.common.preference.toggle
 import tachiyomi.domain.manga.interactor.GetManga
@@ -175,7 +178,35 @@ abstract class SearchViewModel(
                             preferences.enabledContentFilterIds(source.id),
                         )
 
-                        val titles = searchResults
+                        // P6: the global and migration searches call source.getSearchManga
+                        // DIRECTLY (the line above) and never ride SourceSearchPagingSource's
+                        // postFilter, so the «Filtrar resultados irrelevantes» switch changed
+                        // nothing on them — a source answering a query with its WHOLE catalogue
+                        // got through untouched (same results with the switch on and off). Same
+                        // wire as postFilter: title-only criterion (no description fetches — one
+                        // search already fans out over every enabled source), the same policy
+                        // tolerance (AT LEAST ONE significant token; a query with no significant
+                        // tokens never filters) and the same INFO «SearchFilter:» audit log per
+                        // discard. One wire covers both screens — GlobalSearchViewModel and
+                        // MigrateSearchViewModel inherit this search(). The link repair and
+                        // migration engines keep their DIRECT getSearchManga with their own
+                        // candidate scoring (SmartSourceSearchEngine, RepairLinksViewModel —
+                        // INTOCABLE, R10).
+                        val relevantResults = if (preferences.filterIrrelevantSearchResults.get()) {
+                            val (kept, dropped) = searchResults.partition {
+                                SearchRelevancePolicy.isRelevant(query, it.title)
+                            }
+                            dropped.forEach {
+                                logcat(LogPriority.INFO) {
+                                    "SearchFilter: ${source.name} descartó «${it.title}» (sin tokens de «$query»)"
+                                }
+                            }
+                            kept
+                        } else {
+                            searchResults
+                        }
+
+                        val titles = relevantResults
                             .map { it.toDomainManga(source.id) }
                             .distinctBy { it.url }
                             .let { networkToLocalManga(it) }
