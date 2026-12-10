@@ -213,7 +213,10 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
     override suspend fun getForegroundInfo(): ForegroundInfo {
         return ForegroundInfo(
             Notifications.ID_LIBRARY_PROGRESS,
-            notifier.progressNotificationBuilder.build(),
+            // P4: built from the last shown progress — the bare builder is born without
+            // the counter, and reposting it as the service's notification wiped the
+            // «X de Y» the user was reading.
+            notifier.buildForegroundProgressNotification(),
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
             } else {

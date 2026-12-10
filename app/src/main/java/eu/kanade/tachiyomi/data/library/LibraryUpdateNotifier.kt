@@ -73,7 +73,7 @@ class LibraryUpdateNotifier(
     /**
      * Cached progress notification to avoid creating a lot.
      */
-    val progressNotificationBuilder by lazy {
+    private val progressNotificationBuilder by lazy {
         context.notificationBuilder(Notifications.CHANNEL_LIBRARY_PROGRESS) {
             setContentTitle(context.stringResource(MR.strings.app_name))
             setSmallIcon(MaterialSymbolsR.drawable.rounded_refresh)
@@ -180,6 +180,20 @@ class LibraryUpdateNotifier(
                     )
                 },
             )
+    }
+
+    /**
+     * P4: the notification WorkManager must use for the foreground SERVICE. It is built
+     * from the LAST shown state instead of the bare shared builder, which is born with no
+     * count text and no progress: reposting that one (LibraryUpdateWorker and
+     * MetadataUpdateWorker share the notification id) wiped the counter a few seconds
+     * into the update. Before any progress exists it is the same plain title-only
+     * notification as before.
+     */
+    @Synchronized
+    fun buildForegroundProgressNotification(): Notification {
+        applyShownCount()
+        return progressNotificationBuilder.build()
     }
 
     /**
