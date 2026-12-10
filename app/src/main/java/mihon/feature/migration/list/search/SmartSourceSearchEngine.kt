@@ -239,11 +239,9 @@ class SmartSourceSearchEngine(
         // title comparison happened at all, so it cannot claim to be a title pick. An
         // exact-title win above is still a title pick.
         val descScore = descriptionScores?.get(best.entry.url)
-        val byDescription = fromDescriptionSearch &&
-            (
-                best.autoAccepted ||
-                    (descScore != null && descScore >= DescriptionSearchPolicy.DESCRIPTION_SIMILARITY_THRESHOLD)
-            )
+        val descStrong = descScore != null &&
+            descScore >= DescriptionSearchPolicy.DESCRIPTION_SIMILARITY_THRESHOLD
+        val byDescription = fromDescriptionSearch && (best.autoAccepted || descStrong)
         return ScoredManga(
             best.entry.toDomainManga(sourceId),
             best.distance,
