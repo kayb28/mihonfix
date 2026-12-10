@@ -2906,3 +2906,16 @@ La PR #102 (nota A11 r3, rama `docs/nota-a11-ronda-doble-pagina-r3`, base `bebee
 
 ### Estado
 - Rama `docs/nota-a11-ronda-doble-pagina-r4`, PR solo-docs, sin CI por diseño. La PR #102 se cierra como superseded con comentario; este reemplazo se mergea con merge-commit por orden explícita del usuario (mismo contenido ya aprobado). Sin bump de versionCode, sin release.
+
+## 2026-12-10 — T-15.5 escalada 2/3: MigrationGuardPolicy a fork-core (PR de infraestructura, SIN MERGE)
+
+### Motivo
+Ejecución de la orden del usuario (T-15.5): migrar a fork-core las 3 policies escaladas restantes — una PR por policy, con sus tests. Segunda: MigrationGuardPolicy, escalada porque importa `Chapter`/`Track` (`tachiyomi.domain.*`, módulos no puros); el alcance es el propuesto por el ADR-001 (seam mínimo, adapter en el módulo que tiene los tipos).
+
+### Cambios en esta rama (`infra/t15-5-migration-guard`, base main `0f5f9edef`)
+- `682429445`: `fork/core/migration/MigrationGuardPolicy.kt` — las decisiones puras verbatim (requireTargetChapters, resolveFavoriteAt, trackMigrationPlan ×2, effectiveReplace, maxChapterRead) con el seam: las funciones de tracks pasan a ser genéricas en `<T>` (la policy solo mueve tracks, nunca los lee) y `ChapterReadFacts` lleva los tres hechos que maxChapterRead lee de un Chapter (read / isRecognizedNumber / chapterNumber). Tests en fork-core: aserciones verbatim; los fixtures Track/Chapter pasan a ser el falso `FakeTrack` y el ChapterReadFacts con la regla `>= 0` de upstream.
+- `1925fb3ff`: cableado — `MigrateMangaUseCase` importa la policy de fork-core: el `maxChapterRead` aplana su lista de Chapter con UN map, y `KeptUnmigrated<Track>` cierra el filterIsInstance.
+- `443b82116` + `679ac8912`: la policy y su test salen de app.
+
+### Estado
+- Cero cambio de conducta (aserciones idénticas; única firma pública nueva: los generics del seam). ktlint 1.8.0 limpio en los .kt tocados. Sin bump de versionCode, sin release. PR abierta SIN MERGE hasta orden explícita del usuario; CI pendiente sobre la punta. Tramos de REGISTRO/CHAT/CHANGELOG/AGENTS a reconciliar con la PR #105 al mergear (misma zona de docs).

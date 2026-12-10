@@ -590,3 +590,9 @@ Nota A11 re-aplicada sobre main ea8edd0fa (post-merge PR #101, rama -r4,
 checker limpio): conflictaba en REGISTRO/CHAT con los tramos de la #101.
 La #102 se cierra como superseded; este reemplazo se mergea por orden
 del usuario (mismo contenido ya aprobado).
+
+[GLM | 2026-12-10 12:47 UTC | T-15.5 escalada 2/3 — MigrationGuardPolicy]
+Migrada a fork-core con seam genérico en los tracks (TrackOutcome<T>) +
+ChapterReadFacts para P0-5; aserciones verbatim (fixtures por el seam).
+MigrateMangaUseCase: un map + dos imports. PR SIN MERGE, cero cambio de
+conducta; docs a reconciliar con la #105 al mergear.
