@@ -2871,3 +2871,11 @@ Encargo del usuario (2026-12-09 23:44 −03): extender la doble página del stoc
 ### Bump 69 → 70
 - Un bump por tren (§6.5a): `versionCode` 69 → 70 en `app/build.gradle.kts:40` (commit `6fe0607fe`, un cambio) + marcadores `build-state` en los 4 documentos vivos (AGENTS ×2, HISTORIA, ESTADO, README) + claims de versionCode sincronizados al 70, en el MISMO commit (patrón `beafcf272`). Checker local SIN ERRORES.
 - Al mergear, el push a main con el nuevo versionCode publica la release `v0.21.3-fork.70` (job «Publish GitHub Release»). Pendiente: verificar la release (APK arm64 firmado, sha256, certificado ESTABLE) y actualizar la fila «Build instalable vigente» de `docs/ESTADO.md`.
+
+## 2026-12-10 — RELEASE fork.70 VERIFICADA + ESTADO VIGENTE AL DÍA
+
+### Release v0.21.3-fork.70 (merge PR #97, `6cfee2657`)
+- PR #97 («chore(release): bump versionCode 69 → 70», rama `chore/bump-versioncode-70`) mergeada con merge-commit `6cfee2657` (2026-12-10 05:55 UTC). CI en main: «Build & Test» run 48483227639 success + «Build APK» run 48483227635 success.
+- Release **`v0.21.3-fork.70`** publicada (job «Publish GitHub Release»): APK `MihonFix-0.21.3-build-6cfee26-20261210-0555-arm64.apk`, 35.331.482 bytes, sha256 `9d42039e24694ca19a5568889b2ca27b3227cd92687c733a6dfcb928cf7acbf6` (triple verificado 3/3: BUILD-INFO == digest del asset == descarga), cert `DE7889F34D731EF961794F0837B78B86D025387F20E036F357C94742D1296AD0` **ESTABLE** (instala ENCIMA de fork.69 sin desinstalar), `package=app.mihonfix`, `versionCode=70`. Es la build para instalar y probar (auto-update PR #95 + dual unificado PR #96).
+- Estado vigente al día en esta rama (`docs/cierre-fork70-estado-vigente`): punta de `main`, versionCode, PRs mergeados 10/12, CI, build instalable y PRs abiertos (3: #44, #94, #98) en `docs/ESTADO.md`; claims en `AGENTS.md` §§3–4 y `docs/HISTORIA.md`. Checker SIN ERRORES.
+- Aviso: PR #98 («fix(library): auto-update filter scope intersects the category rules», rama `fix/auto-update-category-intersection`) apareció abierta durante este cierre — no es de este encargo y no se toca. Issues abiertos: 0 (verificado por API 2026-12-10).
