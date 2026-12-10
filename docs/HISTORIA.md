@@ -1,8 +1,8 @@
 # Historia consolidada — MihonFix (fork kayb28/mihonfix)
 
-<!-- build-state: versionCode=71 versionName=0.21.3 applicationId=app.mihonfix -->
+<!-- build-state: versionCode=72 versionName=0.21.3 applicationId=app.mihonfix -->
 
-> Última actualización: **2026-12-10** (punta `0451824a7` — merge PR #113, reparador motivo del fallo + «Reportar error» [r2], 2026-12-10; build vigente `v0.21.3-fork.71`, versionCode 71 tras el bump del 2026-12-10; revisión de coherencia 2026-12-10) · Compilada a partir del histórico de git (151 commits propios + consolidación v4), `docs/REGISTRO.md`, `docs/TRASPASO.md`, `CHANGELOG.md` y los manifiestos de trabajo.
+> Última actualización: **2026-12-10** (punta `809104674` — merge PR #116, sync de versiones con upstream: Kotlin 2.5.0 + catálogo, 2026-12-10; build vigente `v0.21.3-fork.72`, versionCode 72 tras el bump del 2026-12-10; revisión de coherencia 2026-12-10) · Compilada a partir del histórico de git (151 commits propios + consolidación v4), `docs/REGISTRO.md`, `docs/TRASPASO.md`, `CHANGELOG.md` y los manifiestos de trabajo.
 >
 > Este documento responde a tres preguntas: **qué es este fork, cómo llegó hasta aquí y dónde vive cada cosa.** El detalle operativo día a día sigue en [`docs/REGISTRO.md`](REGISTRO.md) (el diario oficial: todo cambio nuevo se anota ahí), el traspaso técnico extenso en [`docs/TRASPASO.md`](TRASPASO.md) y el changelog formal por build en [`CHANGELOG.md`](../CHANGELOG.md).
 
