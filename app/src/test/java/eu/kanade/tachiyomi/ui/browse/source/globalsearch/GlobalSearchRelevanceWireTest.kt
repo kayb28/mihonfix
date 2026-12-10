@@ -1,0 +1,178 @@
+package eu.kanade.tachiyomi.ui.browse.source.globalsearch
+
+import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.tachiyomi.data.source.SourceHealthStore
+import eu.kanade.tachiyomi.extension.ExtensionManager
+import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.source.model.FilterList
+import eu.kanade.tachiyomi.source.model.MangasPage
+import eu.kanade.tachiyomi.source.model.SManga
+import io.kotest.matchers.collections.shouldContainExactlyInOrder
+import io.mockk.coEvery
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import tachiyomi.core.common.preference.InMemoryPreferenceStore
+import tachiyomi.domain.manga.interactor.GetManga
+import tachiyomi.domain.manga.interactor.NetworkToLocalManga
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.source.service.SourceManager
+
+/**
+ * P6 wiring tests (rama fix/p6-filter-global-migration): the «Filtrar resultados
+ * irrelevantes» switch must reach the searches that call source.getSearchManga DIRECTLY.
+ * The P6 fix (fork.58, PR #68) wired SearchRelevancePolicy ONLY into
+ * SourceSearchPagingSource.postFilter — the per-source browse search — while the global
+ * search and the migration search ride this very SearchViewModel.search() and saw the
+ * same results with the switch on and off (fork.71: 18 irrelevant results either way in
+ * the global search, 24 matches in migration).
+ *
+ * The contract, pinned through the real route (a GlobalSearchViewModel against a fake
+ * source answering a query with its whole catalogue):
+ *  1. Filter ON: the whole-catalogue answer filters down to the titles sharing AT
+ *     LEAST ONE significant token of the query.
+ *  2. Filter OFF: the whole catalogue rides through bit a bit — the pre-fix behaviour.
+ *  3. Filter ON but a query with NO significant tokens never filters: the policy
+ *     cannot decide, so nothing is discarded.
+ *
+ * MigrateSearchViewModel inherits this search() without overriding it, so the single
+ * wire covers both screens — this class pins the shared route once. The link repair and
+ * migration engines (SmartSourceSearchEngine, RepairLinksViewModel) call getSearchManga
+ * DIRECTLY with their own candidate scoring and stay out of scope here (INTOCABLE, R10).
+ *
+ * Construction notes: logcat 0.4 is a no-op without an installed logger (CI-safe on the
+ * JVM); the fake source is not a ContentFilterableSource, so applyEnabledContentFilters
+ * passes the page through untouched; the InMemoryPreferenceStore keeps values on the
+ * Preference objects held by the one SourcePreferences instance wired into the VM.
+ */
+class GlobalSearchRelevanceWireTest {
+
+    private val preferenceStore = InMemoryPreferenceStore()
+    private val preferences = SourcePreferences(preferenceStore)
+
+    @BeforeEach
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        // The fake source speaks Spanish and is pinned, so the default PinnedOnly filter keeps it.
+        preferences.enabledLanguages.set(setOf("es"))
+        preferences.pinnedSources.set(setOf("1"))
+    }
+
+    @AfterEach
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    // --------------------------------------------------------------- fakes
+
+    /** The problem source's answer: its whole catalogue — 18 titles sharing no query token. */
+    private fun wholeCatalogue(): List<SManga> = listOf(
+        entry(1, "One Piece — Vol. 1"),
+        entry(2, "One Punch Man"), // shares the "one" token — the V12 tolerance keeps it
+        entry(3, "Berserk of Gluttony"),
+        entry(4, "Chainsaw Man"),
+        entry(5, "Aqua Man Adventures"),
+        entry(6, "Kaiju No. 8"),
+        entry(7, "Tokyo Ghoul"),
+        entry(8, "Death Note"),
+        entry(9, "Vinland Saga"),
+        entry(10, "Dragon Ball"),
+        entry(11, "Hunter x Hunter"),
+        entry(12, "Subiendo de Nivel 10.000 años en el futuro"),
+        entry(13, "Ángel Densetsu"),
+        entry(14, "Shingeki no Kyojin"),
+        entry(15, "Vagabond"),
+        entry(16, "Monster"),
+        entry(17, "Bleach"),
+        entry(18, "Slam Dunk"),
+        entry(19, "Nana"),
+        entry(20, "20th Century Boys"),
+    )
+
+    private fun entry(number: Int, mangaTitle: String): SManga = SManga.create().apply {
+        url = "catalogo/$number"
+        title = mangaTitle
+    }
+
+    /** A GlobalSearchViewModel whose single enabled source answers with the catalogue. */
+    private fun viewModel(query: String, filterOn: Boolean): GlobalSearchViewModel {
+        preferences.filterIrrelevantSearchResults.set(filterOn)
+
+        val source = mockk<Source> {
+            every { id } returns 1L
+            every { name } returns "Catálogo Entero"
+            every { lang } returns "es"
+            every { supportsLatest } returns false
+            every { getFilterList() } returns FilterList()
+            coEvery { getSearchManga(any(), any(), any()) } returns MangasPage(wholeCatalogue(), false)
+        }
+        val sourceManager = mockk<SourceManager> {
+            every { sources } returns MutableStateFlow(listOf(source))
+            coEvery { getAll() } returns listOf(source)
+            coEvery { get(any()) } returns source
+            coEvery { getOrStub(any()) } returns source
+            coEvery { getOnlineSources() } returns emptyList()
+            coEvery { getStubSources() } returns emptyList()
+        }
+        val networkToLocalManga = mockk<NetworkToLocalManga>()
+        coEvery { networkToLocalManga.invoke(any<List<Manga>>()) } answers { firstArg() }
+
+        return GlobalSearchViewModel(
+            initialQuery = query,
+            initialExtensionFilter = null,
+            sourcePreferences = preferences,
+            sourceManager = sourceManager,
+            extensionManager = mockk<ExtensionManager>(relaxed = true),
+            networkToLocalManga = networkToLocalManga,
+            getManga = mockk<GetManga>(relaxed = true),
+            preferences = preferences,
+            sourceHealthStore = SourceHealthStore(preferenceStore),
+        )
+    }
+
+    /** Waits for the only source's answer and returns the titles delivered to the UI. */
+    private suspend fun GlobalSearchViewModel.awaitDeliveredTitles(): List<String> {
+        val finalState = state.first { s ->
+            s.items.isNotEmpty() && s.items.values.none { it is SearchItemResult.Loading }
+        }
+        return (finalState.items.values.single() as SearchItemResult.Success).result.map { it.title }
+    }
+
+    // ------------------------------------------------- contract: ON filters
+
+    @Test
+    fun `filter ON - a whole-catalogue answer filters down to the titles sharing a query token`() =
+        runTest {
+            val vm = viewModel(query = "one piece", filterOn = true)
+            vm.awaitDeliveredTitles() shouldContainExactlyInOrder listOf(
+                "One Piece — Vol. 1",
+                "One Punch Man",
+            )
+        }
+
+    // ------------------------------------------------ contract: OFF passes bit a bit
+
+    @Test
+    fun `filter OFF - the whole catalogue rides through bit a bit`() = runTest {
+        val vm = viewModel(query = "one piece", filterOn = false)
+        vm.awaitDeliveredTitles() shouldContainExactlyInOrder wholeCatalogue().map { it.title }
+    }
+
+    // ------------------------------------------------ contract: no significant tokens never filters
+
+    @Test
+    fun `filter ON and a query with no significant tokens never filters - the policy cannot decide`() =
+        runTest {
+            val vm = viewModel(query = "de la el", filterOn = true)
+            vm.awaitDeliveredTitles() shouldContainExactlyInOrder wholeCatalogue().map { it.title }
+        }
+}
