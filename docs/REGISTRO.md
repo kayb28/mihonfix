@@ -2680,3 +2680,32 @@ Nota de operación: la lista REST `/actions/runs` tardó ~40 min en indexar las 
 **Verificación:** `scripts/check_docs_consistency.py --check` en local: SIN ERRORES (4 documentos vivos, 0 errores, 0 avisos) tras cada commit. Incidente del checker en el camino: la primera versión de HISTORIA citaba el prefijo sha256 `c267ac6b` en una línea que menciona `main` y la Regla 3 lo leyó como sha de git inexistente — se retiró el sha256 de esa línea (el hash completo vive en REGISTRO/CHANGELOG, docs históricos excluidos de la regla) y el checker volvió a verde.
 
 **Estado:** Fase 2 en rama, pendiente de CI de la PR y de orden de merge. Nivel 3 (PR #44, mover P5/P6 a la zona del fork, conteo de abiertos, ramas) queda para la fase siguiente, con decisión del usuario.
+
+---
+
+## 2026-12-10 — CIERRE D2 Y S1 POR VALIDACIÓN DEL USUARIO EN DISPOSITIVO (fork.69)
+
+### Motivo
+Veredicto del usuario (2026-12-09 21:17 −03, con capturas y volcado S1DIAG compartidos): en fork.69 el visor GLES dibuja y escala correctamente las páginas altas en todos los modos de lectura. D2 quedaba pendiente de esa prueba en L2R y S1 de su cierre por uso; ambas se cierran con la misma evidencia.
+
+### Historia del problema, según el testimonio del usuario (2026-12-09 21:17 −03)
+1. Problema original: el visor experimental antiguo (WebGPU) no dibujaba las páginas demasiado altas (p. ej. cap. 373 p2, 800x49740, 20.9 MB). El primer fix dejó páginas NEGRAS: dibujaba pero no eran visibles, solo en las páginas grandes y solo en tira vertical continua/discontinua. En los modos por página (derecha/izquierda, izquierda/derecha, arriba/abajo) NO existía ese problema: el visor dibujaba las páginas con toda su calidad y escalado correcto.
+2. El segundo fix (y probablemente el tercero) rompió la situación previa: se solucionó la carga degradando la calidad de imagen, pero eso afectó también a los modos donde el visor sí funcionaba — ahí nació el salto en paginado que recogió la fila D2 (fork.61).
+3. El cuarto fix añadió el ajuste «Páginas altas nítidas (lector experimental)» para solucionar ese problema, y no funcionaba (la capa live estaba muerta para las gigantes; causa raíz documentada en la PR #79, ciclo 2).
+4. El usuario pidió a GLM crear otro visor de igual o mayor calidad que WebGPU (GLES), que heredó el mismo problema de páginas altas.
+5. En fork.69 (PR #79, merge `5df3d32b3`) quedó arreglado: el visor nuevo dibuja y escala las páginas altas en todos los modos.
+
+### Evidencia (fork.69, volcado S1DIAG compartido por el usuario, sesión 21:15–21:16 −03, 1516 líneas)
+- p2 800x50000 → sample=4 → 200x12500 (RUTA B single-tile); p3 800x44615 → sample=4 → 200x11154.
+- `hi-res live marco=800x50000 (piso 200x12500) región 800x3556@0,0 -> textura ok (visible 800x1778 nítida)` en continuo, l2r, r2l y vertical (en continuo la región sigue el scroll: @0,0 → @0,205 → @0,1991 → @0,1272 → @0,3060).
+- En l2r la gigante tiene marco paginado colocado: `paginado frame=200x12500 ... fit=(1.0,28.115782)` — no se salta.
+- Ajuste «Páginas altas nítidas (lector experimental)» en ON (captura del usuario); archivo de prueba: «Subiendo de Nivel 10.000 años en el futuro - Capitulo 373 - 2.jpg», 800x49740 (39.8MP), 20.9 MB.
+
+### Cambios en esta PR (rama `docs/cierre-d2-s1`, base main `c1357cd11`)
+- `docs/PROBLEMAS.md`: D2 y S1 pasan de «Abierto» a «Cerrado — validación del usuario en dispositivo (2026-12-09, fork.69)». La decisión A/B de D2 queda sin objeto: la página dibuja (piso blando + tesela nítida live), no hace falta ni marco reservado ni fallo visible. Corrección de registro: el salto en paginado fue una regresión de los fixes de degradación de calidad, no el síntoma original (que era solo tira vertical, páginas negras).
+- `docs/ESTADO.md`: marcador open-issues 26 → 24 (recuento programático: Abierto 24, Cerrado 18, Corregido 2 — Fallo F y Fallo E —, Abierta 1 — Descargas).
+- Reconciliación con las PR abiertas: si #82 se mergea antes, su marcador 28 baja por estos 2 cierres; con #84 (5 cierres, 4 Abierto + Fallo E) y #85 (4 cierres) en orden #82→#83→#84→#85→esta, el marcador final sería 17 (28 − 5 − 4 − 2); sin #82, 16 (26 − 4 − 4 − 2).
+- Checker local SIN ERRORES. Docs-only, sin bump/release/build.
+
+### Estado
+- PR abierta, SIN MERGE hasta orden explícita del usuario.

@@ -494,3 +494,8 @@ Empiezo: orden del usuario — proceder con el nivel 2 (prosa vigente A→B), so
 Hecho: fase 2 en rama `docs/limpieza-fase2` (AGENTS §§3–4 · HISTORIA · ESTADO vigente · VALIDACION nota T6 · REGISTRO tramo); checker SIN ERRORES tras cada commit.
 Falta: CI de la PR y orden de merge del usuario; luego el nivel 3 (PR #44, P5/P6, ramas).
 Necesito: nada — sin código, sin bump, sin build nueva.
+[Namu | 2026-12-10 00:19 UTC | cierre D2 y S1]
+D2 y S1 cerrados por validación del usuario en fork.69: la gigante
+800x50000 dibuja (piso + tesela nítida live) en continuo, l2r, r2l y
+vertical — volcado S1DIAG 21:15–21:16. La decisión A/B de D2 queda sin
+objeto. PR abierta, SIN MERGE. Marcador 26 → 24.
