@@ -2906,3 +2906,15 @@ La PR #102 (nota A11 r3, rama `docs/nota-a11-ronda-doble-pagina-r3`, base `bebee
 
 ### Estado
 - Rama `docs/nota-a11-ronda-doble-pagina-r4`, PR solo-docs, sin CI por diseño. La PR #102 se cierra como superseded con comentario; este reemplazo se mergea con merge-commit por orden explícita del usuario (mismo contenido ya aprobado). Sin bump de versionCode, sin release.
+
+## 2026-12-10 — T-15.5 escalada 3/3: DomainOverrideStore a fork-core (PR de infraestructura, SIN MERGE)
+
+### Motivo
+Ejecución de la orden del usuario (T-15.5): migrar a fork-core las 3 policies escaladas — una PR por policy, con sus tests. Tercera y última: el rule-set del DomainOverrideStore, escalado porque la persistencia vive en el `PreferenceStore` de upstream (core/common, módulo no puro). El alcance es el propuesto por el ADR-001: qué es una regla (par exacto + gemelo www.) y cómo se crea/edita/borra/busca se decide en fork-core; DÓNDE se guarda queda en core/common.
+
+### Cambios en esta rama (`infra/t15-5-domain-override-store`, base main `0f5f9edef`)
+- `558c6da5a`: `fork/core/network/DomainOverrideRuleStore.kt` — las decisiones del conjunto de reglas verbatim (upsert con gemelo www. de P8-fix2, delete del par, targetFor exacto case-insensitive), con el puerto de DOS funciones (`loadRules`/`saveRules`) — el mismo patrón de función del piloto (`(String) -> String?`). Tests en fork-core: los mismos contratos D1/P8-fix2 que DomainOverrideTest pinó siempre, manejados por un puerto en memoria (linkedMapOf) + 1 test de que la única vía de escritura ES el puerto.
+- `f36eb719b`: cableado — el `DomainOverrideStore` de core/common queda como el adaptador de persistencia: construye el rule store con la lectura (decode JSON de la preferencia) y la escritura (encode + set) y delega; su API pública no cambia, así que NetworkHelper y los ViewModels siguen llamándolo igual. El test end-to-end de core/common (DomainOverrideTest con InMemoryPreferenceStore) queda como está: certifica el adaptador completo.
+
+### Estado
+- Cero cambio de conducta (aserciones idénticas; el adaptador sigue pasando los mismos tests). ktlint 1.8.0 limpio en los .kt tocados. Sin bump de versionCode, sin release. PR abierta SIN MERGE hasta orden explícita del usuario; CI pendiente sobre la punta. Tramos de REGISTRO/CHAT/CHANGELOG/AGENTS a reconciliar con las PRs #105/#106 al mergear (misma zona de docs). Con esta escalada, las 3 escaladas del ADR-001 quedan ejecutadas en PRs propias.

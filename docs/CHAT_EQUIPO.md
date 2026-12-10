@@ -590,3 +590,10 @@ Nota A11 re-aplicada sobre main ea8edd0fa (post-merge PR #101, rama -r4,
 checker limpio): conflictaba en REGISTRO/CHAT con los tramos de la #101.
 La #102 se cierra como superseded; este reemplazo se mergea por orden
 del usuario (mismo contenido ya aprobado).
+
+[GLM | 2026-12-10 12:49 UTC | T-15.5 escalada 3/3 — DomainOverrideStore]
+Rule-set a fork-core (DomainOverrideRuleStore) con puerto de dos funciones
+load/save; el store de core/common queda como adaptador
+PreferenceStore→puerto, API pública intacta. Contratos D1/P8-fix2
+repetidos por puerto en memoria. PR SIN MERGE; docs a reconciliar con
+#105/#106. Las 3 escaladas del ADR-001 ya están en PRs propias.
