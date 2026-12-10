@@ -2712,3 +2712,14 @@ Nota de operación: la lista REST `/actions/runs` tardó ~40 min en indexar las 
 **Estado:** ramas limpias. Pendiente: orden de merge de las PR #84–#86 (cierres de fallos y D2/S1). Las `evidence/*` solo se borran cuando su tarea cierre con constancia en REGISTRO (`t-c-red` y `t-d-red` protegidas mientras estén abiertas).
 
 **Nota de re-aplicación:** esta PR re-aplica el contenido de la PR #83 (rama `docs/registro-higiene-ramas`, cerrada sin merge): su base quedó atrás tras el merge de la #82 y ambas ramas añaden su tramo al final de REGISTRO/CHAT, un conflicto que la API no resuelve y la MCP de GitHub no puede rebasar (sin herramienta de rebase ni de merge-commit en rama). El contenido es el mismo, con las menciones a la #82 actualizadas a su merge.
+---
+
+## 2026-12-09 — CIERRE DE 5 FALLOS POR VALIDACIÓN DEL USUARIO EN DISPOSITIVO (orden del usuario 2026-12-09 20:39 −03)
+
+**Motivo:** el usuario revisó la lista de fallos y dictaminó que, de las siete filas abiertas con fix mergeado y solo pendientes de validación, solo Portadas sigue pendiente. Las otras cinco se cierran por su validación en dispositivo de hoy.
+
+**Cerradas (docs-only, sin bump, sin release, sin build nueva):** Fallo A — zoom (fase zoom MERGEADA, PR #70 → fork.60); Fallo D — WebP truncado (fix ruta (a) MERGEADO, PR #52 → fork.46, cierre por uso diario); Fallo E — textura 800×50000 (corregido en código T-E, merge `5145d3cb0`); R2b — salto al primer desliz (fix MERGEADO, PR #57 → fork.47, cierre por uso diario); Calidad total — doble piso (MERGEADO, PR #71 → fork.61). Solo cambia la celda Estado de cada fila (el Detalle y las anclas quedan intactos) y el marcador `open-issues` de `docs/ESTADO.md` de 28 → 23 (23 = 28 − 5 filas «Abierto» cerradas; en la #82 Fallo E pasó a «Abierto», así que esta vez sí cuenta).
+
+**Queda abierto de ese grupo:** Portadas (fix MERGEADO, PR #46 → fork.43, pendiente validación en dispositivo). D2 ya no está pendiente de decisión: el usuario validó su resolución en fork.69 (PR #86, abierta).
+
+**Nota de orden:** esta re-aplicación se corta de `main` (`10868f0d3`, tras los merges #82 y #87), donde el marcador es 28; al mergear esta queda en 23 (28 − 5). Re-aplica la PR #84 (rama `docs/cierre-fallos-validados`, cerrada sin merge por el mismo conflicto de rebase que la #83: ambas ramas añaden su tramo al final de REGISTRO/CHAT).
