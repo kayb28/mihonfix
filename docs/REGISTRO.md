@@ -2683,6 +2683,21 @@ Nota de operación: la lista REST `/actions/runs` tardó ~40 min en indexar las 
 
 ---
 
+## 2026-12-09 — LIMPIEZA DOCS FASE 3 (orden del usuario 2026-12-09 20:00 −03): cerrar la PR #44 y volver a la fase 3
+
+**PR #44 cerrada sin merge (orden del usuario 2026-12-09):** la compactación documental (A–E + ratificaciones R1–R3, rama `correctivo/compactacion-docs`) se cierra sin mergear. Motivo registrado: el diagnóstico sigue vigente pero el diff estaba viejo — base en fork.41 frente a `main` en fork.69 (~40 merges), inventario desactualizado (11 `INFORME_*` nuevos sin congelar), su Regla 5 pondría el checker en rojo contra las entradas nuevas de CHANGELOG, y parte de su trabajo ya vivía en `main` (R2, R3, fases 1–2). La rama queda como registro histórico; sus ideas se retoman en una compactación v2 pequeña sobre `main` actual. Verificado por API: state closed, merged False, closed_at 2026-12-09T23:00:54Z.
+
+**Fase 3 ejecutada (esta rama, docs-only, sin bump, sin release, sin build nueva):**
+1. `AGENTS.md` §8 — la nota decía que la cabecera de ESTADO «está en reestructuración por el PR #27». Verificado en git: la reestructuración la hizo el propio PR #27 (merge `523a9e0e7`, 29/11: creó el bloque «Estado vigente» y mandó el diagnóstico a «Instantánea del 27/11 (histórico)») y la fase 2 (`2523f6373`, 09/12) actualizó ese bloque a 2026-12-09. La nota pasa a decirlo así; el marcador sigue al final del fichero.
+2. `CHANGELOG.md` — P5 «miniaturas» (fork.57) y P6 «búsqueda» (fork.58), ambas del 2026-12-06, vivían al final del archivo, fuera de la zona del fork y después del changelog de upstream. Ahora van entre P7 «HQ» (fork.59) y P4 (fork.56), en orden descendente por fork. Contenido VERBATIM (verificado por hash antes y después del movimiento); solo 2 líneas en blanco como separadores, al estilo de la zona. El usuario ordenó explícitamente ordenar: ese orden prevalece sobre el append-only de I14 SOLO para la UBICACIÓN, el texto no se reescribe.
+3. `docs/PROBLEMAS.md` + `docs/ESTADO.md` — conteo de abiertos 26 → 28, el real. El checker (Regla 4) solo cuenta los Estados que empiezan por «Abierto»: «Descargas de capítulos lentas en HQ» estaba «Abierta» (PARADA R8, 2026-12-06, abierta de verdad) y «Fallo E» estaba «Corregido en código» (T-E, merge `5145d3cb0`, pendiente de validación en dispositivo, abierto de verdad). Solo cambia el prefijo del Estado de esas dos filas; Fallo F sigue «Corregido» (cerrado de verdad por ronda V3). Marcador `open-issues` de ESTADO.md: 26 → 28, con nota fechada con la aritmética. La fila Fallo E del bloque «Estado vigente» de ESTADO.md («Corregido en código; pendiente de validación») no se toca: describe el mismo hecho y sigue siendo cierta.
+
+**Verificación:** `scripts/check_docs_consistency.py --check` en local: SIN ERRORES (4 documentos vivos, 0 errores, 0 avisos); recuento por programa: Abierto 28, Cerrado 16, Corregido 1 (Fallo F) = marcador 28. Push docs-only a la rama `docs/limpieza-fase3`, PR por abrir SIN MERGE hasta orden del usuario.
+
+**Estado:** Fase 3 en rama, pendiente de CI de la PR (por diseño no hay runs en PR solo-docs) y de orden de merge. Pendiente fuera de esta fase, por decisión del usuario: las 98 ramas remotas (69 mergeadas sin archivar bajo `archive/*`, 29 sin mergear).
+
+---
+
 ## 2026-12-09 — HIGIENE DE RAMAS (orden del usuario 2026-12-09 20:09 −03): 100 → 35 ramas remotas
 
 **Motivo:** tras la fase 3 (PR #82, en rama), el usuario pidió resolver de una vez el desorden de ramas: 100 ramas remotas reales (101 líneas contando el puntero `HEAD`), 71 mergeadas en `main` sin borrar y 0 ramas `archive/*`, contra la regla T-15.4 (rama mergeada se borra; línea histórica se archiva bajo `archive/<nombre>`; `evidence/*` solo se borra con resultado documentado en REGISTRO y tarea cerrada).

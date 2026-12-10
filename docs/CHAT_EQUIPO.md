@@ -495,6 +495,12 @@ Hecho: fase 2 en rama `docs/limpieza-fase2` (AGENTS §§3–4 · HISTORIA · EST
 Falta: CI de la PR y orden de merge del usuario; luego el nivel 3 (PR #44, P5/P6, ramas).
 Necesito: nada — sin código, sin bump, sin build nueva.
 
+[Namu | 2026-12-09 23:03 UTC | limpieza docs fase 3]
+Empiezo: orden del usuario — cerrar la PR #44 sin merge y volver a la fase 3.
+Hecho: PR #44 cerrada sin merge (rama como registro) + fase 3 en rama `docs/limpieza-fase3` (AGENTS §8 · P5/P6 en zona del fork · conteo abiertos 26→28); checker SIN ERRORES.
+Falta: orden de merge del usuario; luego las 98 ramas (decisión aparte).
+Necesito: nada — sin código, sin bump, sin build nueva.
+
 [Namu | 2026-12-09 23:28 UTC | higiene ramas]
 Empiezo: orden del usuario — registrar la higiene de ramas 100 → 35 en REGISTRO.
 Hecho: tramo en REGISTRO (5 archive/* creadas · 70 ramas borradas por web · verificación 35 restantes); checker SIN ERRORES.
