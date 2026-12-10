@@ -2906,3 +2906,18 @@ La PR #102 (nota A11 r3, rama `docs/nota-a11-ronda-doble-pagina-r3`, base `bebee
 
 ### Estado
 - Rama `docs/nota-a11-ronda-doble-pagina-r4`, PR solo-docs, sin CI por diseño. La PR #102 se cierra como superseded con comentario; este reemplazo se mergea con merge-commit por orden explícita del usuario (mismo contenido ya aprobado). Sin bump de versionCode, sin release.
+
+## 2026-12-10 — REPARADOR: MOTIVO DEL FALLO + BOTÓN «REPORTAR ERROR» (fila de mejora, PR SIN MERGE)
+
+### Motivo
+Fila «Reparador: mostrar el MOTIVO del fallo (404 / red / fuente caída) en vez de «Fallo» a secas + botón de REPORTE de errores al fallar la reparación/migración» (orden code(63) §1.3, solicitud del usuario 2026-12-09): «Fallo» a secas no explica nada y no hay forma de reportarlo. La información ya existía en código (SourceFailed lleva el Throwable) — faltaba clasificarla y exponerla.
+
+### Cambios en esta rama (`feat/repair-failure-reason`, base main `0f5f9edef`)
+- `559a19bb0`: `fork/core/repair/RepairFailureReasonPolicy.kt` — policy pura JVM (regla de policies del ADR-001) que clasifica el Throwable capturado: HTTP 404/410 → LINK_DOWN («enlace caído»), cualquier otro 4xx/5xx → SOURCE_DOWN («fuente caída»), timeout, sin conexión (UnknownHost/Connect), desconocido; conserva el mensaje técnico (clase: mensaje). 14 tests JVM (rf_1..rf_5): las formas «HTTP error 404» propia del fork, «404 Not Found» desnudo, 5xx/403, SocketTimeout, UnknownHost/ConnectException, UNKNOWN honesto con error nulo.
+- `3da0237b2`: i18n base+es — 8 cadenas nuevas (5 etiquetas del motivo, fuentes, «Reportar error», título del chooser).
+- `21107e8d1`: RepairLinksViewModel — `ProposedRepair` gana `failureReason` + `failureSources`; cada pase captura su último error (exacto, profundo, cruzado — con supervisorScope de Fallo J intacto) y el ítem SEARCH_ERROR/FAILED lleva la clase + la(s) fuente(s) culpables (la propia si su pase falló, las cruzadas que fallaron o agotaron timeout).
+- `abb8dc76d`: RepairLinksScreen — bajo SEARCH_ERROR/FAILED se muestra la etiqueta del motivo + «Fuente(s): …» + el mensaje técnico (2 líneas); junto a Reintentar, botón «Reportar error» que compone el reporte en texto plano (título, manga, estado, motivo, fuentes, mensaje técnico) y lo entrega al share sheet del sistema (Intent.createChooser) — la app NO envía nada a ningún servidor.
+- Fila de `docs/PROBLEMAS.md` anotada con la NOTA de implementación; SIGUE ABIERTA hasta la validación en dispositivo.
+
+### Estado
+- ktlint 1.8.0 limpio en los .kt tocados. Sin bump de versionCode, sin release, sin merge. Tramos de REGISTRO/CHAT/CHANGELOG a reconciliar con las PRs #105/#106/#107 al mergear (misma zona de docs). La clasificación es heurística sobre el mensaje de la excepción (palabra-borde 4xx/5xx): en caso de duda muestra el mensaje técnico exacto al lado, nunca una etiqueta sin respaldo. Pendiente: CI verde sobre la punta + validación en dispositivo del usuario (checklist en la PR).

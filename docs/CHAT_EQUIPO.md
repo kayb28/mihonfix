@@ -590,3 +590,9 @@ Nota A11 re-aplicada sobre main ea8edd0fa (post-merge PR #101, rama -r4,
 checker limpio): conflictaba en REGISTRO/CHAT con los tramos de la #101.
 La #102 se cierra como superseded; este reemplazo se mergea por orden
 del usuario (mismo contenido ya aprobado).
+
+[GLM | 2026-12-10 12:51 UTC | Reparador: motivo del fallo + «Reportar error»]
+Policy pura en fork-core clasifica el fallo (enlace caído 404/410, fuente
+caída otros 4xx/5xx, timeout, sin conexión, desconocido); SEARCH_ERROR/FAILED
+muestran motivo + fuentes + mensaje técnico, y «Reportar error» abre el share
+sheet (sin envío a servidores). Fila SIGUE ABIERTA. PR SIN MERGE.
