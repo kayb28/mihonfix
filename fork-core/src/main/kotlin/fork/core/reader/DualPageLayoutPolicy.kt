@@ -91,7 +91,6 @@ object DualPageLayoutPolicy {
      *
      * A null/empty run degenerates to an empty slot list, never throws.
      */
-    @JvmName("pairByKind")
     fun pair(count: Int, kind: (index: Int) -> PageKind, shift: Boolean): List<Slot> {
         if (count <= 0) return emptyList()
         val slots = ArrayList<Slot>(count / 2 + 1)
@@ -123,15 +122,6 @@ object DualPageLayoutPolicy {
         }
         return slots
     }
-
-    /**
-     * Legacy pairing by wide-ness only, kept while the stock wiring migrates to [PageKind]
-     * (step 3 retires it): a wide page rides alone, everything else pairs.
-     * The two [pair] overloads share a JVM signature after erasure, hence the [JvmName].
-     */
-    @JvmName("pairByWide")
-    fun pair(count: Int, wide: (index: Int) -> Boolean, shift: Boolean): List<Slot> =
-        pair(count, kind = { if (wide(it)) PageKind.WIDE else PageKind.NORMAL }, shift = shift)
 
     /**
      * The page a slot reports as the reader's current page: always the FIRST in

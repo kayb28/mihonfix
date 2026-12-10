@@ -31,6 +31,7 @@ import eu.kanade.tachiyomi.ui.reader.viewer.collectChanges
 import eu.kanade.tachiyomi.ui.reader.viewer.mouseWheelPaging
 import eu.kanade.tachiyomi.ui.reader.viewer.pager.Pager
 import eu.kanade.tachiyomi.ui.reader.viewer.position
+import fork.core.reader.DualPageLayoutPolicy
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.drop
@@ -274,13 +275,13 @@ class DualPagePagerViewer(val activity: ReaderActivity, val isReversed: Boolean)
     }
 
     /**
-     * A page's aspect became known (it decoded): re-join the pairing so a spread takes the
-     * whole screen, keeping the pager on the same page. Safe from any thread.
+     * A page's aspect became known (it decoded): re-join the pairing so a spread or a
+     * strip takes the whole screen, keeping the pager on the same page. Safe from any thread.
      */
-    fun onPageAspectKnown(page: ReaderPage, isWide: Boolean) {
+    fun onPageAspectKnown(page: ReaderPage, kind: DualPageLayoutPolicy.PageKind) {
         activity.runOnUiThread {
             if (!activity.isFinishing) {
-                adapter.onPageAspectKnown(page, isWide)
+                adapter.onPageAspectKnown(page, kind)
             }
         }
     }

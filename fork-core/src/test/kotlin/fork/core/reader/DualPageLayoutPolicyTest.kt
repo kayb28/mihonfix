@@ -13,7 +13,11 @@ import kotlin.random.Random
 class DualPageLayoutPolicyTest {
 
     private fun slotsOf(count: Int, wide: Set<Int> = emptySet(), shift: Boolean = false) =
-        DualPageLayoutPolicy.pair(count, wide = { it in wide }, shift = shift)
+        slotsOfKind(
+            count,
+            kinds = wide.associateWith { DualPageLayoutPolicy.PageKind.WIDE },
+            shift = shift,
+        )
 
     private fun slotsOfKind(
         count: Int,

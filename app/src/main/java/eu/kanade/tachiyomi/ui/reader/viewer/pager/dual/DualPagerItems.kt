@@ -19,9 +19,10 @@ data class DualSlot(val first: Any, val second: ReaderPage?)
 /**
  * A11 (traspaso backlog): the paired items of the dual-page pager. The stock [PagerItems]
  * builds a flat list; this joins it into screens of two pages of the SAME chapter — a wide
- * spread always takes a whole screen and re-aligns the pairing after it (the pure decision
- * lives in [DualPageLayoutPolicy]). The viewer only learns a page is wide after it decodes,
- * so the join is recomputed on every aspect report, keeping the screen on the same page.
+ * spread or a long strip always takes a whole screen and re-aligns the pairing after it
+ * (the pure decision lives in [DualPageLayoutPolicy]). The viewer only learns a page's
+ * kind after it decodes, so the join is recomputed on every aspect report, keeping the
+ * screen on the same page.
  */
 class DualPagerItems(
     private val isReversed: Boolean,
@@ -46,8 +47,8 @@ class DualPagerItems(
      */
     private var flatItems: List<Any> = emptyList()
 
-    /** Chapter id -> chapter-local page indices already known to be wide spreads. */
-    private val widePages = mutableMapOf<Long, Set<Int>>()
+    /** Chapter id -> chapter-local page indices already known to be spreads or strips. */
+    private val pageKinds = mutableMapOf<Long, MutableMap<Int, DualPageLayoutPolicy.PageKind>>()
 
     /**
      * Updates the slots with the given [chapters] while the pager is at [currentPosition], and
@@ -75,15 +76,20 @@ class DualPagerItems(
     }
 
     /**
-     * Records that [page] decoded as a wide spread (or not) and returns whether the pairing
-     * inputs changed — only then is a re-join worth a layout pass.
+     * Records the [kind] [page] decoded as and returns whether the pairing inputs
+     * changed — only then is a re-join worth a layout pass. NORMAL pages leave no
+     * entry: only spreads and strips need remembering.
      */
-    fun onPageAspectKnown(page: ReaderPage, isWide: Boolean): Boolean {
+    fun onPageAspectKnown(page: ReaderPage, kind: DualPageLayoutPolicy.PageKind): Boolean {
         val chapterId = page.chapter.chapter.id
-        val known = widePages[chapterId].orEmpty()
-        val updated = if (isWide) known + page.index else known - page.index
-        if (updated == known) return false
-        widePages[chapterId] = updated
+        val known = pageKinds.getOrPut(chapterId) { mutableMapOf() }
+        val previous = known[page.index]
+        if (previous == kind) return false
+        if (kind == DualPageLayoutPolicy.PageKind.NORMAL) {
+            known.remove(page.index)
+        } else {
+            known[page.index] = kind
+        }
         return true
     }
 
@@ -118,8 +124,12 @@ class DualPagerItems(
                 j += 1
             }
             val run = flatItems.subList(i, j).filterIsInstance<ReaderPage>()
-            val knownWide = widePages[chapterId].orEmpty()
-            DualPageLayoutPolicy.pair(run.size, wide = { run[it].index in knownWide }, shift = shift())
+            val knownKinds = pageKinds[chapterId].orEmpty()
+            DualPageLayoutPolicy.pair(
+                run.size,
+                kind = { knownKinds[run[it].index] ?: DualPageLayoutPolicy.PageKind.NORMAL },
+                shift = shift(),
+            )
                 .forEach { slot ->
                     joined += DualSlot(run[slot.first], slot.second?.let { run[it] })
                 }
