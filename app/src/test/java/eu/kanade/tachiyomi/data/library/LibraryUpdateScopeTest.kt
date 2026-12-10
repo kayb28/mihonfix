@@ -7,6 +7,7 @@ import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.domain.library.model.LibraryManga
+import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.source.local.LocalSource
 
@@ -255,6 +256,128 @@ class LibraryUpdateScopeTest {
     @Test
     fun `auto_4 no active filter yields no labels`() {
         val result = LibraryUpdateScope.activeFilterLabels(LibraryUpdateFilters(), labels) { "Except $it" }
+        result shouldHaveSize 0
+    }
+
+    // ---------------------------------------------------- aviso de pase vacío (APARTE PR #98)
+
+    // Serie roja: la detección no existe todavía — estos tests no compilan
+    // hasta que LibraryUpdateScope gane emptyPassRestrictions.
+
+    @Test
+    fun `empty_1 completed filter plus skip-completed restriction empties the pass`() {
+        val result = LibraryUpdateScope.emptyPassRestrictions(
+            filters = LibraryUpdateFilters(completed = TriState.ENABLED_IS),
+            restrictions = setOf(LibraryPreferences.MANGA_NON_COMPLETED),
+        )
+        result shouldContainExactly listOf(LibraryPreferences.MANGA_NON_COMPLETED)
+    }
+
+    @Test
+    fun `empty_1 unread filter plus skip-unread restriction empties the pass`() {
+        val result = LibraryUpdateScope.emptyPassRestrictions(
+            filters = LibraryUpdateFilters(unread = TriState.ENABLED_IS),
+            restrictions = setOf(LibraryPreferences.MANGA_HAS_UNREAD),
+        )
+        result shouldContainExactly listOf(LibraryPreferences.MANGA_HAS_UNREAD)
+    }
+
+    @Test
+    fun `empty_1 both conflicting pairs report both restrictions`() {
+        val result = LibraryUpdateScope.emptyPassRestrictions(
+            filters = LibraryUpdateFilters(
+                completed = TriState.ENABLED_IS,
+                unread = TriState.ENABLED_IS,
+            ),
+            restrictions = setOf(
+                LibraryPreferences.MANGA_NON_COMPLETED,
+                LibraryPreferences.MANGA_HAS_UNREAD,
+            ),
+        )
+        result shouldContainExactly listOf(
+            LibraryPreferences.MANGA_HAS_UNREAD,
+            LibraryPreferences.MANGA_NON_COMPLETED,
+        )
+    }
+
+    @Test
+    fun `empty_1 no active filter never warns even with all restrictions on`() {
+        val result = LibraryUpdateScope.emptyPassRestrictions(
+            filters = LibraryUpdateFilters(),
+            restrictions = setOf(
+                LibraryPreferences.MANGA_HAS_UNREAD,
+                LibraryPreferences.MANGA_NON_COMPLETED,
+                LibraryPreferences.MANGA_NON_READ,
+                LibraryPreferences.MANGA_OUTSIDE_RELEASE_PERIOD,
+            ),
+        )
+        result shouldHaveSize 0
+    }
+
+    @Test
+    fun `empty_1 completed NOT plus skip-completed does not empty`() {
+        val result = LibraryUpdateScope.emptyPassRestrictions(
+            filters = LibraryUpdateFilters(completed = TriState.ENABLED_NOT),
+            restrictions = setOf(LibraryPreferences.MANGA_NON_COMPLETED),
+        )
+        result shouldHaveSize 0
+    }
+
+    @Test
+    fun `empty_1 unread NOT plus skip-unread does not empty`() {
+        val result = LibraryUpdateScope.emptyPassRestrictions(
+            filters = LibraryUpdateFilters(unread = TriState.ENABLED_NOT),
+            restrictions = setOf(LibraryPreferences.MANGA_HAS_UNREAD),
+        )
+        result shouldHaveSize 0
+    }
+
+    @Test
+    fun `empty_1 started NOT plus skip-unstarted does not empty`() {
+        // El worker solo salta un no-empezado cuando YA tiene capítulos
+        // (totalChapters > 0): un título sin capítulos aún pasa la restricción,
+        // así que el par no vacía el pase por construcción.
+        val result = LibraryUpdateScope.emptyPassRestrictions(
+            filters = LibraryUpdateFilters(started = TriState.ENABLED_NOT),
+            restrictions = setOf(LibraryPreferences.MANGA_NON_READ),
+        )
+        result shouldHaveSize 0
+    }
+
+    @Test
+    fun `empty_1 outside-release-period never empties by construction`() {
+        // Depende del nextUpdate de cada título: ningún filtro lo selecciona.
+        val result = LibraryUpdateScope.emptyPassRestrictions(
+            filters = LibraryUpdateFilters(completed = TriState.ENABLED_IS),
+            restrictions = setOf(LibraryPreferences.MANGA_OUTSIDE_RELEASE_PERIOD),
+        )
+        result shouldHaveSize 0
+    }
+
+    @Test
+    fun `empty_1 completed filter without the restriction does not empty`() {
+        val result = LibraryUpdateScope.emptyPassRestrictions(
+            filters = LibraryUpdateFilters(completed = TriState.ENABLED_IS),
+            restrictions = emptySet(),
+        )
+        result shouldHaveSize 0
+    }
+
+    @Test
+    fun `empty_1 other filters never empty by construction`() {
+        val result = LibraryUpdateScope.emptyPassRestrictions(
+            filters = LibraryUpdateFilters(
+                downloaded = TriState.ENABLED_IS,
+                bookmarked = TriState.ENABLED_IS,
+                updateError = TriState.ENABLED_IS,
+            ),
+            restrictions = setOf(
+                LibraryPreferences.MANGA_HAS_UNREAD,
+                LibraryPreferences.MANGA_NON_COMPLETED,
+                LibraryPreferences.MANGA_NON_READ,
+                LibraryPreferences.MANGA_OUTSIDE_RELEASE_PERIOD,
+            ),
+        )
         result shouldHaveSize 0
     }
 }
