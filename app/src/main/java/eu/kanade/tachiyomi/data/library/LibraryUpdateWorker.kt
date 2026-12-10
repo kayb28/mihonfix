@@ -854,10 +854,14 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
             )
 
         updatingManga.add(manga)
+        // P4: ONE snapshot per call — each visiblePhase() call re-reads the pass counters,
+        // so reading .current and .total from two separate evaluations could mix numbers
+        // from different instants (e.g. the calm queue switching on between the two reads).
+        val startPhase = visiblePhase()
         notifier.showProgressNotification(
             updatingManga,
-            visiblePhase().current,
-            visiblePhase().total,
+            startPhase.current,
+            startPhase.total,
             scopeLabel = autoScopeLabel,
         )
 
@@ -867,10 +871,11 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
 
         updatingManga.remove(manga)
         completed.incrementAndFetch()
+        val endPhase = visiblePhase()
         notifier.showProgressNotification(
             updatingManga,
-            visiblePhase().current,
-            visiblePhase().total,
+            endPhase.current,
+            endPhase.total,
             scopeLabel = autoScopeLabel,
         )
     }
