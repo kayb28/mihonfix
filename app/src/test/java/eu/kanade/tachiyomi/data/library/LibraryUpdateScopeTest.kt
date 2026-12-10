@@ -3,7 +3,7 @@ package eu.kanade.tachiyomi.data.library
 import eu.kanade.tachiyomi.source.model.SManga
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldHaveSize
-import io.kotest.matchers.shouldBe.shouldBe
+import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.domain.library.model.LibraryManga
@@ -200,7 +200,9 @@ class LibraryUpdateScopeTest {
             library,
             filters = LibraryUpdateFilters(unread = TriState.ENABLED_IS),
         )
-        result shouldHaveSize 0
+        // shouldBe on the nullable receiver: asserts both non-null and empty
+        // (infix shouldHaveSize is prohibited on a nullable receiver).
+        result shouldBe emptyList<Long>()
     }
 
     @Test
