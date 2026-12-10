@@ -1,5 +1,11 @@
 # Changelog
 
+## [Mihon Fix — Actualización automática filtrada: el scope respeta las categorías] - 2026-12-10
+
+> Con filtro de biblioteca activo, la automática (camino 2, PR #95) tomaba la rama de mangaIdSet y se saltaba las reglas de categorías incluidas/excluidas. Fix: la regla es una función pura (`LibraryUpdateScope.passesCategoryRule`) que usan el else del pase global y el scope automático — el scope es la intersección (categorías ∩ ids del filtro). La manual explícita y las pasadas por categoría/fuente no cambian; sin filtro activo, pase completo como hoy. Fila nueva en `docs/PROBLEMAS.md`, ABIERTA hasta la validación en dispositivo. Detalle por commit: tramo de `docs/REGISTRO.md`.
+
+### Changed
+- **El scope automático filtrado respeta las categorías:** `LibraryUpdateScope.autoScope` aplica `passesCategoryRule` (misma semántica que el else del pase global: incluida vacía o con intersección, excluida jamás); `LibraryUpdateScope.Entry` lleva ahora las categorías (`entries()` las rellena) y el else del worker usa la misma función, así que ambos no pueden divergir. 8 tests nuevos (serie roja primero, 26/26 en harness JVM local con kotest 6.2.6).
 ## [Mihon Fix — Dual unificado HQ + experimental (TAREA 2)] - 2026-12-10
 
 > Un solo ajuste «Diseño de página» (OFF/ON/AUTO) para STOCK, HQ y EXPERIMENTAL paginado, con migración one-shot de los dos ajustes viejos. Rama `feat/dual-unificado-hq-experimental` (base main `369597104`), SIN PUSH por falta de `GIT_TOKEN`, SIN MERGE; fila A11 de `docs/PROBLEMAS.md` SIGUE ABIERTA hasta la ronda «Doble página» ampliada × 3 visores sobre fork.70. Detalle por commit: tramo de `docs/REGISTRO.md`.
@@ -14,7 +20,7 @@
 
 ## [Mihon Fix — Actualización automática respeta los filtros de la biblioteca (camino 2)] - 2026-12-10
 
-> Camino 2 aprobado por el usuario (2026-12-09 23:44 −03): la automática cada 12 h pasa por los 2689 títulos aunque con los filtros aplicados queden 1350 — el worker nunca leía los 6 filtros de vista. PR #95 abierta, SIN MERGE hasta orden explícita del usuario; fila nueva «Actualización automática ignora los filtros de vista» en `docs/PROBLEMAS.md`, ABIERTA hasta la validación en dispositivo. Detalle por commit: tramo de `docs/REGISTRO.md`.
+> Camino 2 aprobado por el usuario (2026-12-09 23:44 −03): la automática cada 12 h pasa por los 2689 títulos aunque con los filtros aplicados queden 1350 — el worker nunca leía los 6 filtros de vista. PR #95 mergeada con merge-commit `369597104` (2026-12-10); fila nueva «Actualización automática ignora los filtros de vista» en `docs/PROBLEMAS.md`, ABIERTA hasta la validación en dispositivo. Detalle por commit: tramo de `docs/REGISTRO.md`.
 
 ### Changed
 - **El pase automático recomputa su scope desde los filtros guardados:** `LibraryUpdateWorker.computeAutoScope` + `LibraryUpdateScope.autoScope` (null = sin filtro activo → pase completo como hoy) — los mismos 6 filtros y la misma semántica TriState que la acción manual P4; la manual pasa a construir sus entries por el mismo `entries()` compartido, sin cambio de conducta.

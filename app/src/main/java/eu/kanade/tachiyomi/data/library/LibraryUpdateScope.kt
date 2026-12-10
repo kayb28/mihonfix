@@ -47,6 +47,7 @@ object LibraryUpdateScope {
         val hasStarted: Boolean,
         val hasBookmarks: Boolean,
         val isCompleted: Boolean,
+        val categories: List<Long> = emptyList(),
     )
 
     /** GREEN T-D: exact same TriState semantics as the library screen (applyFilter). */
@@ -84,20 +85,49 @@ object LibraryUpdateScope {
             hasStarted = lm.hasStarted,
             hasBookmarks = lm.hasBookmarks,
             isCompleted = lm.manga.status == SManga.COMPLETED.toLong(),
+            categories = lm.categories,
         )
+    }
+
+    /**
+     * The include/exclude category rule of the global/automatic pass — the SAME rule
+     * the worker's else branch applies when no scope is set, extracted so both call
+     * sites cannot diverge: a title passes when it is in an included category (or
+     * no included list is set) and in NO excluded category. An excluded category
+     * always wins over an included one.
+     */
+    fun passesCategoryRule(
+        mangaCategories: Collection<Long>,
+        includedCategories: Collection<Long>,
+        excludedCategories: Collection<Long>,
+    ): Boolean {
+        val included = includedCategories.isEmpty() ||
+            mangaCategories.intersect(includedCategories).isNotEmpty()
+        val excluded = mangaCategories.intersect(excludedCategories).isNotEmpty()
+        return included && !excluded
     }
 
     /**
      * Automatic pass scope (camino 2 — the automatic update respects the library
      * view filters): `null` when no view filter is active, so the pass stays a
      * FULL pass bit for bit as today; otherwise the ids matching the filters,
-     * possibly empty when nothing matches.
+     * possibly empty when nothing matches — INTERSECTED with the include/exclude
+     * category rules, the same rules the global pass without a filter applies.
+     * With both category lists empty the result is identical to before.
      */
     fun autoScope(
         library: List<Entry>,
         filters: LibraryUpdateFilters,
         errorMangaIds: Set<Long> = emptySet(),
-    ): List<Long>? = if (!filters.hasActiveFilter) null else ids(library, filters, errorMangaIds)
+        includedCategories: Collection<Long> = emptyList(),
+        excludedCategories: Collection<Long> = emptyList(),
+    ): List<Long>? {
+        if (!filters.hasActiveFilter) return null
+        val categoriesById = library.associate { it.id to it.categories }
+        return ids(library, filters, errorMangaIds).filter { id ->
+            passesCategoryRule(categoriesById[id].orEmpty(), includedCategories, excludedCategories)
+        }
+    }
 
     /**
      * Names of the active view filters for display (settings indicator + progress

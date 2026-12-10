@@ -276,10 +276,10 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
             val includedCategories = libraryPreferences.updateCategories.get().map { it.toLong() }
             val excludedCategories = libraryPreferences.updateCategoriesExclude.get().map { it.toLong() }
 
+            // Same rule as the automatic filter scope (LibraryUpdateScope.autoScope):
+            // one function, so the two call sites cannot diverge.
             libraryManga.filter {
-                val included = includedCategories.isEmpty() || it.categories.intersect(includedCategories).isNotEmpty()
-                val excluded = it.categories.intersect(excludedCategories).isNotEmpty()
-                included && !excluded
+                LibraryUpdateScope.passesCategoryRule(it.categories, includedCategories, excludedCategories)
             }
         }
 
@@ -357,8 +357,10 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
      * (the same six the manual «Actualizar según filtros» action reads, plus the
      * «solo descargados» rule that forces the downloaded filter to «is» on the
      * screen). Returns `null` when no filter is active — the pass stays a full
-     * pass — otherwise the matching ids (possibly empty) and records the active
-     * filter names in [autoScopeLabel] for the progress notification.
+     * pass — otherwise the matching ids (possibly empty), INTERSECTED with the
+     * include/exclude category rules (the same rules the global pass applies),
+     * and records the active filter names in [autoScopeLabel] for the progress
+     * notification.
      */
     private suspend fun computeAutoScope(libraryManga: List<LibraryManga>): List<Long>? {
         val downloaded = if (basePreferences.downloadedOnly.get()) {
@@ -381,6 +383,8 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
             LibraryUpdateScope.entries(libraryManga, downloadCounts),
             filters,
             errorMangaIds,
+            includedCategories = libraryPreferences.updateCategories.get().map { it.toLong() },
+            excludedCategories = libraryPreferences.updateCategoriesExclude.get().map { it.toLong() },
         ) ?: return null
         autoScopeLabel = LibraryUpdateScope.activeFilterLabels(
             filters,
