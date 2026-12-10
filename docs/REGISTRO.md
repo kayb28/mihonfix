@@ -2723,3 +2723,14 @@ Nota de operación: la lista REST `/actions/runs` tardó ~40 min en indexar las 
 **Queda abierto de ese grupo:** Portadas (fix MERGEADO, PR #46 → fork.43, pendiente validación en dispositivo). D2 ya no está pendiente de decisión: el usuario validó su resolución en fork.69 (PR #86, abierta).
 
 **Nota de orden:** esta re-aplicación se corta de `main` (`10868f0d3`, tras los merges #82 y #87), donde el marcador es 28; al mergear esta queda en 23 (28 − 5). Re-aplica la PR #84 (rama `docs/cierre-fallos-validados`, cerrada sin merge por el mismo conflicto de rebase que la #83: ambas ramas añaden su tramo al final de REGISTRO/CHAT).
+---
+
+## 2026-12-09 — CIERRE DE 4 FALLOS MÁS POR VEREDICTO DEL USUARIO (orden del usuario 2026-12-09 20:44 −03)
+
+**Motivo:** el usuario siguió revisando la lista de fallos: Fallo G no existe (se llega con long-press), Fallo I y D1 corregidos en fork.69, D3 reprobado y funciona.
+
+**Cerradas (docs-only, sin bump, sin release, sin build nueva):** Fallo G — «Editar dominio» no era un fallo: el usuario verificó en dispositivo (2026-12-09) que se alcanza manteniendo presionado unos segundos el icono de la extensión; la entrada ya estaba verificada íntegra en `main` (anclas G1/G2). Fallo I — páginas gigantes en negro: corregido en fork.69 (validación del usuario, 2026-12-09). D1 — flag «Páginas altas nítidas en reposo» sin efecto: corregido en fork.69 (validación del usuario, 2026-12-09). D3 — botón «Compartir diagnóstico S1»: el usuario reprobó y funciona (2026-12-09); resuelta entre fork.67 y fork.69 según su estimación. Solo cambia la celda Estado de cada fila (el Detalle y las anclas quedan intactos) y el marcador `open-issues` de `docs/ESTADO.md` de 23 → 19 (las cuatro filas contaban como «Abierto»).
+
+**Queda abierto de ese grupo:** Portadas (fix MERGEADO, PR #46 → fork.43, pendiente validación en dispositivo). D2 ya no está pendiente de decisión: el usuario validó su resolución en fork.69 (PR #86, abierta).
+
+**Nota de orden:** esta re-aplicación se corta de `main` (`8e4b74c1e`, tras los merges #82, #87 y #88), donde el marcador es 23; al mergear esta queda en 19 (23 − 4). Re-aplica la PR #85 (rama `docs/cierre-fallos-g-i-d1-d3`, cerrada sin merge por el mismo conflicto de rebase que las #83 y #84).
