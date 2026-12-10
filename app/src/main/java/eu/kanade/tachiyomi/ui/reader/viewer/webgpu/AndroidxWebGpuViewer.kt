@@ -25,6 +25,7 @@ import fork.core.reader.DualPageLayoutPolicy
 import fork.core.reader.DualPageSpreadPlacement
 import fork.core.reader.LongStripFitPolicy
 import kotlinx.coroutines.launch
+import mihon.app.di.appGraph
 import tachiyomi.presentation.core.components.CombinedCircularProgressIndicator
 
 // Zoom caps and gestures come from the shared gesture policy so every viewer answers
