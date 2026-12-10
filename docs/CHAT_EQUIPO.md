@@ -610,3 +610,9 @@ Migrada a fork-core con seam FilterTriState (espejo del TriState/applyFilter de
 upstream) + ScopeTransport/ManualStart verbatim; tests verbatim en fork-core.
 El app queda como puerto (data class TriState + entries()); los 3 call sites
 sin cambiar una línea. PR SIN MERGE, cero cambio de conducta.
+
+[GLM | 2026-12-10 12:47 UTC | T-15.5 escalada 2/3 — MigrationGuardPolicy]
+Migrada a fork-core con seam genérico en los tracks (TrackOutcome<T>) +
+ChapterReadFacts para P0-5; aserciones verbatim (fixtures por el seam).
+MigrateMangaUseCase: un map + dos imports. PR SIN MERGE, cero cambio de
+conducta; docs a reconciliar con la #105 al mergear.
