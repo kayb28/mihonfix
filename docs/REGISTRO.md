@@ -2894,3 +2894,15 @@ Encargo del usuario (2026-12-10 02:36 −03), bug verificado por él leyendo `Li
 ### Estado
 - PR SIN MERGE hasta orden explícita del usuario (esta rama r2 reemplaza a la #98, cerrada como superseded con la misma serie de 5 commits sobre main `bebee61fc`). Sin bump de versionCode, sin tocar firma/applicationId/CI. Las PRs #94 (nota A11) y #96 (dual) no se tocan; trabajo en worktree separado para no interferir con el dual.
 - Validación en dispositivo pendiente (el usuario es el tester): con filtro activo + categoría excluida, la automática no revisa esos títulos; con categorías incluidas, solo esos; con filtros limpios vuelve al pase completo.
+## 2026-12-10 — RE-APLICACIÓN r4 NOTA A11 (PR #102 → reemplazo, merge por orden del usuario)
+
+### Motivo
+La PR #102 (nota A11 r3, rama `docs/nota-a11-ronda-doble-pagina-r3`, base `bebee61fc`) conflicta en los tramos de REGISTRO/CHAT con la PR #101 tras su merge con merge-commit `ea8edd0fa` (fix auto-update categorías, rama `fix/auto-update-category-intersection-r2`). Por orden explícita del usuario (2026-12-10), se re-aplica su contenido — nota A11 en la fila de `docs/PROBLEMAS.md` + tramos — sobre el main nuevo en la rama `docs/nota-a11-ronda-doble-pagina-r4`.
+
+### Cambios en esta rama
+- Nota A11 (ronda fork.69, texto final corregido, MISMO contenido ya aprobado de la #102) re-insertada en la fila A11 de `docs/PROBLEMAS.md`, antes de la nota DUAL UNIFICADO, con el puente que indica que el encargo aparte se ejecutó después (TAREA 2, PR #96, mergeada 2026-12-10). Sin cambio de marcador (sigue en 17): es una nota en una fila ya abierta, no una fila nueva.
+- Tramos de REGISTRO/CHAT reconciliados para quedar DESPUÉS de los tramos de la PR #101, que son los nuevos de main.
+- Checker local SIN ERRORES.
+
+### Estado
+- Rama `docs/nota-a11-ronda-doble-pagina-r4`, PR solo-docs, sin CI por diseño. La PR #102 se cierra como superseded con comentario; este reemplazo se mergea con merge-commit por orden explícita del usuario (mismo contenido ya aprobado). Sin bump de versionCode, sin release.
