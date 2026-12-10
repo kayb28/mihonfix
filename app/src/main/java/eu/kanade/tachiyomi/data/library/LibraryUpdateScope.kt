@@ -1,7 +1,10 @@
 package eu.kanade.tachiyomi.data.library
 
+import eu.kanade.tachiyomi.source.model.SManga
 import tachiyomi.core.common.preference.TriState
+import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.domain.manga.model.applyFilter
+import tachiyomi.source.local.isLocal
 
 /**
  * T-D (PROMPT 12): the «Actualizar biblioteca según filtros» scope. It mirrors the library
@@ -19,7 +22,17 @@ data class LibraryUpdateFilters(
     val bookmarked: TriState = TriState.DISABLED,
     val completed: TriState = TriState.DISABLED,
     val updateError: TriState = TriState.DISABLED,
-)
+) {
+
+    /** True when at least one of the six view filters is set (IS or NOT). */
+    val hasActiveFilter: Boolean
+        get() = downloaded != TriState.DISABLED ||
+            unread != TriState.DISABLED ||
+            started != TriState.DISABLED ||
+            bookmarked != TriState.DISABLED ||
+            completed != TriState.DISABLED ||
+            updateError != TriState.DISABLED
+}
 
 object LibraryUpdateScope {
 
@@ -52,7 +65,79 @@ object LibraryUpdateScope {
         }
         .map { it.id }
         .toList()
+
+    /**
+     * Builds the pure [Entry] list from the library + download counts, mirroring the
+     * library screen: a title counts as downloaded when it is local or has any
+     * downloaded chapter. Shared by the manual scope (LibraryViewModel) and the
+     * automatic scope (LibraryUpdateWorker) so both read the screen's facts the
+     * same way and cannot drift apart.
+     */
+    fun entries(
+        libraryManga: List<LibraryManga>,
+        downloadCounts: Map<Long, Int>,
+    ): List<Entry> = libraryManga.map { lm ->
+        Entry(
+            id = lm.id,
+            isDownloaded = lm.manga.isLocal() || (downloadCounts[lm.id] ?: 0) > 0,
+            unreadCount = lm.unreadCount,
+            hasStarted = lm.hasStarted,
+            hasBookmarks = lm.hasBookmarks,
+            isCompleted = lm.manga.status == SManga.COMPLETED.toLong(),
+        )
+    }
+
+    /**
+     * Automatic pass scope (camino 2 — the automatic update respects the library
+     * view filters): `null` when no view filter is active, so the pass stays a
+     * FULL pass bit for bit as today; otherwise the ids matching the filters,
+     * possibly empty when nothing matches.
+     */
+    fun autoScope(
+        library: List<Entry>,
+        filters: LibraryUpdateFilters,
+        errorMangaIds: Set<Long> = emptySet(),
+    ): List<Long>? = if (!filters.hasActiveFilter) null else ids(library, filters, errorMangaIds)
+
+    /**
+     * Names of the active view filters for display (settings indicator + progress
+     * notification), in library-screen order. ENABLED_IS shows the plain label;
+     * ENABLED_NOT shows «Except <label>» (via [except]) so a negated filter can
+     * never read as its opposite. Labels come from the caller, already localized.
+     */
+    fun activeFilterLabels(
+        filters: LibraryUpdateFilters,
+        labels: LibraryFilterLabels,
+        except: (String) -> String,
+    ): List<String> = listOf(
+        filters.downloaded to labels.downloaded,
+        filters.unread to labels.unread,
+        filters.started to labels.started,
+        filters.bookmarked to labels.bookmarked,
+        filters.completed to labels.completed,
+        filters.updateError to labels.updateError,
+    ).mapNotNull { (state, label) ->
+        when (state) {
+            TriState.DISABLED -> null
+            TriState.ENABLED_IS -> label
+            TriState.ENABLED_NOT -> except(label)
+        }
+    }
 }
+
+/**
+ * The six filter labels, already localized, in library-screen order. The caller
+ * resolves them (Compose `stringResource` in settings, `Context` resources in
+ * the worker) so the decision above stays pure.
+ */
+data class LibraryFilterLabels(
+    val downloaded: String,
+    val unread: String,
+    val started: String,
+    val bookmarked: String,
+    val completed: String,
+    val updateError: String,
+)
 
 // ---------------------------------------------------- T-X7 (PROMPT 14)
 

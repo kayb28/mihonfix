@@ -1,9 +1,14 @@
 package eu.kanade.tachiyomi.data.library
 
+import eu.kanade.tachiyomi.source.model.SManga
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldHaveSize
+import io.kotest.matchers.shouldBe.shouldBe
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.TriState
+import tachiyomi.domain.library.model.LibraryManga
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.source.local.LocalSource
 
 /**
  * Behavior tests for T-D (PROMPT 12): «Actualizar biblioteca según filtros». Red state:
@@ -134,5 +139,120 @@ class LibraryUpdateScopeTest {
             errorMangaIds = setOf(2L),
         )
         result shouldContainExactly listOf(2L)
+    }
+
+    // ---------------------------------------------------- auto scope (camino 2)
+
+    private fun libraryManga(
+        id: Long,
+        source: Long = 1L,
+        status: Long = SManga.ONGOING.toLong(),
+        totalChapters: Long = 0L,
+        readCount: Long = 0L,
+        bookmarkCount: Long = 0L,
+    ) = LibraryManga(
+        manga = Manga.create().copy(id = id, source = source, status = status, title = "Title $id"),
+        categories = emptyList(),
+        totalChapters = totalChapters,
+        readCount = readCount,
+        bookmarkCount = bookmarkCount,
+        latestUpload = null,
+        chapterFetchedAt = null,
+        lastRead = null,
+    )
+
+    private val labels = LibraryFilterLabels(
+        downloaded = "Downloaded",
+        unread = "Unread",
+        started = "Started",
+        bookmarked = "Bookmarked",
+        completed = "Completed",
+        updateError = "Update error",
+    )
+
+    @Test
+    fun `auto_1 no active filter means no scope (the pass stays a full pass)`() {
+        val library = listOf(entry(1), entry(2), entry(3))
+        LibraryUpdateScope.autoScope(library, LibraryUpdateFilters()) shouldBe null
+    }
+
+    @Test
+    fun `auto_1 hasActiveFilter is false only when all six are DISABLED`() {
+        LibraryUpdateFilters().hasActiveFilter shouldBe false
+        LibraryUpdateFilters(unread = TriState.ENABLED_IS).hasActiveFilter shouldBe true
+        LibraryUpdateFilters(completed = TriState.ENABLED_NOT).hasActiveFilter shouldBe true
+    }
+
+    @Test
+    fun `auto_2 an active filter returns the matching ids (same semantics as the manual scope)`() {
+        val library = listOf(entry(1, unreadCount = 10), entry(2, unreadCount = 0), entry(3, unreadCount = 4))
+        val result = LibraryUpdateScope.autoScope(
+            library,
+            filters = LibraryUpdateFilters(unread = TriState.ENABLED_IS),
+        )
+        result shouldContainExactly listOf(1L, 3L)
+    }
+
+    @Test
+    fun `auto_2 an active filter matching nothing returns an empty scope, not null`() {
+        val library = listOf(entry(1, unreadCount = 0), entry(2, unreadCount = 0))
+        val result = LibraryUpdateScope.autoScope(
+            library,
+            filters = LibraryUpdateFilters(unread = TriState.ENABLED_IS),
+        )
+        result shouldHaveSize 0
+    }
+
+    @Test
+    fun `auto_3 entries read the screen facts (local or downloads, completed, counts)`() {
+        val library = listOf(
+            libraryManga(id = 1, source = LocalSource.ID, totalChapters = 10, readCount = 3, bookmarkCount = 1),
+            libraryManga(id = 2, totalChapters = 5, readCount = 5, status = SManga.COMPLETED.toLong()),
+            libraryManga(id = 3, totalChapters = 0),
+        )
+        val entries = LibraryUpdateScope.entries(library, downloadCounts = mapOf(3L to 2))
+        entries shouldContainExactly listOf(
+            LibraryUpdateScope.Entry(
+                id = 1,
+                isDownloaded = true,
+                unreadCount = 7,
+                hasStarted = true,
+                hasBookmarks = true,
+                isCompleted = false,
+            ),
+            LibraryUpdateScope.Entry(
+                id = 2,
+                isDownloaded = false,
+                unreadCount = 0,
+                hasStarted = true,
+                hasBookmarks = false,
+                isCompleted = true,
+            ),
+            LibraryUpdateScope.Entry(
+                id = 3,
+                isDownloaded = true,
+                unreadCount = 0,
+                hasStarted = false,
+                hasBookmarks = false,
+                isCompleted = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `auto_4 active filter labels read plain for IS and Except for NOT, in screen order`() {
+        val filters = LibraryUpdateFilters(
+            downloaded = TriState.ENABLED_IS,
+            unread = TriState.ENABLED_NOT,
+            completed = TriState.ENABLED_IS,
+        )
+        val result = LibraryUpdateScope.activeFilterLabels(filters, labels) { "Except $it" }
+        result shouldContainExactly listOf("Downloaded", "Except Unread", "Completed")
+    }
+
+    @Test
+    fun `auto_4 no active filter yields no labels`() {
+        val result = LibraryUpdateScope.activeFilterLabels(LibraryUpdateFilters(), labels) { "Except $it" }
+        result shouldHaveSize 0
     }
 }

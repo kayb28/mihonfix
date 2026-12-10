@@ -717,16 +717,9 @@ class LibraryViewModel(
             updateError = libraryPreferences.filterUpdateError.get(),
         )
         val errorMangaIds = updateErrorStore.getErrors().mapTo(HashSet()) { it.mangaId }
-        val entries = libraryManga.map { lm ->
-            LibraryUpdateScope.Entry(
-                id = lm.id,
-                isDownloaded = lm.manga.isLocal() || (downloadCounts[lm.id] ?: 0) > 0,
-                unreadCount = lm.unreadCount,
-                hasStarted = lm.hasStarted,
-                hasBookmarks = lm.hasBookmarks,
-                isCompleted = lm.manga.status == SManga.COMPLETED.toLong(),
-            )
-        }
+        // Shared with the automatic pass (LibraryUpdateWorker): both scopes read the
+        // screen's facts the same way, so they cannot drift apart.
+        val entries = LibraryUpdateScope.entries(libraryManga, downloadCounts)
         return LibraryUpdateScope.ids(entries, filters, errorMangaIds)
     }
 
