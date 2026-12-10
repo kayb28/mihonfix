@@ -142,6 +142,9 @@ class ReaderPreferences(
      * bit-for-bit viewer, DUAL is the experimental double-page reading (two pages side by
      * side, the era-Tachiyomi feature J2K keeps). Only the stock backend's L2R/R2L modes
      * consume it; the HQ/EXPERIMENTAL backends and the vertical/webtoon modes ignore it.
+     *
+     * Legacy (dual unificado, paso 2): read-only migration source for [dualPageMode] —
+     * [DualPageModeMigration] reads it once on first launch; it no longer governs behaviour.
      */
     val pagerPageLayout: Preference<PagerPageLayout> = preferenceStore.getEnum(
         "pref_pager_page_layout",
@@ -177,10 +180,33 @@ class ReaderPreferences(
         false,
     )
 
+    /**
+     * Legacy (dual unificado, paso 2): the HQ viewer's dual-page setting — read-only
+     * migration source for [dualPageMode]; it no longer governs behaviour.
+     */
     val dualPageView: Preference<DualPageView> = preferenceStore.getEnum(
         "pref_dual_page_view",
         DualPageView.NEVER,
     )
+
+    /**
+     * Dual unificado (paso 2): the single dual-page mode for the three viewers — OFF is
+     * one page per screen (today's behaviour everywhere), ON pairs pages in the paged
+     * modes, AUTO pairs only when the viewport is wider than tall. One-shot migration
+     * from the two legacy settings ([pagerPageLayout] + [dualPageView]) on first launch
+     * after this build installs; from then on this key is the only source of truth.
+     */
+    val dualPageMode: Preference<DualPageMode> = preferenceStore.getEnum(
+        DualPageModeMigration.NEW_KEY,
+        DualPageMode.OFF,
+    ).also {
+        DualPageModeMigration.migrateOnce(
+            it,
+            legacyLayoutDual = pagerPageLayout.get() == PagerPageLayout.DUAL,
+            legacyDualAlways = dualPageView.get() == DualPageView.ALWAYS,
+            legacyDualWide = dualPageView.get() == DualPageView.WIDE,
+        )
+    }
 
     // endregion
 
@@ -405,6 +431,16 @@ class ReaderPreferences(
         NEVER(MR.strings.dual_page_view_never),
         ALWAYS(MR.strings.dual_page_view_always),
         WIDE(MR.strings.dual_page_view_wide),
+    }
+
+    /**
+     * The unified [dualPageMode] preference, stored as its [name]. OFF is one page per
+     * screen, ON pairs pages in the paged modes, AUTO pairs only on a wide viewport.
+     */
+    enum class DualPageMode(val titleRes: StringResource) {
+        OFF(MR.strings.dual_page_mode_off),
+        ON(MR.strings.dual_page_mode_on),
+        AUTO(MR.strings.dual_page_mode_auto),
     }
 
     /**

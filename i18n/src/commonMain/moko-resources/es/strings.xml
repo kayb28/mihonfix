@@ -507,6 +507,10 @@
     <string name="pager_page_layout_single">Página única</string>
     <string name="pager_page_layout_dual">Doble página (experimental)</string>
     <string name="pref_pager_dual_page_shift">Desplazar el emparejado de la doble página</string>
+    <string name="pref_dual_page_mode">Diseño de página</string>
+    <string name="dual_page_mode_off">Página única</string>
+    <string name="dual_page_mode_on">Doble página</string>
+    <string name="dual_page_mode_auto">Automática (cuando sea ancha)</string>
     <string name="pref_dual_page_split">Partir en dos las páginas anchas</string>
     <string name="pref_show_navigation_mode_summary">Muestra una vista previa de las zonas al abrir el visor</string>
     <string name="pref_show_navigation_mode">Ver superposición con zonas de toque</string>

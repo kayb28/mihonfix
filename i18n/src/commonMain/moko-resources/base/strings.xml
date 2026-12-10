@@ -464,6 +464,10 @@
     <string name="pager_page_layout_single">Single page</string>
     <string name="pager_page_layout_dual">Double page (experimental)</string>
     <string name="pref_pager_dual_page_shift">Shift double-page pairing</string>
+    <string name="pref_dual_page_mode">Page layout</string>
+    <string name="dual_page_mode_off">Single page</string>
+    <string name="dual_page_mode_on">Double page</string>
+    <string name="dual_page_mode_auto">Automatic (when wide)</string>
     <string name="pref_dual_page_split">Split wide pages</string>
     <string name="pref_dual_page_invert">Invert split page placement</string>
     <string name="pref_dual_page_invert_summary">If the placement of the split wide pages don\'t match reading direction</string>
