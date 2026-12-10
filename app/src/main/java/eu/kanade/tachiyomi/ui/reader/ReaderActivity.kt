@@ -105,6 +105,7 @@ import eu.kanade.tachiyomi.util.system.readerBackgroundColor
 import eu.kanade.tachiyomi.util.system.toShareIntent
 import eu.kanade.tachiyomi.util.system.toast
 import eu.kanade.tachiyomi.util.view.setComposeContent
+import fork.core.reader.DualPageLayoutPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -357,12 +358,12 @@ class ReaderActivity : BaseActivity() {
             .onEach { if (!it) finish() }
             .launchIn(lifecycleScope)
 
-        // A11 (traspaso backlog): a live change of the pager page layout swaps the stock
-        // horizontal viewer (single <-> dual) for the rest of the session. The fresh viewer is
-        // chapter-less until the current chapters are re-pushed — the same re-push the
-        // backend degradation path above does, for the same reason (the viewerChapters flow
-        // only re-emits on new instances).
-        readerPreferences.pagerPageLayout.changes()
+        // A11 (traspaso backlog) + dual unificado (paso 3): a live change of the dual page
+        // mode swaps the stock horizontal viewer (single <-> dual) for the rest of the
+        // session. The fresh viewer is chapter-less until the current chapters are
+        // re-pushed — the same re-push the backend degradation path above does, for the
+        // same reason (the viewerChapters flow only re-emits on new instances).
+        readerPreferences.dualPageMode.changes()
             .drop(1)
             .onEach {
                 updateViewer()
@@ -673,9 +674,10 @@ class ReaderActivity : BaseActivity() {
         val readingMode = viewModel.getMangaReadingMode()
         settingsViewModel.setViewerReadingMode(ReadingMode.fromPreference(readingMode))
         val pagerDualPage = ReadingModePolicy.dualPagerApplies(
-            dualLayoutSelected = readerPreferences.pagerPageLayout.get() ==
-                ReaderPreferences.PagerPageLayout.DUAL,
+            mode = DualPageLayoutPolicy.DualMode.valueOf(readerPreferences.dualPageMode.get().name),
             navigationFlag = readingMode,
+            viewportWidth = resources.configuration.screenWidthDp,
+            viewportHeight = resources.configuration.screenHeightDp,
         )
         val newViewer = ReadingMode.toViewer(readingMode, this, sessionBackend, pagerDualPage)
 

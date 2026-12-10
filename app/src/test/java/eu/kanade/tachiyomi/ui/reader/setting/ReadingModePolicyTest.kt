@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.reader.setting
 
+import fork.core.reader.DualPageLayoutPolicy
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -69,8 +70,8 @@ class ReadingModePolicyTest {
 
     @Test
     fun `the dual pager applies to the horizontal navigation flags`() {
-        assertTrue(ReadingModePolicy.dualPagerApplies(dualLayoutSelected = true, navigationFlag = 1), "LEFT_TO_RIGHT")
-        assertTrue(ReadingModePolicy.dualPagerApplies(dualLayoutSelected = true, navigationFlag = 2), "RIGHT_TO_LEFT")
+        assertTrue(ReadingModePolicy.dualPagerApplies(DualPageLayoutPolicy.DualMode.ON, 1, 1920, 1080), "LEFT_TO_RIGHT")
+        assertTrue(ReadingModePolicy.dualPagerApplies(DualPageLayoutPolicy.DualMode.ON, 2, 1920, 1080), "RIGHT_TO_LEFT")
     }
 
     @Test
@@ -78,7 +79,7 @@ class ReadingModePolicyTest {
         listOf(3, 4, 5).forEach { flag ->
             assertEquals(
                 false,
-                ReadingModePolicy.dualPagerApplies(dualLayoutSelected = true, navigationFlag = flag),
+                ReadingModePolicy.dualPagerApplies(DualPageLayoutPolicy.DualMode.ON, flag, 1920, 1080),
                 "flag $flag must stay single-page",
             )
         }
@@ -86,10 +87,19 @@ class ReadingModePolicyTest {
 
     @Test
     fun `single layout and corrupt flags degrade to the single-page viewer`() {
-        assertEquals(false, ReadingModePolicy.dualPagerApplies(dualLayoutSelected = false, navigationFlag = 1))
-        assertEquals(false, ReadingModePolicy.dualPagerApplies(dualLayoutSelected = true, navigationFlag = null))
-        assertEquals(false, ReadingModePolicy.dualPagerApplies(dualLayoutSelected = true, navigationFlag = 0))
-        assertEquals(false, ReadingModePolicy.dualPagerApplies(dualLayoutSelected = true, navigationFlag = 99))
+        assertEquals(false, ReadingModePolicy.dualPagerApplies(DualPageLayoutPolicy.DualMode.OFF, 1, 1920, 1080))
+        assertEquals(false, ReadingModePolicy.dualPagerApplies(DualPageLayoutPolicy.DualMode.ON, null, 1920, 1080))
+        assertEquals(false, ReadingModePolicy.dualPagerApplies(DualPageLayoutPolicy.DualMode.ON, 0, 1920, 1080))
+        assertEquals(false, ReadingModePolicy.dualPagerApplies(DualPageLayoutPolicy.DualMode.ON, 99, 1920, 1080))
+    }
+
+    @Test
+    fun `AUTO pairs only on a wide viewport, in either reading direction`() {
+        assertTrue(ReadingModePolicy.dualPagerApplies(DualPageLayoutPolicy.DualMode.AUTO, 1, 1920, 1080))
+        assertTrue(ReadingModePolicy.dualPagerApplies(DualPageLayoutPolicy.DualMode.AUTO, 2, 1920, 1080))
+        assertEquals(false, ReadingModePolicy.dualPagerApplies(DualPageLayoutPolicy.DualMode.AUTO, 1, 1080, 1920))
+        assertEquals(false, ReadingModePolicy.dualPagerApplies(DualPageLayoutPolicy.DualMode.AUTO, 2, 1080, 1920))
+        assertEquals(false, ReadingModePolicy.dualPagerApplies(DualPageLayoutPolicy.DualMode.AUTO, 1, 0, 0))
     }
 
     @Test
@@ -97,7 +107,7 @@ class ReadingModePolicyTest {
         val rng = Random(0xA11)
         repeat(10_000) {
             val value = rng.nextInt()
-            val applies = ReadingModePolicy.dualPagerApplies(dualLayoutSelected = true, navigationFlag = value)
+            val applies = ReadingModePolicy.dualPagerApplies(DualPageLayoutPolicy.DualMode.ON, value, 1920, 1080)
             assertTrue(value !in listOf(1, 2) || applies, "flags 1/2 must apply")
             assertTrue(value in listOf(1, 2) || !applies, "any other flag must not apply")
         }
