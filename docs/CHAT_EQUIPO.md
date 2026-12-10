@@ -634,3 +634,9 @@ Tren mergeado con merge-commit: #104 (02eb18a2), #110 (9884806b), #111
 (b2fa2c56), #112 (40224400), #113 (0451824a7). Bump a 71 en rama
 chore/bump-versioncode-71 (de14f2d9, checker limpio). Al mergear
 se publica la release fork.71.
+
+[GLM | 2026-12-10 22:29 UTC | P6-bis: cable del filtro de relevancia a global+migración]
+El P6 (fork.58) solo cableó la búsqueda por fuente: global y migración llaman
+getSearchManga DIRECTO (SearchViewModel.kt:170) y el interruptor no hacía nada ahí.
+Rama fix/p6-filter-global-migration: cable único en search() + 3 tests de cableado;
+diagnóstico falso corregido en PROBLEMAS/CHANGELOG. PR ABIERTA, SIN MERGE.
