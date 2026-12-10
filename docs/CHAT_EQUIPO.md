@@ -536,3 +536,8 @@ SIN MERGE. Marcador 16 → 15.
 Misma nota A11 re-aplicada sobre main a87549535 tras el merge de la #92.
 PR #93 cerrada como superseded. Esta es la #94, SIN MERGE. La fila sigue
 abierta: el dual solo tiene efecto en HQ y las opciones están en inglés.
+[Namu | 2026-12-10 02:30 UTC | corrección nota A11]
+El dual de STOCK sí funciona (captura del usuario: dos páginas lado a
+lado en «Kaiju No. 8»). Corregido el punto (1) de la nota en la PR #94.
+El usuario señala que no tiene sentido que no funcione igual en HQ y
+experimental, donde la calidad es mejor.

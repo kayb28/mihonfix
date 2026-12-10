@@ -2811,3 +2811,17 @@ Re-aplicación de la PR #93, cerrada sin merge como superseded: al mergear la PR
 
 ### Estado
 - PR #93 cerrada sin merge como superseded (comentario 7572544075). Esta PR #94 es su reemplazo, SIN MERGE hasta orden explícita del usuario.
+
+---
+
+## 2026-12-10 — CORRECCIÓN NOTA A11: EL DUAL DE STOCK SÍ FUNCIONA (confirmación del usuario 2026-12-09 23:20 −03)
+
+### Motivo
+El usuario confirmó con captura («Kaiju No. 8», dos páginas lado a lado) que el dual de STOCK sí funciona con el control «Diseño de página». La nota A11 de esta misma PR decía que solo tenía efecto en HQ: era la confusión inicial (en la misma pantalla está el control de HQ en inglés, que en stock no hace nada). Se corrige el punto (1) de la nota y se añade el señalamiento del usuario.
+
+### Cambios
+- `docs/PROBLEMAS.md`: corrección del punto (1) de la nota A11 + añadido: el usuario señala que no tiene sentido que el dual no funcione igual en HQ y en experimental, donde la calidad de imagen es mejor (el de HQ tiene sus propios problemas y el experimental no tiene dual); extender el dual a HQ/experimental sería un encargo de código aparte.
+- Checker local SIN ERRORES. Docs-only, sin bump/release/build.
+
+### Estado
+- PR #94 sigue abierta, SIN MERGE hasta orden explícita del usuario.
