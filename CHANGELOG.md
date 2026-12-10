@@ -1,5 +1,12 @@
 # Changelog
 
+## [Mihon Fix — T-15.5: LibraryUpdateScope a fork-core (escalada 1 de 3)] - 2026-12-10
+
+> Infraestructura (ADR-001), cero cambio de conducta: las decisiones puras del scope («Actualizar biblioteca según filtros», regla de categorías, transporte del scope T-X7 y arranque manual T-X8) viven en `fork-core` con el seam `FilterTriState` (espejo del TriState/`applyFilter` de upstream, que vive en módulos no puros); el lado app queda como puerto (data class con TriState de upstream + `entries()` del domain), y los 3 call sites (LibraryViewModel, LibraryUpdateWorker, SettingsLibraryScreen) no cambian ni una línea. Tests: los puros en fork-core con aserciones verbatim; el puerto con los de entries + 2 del seam. PR SIN MERGE hasta orden del usuario. Detalle por commit: tramo de `docs/REGISTRO.md`.
+
+### Changed
+- **`fork.core.library.LibraryUpdateScope`:** ids/passesCategoryRule/autoScope/activeFilterLabels + `ScopeTransport`/`ManualStart` mudados verbatim a `fork-core` (Kotlin JVM puro); el archivo app queda como adapter con la conversión TriState→FilterTriState en las delegaciones y `entries()` (el aplanado que lee LibraryManga/SManga/isLocal). ManualStartTest y ScopeTransportTest salen de app (viven en fork-core).
+
 ## [Mihon Fix — Actualización automática filtrada: el scope respeta las categorías] - 2026-12-10
 
 > Con filtro de biblioteca activo, la automática (camino 2, PR #95) tomaba la rama de mangaIdSet y se saltaba las reglas de categorías incluidas/excluidas. Fix: la regla es una función pura (`LibraryUpdateScope.passesCategoryRule`) que usan el else del pase global y el scope automático — el scope es la intersección (categorías ∩ ids del filtro). La manual explícita y las pasadas por categoría/fuente no cambian; sin filtro activo, pase completo como hoy. Fila nueva en `docs/PROBLEMAS.md`, ABIERTA hasta la validación en dispositivo. Detalle por commit: tramo de `docs/REGISTRO.md`.

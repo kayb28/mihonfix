@@ -152,3 +152,18 @@ policy + tests con ese seam y dejar el adapter de UNA línea en el módulo que y
 tipos — tres PRs pequeñas, una por policy, cada una con su verificación de cero cambio de
 comportamiento. Las zonas `app/` del reparador/visor NO van a fork-core en esta fase (punto 3
 del plan de arriba, sin cambios).
+
+## Nota de ejecución (2026-12-10, T-15.5 escaladas — LibraryUpdateScope)
+
+Ejecutada la primera de las tres escaladas, con el seam previsto aquí:
+LibraryUpdateScope → `fork/core/library/` con `FilterTriState` (espejo del
+TriState de upstream y su `applyFilter`, que viven en módulos no puros);
+ScopeTransport (T-X7) y ManualStart (T-X8) viajan verbatim. El lado app queda
+como PUERTO: `LibraryUpdateFilters` sigue siendo la data class app-side con el
+TriState de upstream (la conversión ocurre en las delegaciones), typealiases
+para los tipos puros y `entries()` — el aplanado que lee los modelos del
+domain. Los 3 call sites (LibraryViewModel, LibraryUpdateWorker,
+SettingsLibraryScreen) no cambian ni una línea. Tests: los puros en fork-core
+con aserciones verbatim (solo cambia la ortografía del TriState); el puerto
+conserva los de entries + 2 del seam. Quedan: MigrationGuardPolicy y
+DomainOverrideStore.
