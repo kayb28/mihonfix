@@ -595,3 +595,8 @@ del usuario (mismo contenido ya aprobado).
 Búsqueda por descripción lista en 3 commits + docs, PR SIN MERGE: policy pura en fork-core (3 modos), ajuste en Explorar, acción por fila en migración con insignia.
 Regla estricta: un acierto por descripción nunca entra en bulk por el tick, solo por selección explícita de fila. Fila nueva en PROBLEMAS.md (marcador 17→18).
 CI pendiente de verificar (Build & Test + Build APK); validación en dispositivo pendiente.
+
+[Namu | 2026-12-10 11:15 UTC | Búsqueda por descripción — rondas CI]
+CI: spotless en verde; «Unit tests» en rojo en 44 s (runs de091a9d y 0098e246).
+Arreglados 2 errores reales de compilación (normalize fuera del objeto; nombre kotest) y verificados 64/64 tests fork-core en harness con kotlinc 2.4.21.
+Falta identificar qué test/módulo falla: sin acceso a logs ni al artefacto del test. Pendiente diagnóstico con acceso autenticado (GLM). PR SIN MERGE.

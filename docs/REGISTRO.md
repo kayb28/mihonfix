@@ -2921,3 +2921,10 @@ El usuario pidió buscar por descripción en vez de por título en búsquedas ma
 
 ### Estado
 - Rama `feature/description-search`, 3 commits + docs, PR SIN MERGE hasta orden explícita del usuario. Sin bump de versionCode, sin tocar visores/firma/applicationId/CI. CI pendiente de verificación (Build & Test App + Build APK). Validación en dispositivo pendiente (el usuario es el tester).
+
+### CI — rondas de arreglo (2026-12-10 11:15 UTC)
+- Run 1–2: «Check code format» (spotlessCheck) en rojo. Arreglo 1: línea de 123 caracteres en el menú de fila (`7230592c5`/`d2cbfb70`) — no bastó.
+- Harness JVM construido en la sesión (Temurin 21 + ktlint-cli 1.8.0, misma versión del catálogo; .editorconfig de la raíz): 1 solo error, indentación en `SmartSourceSearchEngine.kt:246` → arreglo 2 (`e7b4dd3e9`/`de091a9d`, `descStrong` en vez de paréntesis).
+- Run 3 (`de091a9d`): spotless ya pasa; «Run unit tests» en rojo en 40 s. El harness encontró 2 errores REALES de compilación: `normalize()` era extensión miembro del objeto `SearchRelevancePolicy` (solo resuelve dentro de él) y `shouldBeGreaterThanOrEqual` no existe en kotest 6.2.6 (es `shouldBeGreaterThanOrEqualTo`) → arreglo 3 (`fc5301a20`/`0098e246`): `normalize()` + sus regex a nivel superior (internal), 4 ocurrencias renombradas.
+- Harness con kotlinc 2.4.21 (la versión del repo): fork-core entero compila y sus 64 tests pasan (13 de DescriptionSearchPolicyTest incluidos). ktlint limpio en todos los `.kt`/`.kts` cambiados; los 15 `.kt` remotos verificados byte a byte contra el worktree; sin trailing whitespace ni falta de salto final.
+- Estado actual: spotless VERDE; «Unit tests» ROJO en 44 s (paso «Unit tests» de Build APK y «Run unit tests» de Build & Test, head `0098e246`). El test o módulo que falla NO está identificado: los logs de jobs dan 403 sin autenticación y el artefacto `mihon-unit-test-report-0098e246…` no se puede descargar sin token; el MCP no tiene herramientas de logs/artefactos. Pendiente: diagnóstico con acceso autenticado a los logs (GLM con token del proyecto z.ai, o lectura autenticada) para nombrar el test que falla. PR sigue SIN MERGE.
