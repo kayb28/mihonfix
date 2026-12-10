@@ -526,3 +526,8 @@ GLES baja calidad cerrada por el veredicto fork.69 del usuario (misma
 evidencia que S1/D2). Nota nueva en P7: el retraso de la 1ª página también
 pasa a veces en el EXPERIMENTAL, sin condición conocida. PR abierta,
 SIN MERGE. Marcador 17 → 16.
+[Namu | 2026-12-10 02:15 UTC | nota A11 ronda doble página]
+Ronda del usuario en fork.69: el dual solo tiene efecto en HQ; en stock
+y experimental nada. Con tiras largas HQ aplasta las dos páginas lado a
+lado; en manga no duplica. Las opciones del dual de HQ están en inglés
+(sin traducción ES). PR abierta, SIN MERGE. La fila sigue abierta.

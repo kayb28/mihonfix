@@ -2778,3 +2778,17 @@ Revisión de la lista de 17 filas abiertas por el usuario: la fila «EXPERIMENTA
 
 ### Estado
 - PR abierta, SIN MERGE hasta orden explícita del usuario.
+
+---
+
+## 2026-12-10 — NOTA A11: RESULTADOS DE LA RONDA «DOBLE PÁGINA» DEL USUARIO (2026-12-09 23:06 −03)
+
+### Motivo
+El usuario encontró el ajuste de doble página y probó la ronda «Doble página» en fork.69 (capturas: «Regresión Eterna» cap. 20 y «Kaiju No. 8» pág. 1/20). La ronda NO pasa: emparejado y spread a pantalla completa fallan.
+
+### Cambios en esta PR (rama `docs/nota-a11-ronda-doble-pagina`, base main `6d75e507f`)
+- `docs/PROBLEMAS.md`: nota en el Detalle de A11 con los resultados: (1) la función solo tiene efecto en el visor HQ; en stock y en experimental no tiene efecto. Hay DOS ajustes distintos: el de stock («Diseño de página») en Ajustes del lector → Modo de lectura, y el de HQ («Vista de doble página»: Never / Always / When wide) en los ajustes propios del visor HQ; el experimental no tiene doble página. Verificado en código: `DualPagePagerViewer` (stock, `pagerPageLayout`), `WebGpuViewer.isDualPageMode` (HQ, `dualPageView`), nada en el experimental; el comentario de `ReadingModePage.kt` que decía «solo aplica al stock» es incompleto (el HQ tiene su propio dual). (2) En HQ con páginas largas el dual empareja las dos tiras lado a lado y cada una queda aplastada a la mitad del ancho, con bandas negras. (3) En manga paginado no duplica la página (una sola, 1/20). (4) Las opciones del dual de HQ están en inglés: `dual_page_view_never/always/wide` sin traducción al español en i18n (las de stock sí están traducidas). La fila sigue abierta.
+- Checker local SIN ERRORES. Docs-only, sin bump/release/build.
+
+### Estado
+- PR abierta, SIN MERGE hasta orden explícita del usuario. Orden de merge sugerido: primero la #92 (cierre A4 + notas), luego esta; si al mergear la #92 esta PR conflicta en REGISTRO/CHAT (tramos al mismo EOF), se re-aplica como -r2 con el mismo contenido.
