@@ -9,6 +9,7 @@ import android.widget.LinearLayout
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.reader.model.ChapterTransition
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
+import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageErrorView
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageImageView
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderProgressIndicator
@@ -208,7 +209,10 @@ private class DualPageImageHolder(
                     isAnimated,
                     Config(
                         zoomDuration = viewer.general.doubleTapAnimDuration,
-                        minimumScaleType = viewer.paged.page.imageScaleType.value,
+                        // D9 (dual unificado): in paged mode the page always fits its half
+                        // of the screen — same as the stock pager, the "Método de
+                        // ampliación" setting no longer applies here.
+                        minimumScaleType = ReaderPreferences.ScaleType.FIT_SCREEN.value,
                         cropBorders = viewer.paged.page.cropBorders,
                         zoomStartPosition = viewer.imageZoomType,
                         landscapeZoom = viewer.paged.page.landscapeZoom,

@@ -1685,6 +1685,10 @@ open class WebGpuViewer(
     }
 
     private fun applyFitModeAnchor(page: ImagePage.ImageSingle) {
+        // D9 (dual unificado): in paged mode the page always fits the screen — the
+        // "Método de ampliación" overrides (FIT_WIDTH / FIT_HEIGHT / ORIGINAL_SIZE)
+        // only apply to the continuous viewer, where panning is the reading gesture.
+        if (!isContinuous) return
         val scaleType = paged.page.imageScaleType
         if (
             scaleType != ReaderPreferences.ScaleType.FIT_WIDTH &&

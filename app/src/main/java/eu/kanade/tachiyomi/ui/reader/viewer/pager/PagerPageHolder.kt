@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
+import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageErrorView
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageImageView
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderProgressIndicator
@@ -164,7 +165,11 @@ class PagerPageHolder(
                     isAnimated,
                     Config(
                         zoomDuration = viewer.general.doubleTapAnimDuration,
-                        minimumScaleType = viewer.paged.page.imageScaleType.value,
+                        // D9 (dual unificado): in paged mode the page always fits the
+                        // screen — the "Método de ampliación" setting no longer applies
+                        // here (a FIT_WIDTH page spilled over the screen and only showed
+                        // when panning). The user can still zoom in freely.
+                        minimumScaleType = ReaderPreferences.ScaleType.FIT_SCREEN.value,
                         cropBorders = viewer.paged.page.cropBorders,
                         zoomStartPosition = viewer.imageZoomType,
                         landscapeZoom = viewer.paged.page.landscapeZoom,
