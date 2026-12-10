@@ -106,7 +106,8 @@ class LibraryUpdateNotifier(
      * Shows the notification containing the currently updating manga and the progress.
      *
      * Called from several update coroutines at once, so it shares the builder under a lock and skips updates that
-     * come faster than the system would show them anyway.
+     * come faster than the system would show them anyway, and re-renders nothing when
+     * the count pair did not change.
      *
      * @param manga the manga that are being updated.
      * @param current the current progress.
@@ -117,12 +118,26 @@ class LibraryUpdateNotifier(
     @Synchronized
     fun showProgressNotification(manga: List<Manga>, current: Int, total: Int, scopeLabel: String? = null) {
         val now = SystemClock.elapsedRealtime()
-        if (current < total && now - lastProgressNotificationTime < NOTIF_PROGRESS_INTERVAL_MS) return
-        lastProgressNotificationTime = now
 
         // T-D (PROMPT 12): the count («X de Y títulos») next to the percentage, so the
         // user can validate the scope of the pass.
         val count = LibraryUpdateProgressPolicy.countLabel(current, total)
+
+        // P4: publish gate keyed on the PAIR — a call with nothing to count (total <= 0)
+        // is never posted and an unchanged pair is not re-posted in a loop; a new pair
+        // still respects the time throttle, and a completed pair always goes out.
+        if (!LibraryUpdateProgressPolicy.shouldPublishCount(
+                last = lastShownCount,
+                next = count,
+                nowMs = now,
+                lastPublishMs = lastProgressNotificationTime,
+                intervalMs = NOTIF_PROGRESS_INTERVAL_MS,
+            )
+        ) {
+            return
+        }
+        lastProgressNotificationTime = now
+
         if (count.shown) {
             lastShownCount = count
             lastShownScopeLabel = scopeLabel
