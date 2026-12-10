@@ -2762,3 +2762,19 @@ Veredicto del usuario (2026-12-09 21:17 −03, con capturas y volcado S1DIAG com
 
 ### Estado
 - PR abierta, SIN MERGE hasta orden explícita del usuario.
+
+---
+
+## 2026-12-10 — CIERRE GLES BAJA CALIDAD + NOTA P7 (veredicto del usuario 2026-12-09 21:52 −03)
+
+### Motivo
+Revisión de la lista de 17 filas abiertas por el usuario: la fila «EXPERIMENTAL/GLES — páginas altas aún en BAJA CALIDAD» ya estaba resuelta por el mismo veredicto de fork.69 que cerró S1, Calidad total y D2, y el usuario aportó un dato nuevo sobre P7 (el retraso de la primera página también ocurre en el EXPERIMENTAL).
+
+### Cambios en esta PR (rama `docs/cierre-gles-baja-calidad`, base main `800e293f4`)
+- `docs/PROBLEMAS.md`: la fila GLES baja calidad pasa de «Abierto» a «Cerrado — validación del usuario en dispositivo (2026-12-09, fork.69)». Evidencia ya registrada en el tramo de cierre D2/S1: volcado S1DIAG (sesión 21:15–21:16 −03), tesela nítida live «textura ok (visible 800x1778 nítida)» en continuo, l2r, r2l y vertical, incluido el modo vertical.
+- `docs/PROBLEMAS.md`: nota en el Detalle de P7 («HQ: la primera página espera»): el retraso de la primera página también ocurre a veces en el EXPERIMENTAL, no siempre; la condición que lo dispara es desconocida (reporte del usuario 2026-12-09). La fila sigue abierta, pendiente de su prueba.
+- `docs/ESTADO.md`: marcador open-issues 17 → 16 (recuento programático: Abierto 16, Cerrado 28, Corregido 1 — Fallo F —).
+- Checker local SIN ERRORES. Docs-only, sin bump/release/build.
+
+### Estado
+- PR abierta, SIN MERGE hasta orden explícita del usuario.
