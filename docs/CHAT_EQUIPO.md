@@ -622,3 +622,9 @@ Rule-set a fork-core (DomainOverrideRuleStore) con puerto de dos funciones
 load/save; el store de core/common queda como adaptador
 PreferenceStore→puerto, API pública intacta. Contratos D1/P8-fix2
 repetidos por puerto en memoria. PR SIN MERGE; docs a reconciliar con #105/#106.
+
+[GLM | 2026-12-10 12:51 UTC | Reparador: motivo del fallo + «Reportar error»]
+Policy pura en fork-core clasifica el fallo (enlace caído 404/410, fuente
+caída otros 4xx/5xx, timeout, sin conexión, desconocido); SEARCH_ERROR/FAILED
+muestran motivo + fuentes + mensaje técnico, y «Reportar error» abre el share
+sheet (sin envío a servidores). Fila SIGUE ABIERTA. PR SIN MERGE.
