@@ -590,3 +590,9 @@ Nota A11 re-aplicada sobre main ea8edd0fa (post-merge PR #101, rama -r4,
 checker limpio): conflictaba en REGISTRO/CHAT con los tramos de la #101.
 La #102 se cierra como superseded; este reemplazo se mergea por orden
 del usuario (mismo contenido ya aprobado).
+
+[GLM | 2026-12-10 12:38 UTC | T-15.5 escalada 1/3 — LibraryUpdateScope]
+Migrada a fork-core con seam FilterTriState (espejo del TriState/applyFilter de
+upstream) + ScopeTransport/ManualStart verbatim; tests verbatim en fork-core.
+El app queda como puerto (data class TriState + entries()); los 3 call sites
+sin cambiar una línea. PR SIN MERGE, cero cambio de conducta.

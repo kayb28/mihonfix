@@ -2906,3 +2906,17 @@ La PR #102 (nota A11 r3, rama `docs/nota-a11-ronda-doble-pagina-r3`, base `bebee
 
 ### Estado
 - Rama `docs/nota-a11-ronda-doble-pagina-r4`, PR solo-docs, sin CI por diseño. La PR #102 se cierra como superseded con comentario; este reemplazo se mergea con merge-commit por orden explícita del usuario (mismo contenido ya aprobado). Sin bump de versionCode, sin release.
+
+## 2026-12-10 — T-15.5 escalada 1/3: LibraryUpdateScope a fork-core (PR de infraestructura, SIN MERGE)
+
+### Motivo
+Ejecución de la orden del usuario (T-15.5): migrar a fork-core las 3 policies escaladas restantes — una PR por policy, con sus tests. Primera: LibraryUpdateScope, escalada porque importa `TriState` (`tachiyomi.core.common.preference`) y `applyFilter` (`tachiyomi.domain.manga.model`), tipos en módulos no puros; el alcance es el propuesto por `docs/ADR-001-aislamiento-fork-core.md` (seam mínimo, adapter de una línea en el módulo que tiene los tipos).
+
+### Cambios en esta rama (`infra/t15-5-library-update-scope`, base main `0f5f9edef`)
+- `7acae033b`: `fork/core/library/LibraryUpdateScope.kt` — las decisiones puras (ids/passesCategoryRule/autoScope/activeFilterLabels + ScopeTransport T-X7 + ManualStart T-X8, verbatim) con el seam `FilterTriState`, espejo del TriState de upstream con su `applyFilter`. Tests en fork-core: 24 del scope + 4 de ManualStart + 3 de ScopeTransport (aserciones verbatim; solo cambia la ortografía del TriState).
+- `f21c5931a`: el lado app queda como PUERTO — `LibraryUpdateFilters` sigue siendo la data class app-side con TriState de upstream (los 3 call sites compilan igual: LibraryViewModel, LibraryUpdateWorker, SettingsLibraryScreen SIN UNA LÍNEA cambiada); la conversión a `FilterTriState` ocurre en `toCore()` dentro de las delegaciones; `entries()` verbatim (lee LibraryManga/SManga/isLocal); typealiases para LibraryFilterLabels/ScopeTransport/ScopeTransportKind/StartDecision/ManualStart.
+- `11951dd01`: tests app reducidos al puerto — entries (auto_3/cat_3) verbatim + 2 tests nuevos del seam (mapeo campo a campo, decisiones con la misma semántica IS/NOT).
+- `080a64e02` + `5447c61f4`: ManualStartTest y ScopeTransportTest salen de app — viven verbatim en fork-core.
+
+### Estado
+- Cero cambio de conducta (aserciones idénticas; los 3 call sites intactos). ktlint 1.8.0 limpio en los .kt tocados. Sin bump de versionCode, sin release. PR abierta SIN MERGE hasta orden explícita del usuario; CI pendiente sobre la punta.
