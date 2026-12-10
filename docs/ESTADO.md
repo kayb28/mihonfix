@@ -288,7 +288,7 @@ tabla abajo). Es el estado rojo esperado antes de los commits verdes.
 | W4 distinct hosts do not share the cooldown | 189 | esperaba `true` para otro host con código 500 | W4 |
 | W5 the aggregator summarizes attempts per host | 205 | esperaba informe de 2 hosts — baseline: informe vacío (tracker no-op) | W5 |
 
-<!-- build-state: versionCode=70 versionName=0.21.3 applicationId=app.mihonfix -->
+<!-- build-state: versionCode=71 versionName=0.21.3 applicationId=app.mihonfix -->
 
 <!-- open-issues: 18 -->
 <!-- limpieza docs fase 3 (2026-12-09): 28 = 26 + 1 (fila «Descargas de capítulos lentas en HQ», Estado «Abierta» → «Abierto»: PARADA R8, abierta de verdad) + 1 (fila «Fallo E», Estado «Corregido en código» → «Abierto»: corregido en código, pendiente de validación en dispositivo). El checker solo cuenta los Estados que empiezan por «Abierto» (Regla 4), por eso el marcador subcontaba. -->
