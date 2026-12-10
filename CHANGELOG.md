@@ -1,5 +1,14 @@
 # Changelog
 
+## [Mihon Fix — Reparador: motivo del fallo clasificado + botón «Reportar error»] - 2026-12-10
+
+> Fila de mejora del `docs/PROBLEMAS.md` (solicitud del usuario 2026-12-09): los ítems de error del reparador mostraban «Fallo»/«Error de búsqueda» a secas. Ahora cada ítem SEARCH_ERROR/FAILED muestra el MOTIVO clasificado por una policy pura en `fork-core` — «Enlace caído» (HTTP 404/410), «Fuente caída» (otros 4xx/5xx), «Sin conexión», «Tiempo de espera agotado» o «Error desconocido» — junto a la(s) fuente(s) culpables y el mensaje técnico exacto debajo; y junto a Reintentar hay un botón «Reportar error» que compone el reporte en texto plano y lo entrega al share sheet del sistema (`Intent.createChooser`) — la app NO envía nada a ningún servidor. Fila SIGUE ABIERTA hasta la validación en dispositivo. Detalle por commit: tramo de `docs/REGISTRO.md`.
+
+### Added
+- **`fork.core.repair.RepairFailureReasonPolicy`** (policy pura JVM, regla de policies del ADR-001): clasifica el Throwable capturado de cada pase (exacto / profundo / fuentes cruzadas) y conserva el mensaje técnico; 14 tests.
+- **UI del reparador:** motivo + «Fuente(s): …» + mensaje técnico bajo SEARCH_ERROR/FAILED; botón «Reportar error» (icono BugReport) junto a Reintentar; reporte en texto plano con título/manga/estado/motivo/fuentes/mensaje técnico.
+- **i18n:** 8 cadenas nuevas en base y es (etiquetas del motivo, fuentes, «Reportar error», título del chooser).
+
 ## [Mihon Fix — Actualización automática filtrada: el scope respeta las categorías] - 2026-12-10
 
 > Con filtro de biblioteca activo, la automática (camino 2, PR #95) tomaba la rama de mangaIdSet y se saltaba las reglas de categorías incluidas/excluidas. Fix: la regla es una función pura (`LibraryUpdateScope.passesCategoryRule`) que usan el else del pase global y el scope automático — el scope es la intersección (categorías ∩ ids del filtro). La manual explícita y las pasadas por categoría/fuente no cambian; sin filtro activo, pase completo como hoy. Fila nueva en `docs/PROBLEMAS.md`, ABIERTA hasta la validación en dispositivo. Detalle por commit: tramo de `docs/REGISTRO.md`.
