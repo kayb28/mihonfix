@@ -1,5 +1,14 @@
 # Changelog
 
+## [Mihon Fix — Reparador: motivo del fallo clasificado + botón «Reportar error»] - 2026-12-10
+
+> Fila de mejora del `docs/PROBLEMAS.md` (solicitud del usuario 2026-12-09): los ítems de error del reparador mostraban «Fallo»/«Error de búsqueda» a secas. Ahora cada ítem SEARCH_ERROR/FAILED muestra el MOTIVO clasificado por una policy pura en `fork-core` — «Enlace caído» (HTTP 404/410), «Fuente caída» (otros 4xx/5xx), «Sin conexión», «Tiempo de espera agotado» o «Error desconocido» — junto a la(s) fuente(s) culpables y el mensaje técnico exacto debajo; y junto a Reintentar hay un botón «Reportar error» que compone el reporte en texto plano y lo entrega al share sheet del sistema (`Intent.createChooser`) — la app NO envía nada a ningún servidor. Fila SIGUE ABIERTA hasta la validación en dispositivo. Detalle por commit: tramo de `docs/REGISTRO.md`.
+
+### Added
+- **`fork.core.repair.RepairFailureReasonPolicy`** (policy pura JVM, regla de policies del ADR-001): clasifica el Throwable capturado de cada pase (exacto / profundo / fuentes cruzadas) y conserva el mensaje técnico; 14 tests.
+- **UI del reparador:** motivo + «Fuente(s): …» + mensaje técnico bajo SEARCH_ERROR/FAILED; botón «Reportar error» (icono BugReport) junto a Reintentar; reporte en texto plano con título/manga/estado/motivo/fuentes/mensaje técnico.
+- **i18n:** 8 cadenas nuevas en base y es (etiquetas del motivo, fuentes, «Reportar error», título del chooser).
+
 ## [Mihon Fix — T-15.5: DomainOverrideStore a fork-core (escalada 3 de 3)] - 2026-12-10
 
 > Infraestructura (ADR-001), cero cambio de conducta: las decisiones del conjunto de reglas del override de dominios (par exacto + gemelo www. de P8-fix2, borrado del par, lookup exacto case-insensitive) viven en `fork-core` (`DomainOverrideRuleStore`) con un puerto de dos funciones (`loadRules`/`saveRules`); el `DomainOverrideStore` de core/common queda como el adaptador de persistencia (preferencia JSON vía PreferenceStore) con la API pública intacta — NetworkHelper y los ViewModels no cambian. Tests: los contratos D1/P8-fix2 en fork-core por un puerto en memoria; el test end-to-end de core/common queda como está (certifica el adaptador). PR SIN MERGE hasta orden del usuario. Con esta, las 3 escaladas del ADR-001 quedan ejecutadas en PRs propias. Detalle por commit: tramo de `docs/REGISTRO.md`.
