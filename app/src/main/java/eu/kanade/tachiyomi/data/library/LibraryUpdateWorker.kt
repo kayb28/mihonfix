@@ -21,6 +21,7 @@ import androidx.work.WorkQuery
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import dev.zacsweers.metro.Inject
+import eu.kanade.domain.base.BasePreferences
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.data.source.SourceHealthStore
@@ -55,6 +56,7 @@ import mihon.core.metro.metroGraph
 import mihon.domain.chapter.interactor.FilterChaptersForDownload
 import mihon.domain.source.interactor.UpdateMangaFromRemote
 import tachiyomi.core.common.i18n.stringResource
+import tachiyomi.core.common.preference.TriState
 import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.category.model.Category
@@ -98,6 +100,8 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
 
     @Inject private lateinit var libraryPreferences: LibraryPreferences
 
+    @Inject private lateinit var basePreferences: BasePreferences
+
     @Inject private lateinit var downloadManager: DownloadManager
 
     @Inject private lateinit var getLibraryManga: GetLibraryManga
@@ -133,10 +137,19 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
     /** True when this update targets the whole library; stats are only recorded for full passes. */
     private var isFullPass = true
 
+    /**
+     * Camino 2: the active library filters the automatic pass is respecting, as
+     * a display string («Descargados, Con capítulos sin leer», …) — null for any
+     * other pass. Set by [computeAutoScope]; read by [withUpdateNotification]
+     * for the progress notification.
+     */
+    private var autoScopeLabel: String? = null
+
     override suspend fun doWork(): Result {
         graph.inject(this)
 
-        if (tags.contains(WORK_NAME_AUTO)) {
+        val isAutoWork = tags.contains(WORK_NAME_AUTO)
+        if (isAutoWork) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
                 val restrictions = libraryPreferences.autoUpdateDeviceRestrictions.get()
                 if ((DEVICE_ONLY_ON_WIFI in restrictions) && !context.isConnectedToWifi()) {
@@ -175,7 +188,9 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
         }
         // T-D (PROMPT 12): a filtered pass is a partial pass — not a full library one.
         isFullPass = mangaIds == null && categoryId == -1L && sourceId == -1L
-        addMangaToQueue(categoryId, sourceId, mangaIds)
+        // Camino 2: only the periodic automatic pass recomputes its scope from the
+        // saved library filters — the manual global pass keeps today's full pass.
+        addMangaToQueue(categoryId, sourceId, mangaIds, applyAutoFilters = isFullPass && isAutoWork)
 
         return withContext(Dispatchers.IO) {
             try {
@@ -213,12 +228,30 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
      * @param categoryId the ID of the category to update, or -1 if no category specified.
      * @param mangaIds explicit scope from the «Actualizar biblioteca según filtros» action
      * (T-D, PROMPT 12): exactly these titles, no category or filter recomputation here.
+     * @param applyAutoFilters camino 2: the periodic automatic pass recomputes its scope
+     * from the saved library view filters instead of taking the whole library.
      */
-    private suspend fun addMangaToQueue(categoryId: Long, sourceId: Long, mangaIds: List<Long>? = null) {
+    private suspend fun addMangaToQueue(
+        categoryId: Long,
+        sourceId: Long,
+        mangaIds: List<Long>? = null,
+        applyAutoFilters: Boolean = false,
+    ) {
         val libraryManga = getLibraryManga.await()
 
+        // Camino 2: the automatic pass recomputes its scope from the SAVED library
+        // view filters (the same six the manual «Actualizar según filtros» action
+        // uses). No active filter -> null -> the full pass, bit for bit as today.
+        // A filtered automatic pass is a PARTIAL pass: isFullPass drops so its
+        // error store never wipes the errors of titles outside the scope and no
+        // full-pass source stats are recorded for it.
+        val autoScopeIds = if (applyAutoFilters) computeAutoScope(libraryManga) else null
+        if (autoScopeIds != null) {
+            isFullPass = false
+        }
+
         // T-X7: membership against a Set — the List version was O(n·m).
-        val mangaIdSet = mangaIds?.toHashSet()
+        val mangaIdSet = mangaIds?.toHashSet() ?: autoScopeIds?.toHashSet()
         // P4 (ORDEN COMPLEMENTARIA §1, Prioridad 4 — checklist §2 V10): the auto-update
         // restrictions follow the pass. The explicit filter scope («Actualizar según
         // filtros», T-D) is the USER'S OWN pick — it runs WITHOUT them, so every screen
@@ -227,7 +260,11 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
         // drops not-started, OUTSIDE_RELEASE_PERIOD drops out-of-window retries) and
         // the «X de Y» count covers the WHOLE picked scope. The global (auto + manual),
         // category and source passes keep them BIT FOR BIT (ManualScopeRestrictions).
-        val applyRestrictions = ManualScopeRestrictions.applies(hasExplicitScope = mangaIdSet != null)
+        // Camino 2: the automatic filter scope is NOT the user's explicit pick — it is
+        // recomputed from saved UI state — so the restrictions still apply ON TOP of
+        // it; only the manual «Actualizar según filtros» pick runs without them
+        // (applies() takes the explicit scope only).
+        val applyRestrictions = ManualScopeRestrictions.applies(hasExplicitScope = mangaIds != null)
         val listToUpdate = if (mangaIdSet != null) {
             // T-D: the scope was computed in the UI against the active library filters.
             libraryManga.filter { it.id in mangaIdSet }
@@ -313,6 +350,55 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                     .joinToString()
             }
         }
+    }
+
+    /**
+     * Camino 2: the automatic pass's scope from the SAVED library view filters
+     * (the same six the manual «Actualizar según filtros» action reads, plus the
+     * «solo descargados» rule that forces the downloaded filter to «is» on the
+     * screen). Returns `null` when no filter is active — the pass stays a full
+     * pass — otherwise the matching ids (possibly empty) and records the active
+     * filter names in [autoScopeLabel] for the progress notification.
+     */
+    private suspend fun computeAutoScope(libraryManga: List<LibraryManga>): List<Long>? {
+        val downloaded = if (basePreferences.downloadedOnly.get()) {
+            TriState.ENABLED_IS
+        } else {
+            libraryPreferences.filterDownloaded.get()
+        }
+        val filters = LibraryUpdateFilters(
+            downloaded = downloaded,
+            unread = libraryPreferences.filterUnread.get(),
+            started = libraryPreferences.filterStarted.get(),
+            bookmarked = libraryPreferences.filterBookmarked.get(),
+            completed = libraryPreferences.filterCompleted.get(),
+            updateError = libraryPreferences.filterUpdateError.get(),
+        )
+        if (!filters.hasActiveFilter) return null
+        val downloadCounts = downloadManager.getDownloadCounts(libraryManga.map { it.manga })
+        val errorMangaIds = updateErrorStore.getErrors().mapTo(HashSet()) { it.mangaId }
+        val ids = LibraryUpdateScope.autoScope(
+            LibraryUpdateScope.entries(libraryManga, downloadCounts),
+            filters,
+            errorMangaIds,
+        ) ?: return null
+        autoScopeLabel = LibraryUpdateScope.activeFilterLabels(
+            filters,
+            LibraryFilterLabels(
+                downloaded = context.stringResource(MR.strings.label_downloaded),
+                unread = context.stringResource(MR.strings.action_filter_unread),
+                started = context.stringResource(MR.strings.label_started),
+                bookmarked = context.stringResource(MR.strings.action_filter_bookmarked),
+                completed = context.stringResource(MR.strings.completed),
+                updateError = context.stringResource(MR.strings.action_filter_update_error),
+            ),
+            except = { context.stringResource(MR.strings.auto_update_filter_except, it) },
+        ).joinToString(", ")
+        logcat(LogPriority.INFO) {
+            "Auto update respects the library filters ($autoScopeLabel): " +
+                "${ids.size} of ${libraryManga.size} titles in scope"
+        }
+        return ids
     }
 
     /**
@@ -768,6 +854,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
             updatingManga,
             visiblePhase().current,
             visiblePhase().total,
+            scopeLabel = autoScopeLabel,
         )
 
         block()
@@ -780,6 +867,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
             updatingManga,
             visiblePhase().current,
             visiblePhase().total,
+            scopeLabel = autoScopeLabel,
         )
     }
 

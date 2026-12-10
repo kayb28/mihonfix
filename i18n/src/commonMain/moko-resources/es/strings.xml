@@ -514,6 +514,7 @@
     <string name="include">Incluir: %s</string>
     <string name="none">Ninguna</string>
     <string name="pref_library_update_categories_details">Los elementos en categorías excluidas no se actualizarán, aunque sí estén en alguna categoría con actualizaciones.</string>
+    <string name="auto_update_filter_except">Excepto %1$s</string>
     <string name="action_show_errors">Toca para ver los detalles</string>
     <string name="action_display_show_number_of_items">Mostrar el número de elementos</string>
     <string name="action_sort_chapter_fetch_date">Por fecha de obtención del capítulo</string>
@@ -763,6 +764,7 @@
     <string name="pref_relative_format_summary">«%1$s» en vez de «%2$s»</string>
     <string name="notification_updating_progress">Actualizando biblioteca... (%s)</string>
     <string name="notification_updating_progress_count">%1$d de %2$d títulos</string>
+    <string name="notification_updating_progress_count_filtered">%1$d de %2$d títulos · Filtros: %3$s</string>
     <string name="source_settings">Ajustes de la fuente</string>
     <string name="app_settings">Ajustes de la aplicación</string>
     <string name="file_null_uri_error">No has elegido ningún archivo</string>

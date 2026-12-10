@@ -99,9 +99,11 @@ class LibraryUpdateNotifier(
      * @param manga the manga that are being updated.
      * @param current the current progress.
      * @param total the total progress.
+     * @param scopeLabel the active library filters the pass is respecting, as a
+     * display string («Downloaded, Unread», …) — null for any unfiltered pass.
      */
     @Synchronized
-    fun showProgressNotification(manga: List<Manga>, current: Int, total: Int) {
+    fun showProgressNotification(manga: List<Manga>, current: Int, total: Int, scopeLabel: String? = null) {
         val now = SystemClock.elapsedRealtime()
         if (current < total && now - lastProgressNotificationTime < NOTIF_PROGRESS_INTERVAL_MS) return
         lastProgressNotificationTime = now
@@ -119,11 +121,22 @@ class LibraryUpdateNotifier(
         val count = LibraryUpdateProgressPolicy.countLabel(current, total)
         if (count.shown) {
             progressNotificationBuilder.setContentText(
-                context.stringResource(
-                    MR.strings.notification_updating_progress_count,
-                    count.current,
-                    count.total,
-                ),
+                // Camino 2: a filtered automatic pass names the filters it respects,
+                // so a forgotten filter never updates the library in silence.
+                if (scopeLabel != null) {
+                    context.stringResource(
+                        MR.strings.notification_updating_progress_count_filtered,
+                        count.current,
+                        count.total,
+                        scopeLabel,
+                    )
+                } else {
+                    context.stringResource(
+                        MR.strings.notification_updating_progress_count,
+                        count.current,
+                        count.total,
+                    )
+                },
             )
         }
 
