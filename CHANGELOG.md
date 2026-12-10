@@ -1,5 +1,13 @@
 # Changelog
 
+## [Mihon Fix — Aviso de pase vacío por restricciones sobre el filtro] - 2026-12-10
+
+> APARTE de la PR #98, aprobado por el usuario (2026-12-10 03:08 −03), forma 1 (texto de aviso en el indicador): las restricciones de «Actualizaciones inteligentes» aplican ENCIMA del filtro de biblioteca, y un par filtro/restricción puede dejar el pase automático en cero títulos sin avisar. Rama `feature/auto-update-empty-pass-warning` (base main `6cfee2657`), SIN MERGE hasta orden explícita del usuario; sin bump. Detalle por commit: tramo de `docs/REGISTRO.md`.
+
+### Changed
+- **Indicador de Ajustes → Biblioteca avisa del pase vacío:** cuando el filtro activo y las restricciones dejan el scope automático en cero por construcción (Completados + omitir completados, o Con capítulos sin leer + omitir con capítulos sin leer), el indicador añade una segunda línea con el aviso y nombra la restricción que lo vacía. Solo informativo: el pase y el worker no cambian.
+- **Detección pura `LibraryUpdateScope.emptyPassRestrictions`:** deriva los pares que vacían el pase de los mismos predicados que el worker aplica por título; 10 tests nuevos (serie roja primero).
+
 ## [Mihon Fix — Dual unificado HQ + experimental (TAREA 2)] - 2026-12-10
 
 > Un solo ajuste «Diseño de página» (OFF/ON/AUTO) para STOCK, HQ y EXPERIMENTAL paginado, con migración one-shot de los dos ajustes viejos. Rama `feat/dual-unificado-hq-experimental` (base main `369597104`), SIN PUSH por falta de `GIT_TOKEN`, SIN MERGE; fila A11 de `docs/PROBLEMAS.md` SIGUE ABIERTA hasta la ronda «Doble página» ampliada × 3 visores sobre fork.70. Detalle por commit: tramo de `docs/REGISTRO.md`.
