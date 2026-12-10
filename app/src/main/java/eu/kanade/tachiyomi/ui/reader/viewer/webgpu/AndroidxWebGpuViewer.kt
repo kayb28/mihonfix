@@ -399,14 +399,20 @@ class AndroidxWebGpuViewer(
             )
             draws.add(
                 GlesSurfaceRenderer.PageDraw(
-                    leftImage, spread.left.scaleX, spread.left.scaleY,
-                    spread.left.offsetX, spread.left.offsetY,
+                    leftImage,
+                    spread.left.scaleX,
+                    spread.left.scaleY,
+                    spread.left.offsetX,
+                    spread.left.offsetY,
                 ),
             )
             draws.add(
                 GlesSurfaceRenderer.PageDraw(
-                    rightImage, spread.right.scaleX, spread.right.scaleY,
-                    spread.right.offsetX, spread.right.offsetY,
+                    rightImage,
+                    spread.right.scaleX,
+                    spread.right.scaleY,
+                    spread.right.offsetX,
+                    spread.right.offsetY,
                 ),
             )
             // D5: the live hi-res layer covers the leader's half only, on its placement.
@@ -414,14 +420,21 @@ class AndroidxWebGpuViewer(
             hiResOverlayFor(leader)?.let { overlay ->
                 draws.add(
                     GlesSurfaceRenderer.PageDraw(
-                        overlay, leaderHalf.scaleX, leaderHalf.scaleY,
-                        leaderHalf.offsetX, leaderHalf.offsetY,
+                        overlay,
+                        leaderHalf.scaleX,
+                        leaderHalf.scaleY,
+                        leaderHalf.offsetX,
+                        leaderHalf.offsetY,
                     ),
                 )
             }
             // The live layer's visible-region math reads the leader's placement.
             lastHiResPlacement = HiResFloorRequest(
-                leader, leaderHalf.scaleX, leaderHalf.scaleY, leaderHalf.offsetX, leaderHalf.offsetY,
+                leader,
+                leaderHalf.scaleX,
+                leaderHalf.scaleY,
+                leaderHalf.offsetX,
+                leaderHalf.offsetY,
             )
         } else {
             lastHiResPlacement = null
@@ -430,7 +443,7 @@ class AndroidxWebGpuViewer(
         S1Diag.record {
             "p${leader.number}+p${partner.number} doble frame=${leaderImage?.width}x${leaderImage?.height}" +
                 "/${partnerImage?.width}x${partnerImage?.height} " +
-                "surface=${sw}x${sh} zoom=$zoom"
+                "surface=${sw}x$sh zoom=$zoom"
         }
         imageBackend.setPages(draws)
         // A spread with neither half decoded must not leave the previous chapter's page
