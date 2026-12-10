@@ -600,3 +600,7 @@ CI pendiente de verificar (Build & Test + Build APK); validación en dispositivo
 CI: spotless en verde; «Unit tests» en rojo en 44 s (runs de091a9d y 0098e246).
 Arreglados 2 errores reales de compilación (normalize fuera del objeto; nombre kotest) y verificados 64/64 tests fork-core en harness con kotlinc 2.4.21.
 Falta identificar qué test/módulo falla: sin acceso a logs ni al artefacto del test. Pendiente diagnóstico con acceso autenticado (GLM). PR SIN MERGE.
+
+[Namu | 2026-12-10 11:21 UTC | Búsqueda por descripción — fix logcat (GLM)]
+GLM identificó la causa del rojo: no era un test, era error de compilación en :data — logcat(DEBUG, e) { ... } no tiene sobrecarga en logcat 0.4.
+Fix 9a8dea5a: forma mensaje con $e. CI en re-ejecución. PR #104 SIN MERGE.
