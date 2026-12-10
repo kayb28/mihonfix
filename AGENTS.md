@@ -111,26 +111,25 @@ _La fuente de la verdad para estado y CI es GitHub (convenciones en `docs/REGIST
 (Estado verificado el 2026-12-09 UTC contra el clon de `origin` y la API de GitHub
 autenticada (`/pulls?state=open`, `/issues?state=open`): nºs de PR y rama base
 reales; pertenencia de cada rama a `main` con `git merge-base --is-ancestor`.)
-- `main` — rama de distribución. Punta: `aa42f1d2e` («merge: PR #80 — docs: limpieza
-  fase 1», 09/12; antes `1df418e`, cierre D4 del 09/12; antes `5df3d32b3`, merge PR #79
-  CICLO LIVE ciclo 2). Integra los PRs **#15–#19** mergeados el 27/11 (`#15` T-E →
+- `main` — rama de distribución. Punta: `6cfee2657` («merge: PR #97 — chore: bump 69 → 70», 10/12; antes `a768ba16b`, merge PR #96, dual unificado; antes `369597104`, merge PR #95, auto-update). Integra los PRs **#15–#19** mergeados el 27/11 (`#15` T-E →
   `5145d3cb0`, `#16` T-REB → `f6638e8be`, `#17` T-B → `efa411fa6`, `#18` T-P8 →
   `2f4e0b8dc`, `#19` T-D1 → `8d7f056d3`), el tren de la orden 2026-12-02 (#20–#26 +
   #41–#43, bump 40 → 41 en `beafcf272`) y los merges #44–#79 hasta fork.69 (09/12),
-  más la limpieza docs fase 1 (PR #80, solo docs, sin bump).
+  más la limpieza docs fase 1 (PR #80, solo docs, sin bump), la limpieza docs fases 2–3 y los cierres de filas (PR #81/#82, #87–#92) y el tren 2026-12-10: PR #95 (auto-update) + PR #96 (dual unificado) + PR #97 (bump 69 → 70, release fork.70).
   Las builds de `main` se instalan encima (firma estable, versionCode 70 — bump 2026-12-10, orden §6.5a, tren PR #95 + #96).
-  CI verde en la punta de código `5df3d32b3` (09/12): runs `48203439841`
-  (Build & Test) / `48203440063` (Build APK) — ambas success. La punta `aa42f1d2e`
-  es un merge solo-docs (Build APK no dispara, T-15.3) y no cambia la build.
+  CI verde en la punta de código `6cfee2657` (10/12): runs `48483227639`
+  (Build & Test) / `48483227635` (Build APK) — ambas success; Publish publicó `v0.21.3-fork.70`.
 - **Ramas MERGEADAS en `main` (verificado por `git merge-base --is-ancestor`, clon
   2026-12-09)**: `feat/p8-domain-override` (PR #18, `2f4e0b8d`), `fix/fallo-e-textura`
   (PR #15, `5145d3cb`), `feat/p5-reintentar-titulos-error` (PR #17, `efa411fa`),
   `docs/consolidacion-2026-11-27` (PR #19, `8d7f056d`). Quedan como archivo histórico.
   (Las #20–#26 y #41–#43 también están mergeadas desde el tren del 2026-12-02;
   la lista completa de merges vive en la historia de `main`.)
-- **PRs abiertos (verificado por API 2026-12-09): solo la #44** (docs: compactación
-  del sistema documental (A–E) + ratificaciones R1–R3, rama `correctivo/compactacion-docs`).
-  **SIN MERGE hasta orden explícita del usuario.** Issues abiertos: **0**.
+- **PRs abiertos (verificado por API 2026-12-10): 3** — #44 (docs: compactación
+  del sistema documental (A–E) + ratificaciones R1–R3, rama `correctivo/compactacion-docs`,
+  **SIN MERGE hasta orden explícita del usuario**), #94 (nota A11, docs, SIN MERGE) y #98
+  (fix: auto-update filter scope × category rules, rama `fix/auto-update-category-intersection`).
+  Issues abiertos: **0**.
 - **Ramas de evidencia `evidence/*`** (`evidence/f-red`, `evidence/p8-red`,
   `evidence/t-c-red`, `evidence/t-d-red`): commits rojos intencionales; **nunca
   mergeados**.
@@ -144,17 +143,16 @@ reales; pertenencia de cada rama a `main` con `git merge-base --is-ancestor`.)
 - `fix/viewer-refactor-t1-t7` — T1–T7, squash `c8d2f52` en `main`.
 - `ci/branch-checks` — job «Spotless & Unit Tests» por push (C6/C7), mergeada `ca86c55`.
 
-## 4. Qué está verificado y qué no (corte: 2026-12-09)
+## 4. Qué está verificado y qué no (corte: 2026-12-10)
 
 Verificado:
-- **Build vigente `v0.21.3-fork.69`** (main, 09/12): versionCode 68 → 69 (bump del
-  merge PR #79, `5df3d32b3`, CICLO LIVE ciclo 2), firma ESTABLE, APK
-  `MihonFix-0.21.3-build-5df3d32-20261209-0116-arm64.apk`, sha256
-  `c267ac6b…fbc55` (`c267ac6b0deab2b3ce423974452a6bc7d8c2055dfda867bfef1861fcee1fbc55`),
-  35.331.886 bytes, runs `48203439841` (Build & Test) / `48203440063` (Build APK) —
+- **Build vigente `v0.21.3-fork.70`** (main, 10/12): versionCode 69 → 70 (bump del
+  merge PR #97, `6cfee2657`, tren PR #95 + #96), firma ESTABLE, APK
+  `MihonFix-0.21.3-build-6cfee26-20261210-0555-arm64.apk`, sha256
+  `9d42039e…acbf6` (`9d42039e24694ca19a5568889b2ca27b3227cd92687c733a6dfcb928cf7acbf6`),
+  35.331.482 bytes, runs `48483227639` (Build & Test) / `48483227635` (Build APK) —
   doble verde en main. Es la build vigente para instalar. Cadena A→B: fork.41
-  (`1888789b4`, 30/11) → fork.69 (`5df3d32b3`, 09/12); la punta `aa42f1d2e`
-  (merge PR #80, limpieza docs fase 1) solo añade docs y no cambia la build.
+  (`1888789b4`, 30/11) → fork.69 (`5df3d32b3`, 09/12) → fork.70 (`6cfee2657`, 10/12).
 - **Fallo E cerrado en código** por T-E: teselado GPU del visor WebGPU, merge
   `5145d3cb0` (PR #15, 27/11, en `main` — verificado por `git merge-base --is-ancestor`).
 - Punta de `main` = `aa42f1d2e` (09/12, merge PR #80), integra PRs #15–#19 (27/11),
