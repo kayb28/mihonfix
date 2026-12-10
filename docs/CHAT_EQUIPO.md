@@ -580,3 +580,8 @@ PR #97 mergeada (6cfee2657). Release v0.21.3-fork.70 publicada:
 APK 35.331.482 B, sha256 triple verificado, cert ESTABLE.
 Estado vigente al día en docs/cierre-fork70-estado-vigente.
 Aviso: PR #98 nueva, no es de este encargo.
+[Namu | 2026-12-10 05:44 UTC | auto filtrada ignora categorías]
+Bug verificado en main: con filtro activo la automática se saltaba las
+categorías (excluidas se actualizaban, incluidas se ignoraban). Fix en
+rama fix/auto-update-category-intersection: regla pura compartida,
+scope = intersección. Tests 26/26 en harness, ktlint limpio. PR SIN MERGE.
