@@ -39,8 +39,8 @@ class SourceDescriptionFetcher @Inject constructor() {
                     source.getMangaUpdate(manga, emptyList(), fetchDetails = true, fetchChapters = false)
                         .manga.description?.takeIf { it.isNotBlank() }
                 }.onFailure { e ->
-                    logcat(LogPriority.DEBUG, e) {
-                        "DescriptionFetch: ${source.name} no pudo traer la descripción de $url"
+                    logcat(LogPriority.DEBUG) {
+                        "DescriptionFetch: ${source.name} no pudo traer la descripción de $url — $e"
                     }
                 }.getOrNull()
             }
