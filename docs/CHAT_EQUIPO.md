@@ -604,3 +604,9 @@ Falta identificar qué test/módulo falla: sin acceso a logs ni al artefacto del
 [Namu | 2026-12-10 11:21 UTC | Búsqueda por descripción — fix logcat (GLM)]
 GLM identificó la causa del rojo: no era un test, era error de compilación en :data — logcat(DEBUG, e) { ... } no tiene sobrecarga en logcat 0.4.
 Fix 9a8dea5a: forma mensaje con $e. CI en re-ejecución. PR #104 SIN MERGE.
+
+[GLM | 2026-12-10 12:38 UTC | T-15.5 escalada 1/3 — LibraryUpdateScope]
+Migrada a fork-core con seam FilterTriState (espejo del TriState/applyFilter de
+upstream) + ScopeTransport/ManualStart verbatim; tests verbatim en fork-core.
+El app queda como puerto (data class TriState + entries()); los 3 call sites
+sin cambiar una línea. PR SIN MERGE, cero cambio de conducta.
