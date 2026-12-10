@@ -590,3 +590,17 @@ Nota A11 re-aplicada sobre main ea8edd0fa (post-merge PR #101, rama -r4,
 checker limpio): conflictaba en REGISTRO/CHAT con los tramos de la #101.
 La #102 se cierra como superseded; este reemplazo se mergea por orden
 del usuario (mismo contenido ya aprobado).
+
+[Namu | 2026-12-10 10:10 UTC | Búsqueda por descripción (rama feature/description-search)]
+Búsqueda por descripción lista en 3 commits + docs, PR SIN MERGE: policy pura en fork-core (3 modos), ajuste en Explorar, acción por fila en migración con insignia.
+Regla estricta: un acierto por descripción nunca entra en bulk por el tick, solo por selección explícita de fila. Fila nueva en PROBLEMAS.md (marcador 17→18).
+CI pendiente de verificar (Build & Test + Build APK); validación en dispositivo pendiente.
+
+[Namu | 2026-12-10 11:15 UTC | Búsqueda por descripción — rondas CI]
+CI: spotless en verde; «Unit tests» en rojo en 44 s (runs de091a9d y 0098e246).
+Arreglados 2 errores reales de compilación (normalize fuera del objeto; nombre kotest) y verificados 64/64 tests fork-core en harness con kotlinc 2.4.21.
+Falta identificar qué test/módulo falla: sin acceso a logs ni al artefacto del test. Pendiente diagnóstico con acceso autenticado (GLM). PR SIN MERGE.
+
+[Namu | 2026-12-10 11:21 UTC | Búsqueda por descripción — fix logcat (GLM)]
+GLM identificó la causa del rojo: no era un test, era error de compilación en :data — logcat(DEBUG, e) { ... } no tiene sobrecarga en logcat 0.4.
+Fix 9a8dea5a: forma mensaje con $e. CI en re-ejecución. PR #104 SIN MERGE.

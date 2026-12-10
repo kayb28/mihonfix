@@ -2906,3 +2906,30 @@ La PR #102 (nota A11 r3, rama `docs/nota-a11-ronda-doble-pagina-r3`, base `bebee
 
 ### Estado
 - Rama `docs/nota-a11-ronda-doble-pagina-r4`, PR solo-docs, sin CI por diseño. La PR #102 se cierra como superseded con comentario; este reemplazo se mergea con merge-commit por orden explícita del usuario (mismo contenido ya aprobado). Sin bump de versionCode, sin release.
+
+## 2026-12-10 — BÚSQUEDA POR DESCRIPCIÓN (rama feature/description-search, PR SIN MERGE)
+
+### Motivo
+El usuario pidió buscar por descripción en vez de por título en búsquedas manuales (y una acción por fila en migración): las descripciones se mantienen entre fuentes mucho más que los títulos, que a veces cambian de idioma. Diseño cerrado con Claude (chat f266dc25…); implementación en 3 commits + docs, PR SIN MERGE, sin bump.
+
+### Cambios en esta rama
+- Commit 1 (`427afeca5`): policy pura DescriptionSearchPolicy en fork-core (3 modos; umbrales 0,6 / 4 anclas; normalización compartida con P6) + tests DescriptionSearchPolicyTest + stringSimilarity en fork-core.
+- Commit 2 (`cc815bcbc`): búsqueda manual — SourceDescriptionFetcher (data, getMangaUpdate details-only, 3 concurrentes, 6 s, caché 300), paging source con modos, pref enum + ajuste en Explorar (base + es).
+- Commit 3 (`144afd5ca`): migración por fila — SmartSourceSearchEngine.descriptionSearch + matchedByDescription, menú «Buscar por descripción» + insignia, compuerta de metadatos informativa, REGLA ESTRICTA anti-bulk (isBulkEligible) + tests.
+- Docs: fila nueva en PROBLEMAS.md (Abierto, marcador 17→18), entrada CHANGELOG, tramos REGISTRO/CHAT.
+- Verificación: harness JVM local NO disponible en el sandbox (sin kotlinc/java); CI decide. Puntos abiertos de Claude verificados en código: getMangaUpdate (fetchDetails, sin Rx en data), Metro @SingleIn(AppScope) para el fetcher, compareBy explícito no necesario (el comparador de runSearch no se tocó); el parámetro minDistance de rankedCandidates resultó redundante (la distancia combinada + eligibleThreshold ya lo cubren) y no se añadió.
+
+### Estado
+- Rama `feature/description-search`, 3 commits + docs, PR SIN MERGE hasta orden explícita del usuario. Sin bump de versionCode, sin tocar visores/firma/applicationId/CI. CI pendiente de verificación (Build & Test App + Build APK). Validación en dispositivo pendiente (el usuario es el tester).
+
+### CI — rondas de arreglo (2026-12-10 11:15 UTC)
+- Run 1–2: «Check code format» (spotlessCheck) en rojo. Arreglo 1: línea de 123 caracteres en el menú de fila (`7230592c5`/`d2cbfb70`) — no bastó.
+- Harness JVM construido en la sesión (Temurin 21 + ktlint-cli 1.8.0, misma versión del catálogo; .editorconfig de la raíz): 1 solo error, indentación en `SmartSourceSearchEngine.kt:246` → arreglo 2 (`e7b4dd3e9`/`de091a9d`, `descStrong` en vez de paréntesis).
+- Run 3 (`de091a9d`): spotless ya pasa; «Run unit tests» en rojo en 40 s. El harness encontró 2 errores REALES de compilación: `normalize()` era extensión miembro del objeto `SearchRelevancePolicy` (solo resuelve dentro de él) y `shouldBeGreaterThanOrEqual` no existe en kotest 6.2.6 (es `shouldBeGreaterThanOrEqualTo`) → arreglo 3 (`fc5301a20`/`0098e246`): `normalize()` + sus regex a nivel superior (internal), 4 ocurrencias renombradas.
+- Harness con kotlinc 2.4.21 (la versión del repo): fork-core entero compila y sus 64 tests pasan (13 de DescriptionSearchPolicyTest incluidos). ktlint limpio en todos los `.kt`/`.kts` cambiados; los 15 `.kt` remotos verificados byte a byte contra el worktree; sin trailing whitespace ni falta de salto final.
+- Estado actual: spotless VERDE; «Unit tests» ROJO en 44 s (paso «Unit tests» de Build APK y «Run unit tests» de Build & Test, head `0098e246`). El test o módulo que falla NO está identificado: los logs de jobs dan 403 sin autenticación y el artefacto `mihon-unit-test-report-0098e246…` no se puede descargar sin token; el MCP no tiene herramientas de logs/artefactos. Pendiente: diagnóstico con acceso autenticado a los logs (GLM con token del proyecto z.ai, o lectura autenticada) para nombrar el test que falla. PR sigue SIN MERGE.
+
+### CI — ronda 4: diagnóstico GLM + fix logcat (2026-12-10 11:21 UTC)
+- GLM 5.3 (chat 5750bd2d…, con acceso autenticado) identificó la causa: NO es un test rojo, es error de compilación en `:data:compileDebugKotlin` — `SourceDescriptionFetcher.kt:42:21`: `logcat(LogPriority.DEBUG, e) { ... }` no compila porque logcat 0.4 no tiene sobrecarga (priority, throwable, message); en el repo solo existen la forma `logcat(priority, throwable)` y la forma `logcat(priority) { message }`. Explica el verde local: los 64/64 eran solo `:fork-core`; el archivo roto vive en `:data`.
+- Fix (`9a8dea5a`): forma mensaje con la excepción interpolada (`$e`); la variante con `e.asLog()` propuesta por GLM no se usó porque `asLog()` no aparece en el repo y no se pudo verificar en la librería desde el sandbox.
+- Estado: fix pusheado a `feature/description-search`; CI en re-ejecución. PR sigue SIN MERGE.

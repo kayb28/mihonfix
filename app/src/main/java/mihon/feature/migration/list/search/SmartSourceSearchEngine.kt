@@ -3,13 +3,17 @@ package mihon.feature.migration.list.search
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.applyEnabledContentFilters
 import eu.kanade.tachiyomi.source.model.SManga
+import fork.core.search.DescriptionSearchPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import mihon.domain.manga.model.toDomainManga
 import mihon.feature.migration.repair.MetadataMatcher
 import mihon.feature.migration.repair.Romanizer
 import mihon.feature.migration.repair.TitleMatcher
+import tachiyomi.data.source.SourceDescriptionFetcher
 import tachiyomi.domain.manga.model.Manga
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The best candidate a [SmartSourceSearchEngine] pass could agree on, with the information the UI
@@ -50,6 +54,18 @@ data class ScoredManga(
      * close, the candidate had more chapters, or no gate ran (manual picks, link repair).
      */
     val chaptersBehind: Int? = null,
+    /**
+     * Normalized description-pair score (0..1) when this pick was decided by the description
+     * ([descriptionSearch]). Null for title picks — and for single-result auto-accepts from
+     * a description search, which were never scored.
+     */
+    val descriptionScore: Double? = null,
+    /**
+     * True when the pick was decided by the description, not the title: it never joins the
+     * bulk migration through the «Include non-exact matches» tick — only an explicit
+     * per-row migration moves it.
+     */
+    val matchedByDescription: Boolean = false,
 )
 
 class SmartSourceSearchEngine(
@@ -106,6 +122,72 @@ class SmartSourceSearchEngine(
     }
 
     /**
+     * Per-row description search («Buscar por descripción»): the description decides, the
+     * title only helps discover candidates. Title queries (deep) find candidates whose
+     * titles share words with the library title; one extra query — the longest distinctive
+     * anchor of the description (a proper name) — finds works whose title shares nothing
+     * at all. Each candidate scores max(title, 0.9 × description) plus 0.05 when both
+     * agree, so a strong description rescues what the title would drop. The detail fetch
+     * runs only for undecided candidates (title below threshold), bounded per source by
+     * the shared budget — candidates whose description came with the search pay nothing.
+     * The pick carries [ScoredManga.matchedByDescription] so the UI can mark it and the
+     * bulk run can exclude it; an exact-title win is still a title pick.
+     */
+    suspend fun descriptionSearch(
+        source: Source,
+        title: String,
+        description: String?,
+        currentUrl: String? = null,
+        currentAuthor: String? = null,
+        currentGenres: List<String>? = null,
+        fetchDescription: (suspend (Source, String) -> String?)? = null,
+    ): ScoredManga? {
+        val cleanedTitle = cleanDeepSearchTitle(title)
+        val queries = getDeepSearchQueries(cleanedTitle).let { base ->
+            val anchor = DescriptionSearchPolicy.longestAnchor(description, Romanizer::romanize)
+            if (anchor != null && anchor !in base) base + anchor else base
+        }
+        // Scores per candidate URL, so the pick can say whether the description decided
+        // it. Only written when a description was actually available — a null never
+        // overwrites a fetched score for the same candidate from another query.
+        val descriptionScores = ConcurrentHashMap<String, Double>()
+        val fetchBudget = AtomicInteger(SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE)
+        val entries = rankedCandidates(makeSearchAction(source), queries) { candidate ->
+            val cleanedMangaTitle = cleanDeepSearchTitle(getTitle(candidate))
+            val romanizedMangaTitle = cleanDeepSearchTitle(Romanizer.romanize(getTitle(candidate)))
+            val titleSim = maxOf(
+                normalizedLevenshtein.similarity(cleanedTitle, cleanedMangaTitle),
+                normalizedLevenshtein.similarity(cleanedTitle, romanizedMangaTitle),
+            )
+            val candidateDescription = candidate.description?.takeIf { it.isNotBlank() }
+                ?: if (titleSim < eligibleThreshold && fetchBudget.getAndDecrement() > 0) {
+                    fetchDescription?.invoke(source, candidate.url)?.takeIf { it.isNotBlank() }
+                } else {
+                    null
+                }
+            val descScore = DescriptionSearchPolicy.descriptionScore(
+                description,
+                candidateDescription,
+                Romanizer::romanize,
+            )
+            if (candidateDescription != null) descriptionScores[candidate.url] = descScore
+            val both = titleSim >= eligibleThreshold &&
+                descScore >= DescriptionSearchPolicy.DESCRIPTION_SIMILARITY_THRESHOLD
+            maxOf(titleSim, 0.9 * descScore) + if (both) 0.05 else 0.0
+        }
+        return pickHybridBest(
+            entries,
+            source.id,
+            title,
+            currentUrl,
+            currentAuthor,
+            currentGenres,
+            descriptionScores = descriptionScores,
+            fromDescriptionSearch = true,
+        )
+    }
+
+    /**
      * Hybrid pick: when exactly one candidate has the same normalized title as the searched one
      * (and a different URL), it wins over the fuzzy best — Levenshtein over raw titles misses
      * case/punctuation variants that normalization collapses and can tie between near-identical
@@ -121,6 +203,8 @@ class SmartSourceSearchEngine(
         currentUrl: String?,
         currentAuthor: String?,
         currentGenres: List<String>?,
+        descriptionScores: Map<String, Double>? = null,
+        fromDescriptionSearch: Boolean = false,
     ): ScoredManga? {
         // currentUrl is a String? — callers pass null only in flows where the exact pass makes
         // no sense (deep search over non-migration screens); the sentinel "" a migration caller
@@ -150,11 +234,21 @@ class SmartSourceSearchEngine(
             }
         }
         val best = entries.maxByOrNull { it.distance } ?: return null
+        // A description-search pick is decided by the description when its description
+        // score is strong — or when it was auto-accepted as the single result, where no
+        // title comparison happened at all, so it cannot claim to be a title pick. An
+        // exact-title win above is still a title pick.
+        val descScore = descriptionScores?.get(best.entry.url)
+        val descStrong = descScore != null &&
+            descScore >= DescriptionSearchPolicy.DESCRIPTION_SIMILARITY_THRESHOLD
+        val byDescription = fromDescriptionSearch && (best.autoAccepted || descStrong)
         return ScoredManga(
             best.entry.toDomainManga(sourceId),
             best.distance,
             isExactTitle = false,
             isSingleResult = best.autoAccepted,
+            descriptionScore = descScore?.takeIf { byDescription },
+            matchedByDescription = byDescription,
         )
     }
 

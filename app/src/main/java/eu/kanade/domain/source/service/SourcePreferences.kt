@@ -5,6 +5,8 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.domain.source.interactor.SetMigrateSorting
 import eu.kanade.tachiyomi.util.system.LocaleHelper
+import fork.core.search.DescriptionSearchPolicy
+import fork.core.search.DescriptionSearchPolicy.DescriptionSearchMode
 import mihon.domain.extension.model.ContentWarning
 import mihon.domain.migration.models.MigrationFlag
 import tachiyomi.core.common.preference.Preference
@@ -76,6 +78,15 @@ class SourcePreferences(
     val filterIrrelevantSearchResults: Preference<Boolean> = preferenceStore.getBoolean(
         "browse_filter_irrelevant_search_results",
         true,
+    )
+
+    // Description search: which criterion the manual browse search (Explorar) uses to
+    // keep or drop results — TITLE (P6 exactly, default), TITLE_OR_DESCRIPTION (P6
+    // plus description rescues) or DESCRIPTION (description only). The data module
+    // reads the SAME key for the paging source (SourceRepositoryImpl).
+    val descriptionSearchMode: Preference<DescriptionSearchMode> = preferenceStore.getEnum(
+        DescriptionSearchPolicy.PREFERENCE_KEY,
+        DescriptionSearchMode.TITLE,
     )
 
     val extensionRepos: Preference<Set<String>> = preferenceStore.getStringSet("extension_repos", emptySet())

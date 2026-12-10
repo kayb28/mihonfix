@@ -7,10 +7,13 @@ import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.online.HttpSource
+import fork.core.search.DescriptionSearchPolicy
+import fork.core.search.DescriptionSearchPolicy.DescriptionSearchMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import tachiyomi.core.common.preference.PreferenceStore
+import tachiyomi.core.common.preference.getEnum
 import tachiyomi.data.Database
 import tachiyomi.data.subscribeToList
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
@@ -29,6 +32,7 @@ class SourceRepositoryImpl(
     private val database: Database,
     private val networkToLocalManga: NetworkToLocalManga,
     private val preferenceStore: PreferenceStore,
+    private val descriptionFetcher: SourceDescriptionFetcher,
 ) : SourceRepository {
 
     override fun getSources(): Flow<List<DomainSource>> {
@@ -96,6 +100,14 @@ class SourceRepositoryImpl(
             // irrelevantes» — default ON, the order's decision (data cannot see :app).
             filterIrrelevantResults = {
                 preferenceStore.getBoolean("browse_filter_irrelevant_search_results", true).get()
+            },
+            // Description search: the mode enum (same key the app exposes in
+            // Ajustes → Explorar) and the detail fetcher for undecided candidates.
+            descriptionMode = {
+                preferenceStore.getEnum(DescriptionSearchPolicy.PREFERENCE_KEY, DescriptionSearchMode.TITLE).get()
+            },
+            fetchDescription = { source, url, knownDescription ->
+                descriptionFetcher.fetch(source, url, knownDescription)
             },
         )
     }

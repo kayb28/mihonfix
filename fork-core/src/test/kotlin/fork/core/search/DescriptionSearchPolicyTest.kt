@@ -1,0 +1,197 @@
+package fork.core.search
+
+import fork.core.search.DescriptionSearchPolicy.DescriptionSearchMode
+import io.kotest.matchers.comparables.shouldBeGreaterThanOrEqualTo
+import io.kotest.matchers.comparables.shouldBeLessThan
+import io.kotest.matchers.shouldBe
+import org.junit.jupiter.api.Test
+
+/**
+ * Behavior tests for the description-search policy: the three modes must keep P6
+ * intact (TITLE), only rescue (TITLE_OR_DESCRIPTION) or replace the title criterion
+ * (DESCRIPTION), and a description pair is strong by similarity (≥ 0.6) or by shared
+ * distinctive anchors (≥ 4).
+ */
+class DescriptionSearchPolicyTest {
+
+    @Test
+    fun `modeFromName parses known modes and falls back to TITLE`() {
+        DescriptionSearchPolicy.modeFromName("TITLE") shouldBe DescriptionSearchMode.TITLE
+        DescriptionSearchPolicy.modeFromName("TITLE_OR_DESCRIPTION") shouldBe
+            DescriptionSearchMode.TITLE_OR_DESCRIPTION
+        DescriptionSearchPolicy.modeFromName("DESCRIPTION") shouldBe DescriptionSearchMode.DESCRIPTION
+        DescriptionSearchPolicy.modeFromName(null) shouldBe DescriptionSearchMode.TITLE
+        DescriptionSearchPolicy.modeFromName("BOGUS") shouldBe DescriptionSearchMode.TITLE
+    }
+
+    @Test
+    fun `TITLE mode is P6 exactly`() {
+        DescriptionSearchPolicy.isRelevant("naruto", "Naruto", null, DescriptionSearchMode.TITLE) shouldBe true
+        DescriptionSearchPolicy.isRelevant("naruto", "One Piece", null, DescriptionSearchMode.TITLE) shouldBe false
+        // Even a matching description does not rescue in TITLE mode.
+        DescriptionSearchPolicy.isRelevant(
+            "naruto",
+            "One Piece",
+            "Naruto Uzumaki trains hard to become the greatest ninja of his village",
+            DescriptionSearchMode.TITLE,
+        ) shouldBe false
+    }
+
+    @Test
+    fun `TITLE_OR_DESCRIPTION rescues on the description and never drops what P6 keeps`() {
+        // Title match stays, whatever the description says.
+        DescriptionSearchPolicy.isRelevant(
+            "naruto",
+            "Naruto",
+            null,
+            DescriptionSearchMode.TITLE_OR_DESCRIPTION,
+        ) shouldBe true
+        // Title miss + description hit rescues.
+        DescriptionSearchPolicy.isRelevant(
+            "ninja village",
+            "One Piece",
+            "Naruto Uzumaki trains hard to become the greatest ninja of his hidden village",
+            DescriptionSearchMode.TITLE_OR_DESCRIPTION,
+        ) shouldBe true
+        // Title miss + description miss drops.
+        DescriptionSearchPolicy.isRelevant(
+            "ninja village",
+            "One Piece",
+            "A pirate crew sails the grand line in search of the greatest treasure",
+            DescriptionSearchMode.TITLE_OR_DESCRIPTION,
+        ) shouldBe false
+    }
+
+    @Test
+    fun `DESCRIPTION mode ignores the title`() {
+        DescriptionSearchPolicy.isRelevant(
+            "pirates treasure",
+            "Naruto",
+            "A pirate crew sails the grand line in search of the greatest treasure",
+            DescriptionSearchMode.DESCRIPTION,
+        ) shouldBe true
+        DescriptionSearchPolicy.isRelevant(
+            "pirates treasure",
+            "One Piece",
+            "Naruto Uzumaki trains hard to become the greatest ninja of his village",
+            DescriptionSearchMode.DESCRIPTION,
+        ) shouldBe false
+    }
+
+    @Test
+    fun `a single-word query never decides by description`() {
+        DescriptionSearchPolicy.matchesDescription(
+            "naruto",
+            "Naruto Uzumaki trains hard to become the greatest ninja of his hidden village",
+        ) shouldBe false
+        // In DESCRIPTION mode a single-word query falls back to the title.
+        DescriptionSearchPolicy.isRelevant(
+            "naruto",
+            "Naruto",
+            "Some unrelated description about pirates and treasure hunting",
+            DescriptionSearchMode.DESCRIPTION,
+        ) shouldBe true
+        DescriptionSearchPolicy.isRelevant(
+            "naruto",
+            "One Piece",
+            "Naruto Uzumaki trains hard to become the greatest ninja of his village",
+            DescriptionSearchMode.DESCRIPTION,
+        ) shouldBe false
+    }
+
+    @Test
+    fun `a query without significant tokens cannot decide`() {
+        DescriptionSearchPolicy.matchesDescription("de el", "anything at all") shouldBe true
+        DescriptionSearchPolicy.matchesDescription("", "anything at all") shouldBe true
+    }
+
+    @Test
+    fun `a blank or too-short description cannot match`() {
+        DescriptionSearchPolicy.matchesDescription("pirates treasure", null) shouldBe false
+        DescriptionSearchPolicy.matchesDescription("pirates treasure", "") shouldBe false
+        DescriptionSearchPolicy.matchesDescription("pirates treasure", "short text") shouldBe false
+    }
+
+    @Test
+    fun `generic words alone never match a description`() {
+        DescriptionSearchPolicy.matchesDescription(
+            "the story world",
+            "A story about the world and a young hero who saves it from darkness",
+        ) shouldBe false
+    }
+
+    @Test
+    fun `commonTokens finds the tokens shared by most of the page`() {
+        val docs = listOf(
+            "Read the great adventure of Mihon online in high quality",
+            "Mihon returns in a new adventure read online today",
+            "A pirate crew sails the grand line read online",
+        )
+        val common = DescriptionSearchPolicy.commonTokens(docs)
+        common shouldBe setOf("read", "online", "the", "adventure", "mihon")
+        DescriptionSearchPolicy.commonTokens(listOf("only one description here")) shouldBe emptySet()
+        DescriptionSearchPolicy.commonTokens(emptyList()) shouldBe emptySet()
+    }
+
+    @Test
+    fun `commonTokens do not rescue a result`() {
+        val docs = listOf(
+            "Read the great adventure of Mihon online in high quality",
+            "Mihon returns in a new adventure read online today",
+        )
+        val common = DescriptionSearchPolicy.commonTokens(docs)
+        DescriptionSearchPolicy.matchesDescription(
+            "mihon adventure",
+            "Read the great adventure of Mihon online in high quality",
+            common,
+        ) shouldBe false
+    }
+
+    @Test
+    fun `identical descriptions score 1 and unrelated ones stay below the threshold`() {
+        val text = "Jinwoo, a weak hunter in Seoul, receives a mysterious power that lets him level up"
+        DescriptionSearchPolicy.descriptionScore(text, text) shouldBe 1.0
+        DescriptionSearchPolicy.descriptionScore(text, null) shouldBe 0.0
+        DescriptionSearchPolicy.descriptionScore(null, text) shouldBe 0.0
+        DescriptionSearchPolicy.descriptionScore("", text) shouldBe 0.0
+        DescriptionSearchPolicy.descriptionScore(
+            "Jinwoo, a weak hunter in Seoul, receives a mysterious power that lets him level up",
+            "A pirate crew sails the grand line in search of the greatest treasure ever hidden",
+        ) shouldBeLessThan 0.6
+    }
+
+    @Test
+    fun `shared anchors make a reworded pair strong even with low wording similarity`() {
+        val source = "Jinwoo, a weak hunter in Seoul, receives the System, a mysterious power " +
+            "that lets him level up and command a shadow army against the Monarch of Shadows."
+        val candidate = "In another city, a boy named Jinwoo discovers the System while hunting " +
+            "in Seoul; the Monarch of Shadows sends his shadow army to stop the hunter " +
+            "from leveling up."
+        DescriptionSearchPolicy.sharedAnchors(source, candidate) shouldBeGreaterThanOrEqualTo 4
+        DescriptionSearchPolicy.isDescriptionStrong(source, candidate) shouldBe true
+        DescriptionSearchPolicy.descriptionScore(source, candidate) shouldBeGreaterThanOrEqualTo 0.6
+    }
+
+    @Test
+    fun `transliterate lets romanized names anchor a pair that otherwise shares nothing`() {
+        val korean = "진우 and 해인 hunt in 서울 with 성진 and 유진, facing the 군주 of 그림자"
+        val romanized = "Jinwoo and Haein travel to Seoul with Sungjin and Yujin to defeat Gunju, lord of Geurimja"
+        val romanize: (String) -> String = { text ->
+            mapOf(
+                "진우" to "Jinwoo",
+                "해인" to "Haein",
+                "성진" to "Sungjin",
+                "유진" to "Yujin",
+                "군주" to "Gunju",
+                "그림자" to "Geurimja",
+                "서울" to "Seoul",
+            ).entries.fold(text) { acc, (from, to) -> acc.replace(from, to) }
+        }
+        // Without romanization the Korean names are too short to anchor and the
+        // wording differs, so the pair is not strong…
+        DescriptionSearchPolicy.isDescriptionStrong(korean, romanized) shouldBe false
+        // …but romanized, the seven shared names anchor it.
+        DescriptionSearchPolicy.sharedAnchors(korean, romanized, romanize) shouldBeGreaterThanOrEqualTo 4
+        DescriptionSearchPolicy.isDescriptionStrong(korean, romanized, romanize) shouldBe true
+    }
+}

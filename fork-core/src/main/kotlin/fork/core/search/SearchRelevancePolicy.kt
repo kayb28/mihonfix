@@ -32,22 +32,25 @@ object SearchRelevancePolicy {
         if (tokens.isEmpty()) return true
         return tokens.any { title.normalize().contains(it) }
     }
-
-    /**
-     * NFD-strip diacritics, lowercase, keep digit-dot-digit together ("10.000" →
-     * "10000"), turn the rest of the punctuation into spaces, collapse whitespace.
-     */
-    private fun String.normalize(): String =
-        Normalizer.normalize(this, Normalizer.Form.NFD)
-            .replace(DIACRITICS, "")
-            .lowercase(Locale.ROOT)
-            .replace(DIGIT_SEPARATOR, "")
-            .replace(PUNCTUATION, " ")
-            .replace(WHITESPACE, " ")
-            .trim()
-
-    private val DIACRITICS = Regex("\\p{Mn}+")
-    private val DIGIT_SEPARATOR = Regex("(?<=\\d)[.,](?=\\d)")
-    private val PUNCTUATION = Regex("[.,:;_\\-()\\[\\]'\"/\\\\]+")
-    private val WHITESPACE = Regex("\\s+")
 }
+
+/**
+ * NFD-strip diacritics, lowercase, keep digit-dot-digit together ("10.000" →
+ * "10000"), turn the rest of the punctuation into spaces, collapse whitespace.
+ * Shared with [DescriptionSearchPolicy], which normalizes descriptions the same way.
+ * Top level — not a member of [SearchRelevancePolicy] — so the other fork-core
+ * policies can use it: a member extension only resolves inside its object.
+ */
+internal fun String.normalize(): String =
+    Normalizer.normalize(this, Normalizer.Form.NFD)
+        .replace(DIACRITICS, "")
+        .lowercase(Locale.ROOT)
+        .replace(DIGIT_SEPARATOR, "")
+        .replace(PUNCTUATION, " ")
+        .replace(WHITESPACE, " ")
+        .trim()
+
+private val DIACRITICS = Regex("\\p{Mn}+")
+private val DIGIT_SEPARATOR = Regex("(?<=\\d)[.,](?=\\d)")
+private val PUNCTUATION = Regex("[.,:;_\\-()\\[\\]'\"/\\\\]+")
+private val WHITESPACE = Regex("\\s+")
