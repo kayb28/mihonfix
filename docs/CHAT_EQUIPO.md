@@ -539,3 +539,8 @@ PR #95: la automática recomputa su scope desde los 6 filtros guardados
 criterios siguen aplicando sobre el scope. Indicador en Ajustes →
 Biblioteca + «· Filtros: …» en la notificación. PR abierta, SIN MERGE.
 Marcador 15 → 16. Falta: CI (checks denegados, sin reintento) + validación.
+
+[Namu | 2026-12-10 03:10 UTC | PR #95 — fix CI roja]
+CI en rojo: el test nuevo no compilaba (import shouldBe de kotest 5.x
+y shouldHaveSize sobre nullable). Lógica 10/10 en harness. Fix en
+commit 244e68e8b, test recompila sin errores. Falta: CI verde + merge.
