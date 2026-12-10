@@ -15,6 +15,8 @@ import eu.kanade.tachiyomi.data.search.SourceSearchIsolationPolicy
 import eu.kanade.tachiyomi.data.search.SourceSearchIsolationPolicy.SourceSearchOutcome
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.HttpSource
+import fork.core.repair.RepairFailureReason
+import fork.core.repair.RepairFailureReasonPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -43,6 +45,7 @@ import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 
 data class ProposedRepair(
@@ -73,6 +76,18 @@ data class ProposedRepair(
      * Defaults to true to keep exact matches the common, trusted case.
      */
     val isExactMatch: Boolean = true,
+    /**
+     * Classified reason of the failure (fila «Reparador: mostrar el MOTIVO del fallo»):
+     * set only for SEARCH_ERROR / FAILED items — kind (enlace caído / fuente caída /
+     * sin conexión / timeout / desconocido) plus the raw technical message for the report.
+     * Decided by the pure fork-core RepairFailureReasonPolicy.
+     */
+    val failureReason: RepairFailureReason? = null,
+    /**
+     * Names of the sources the failed pass blames — the item's own source when its exact
+     * or deep pass threw, and/or the cross sources that failed or timed out.
+     */
+    val failureSources: List<String> = emptyList(),
 ) {
     enum class Status {
         SIMULATING,
@@ -116,7 +131,14 @@ data class RepairState(
 /** One exact-title candidate found by the secondary resolver, with the source it lives on. */
 private data class CrossSourceCandidate(val source: HttpSource, val manga: SManga)
 
-private data class CrossSourceOutcome(val candidates: List<CrossSourceCandidate>, val hadError: Boolean)
+private data class CrossSourceOutcome(
+    val candidates: List<CrossSourceCandidate>,
+    val hadError: Boolean,
+    /** Names of the sources that failed or timed out — shown as the item's failure sources. */
+    val failedSources: List<String> = emptyList(),
+    /** The last error captured per source (null when the failure was our own timeout). */
+    val lastError: Throwable? = null,
+)
 
 /** Per-source search cap inside the secondary resolver so one hung source can't stall an item. */
 private const val CROSS_SOURCE_TIMEOUT_MS = 20_000L
@@ -277,6 +299,8 @@ class RepairLinksViewModel(
                             ProposedRepair(
                                 currentManga = manga,
                                 status = ProposedRepair.Status.SEARCH_ERROR,
+                                failureReason = RepairFailureReasonPolicy.classify(e),
+                                failureSources = listOfNotNull(sourceManager.get(manga.source)?.name),
                             )
                         }
 
@@ -323,6 +347,10 @@ class RepairLinksViewModel(
 
         val found = AtomicBoolean(false)
         val hadError = AtomicBoolean(false)
+        // Fila «mostrar el MOTIVO del fallo»: the failing source NAMES and the last error
+        // travel with the outcome so the item can show them next to the classified reason.
+        val failedSources = CopyOnWriteArrayList<String>()
+        var lastError: Throwable? = null
         // Fallo J: supervisorScope — a failure isolated per source must never cancel the
         // sibling searches of the batch (a plain coroutineScope let one source's 404 take
         // the whole resolver, and the parent, down).
@@ -339,6 +367,7 @@ class RepairLinksViewModel(
                         // "THIS source contributes no candidates" — logged, flagged for the
                         // item's error verdict, and the batch moves on. The per-source
                         // timeout stays withTimeoutOrNull's job (null → unavailable).
+                        var sourceError: Throwable? = null
                         val results = withTimeoutOrNull(CROSS_SOURCE_TIMEOUT_MS) {
                             when (
                                 val outcome = SourceSearchIsolationPolicy.searchIsolated {
@@ -347,6 +376,7 @@ class RepairLinksViewModel(
                             ) {
                                 is SourceSearchOutcome.Success -> outcome.results
                                 is SourceSearchOutcome.SourceFailed -> {
+                                    sourceError = outcome.error
                                     logcat(LogPriority.WARN, outcome.error) {
                                         "CrossSourceResolver: source ${source.id} (${source.name}) " +
                                             "unavailable for \"${title}\": ${outcome.error.message}"
@@ -357,6 +387,8 @@ class RepairLinksViewModel(
                         }
                         if (results == null) {
                             hadError.set(true)
+                            failedSources.add(source.name)
+                            sourceError?.let { lastError = it }
                             return@withPermit null
                         }
                         val match = TitleMatcher.findMatch(title, manga.url, results)
@@ -370,8 +402,10 @@ class RepairLinksViewModel(
         }
         val foundCandidates = candidates.filterNotNull()
         return CrossSourceOutcome(
-            foundCandidates,
+            candidates = foundCandidates,
             hadError = hadError.get() && foundCandidates.isEmpty(),
+            failedSources = failedSources.toList(),
+            lastError = lastError,
         )
     }
 
@@ -399,7 +433,11 @@ class RepairLinksViewModel(
                     "RepairLinks: retry for \"${item.currentManga.title}\" (manga ${item.currentManga.id}) " +
                         "failed unexpectedly: ${e.message}"
                 }
-                item.copy(status = ProposedRepair.Status.SEARCH_ERROR)
+                item.copy(
+                    status = ProposedRepair.Status.SEARCH_ERROR,
+                    failureReason = RepairFailureReasonPolicy.classify(e),
+                    failureSources = listOfNotNull(sourceManager.get(item.currentManga.source)?.name),
+                )
             }
             _state.update { current ->
                 val updatedList = current.items.toMutableList()
@@ -486,9 +524,16 @@ class RepairLinksViewModel(
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             updateErrorStore.incrementRetryCount(item.currentManga.id)
-            item.copy(status = ProposedRepair.Status.FAILED)
+            // Fila «mostrar el MOTIVO del fallo»: FAILED items carry the classified reason
+            // and the target source, so the report has the same evidence the search errors have.
+            val targetName = item.targetSourceName ?: sourceManager.get(targetSourceId)?.name
+            item.copy(
+                status = ProposedRepair.Status.FAILED,
+                failureReason = RepairFailureReasonPolicy.classify(e),
+                failureSources = listOfNotNull(targetName),
+            )
         }
     }
 
@@ -540,6 +585,10 @@ class RepairLinksViewModel(
      */
     private suspend fun searchRepair(manga: Manga): ProposedRepair {
         val source = sourceManager.get(manga.source)
+        // Fila «mostrar el MOTIVO del fallo»: the last error of each pass — the item's
+        // SEARCH_ERROR verdict carries it (classified) so «Fallo» stops being the only clue.
+        var exactError: Throwable? = null
+        var deepError: Throwable? = null
 
         var exactFailed = false
         val exactResult = if (source != null) {
@@ -551,10 +600,11 @@ class RepairLinksViewModel(
                     TitleMatcher.findMatch(manga.title, manga.url, results)
                 } catch (e: CancellationException) {
                     throw e
-                } catch (_: Exception) {
+                } catch (e: Exception) {
                     // The deep pass below still runs (its other queries may get through), but
                     // the outage is remembered in case it produces nothing either.
                     exactFailed = true
+                    exactError = e
                     TitleMatcher.MatchResult.NeedsReview(
                         TitleMatcher.MatchResult.NeedsReview.Reason.NO_MATCH,
                     )
@@ -577,6 +627,8 @@ class RepairLinksViewModel(
         var deepPickManga: SManga? = null
         var crossResult: RepairOutcomePolicy.CrossOutcome? = null
         var crossCandidates: List<CrossSourceCandidate> = emptyList()
+        var crossFailedSources: List<String> = emptyList()
+        var crossLastError: Throwable? = null
 
         if (exactResult is TitleMatcher.MatchResult.NeedsReview &&
             exactResult.reason == TitleMatcher.MatchResult.NeedsReview.Reason.NO_MATCH &&
@@ -588,8 +640,9 @@ class RepairLinksViewModel(
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 deepFailed = true
+                deepError = e
                 null
             }
             deepResult = fuzzy?.let {
@@ -603,6 +656,8 @@ class RepairLinksViewModel(
                 val cross = crossSourceSearch(manga)
                 crossResult = RepairOutcomePolicy.CrossOutcome(cross.candidates.size, cross.hadError)
                 crossCandidates = cross.candidates
+                crossFailedSources = cross.failedSources
+                crossLastError = cross.lastError
             }
         } else if (exactResult is TitleMatcher.MatchResult.NeedsReview &&
             exactResult.reason == TitleMatcher.MatchResult.NeedsReview.Reason.NO_MATCH &&
@@ -614,6 +669,8 @@ class RepairLinksViewModel(
             val cross = crossSourceSearch(manga)
             crossResult = RepairOutcomePolicy.CrossOutcome(cross.candidates.size, cross.hadError)
             crossCandidates = cross.candidates
+            crossFailedSources = cross.failedSources
+            crossLastError = cross.lastError
         }
 
         val outcome = RepairOutcomePolicy.resolve(
@@ -657,6 +714,15 @@ class RepairLinksViewModel(
             RepairOutcomePolicy.Status.SEARCH_ERROR -> ProposedRepair(
                 currentManga = manga,
                 status = ProposedRepair.Status.SEARCH_ERROR,
+                failureReason = RepairFailureReasonPolicy.classify(exactError ?: deepError ?: crossLastError),
+                failureSources = buildList {
+                    // The own source only counts when one of ITS passes threw; a clean
+                    // own-source NO_MATCH with cross failures blames only those.
+                    if (exactFailed || deepFailed) {
+                        source?.name?.takeIf { it.isNotBlank() }?.let(::add)
+                    }
+                    addAll(crossFailedSources)
+                },
             )
             RepairOutcomePolicy.Status.NO_MATCH -> ProposedRepair(
                 currentManga = manga,
