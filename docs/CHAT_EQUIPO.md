@@ -574,3 +574,9 @@ verde sobre la punta + merge.
 PR #96 mergeada (a768ba16b, CI doble verde). Bump a 70 en rama
 chore/bump-versioncode-70 (6fe0607fe, checker limpio). Al mergear
 se publica la release fork.70. La PR #94 queda para re-aplicar.
+
+[Namu | 2026-12-10 06:19 UTC | Release fork.70 verificada]
+PR #97 mergeada (6cfee2657). Release v0.21.3-fork.70 publicada:
+APK 35.331.482 B, sha256 triple verificado, cert ESTABLE.
+Estado vigente al día en docs/cierre-fork70-estado-vigente.
+Aviso: PR #98 nueva, no es de este encargo.
