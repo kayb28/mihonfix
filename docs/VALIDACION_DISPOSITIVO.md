@@ -447,6 +447,20 @@ Nota: los puntos 4–7 corresponden a P5–P8; si alguna prioridad no llegara a 
 
 **NO OK →** ciclo aparte con la pantalla y el paso exactos en la fila «Visor experimental de doble página (A11…)» de `docs/PROBLEMAS.md`. **OK →** la fila se cierra con la confirmación del usuario.
 
+### Ampliación «Doble página» × 3 visores (DUAL UNIFICADO, TAREA 2 — corre sobre `v0.21.3-fork.70`)
+
+**Requisito:** la build fork.70. El ajuste es ahora UNO solo — «Diseño de página» (OFF = Página única / ON = Doble página / AUTO = doble solo en apaisado) — en los ajustes del lector, y vale para STOCK, HQ y EXPERIMENTAL paginado. Repetir los puntos 1–6 en cada visor, más los nuevos:
+
+- [ ] 7. **Tira larga sola:** un capítulo con una tira larga (p. ej. «Regresión Eterna» cap. 20) → la tira ocupa su pantalla SOLA, sin aplastarse a media anchura junto a otra página, en los TRES visores. **OK =** la tira se ve entera a lo ancho, sin bandas negras laterales ni compañera aplastada.
+- [ ] 8. **Giro con AUTO:** con «Diseño de página» en AUTO, leer un capítulo en vertical (página única) y girar a horizontal → el lector pasa a doble página SOLO; girar de vuelta → página única. **OK =** el cambio es en vivo, sin perder la página ni cerrar el capítulo, en los TRES visores.
+- [ ] 9. **Spread real en medio del capítulo:** una página doble ancha a mitad de capítulo → ocupa la pantalla entera y el emparejado posterior se realinea (la siguiente pantalla empieza con la página que sigue al spread), en los TRES visores. **OK =** ninguna pareja queda descompensada tras el spread.
+- [ ] 10. **Spread R2L en tablet:** en tablet, modo R2L con doble página → la PRIMERA página del par va a la DERECHA y la segunda a la izquierda (lectura de manga), en los TRES visores. **OK =** p.1 derecha, p.2 izquierda; en L2R, al revés.
+- [ ] 11. **Página completa visible en tablet:** en tablet, modo por página, horizontal Y vertical → cada página (única o cada mitad del par) se ve ENTERA en pantalla, sin recorte arriba/abajo, en los TRES visores. **OK =** no hay que panear para ver el contenido; el zoom con pellizco sigue funcionando.
+- [ ] 12. **HQ sin regresión:** en HQ, la portada empareja por defecto (antes iba sola); activar «Desplazar el emparejado» la deja sola de nuevo, en vivo. El número de página inferior sigue a la página líder del par.
+- Notas: ____________
+
+**NO OK en cualquier punto →** ciclo aparte con la pantalla, el visor y el paso exactos en la fila «Visor experimental de doble página (A11…)» de `docs/PROBLEMAS.md`. **OK →** la fila se cierra con la confirmación del usuario.
+
 
 ## Ronda «GLES» (EXPERIMENTAL: backend GLES nativo en sustitución de androidx.webgpu — MERGEADO en fork.64 + fix R9 en fork.65 + CALIDAD TOTAL en fork.66 + CICLO LIVE con su fix-up de cable en fork.68 + ciclo 2 (marco del archivo) en fork.69 / corre sobre `v0.21.3-fork.69`)
 

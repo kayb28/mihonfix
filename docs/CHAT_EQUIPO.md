@@ -550,3 +550,10 @@ Segundo fallo CI: stringResource (@Composable) dentro de la lambda
 plana de activeFilterLabels en SettingsLibraryScreen.kt:156. Fix en
 commit c0633c1cf: la cadena se resuelve en ámbito composable y la
 lambda solo la formatea. Falta: CI verde sobre la punta + merge.
+
+[Namu | 2026-12-10 04:51 UTC | TAREA 2 — dual unificado HQ + experimental]
+Dual unificado listo en rama feat/dual-unificado-hq-experimental (9 commits
+desde main 369597104): ajuste único dualPageMode OFF/ON/AUTO + migración,
+stock/HQ/experimental por slots de la policy, tira larga sola, D9 fit a
+pantalla forzado en paginado. Harness 55/55 verde. BLOQUEO: sin GIT_TOKEN
+no hay push/PR/merge/release; la PR #94 no se toca.
