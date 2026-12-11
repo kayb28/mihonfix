@@ -634,3 +634,9 @@ Tren mergeado con merge-commit: #104 (02eb18a2), #110 (9884806b), #111
 (b2fa2c56), #112 (40224400), #113 (0451824a7). Bump a 71 en rama
 chore/bump-versioncode-71 (de14f2d9, checker limpio). Al mergear
 se publica la release fork.71.
+
+[Namu | 2026-12-11 00:15 UTC | Cierre fork.72: bump 71 → 72 + release verificada]
+PR #117 mergeada (276d67e46; doble verde en la punta 7164fdac5 y en
+main). Release v0.21.3-fork.72 publicada sola: APK 35.404.684 B,
+sha256 68bdf719… triple verificado, cert ESTABLE. Tramo registro+chat
+del bump repuesto aquí; PR #115 (P6) sigue abierta, va después.

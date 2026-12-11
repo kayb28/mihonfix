@@ -116,24 +116,26 @@ _La fuente de la verdad para estado y CI es GitHub (convenciones en `docs/REGIST
 (Estado verificado el 2026-12-09 UTC contra el clon de `origin` y la API de GitHub
 autenticada (`/pulls?state=open`, `/issues?state=open`): nºs de PR y rama base
 reales; pertenencia de cada rama a `main` con `git merge-base --is-ancestor`.)
-- `main` — rama de distribución. Punta: `6cfee2657` («merge: PR #97 — chore: bump 69 → 70», 10/12; antes `a768ba16b`, merge PR #96, dual unificado; antes `369597104`, merge PR #95, auto-update). Integra los PRs **#15–#19** mergeados el 27/11 (`#15` T-E →
+- `main` — rama de distribución. Punta: `276d67e46` («Merge PR #117: bump versionCode 71 → 72», 10/12; antes `809104674`, merge PR #116, sync de versiones con upstream; antes `b8e53f3f6`, merge PR #109 P4; antes `2d1031062`, merge PR #114, bump 70 → 71). Integra los PRs **#15–#19** mergeados el 27/11 (`#15` T-E →
   `5145d3cb0`, `#16` T-REB → `f6638e8be`, `#17` T-B → `efa411fa6`, `#18` T-P8 →
   `2f4e0b8dc`, `#19` T-D1 → `8d7f056d3`), el tren de la orden 2026-12-02 (#20–#26 +
   #41–#43, bump 40 → 41 en `beafcf272`) y los merges #44–#79 hasta fork.69 (09/12),
-  más la limpieza docs fase 1 (PR #80, solo docs, sin bump), la limpieza docs fases 2–3 y los cierres de filas (PR #81/#82, #87–#92) y el tren 2026-12-10: PR #95 (auto-update) + PR #96 (dual unificado) + PR #97 (bump 69 → 70, release fork.70).
+  más la limpieza docs fase 1 (PR #80, solo docs, sin bump), la limpieza docs fases 2–3 y los cierres de filas (PR #81/#82, #87–#92), el tren 2026-12-10: PR #95 (auto-update) + PR #96 (dual unificado) + PR #97 (bump 69 → 70, release fork.70) y los merges 10–11/12: PR #109 (P4), PR #114 (bump 70 → 71, fork.71), PR #116 (sync de versiones con upstream: Kotlin 2.5.0 + catálogo) y PR #117 (bump 71 → 72, release fork.72).
   Las builds de `main` se instalan encima (firma estable, versionCode 72 — bump 2026-12-10 tras el sync de toolchain con upstream, PR #116 / merge `809104674`; antes 71, tren PR #104 + #110–#113).
-  CI verde en la punta de código `6cfee2657` (10/12): runs `48483227639`
-  (Build & Test) / `48483227635` (Build APK) — ambas success; Publish publicó `v0.21.3-fork.70`.
+  CI verde en la punta `276d67e46` (10–11/12): runs `48676254923`
+  (Build & Test) / `48676255003` (Build APK) — ambas success; Publish publicó `v0.21.3-fork.72`.
 - **Ramas MERGEADAS en `main` (verificado por `git merge-base --is-ancestor`, clon
   2026-12-09)**: `feat/p8-domain-override` (PR #18, `2f4e0b8d`), `fix/fallo-e-textura`
   (PR #15, `5145d3cb`), `feat/p5-reintentar-titulos-error` (PR #17, `efa411fa`),
   `docs/consolidacion-2026-11-27` (PR #19, `8d7f056d`). Quedan como archivo histórico.
   (Las #20–#26 y #41–#43 también están mergeadas desde el tren del 2026-12-02;
   la lista completa de merges vive en la historia de `main`.)
-- **PRs abiertos (verificado por API 2026-12-10): 3** — #44 (docs: compactación
-  del sistema documental (A–E) + ratificaciones R1–R3, rama `correctivo/compactacion-docs`,
-  **SIN MERGE hasta orden explícita del usuario**), #94 (nota A11, docs, SIN MERGE) y #98
-  (fix: auto-update filter scope × category rules, rama `fix/auto-update-category-intersection`).
+- **PRs abiertos (verificado por API 2026-12-11): 2** — #115 (P6-bis «búsqueda»: cable del
+  filtro de relevancia a la búsqueda global y a la de migración, rama
+  `fix/p6-filter-global-migration`, **SIN MERGE hasta orden explícita del usuario**
+  — orden del 2026-12-11: va después, con su propia release) y #100
+  (feat(library): warn when filter + smart restrictions empty the auto-update, rama
+  `feature/auto-update-empty-pass-warning`).
   Issues abiertos: **0**.
 - **Ramas de evidencia `evidence/*`** (`evidence/f-red`, `evidence/p8-red`,
   `evidence/t-c-red`, `evidence/t-d-red`): commits rojos intencionales; **nunca
@@ -148,21 +150,23 @@ reales; pertenencia de cada rama a `main` con `git merge-base --is-ancestor`.)
 - `fix/viewer-refactor-t1-t7` — T1–T7, squash `c8d2f52` en `main`.
 - `ci/branch-checks` — job «Spotless & Unit Tests» por push (C6/C7), mergeada `ca86c55`.
 
-## 4. Qué está verificado y qué no (corte: 2026-12-10)
+## 4. Qué está verificado y qué no (corte: 2026-12-11)
 
 Verificado:
-- **Build vigente `v0.21.3-fork.70`** (main, 10/12): versionCode 69 → 70 (bump del
-  merge PR #97, `6cfee2657`, tren PR #95 + #96), firma ESTABLE, APK
-  `MihonFix-0.21.3-build-6cfee26-20261210-0555-arm64.apk`, sha256
-  `9d42039e…acbf6` (`9d42039e24694ca19a5568889b2ca27b3227cd92687c733a6dfcb928cf7acbf6`),
-  35.331.482 bytes, runs `48483227639` (Build & Test) / `48483227635` (Build APK) —
+- **Build vigente `v0.21.3-fork.72`** (main, 10–11/12): versionCode 71 → 72 (bump del
+  merge PR #117, `276d67e46`, sobre el sync de toolchain PR #116 — Kotlin 2.5.0 + catálogo), firma ESTABLE, APK
+  `MihonFix-0.21.3-build-276d67e-20261210-2350-arm64.apk`, sha256
+  `68bdf719…f17795` (`68bdf719c1a2d877d3e8db2d036cefadaecbc68537d89f586ce636a105f17795`),
+  35.404.684 bytes, runs `48676254923` (Build & Test) / `48676255003` (Build APK) —
   doble verde en main. Es la build vigente para instalar. Cadena A→B: fork.41
-  (`1888789b4`, 30/11) → fork.69 (`5df3d32b3`, 09/12) → fork.70 (`6cfee2657`, 10/12).
+  (`1888789b4`, 30/11) → fork.69 (`5df3d32b3`, 09/12) → fork.70 (`6cfee2657`, 10/12) →
+  fork.71 (`2d1031062`, 10/12) → fork.72 (`276d67e46`, 10/12).
 - **Fallo E cerrado en código** por T-E: teselado GPU del visor WebGPU, merge
   `5145d3cb0` (PR #15, 27/11, en `main` — verificado por `git merge-base --is-ancestor`).
-- Punta de `main` = `aa42f1d2e` (09/12, merge PR #80), integra PRs #15–#19 (27/11),
-  el tren 2026-12-02 (#20–#26 + #41–#43, bump 40 → 41 en `beafcf272`) y los merges
-  #44–#79 hasta fork.69 (verificado en clon 09/12).
+- Punta de `main` = `276d67e46` (10/12, merge PR #117: bump 71 → 72; antes `809104674`,
+  merge PR #116: sync de toolchain), integra PRs #15–#19 (27/11),
+  el tren 2026-12-02 (#20–#26 + #41–#43) y los merges
+  #44–#117 hasta fork.72 (verificado en clon 11/12).
 - PR #1 **mergeeado en `main`** el 2026-11-17 18:16 UTC, incluido el fix de compilación
   `UNSAFE_CALL` (`2222d6ca057494b49f183f3d9ddabe283b84737d`, «cuerpo nulo de la sesión
   del fallback WebView tratado como fallo controlado»). Rutas en `main`:

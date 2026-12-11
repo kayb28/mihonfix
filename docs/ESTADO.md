@@ -1,25 +1,25 @@
 # ESTADO.md — estado del repositorio
 
-## Estado vigente (actualizado 2026-12-10 UTC)
+## Estado vigente (actualizado 2026-12-11 UTC)
 
-> Actualización 2026-12-10 (merge PR #116 — sync de versiones con upstream — y bump 71 → 72, release fork.72). Verificado contra **clon de
+> Actualización 2026-12-11 (release `v0.21.3-fork.72` VERIFICADA: bump 71 → 72 de la PR #117 mergeado con merge-commit `276d67e46`, sobre el sync de versiones con upstream de la PR #116). Verificado contra **clon de
 > `origin`** (`git log`, `app/build.gradle.kts`) y contra la **API de GitHub**
-> (autenticada) el 2026-12-10: `/pulls?state=open` e `/issues?state=open`.
+> (autenticada) el 2026-12-11: `/pulls?state=open` e `/issues?state=open`.
 > Ningún dato estimado. Lo anterior a esta fecha vive en las secciones
 > históricas de abajo y en `docs/REGISTRO.md`.
 
 | Dato | Valor | Evidencia |
 |---|---|---|
-| Punta de `main` | `809104674` («Merge PR #116: sync de versiones con upstream (Kotlin 2.5.0 + catálogo)», 10/12; antes `b8e53f3f6`, merge PR #109 P4; antes `2d1031062`, merge PR #114 bump 70 → 71) | historia de `main` + API, 2026-12-10 |
+| Punta de `main` | `276d67e46` («Merge PR #117: bump versionCode 71 → 72», 10/12; antes `809104674`, merge PR #116 sync de versiones con upstream (Kotlin 2.5.0 + catálogo); antes `b8e53f3f6`, merge PR #109 P4; antes `2d1031062`, merge PR #114 bump 70 → 71) | historia de `main` + API, 2026-12-11 |
 | versionCode / versionName / applicationId | 72 / «0.21.3» / `app.mihonfix` | `app/build.gradle.kts:40`; BUILD-INFO de la release `v0.21.3-fork.72`: `versionCode=72` verificado en el binario; `check_docs_consistency.py --check`: SIN ERRORES |
 | PRs mergeados 02–09/12 (35 merges) | #45 Fallo F ciclo 2 · #46 fork.43 · #48 fork.44 · #47/#49/#50/#51 fork.45 · #52/#53/#55/#56 fork.46 · #57 fork.47 · #58 fork.48 · #59 fork.49 · #60 fork.50 · #61 fork.51 · #62 fork.52 · #63 fork.53 · #64 fork.54 · #65 fork.55 · #66 fork.56 · #67 fork.57 · #68 fork.58 · #69 fork.59 · #70 fork.60 · #71 fork.61 · #72 fork.62 · #73 fork.63 · #74 fork.64 · #75 fork.65 · #76 fork.66 · #77+#78 fork.67/68 · #79 fork.69 · #80 docs, sin bump (salvo #54, cerrada sin merge) | historia de `main` + REGISTRO 02–09/12 |
-| PRs mergeados 10/12 (5 merges) | #95 auto-update respeta filtros · #96 dual unificado HQ + experimental · #97 bump 69 → 70 (release fork.70) · #109 P4 persistencia del contador · #114 bump 70 → 71 (release fork.71) · #116 sync de versiones con upstream (Kotlin 2.5.0 + catálogo) | historia de `main` + REGISTRO 10/12 |
-| CI de la punta de código del sync (`42e01dfe9`, rama, antes del merge) | **Doble verde**: «Build & Test» `48670192481` + «Build APK» `48670181916` (10/12, attempt 2) — todos los jobs success; el job de Emperor Scan reintentado por un 429 transitorio de Maven Central | API `/actions/runs?branch=sync/toolchain-2-5-0`, 10/12 |
-| Build instalable vigente | pendiente de corte: al mergear la PR del bump (71 → 72) la CI publica la release `v0.21.3-fork.72`; fila a completar tras la publicación | merge PR #116 + pendiente |
+| PRs mergeados 10/12 (7 merges) | #95 auto-update respeta filtros · #96 dual unificado HQ + experimental · #97 bump 69 → 70 (release fork.70) · #109 P4 persistencia del contador · #114 bump 70 → 71 (release fork.71) · #116 sync de versiones con upstream (Kotlin 2.5.0 + catálogo) · #117 bump 71 → 72 (release fork.72) | historia de `main` + REGISTRO 10–11/12 |
+| CI de la punta `276d67e46` (main, merge PR #117) | **Doble verde**: «Build & Test» `48676254923` + «Build APK» `48676255003` (10–11/12) — todos los jobs success («Spotless & Unit Tests», «Build Release APK», «Build Unminified APK (No R8)», «APK Determinism Check (build twice)», «Verify Build Output», «Publish GitHub Release»; los 2 jobs de extensiones skipped, sin cambios de su código). Doble verde también en la punta de código de la PR #117 (`7164fdac5`: «Build & Test» `48673847591` + «Build APK» `48673820664`) | API `/actions/runs?branch=main`, 11/12 |
+| Build instalable vigente | `276d67e46` → release **`v0.21.3-fork.72`**: APK `MihonFix-0.21.3-build-276d67e-20261210-2350-arm64.apk`, sha256 `68bdf719…f17795` (`68bdf719c1a2d877d3e8db2d036cefadaecbc68537d89f586ce636a105f17795`) (triple verificado 3/3: BUILD-INFO == digest del asset == descarga real), 35.404.684 bytes, cert `DE7889F3…D1296AD0` **ESTABLE** (verificado local con `scripts/verify_apk_signature.py`; instala ENCIMA de fork.71 sin desinstalar), `versionCode=72`, `versionName=0.21.3`, `package=app.mihonfix`. Incluye: sync de versiones con upstream (Kotlin 2.5.0 + catálogo, PR #116) | release `v0.21.3-fork.72` + BUILD-INFO + descarga verificada, 11/12 |
 | Fallo E | **Corregido en código** (T-E, merge `5145d3cb0`); pendiente de validación en dispositivo | `docs/PROBLEMAS.md` + merge en `main` |
 | Fallo D | Abierto — fix ruta (a) MERGEADO (PR #52 → fork.46, `ae5451d03`); cierre por uso diario; ruta (b) aplazada al rebase v0.21.4 | `docs/PROBLEMAS.md` |
-| PRs abiertos | 2: #115 (P6-bis «búsqueda»: filtro de relevancia en búsqueda global; SIN MERGE hasta orden explícita del usuario) · #100 (feat(library): warn when filter + smart restrictions empty the auto-update) | API `/pulls?state=open`, 10/12 |
-| Issues abiertos | 0 | API `/issues?state=open`, 10/12 |
+| PRs abiertos | 2: #115 (P6-bis «búsqueda»: filtro de relevancia en búsqueda global; SIN MERGE hasta orden explícita del usuario — orden del 2026-12-11: va después, con su propia release) · #100 (feat(library): warn when filter + smart restrictions empty the auto-update) | API `/pulls?state=open`, 11/12 |
+| Issues abiertos | 0 | API `/issues?state=open`, 11/12 |
 | Verificación autenticada de CI/PRs (correctivo I15) | `scripts/check_ci_estado.py`: PRs abiertos, runs por rama/sha y checks de un PR contra la API autenticada; token SOLO del entorno (`GITHUB_TOKEN`), nunca del repo ni de disco | PR #42 + REGISTRO 30/11 |
 | URLs pre-rename en docs históricos (correctivo I6) | 13 líneas con `github.com/kayb28/mihon/actions…`/`…mihon/releases…` viven en `CHANGELOG.md` y 3 informes; GitHub responde **301** y redirige a `kayb28/mihonfix` (verificado 30/11: funcionan, no canónicas). Nota de rename añadida al final de los 3 informes (PR #41); `CHANGELOG.md` no se toca (solo recibe cambios visibles en build, criterio del PR #27) — sus 4 líneas quedan cubiertas por esta fila | correctivo I6, 30/11 |
 
