@@ -739,6 +739,7 @@
     <string name="search_description_mode_title">Solo título</string>
     <string name="search_description_mode_title_or_description">Título o descripción</string>
     <string name="search_description_mode_description">Solo descripción</string>
+    <string name="search_description_match_badge">Descripción</string>
     <string name="action_copy_to_clipboard">Copiar al portapapeles</string>
     <string name="action_update_category">Actualizar categoría</string>
     <string name="overlay_header">Superposición</string>

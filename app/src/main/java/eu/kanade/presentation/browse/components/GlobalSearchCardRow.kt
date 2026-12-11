@@ -20,14 +20,20 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaCover
 import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.Badge
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 
 @Composable
 fun GlobalSearchCardRow(
     titles: List<Manga>,
+    // P6 description rescue: the URLs SearchViewModel.search() rescued by description —
+    // the title missed, the synopsis hit. Rendered with the «Description» badge and
+    // reported on the click so the migration flow can apply the strict owner rule
+    // (a description match never auto-selects nor joins the bulk run).
+    descriptionMatches: Set<String> = emptySet(),
     getManga: @Composable (Manga) -> State<Manga>,
-    onClick: (Manga) -> Unit,
+    onClick: (Manga, Boolean) -> Unit,
     onLongClick: (Manga) -> Unit,
 ) {
     if (titles.isEmpty()) {
@@ -41,11 +47,13 @@ fun GlobalSearchCardRow(
     ) {
         items(titles) {
             val title by getManga(it)
+            val isDescriptionMatch = it.url in descriptionMatches
             MangaItem(
                 title = title.title,
                 cover = title.asMangaCover(),
                 isFavorite = title.favorite,
-                onClick = { onClick(title) },
+                isDescriptionMatch = isDescriptionMatch,
+                onClick = { onClick(title, isDescriptionMatch) },
                 onLongClick = { onLongClick(title) },
             )
         }
@@ -57,6 +65,7 @@ private fun MangaItem(
     title: String,
     cover: MangaCover,
     isFavorite: Boolean,
+    isDescriptionMatch: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
@@ -67,6 +76,18 @@ private fun MangaItem(
             coverData = cover,
             coverBadgeStart = {
                 InLibraryBadge(enabled = isFavorite)
+            },
+            coverBadgeEnd = {
+                // The rescued-by-description mark, in the tertiary colour the migration
+                // list already uses for its «Coincide por descripción» badge: the match
+                // came from the synopsis, not the title, and it must be reviewed.
+                if (isDescriptionMatch) {
+                    Badge(
+                        text = stringResource(MR.strings.search_description_match_badge),
+                        color = MaterialTheme.colorScheme.tertiary,
+                        textColor = MaterialTheme.colorScheme.onTertiary,
+                    )
+                }
             },
             coverAlpha = if (isFavorite) CommonMangaItemDefaults.BrowseFavoriteCoverAlpha else 1f,
             onClick = onClick,

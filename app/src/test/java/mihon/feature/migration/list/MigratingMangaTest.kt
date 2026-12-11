@@ -65,6 +65,43 @@ class MigratingMangaTest {
     }
 
     @Test
+    fun `a hand-picked description rescue from the migration search is never preselected nor bulk`() {
+        // The P6 description rescue: the user clicked a rescued row in the migration
+        // search, so the pick arrives with the manual signature (similarity == null) —
+        // but marked matchedByDescription. The strict owner rule beats the manual-pick
+        // convention: the row shows it marked and only a per-row Migrate/Copy moves it.
+        val rescued = MigratingManga.SearchResult.Success(
+            manga = tachiyomi.domain.manga.model.Manga.create(),
+            chapterCount = 1,
+            latestChapter = null,
+            source = "test",
+            similarity = null,
+            isExactTitle = false,
+            matchedByDescription = true,
+        )
+        assertFalse(rescued.isPreselected)
+        assertFalse(rescued.canJoinBulkByOptIn)
+        assertFalse(rescued.isBulkEligible(includeNonExact = false))
+        assertFalse(rescued.isBulkEligible(includeNonExact = true))
+    }
+
+    @Test
+    fun `a plain manual pick keeps the preselected-for-bulk convention`() {
+        // Unmarked hand picks (no description involved) still preselect, as they always
+        // did: the owner chose the candidate by hand and it rides the bulk run.
+        val manual = MigratingManga.SearchResult.Success(
+            manga = tachiyomi.domain.manga.model.Manga.create(),
+            chapterCount = 1,
+            latestChapter = null,
+            source = "test",
+            similarity = null,
+            isExactTitle = false,
+        )
+        assertTrue(manual.isPreselected)
+        assertTrue(manual.isBulkEligible(includeNonExact = false))
+    }
+
+    @Test
     fun `a title match from a description search is a normal bulk candidate`() {
         // The engine only marks matchedByDescription when the description decided the
         // pick; a title-strong pick from that search keeps the normal bulk rules.

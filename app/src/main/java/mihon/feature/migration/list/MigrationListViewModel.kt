@@ -495,7 +495,12 @@ class MigrationListViewModel(
         }
     }
 
-    fun useMangaForMigration(current: Long, target: Long, onMissingChapters: () -> Unit) {
+    fun useMangaForMigration(
+        current: Long,
+        target: Long,
+        byDescription: Boolean = false,
+        onMissingChapters: () -> Unit,
+    ) {
         val migratingManga = items.find { it.manga.id == current } ?: return
         migratingManga.searchResult.value = SearchResult.Searching
         state.update { it.copy(migrationComplete = false) }
@@ -520,7 +525,15 @@ class MigrationListViewModel(
                 return@launch
             }
 
-            migratingManga.searchResult.value = result.toSuccessSearchResult()
+            // A manual pick from the migration search keeps the preselected-for-bulk
+            // convention (similarity == null — the user chose it by hand); a pick the P6
+            // description rescue surfaced is NOT a title match, so it lands marked
+            // matchedByDescription instead: the strict owner rule — the row shows it
+            // («coincidencia por descripción») and only a per-row Migrate/Copy moves it,
+            // never the bulk run nor its non-exact opt-in.
+            migratingManga.searchResult.value = result.toSuccessSearchResult(
+                matchedByDescription = byDescription,
+            )
             updateMigrationProgress()
         }
     }

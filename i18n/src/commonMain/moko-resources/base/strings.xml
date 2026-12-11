@@ -659,6 +659,7 @@
     <string name="search_description_mode_title">Title only</string>
     <string name="search_description_mode_title_or_description">Title or description</string>
     <string name="search_description_mode_description">Description only</string>
+    <string name="search_description_match_badge">Description</string>
 
       <!-- Data and storage section -->
     <string name="pref_storage_location">Storage location</string>

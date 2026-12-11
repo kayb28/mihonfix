@@ -665,3 +665,30 @@ Bump versionCode 72 → 73 en rama chore/bump-versioncode-73 (marcadores
 build-state en el mismo commit, checker sin errores) para cortar la
 release v0.21.3-fork.73, primera build instalable con el fix. PR del
 bump ABIERTA; al mergear la CI publica la release sola.
+
+---
+
+[GLM | 2026-12-11 20:11 UTC | P6-rescate por descripción en la búsqueda (global+migración)]
+Empiezo: rama fix/p6-description-rescue-search-wire desde main 4d95df9a, independiente de la #122.
+Hecho: cable SearchViewModel.search() rescata por descripción lo que P6 descarta (criterio
+TITLE_OR_DESCRIPTION de Explorar, maquinaria y presupuesto de SourceDescriptionFetcher: 6/source,
+3 en vuelo, 6 s; consulta de una palabra → 0 pedidos; toggle off → 0 cambios) y marca los
+rescatados por URL; en migración badge «Descripción» + regla estricta: isPreselected exige
+!matchedByDescription → nunca auto-selección ni bloque, solo «Migrar ahora» por fila. Rescates
+auditables INFO «SearchFilter: … rescató …». Tests: SearchDescriptionRescueWireTest +5, MigratingMangaTest
++2, suite :app VERDE, spotless y checker limpios. Commits 737e4629e (cable) + c85d5af07 (regla migración).
+Falta: orden de merge del dueño (PR abierta SIN merge; re-prueba en dispositivo con
+adb logcat | grep "SearchFilter:"). Necesito: nada.
+
+---
+
+[GLM | 2026-12-11 20:50 UTC | P6-rescate: corrección del criterio — migración desc↔desc, global gated por modo]
+Corrección del dueño aplicada al cable del rescate (commit cd34de47d, misma rama, PR #123): en
+migración el rescate compara descripción↔descripción con isDescriptionStrong + Romanizer
+(sinopsis del manga original vs la del candidato) — matchesDescription con el título como
+consulta NO podía rescatar un título traducido; en global (sin original) matchesDescription
+(query, descripción) solo si el modo de Ajustes lo permite (TITLE = P6 exacto, CERO fetch).
+Presupuesto de Explorar, regla estricta y auditoría intactos; original sin sinopsis → 0 pedidos.
+Tests 5→10 (migración por la ruta real con MigrateSearchViewModel), suite :app VERDE (545),
+spotless y checker limpios. PR #123 actualizada, SIN merge. Falta: orden de merge del dueño.
+Necesito: nada.

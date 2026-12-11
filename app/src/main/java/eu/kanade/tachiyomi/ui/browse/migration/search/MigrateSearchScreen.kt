@@ -33,15 +33,22 @@ class MigrateSearchScreen(private val mangaId: Long) : Screen() {
             onChangeSearchFilter = viewModel::setSourceFilter,
             onToggleResults = viewModel::toggleFilterResults,
             onClickSource = { navigator.push(MigrateSourceSearchScreen(state.from!!, it.id, state.searchQuery)) },
-            onClickItem = {
+            onClickItem = { manga, rescuedByDescription ->
                 val migrateListScreen = navigator.items
                     .filterIsInstance<MigrationListScreen>()
                     .lastOrNull()
 
                 if (migrateListScreen == null) {
-                    viewModel.setMigrateDialog(mangaId, it)
+                    viewModel.setMigrateDialog(mangaId, manga)
                 } else {
-                    migrateListScreen.addMatchOverride(current = mangaId, target = it.id)
+                    // The rescued-by-description mark travels with the pick: the row will
+                    // show it («coincidencia por descripción») and it will never join the
+                    // bulk run — the owner migrates it only from its own row.
+                    migrateListScreen.addMatchOverride(
+                        current = mangaId,
+                        target = manga.id,
+                        byDescription = rescuedByDescription,
+                    )
                     navigator.popUntil { screen -> screen is MigrationListScreen }
                 }
             },

@@ -20,7 +20,9 @@ fun MigrateSearchScreen(
     onToggleResults: () -> Unit,
     getManga: @Composable (Manga) -> State<Manga>,
     onClickSource: (Source) -> Unit,
-    onClickItem: (Manga) -> Unit,
+    // The Boolean is the rescued-by-description mark of the clicked row (P6 rescue):
+    // a description match never auto-selects nor joins the bulk migration.
+    onClickItem: (Manga, Boolean) -> Unit,
     onLongClickItem: (Manga) -> Unit,
 ) {
     Scaffold(

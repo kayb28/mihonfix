@@ -92,9 +92,14 @@ class MigratingManga(
              * and single-result matches stay unselected on the list so the user can review them
              * (cover, chapter count) and migrate per-row if they check out — or join the bulk
              * run by ticking «Include non-exact matches» in the confirmation dialog.
+             *
+             * A description match is NEVER preselected — not even a hand pick from the
+             * migration search (the P6 description rescue marks those matchedByDescription
+             * with a null similarity, the same signature as any manual pick): the strict
+             * owner rule, it only migrates by explicit per-row selection.
              */
             val isPreselected: Boolean
-                get() = (isExactTitle && !exactUnverified) || similarity == null
+                get() = !matchedByDescription && ((isExactTitle && !exactUnverified) || similarity == null)
 
             /** A description match never joins the bulk run through the opt-in tick. */
             val canJoinBulkByOptIn: Boolean

@@ -22,10 +22,12 @@ import tachiyomi.i18n.MR
 
 class MigrationListScreen(private val mangaIds: Collection<Long>, private val extraSearchQuery: String?) : Screen() {
 
-    private var matchOverride: Pair<Long, Long>? = null
+    // current → target → rescued-by-description (the P6 rescue in the migration search:
+    // a description match lands on the row marked and never joins the bulk run).
+    private var matchOverride: Triple<Long, Long, Boolean>? = null
 
-    fun addMatchOverride(current: Long, target: Long) {
-        matchOverride = current to target
+    fun addMatchOverride(current: Long, target: Long, byDescription: Boolean = false) {
+        matchOverride = Triple(current, target, byDescription)
     }
 
     @Composable
@@ -39,10 +41,11 @@ class MigrationListScreen(private val mangaIds: Collection<Long>, private val ex
         val context = LocalContext.current
 
         LaunchedEffect(matchOverride) {
-            val (current, target) = matchOverride ?: return@LaunchedEffect
+            val (current, target, byDescription) = matchOverride ?: return@LaunchedEffect
             viewModel.useMangaForMigration(
                 current = current,
                 target = target,
+                byDescription = byDescription,
                 onMissingChapters = {
                     context.toast(MR.strings.migrationListScreen_matchWithoutChapterToast, Toast.LENGTH_LONG)
                 },
