@@ -3018,3 +3018,25 @@ Fila «Reparador: mostrar el MOTIVO del fallo (404 / red / fuente caída) en vez
 - Estado vigente al día en esta rama: punta de `main`, PRs mergeados 10/12, CI, fila «Build instalable vigente» completada y PRs abiertos (2: #115, #100) en `docs/ESTADO.md`; claims en `AGENTS.md` §§3–4 y `docs/HISTORIA.md`. Checker SIN ERRORES. La fila queda `confirmada`.
 - El pendiente del tramo «Bump 70 → 71» (verificar la release fork.71) queda SUPERADO por este corte: `v0.21.3-fork.71` se publicó el 2026-12-10 20:19:33 UTC y fue superada por fork.72 el mismo día — la fila «Build instalable vigente» de `docs/ESTADO.md` nunca llegó a completarse para fork.71 y pasa de fork.70 directamente a fork.72.
 - PR #115 (P6-bis) SIGUE ABIERTA por orden del usuario (2026-12-11: «esa va después, con su propia release») — no se toca en este cierre.
+
+---
+
+## 2026-12-11 — DETALLE DEL SYNC DE VERSIONES CON UPSTREAM (PR #116) — desglose de la build fork.72
+
+> Complemento del tramo de cierre fork.72 de arriba (misma fecha): desglose commit a commit del sync, su CI y el fix de las extensiones. El bump (PR #117) y la verificación de la release ya quedan cubiertos por el tramo de cierre; no se repiten aquí.
+
+### Motivo
+Encargo del usuario (2026-12-10): implementar el sync completo de versiones evaluado y aprobado — Kotlin 2.4.21 → 2.5.0 y el resto del catálogo hacia las versiones que upstream (mihonapp/mihon) lleva probadas desde hace semanas. Upstream está en Kotlin 2.5.0 desde el 2026-12-02 (PR #4393, día del release).
+
+### Sync (PR #116, rama `sync/toolchain-2-5-0`, base main `b8e53f3f6`) — 12 commits, un cambio por commit
+- `gradle/libs.versions.toml`: Kotlin 2.4.21 → 2.5.0 (`50f74f5`) · AGP 9.4.1 → 9.5.3 + wrapper Gradle 9.8.2 → 9.9.3 (`d948949`) · kotlinx-serialization 1.12.0 → 1.13.0 (`20973e0`) · Compose BOM 2026.10.01 → 2026.12.00 CON cambio de canal beta → estable (`cc1c729`) · Conscrypt 2.8.0 → 2.10.0 (`3e17a9f`) · jsoup 1.23.2 → 1.24.1 (`024cd82`) · MockK 1.14.13 + Kotest 6.2.7 (`eb6e301`) · Lifecycle 2.11.1 + Firebase BOM 35.2.0 (`b5c2e3f`) · UIAutomator 2.4.1 + webgpuviewer 60 (`2e20719`) · Spotless 8.12.0 + google-services 4.6.0 (`d4c9f22`) · Metro 1.5.0 → 1.6.1 (`31adac1`) · retira diskLruCache (`e69363f`): 0 usos en código Kotlin; su único vestigio era el cable `implementation()` en `app/build.gradle.kts` (quitado también — la evaluación lo creía 0-usos totales; corregido aquí).
+- `AGENTS.md` §2: nota del toolchain nuevo (`cf04c1b`).
+- Fix de compilación incluido en la misma rama (`42e01dfe`): Kotlin 2.5.0 exige resolver el supertipo `ProgressListener` de `Page` en el compile classpath de las extensiones (MISSING_DEPENDENCY_SUPERCLASS, run 48669207076); llega como `implementation` transitiva que no filtra. Fix: `compileOnly(projects.core.common)` en `extension-mhscans` y `extension-emperorscan` — misma política de siempre (host-provided at runtime, fuera del APK). Las extensiones son módulos propios del fork (upstream no las tiene), por eso upstream no necesitó este cambio.
+- NO tocados (por orden): Coil (3.6.3; la 3.7.0 salió hace 2 días sin validar), Voyager y `androidx.webgpu` (decisiones de arquitectura).
+
+### CI del sync
+- Rojo 1.º intento (`cf04c1ba9`): las dos extensiones no compilaban (MISSING_DEPENDENCY_SUPERCLASS) → fix `42e01dfe`.
+- Verde 2.º intento (`42e01dfe9`): «Build & Test» `48670192481` success + «Build APK» `48670181916` success (attempt 2 — el job de Emperor Scan falló la primera por un 429 transitorio de Maven Central al resolver `kotlin-gradle-plugins-bom:2.5.0.pom`, reintento vía API; el resto de jobs compiló a la primera). Merge con merge-commit `809104674` (padres `b8e53f3f6` + `42e01dfe9`), 2026-12-10 20:33:31 −03.
+
+### Estado
+- Pendiente: validación en dispositivo del usuario sobre fork.72 (instalación encima + uso diario) — el cambio es de toolchain/dependencias, sin cambio de conducta esperado en la app.

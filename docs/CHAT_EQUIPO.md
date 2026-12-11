@@ -640,3 +640,9 @@ PR #117 mergeada (276d67e46; doble verde en la punta 7164fdac5 y en
 main). Release v0.21.3-fork.72 publicada sola: APK 35.404.684 B,
 sha256 68bdf719… triple verificado, cert ESTABLE. Tramo registro+chat
 del bump repuesto aquí; PR #115 (P6) sigue abierta, va después.
+
+[GLM | 2026-12-11 00:25 UTC | Detalle del sync (PR #116)]
+Añade el desglose commit a commit del sync a REGISTRO (la #119 ya cubría
+bump+release): CI roja por MISSING_DEPENDENCY_SUPERCLASS, fix
+compileOnly(core:common) en las extensiones, 429 de Maven Central
+reintentado, merge 809104674. Pendiente: validación en dispositivo.
