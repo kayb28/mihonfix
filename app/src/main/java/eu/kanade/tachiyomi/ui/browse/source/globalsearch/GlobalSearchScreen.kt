@@ -64,7 +64,8 @@ class GlobalSearchScreen(
                 onClickSource = {
                     navigator.push(BrowseSourceScreen(it.id, state.searchQuery))
                 },
-                onClickItem = { navigator.push(MangaScreen(it.id, true)) },
+                // Global search has no migration flow: the rescued mark is display-only.
+                onClickItem = { manga, _ -> navigator.push(MangaScreen(manga.id, true)) },
                 onLongClickItem = { navigator.push(MangaScreen(it.id, true)) },
             )
         }

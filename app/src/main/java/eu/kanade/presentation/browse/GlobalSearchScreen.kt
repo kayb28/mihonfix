@@ -28,7 +28,7 @@ fun GlobalSearchScreen(
     onToggleResults: () -> Unit,
     getManga: @Composable (Manga) -> State<Manga>,
     onClickSource: (Source) -> Unit,
-    onClickItem: (Manga) -> Unit,
+    onClickItem: (Manga, Boolean) -> Unit,
     onLongClickItem: (Manga) -> Unit,
 ) {
     Scaffold(
@@ -66,7 +66,7 @@ internal fun GlobalSearchContent(
     contentPadding: PaddingValues,
     getManga: @Composable (Manga) -> State<Manga>,
     onClickSource: (Source) -> Unit,
-    onClickItem: (Manga) -> Unit,
+    onClickItem: (Manga, Boolean) -> Unit,
     onLongClickItem: (Manga) -> Unit,
     fromSourceId: Long? = null,
 ) {
@@ -90,6 +90,7 @@ internal fun GlobalSearchContent(
                         is SearchItemResult.Success -> {
                             GlobalSearchCardRow(
                                 titles = result.result,
+                                descriptionMatches = result.rescuedByDescription,
                                 getManga = getManga,
                                 onClick = onClickItem,
                                 onLongClick = onLongClickItem,
