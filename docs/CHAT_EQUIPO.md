@@ -692,3 +692,13 @@ Presupuesto de Explorar, regla estricta y auditoría intactos; original sin sino
 Tests 5→10 (migración por la ruta real con MigrateSearchViewModel), suite :app VERDE (545),
 spotless y checker limpios. PR #123 actualizada, SIN merge. Falta: orden de merge del dueño.
 Necesito: nada.
+[GLM | 2026-12-11 19:15 UTC | P6-ter: tolerancia de relevancia — palabra completa y umbral 4]
+Prueba de fork.73 en dispositivo: el cable funciona (migración 17 → 8 irrelevantes
+con filtro) pero la política es demasiado permisiva — subcadena sin límites de
+palabra y palabras de 3 letras («the», «one», «man») decidiendo solas. Rama
+fix/p6-relevance-whole-word (commit 2cc789e91): MIN_TOKEN_LENGTH 3 → 4 + acierto
+solo como palabra completa (CJK/cirílico conserva la subcadena). Sin tocar el cable,
+la búsqueda por descripción (acierto solo por descripción nunca se auto-selecciona)
+ni los motores R10. Tests: 5 nuevos de política + cable actualizado («One Punch
+Man» ya cae de «one piece») + descripción pinneada. PR ABIERTA, SIN MERGE;
+descartes auditables en «SearchFilter:» para la re-prueba.
