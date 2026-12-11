@@ -7,6 +7,7 @@ import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.SManga
+import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
 import io.mockk.every
@@ -22,6 +23,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.InMemoryPreferenceStore
+import tachiyomi.data.source.SourceDescriptionFetcher
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
@@ -114,6 +116,10 @@ class GlobalSearchRelevanceWireTest {
         every { source.supportsLatest } returns false
         every { source.getFilterList() } returns FilterList()
         coEvery { source.getSearchManga(any(), any(), any()) } returns MangasPage(wholeCatalogue(), false)
+        // The description rescue may fetch details for dropped candidates; this source
+        // has none (blank description back), so every candidate stays dropped.
+        coEvery { source.getMangaUpdate(any(), any(), any(), any()) } returns
+            SMangaUpdate(SManga.create(), emptyList())
 
         val sourceManager = mockk<SourceManager>()
         every { sourceManager.sources } returns MutableStateFlow(listOf(source))
@@ -136,6 +142,7 @@ class GlobalSearchRelevanceWireTest {
             getManga = mockk<GetManga>(relaxed = true),
             preferences = preferences,
             sourceHealthStore = SourceHealthStore(preferenceStore),
+            descriptionFetcher = SourceDescriptionFetcher(),
         )
     }
 

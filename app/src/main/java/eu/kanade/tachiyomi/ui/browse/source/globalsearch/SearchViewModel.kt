@@ -10,12 +10,15 @@ import eu.kanade.tachiyomi.data.source.SourceHealthStore
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.applyEnabledContentFilters
+import eu.kanade.tachiyomi.source.model.SManga
+import fork.core.search.DescriptionSearchPolicy
 import fork.core.search.SearchRelevancePolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -28,6 +31,7 @@ import logcat.LogPriority
 import logcat.logcat
 import mihon.domain.manga.model.toDomainManga
 import tachiyomi.core.common.preference.toggle
+import tachiyomi.data.source.SourceDescriptionFetcher
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
@@ -43,6 +47,9 @@ abstract class SearchViewModel(
     private val getManga: GetManga,
     private val preferences: SourcePreferences,
     private val sourceHealthStore: SourceHealthStore,
+    // Description rescue: the shared detail-fetch machinery Explorar uses
+    // (SourcePagingSource) — bounded, throttled and cached by SourceDescriptionFetcher.
+    private val descriptionFetcher: SourceDescriptionFetcher,
 ) : ViewModel() {
 
     val state: StateFlow<State>
@@ -183,26 +190,46 @@ abstract class SearchViewModel(
                         // postFilter, so the «Filtrar resultados irrelevantes» switch changed
                         // nothing on them — a source answering a query with its WHOLE catalogue
                         // got through untouched (same results with the switch on and off). Same
-                        // wire as postFilter: title-only criterion (no description fetches — one
-                        // search already fans out over every enabled source), the same policy
-                        // tolerance (AT LEAST ONE significant token; a query with no significant
-                        // tokens never filters) and the same INFO «SearchFilter:» audit log per
-                        // discard. One wire covers both screens — GlobalSearchViewModel and
-                        // MigrateSearchViewModel inherit this search(). The link repair and
-                        // migration engines keep their DIRECT getSearchManga with their own
-                        // candidate scoring (SmartSourceSearchEngine, RepairLinksViewModel —
-                        // INTOCABLE, R10).
+                        // wire as postFilter: title-only criterion (fork.core.search.SearchRelevancePolicy
+                        // — tolerant: stopwords never decide, accents and thousand dots normalize,
+                        // a query with no significant tokens never filters) and the same INFO
+                        // «SearchFilter:» audit log per discard. One wire covers both screens —
+                        // GlobalSearchViewModel and MigrateSearchViewModel inherit this search().
+                        // The link repair and migration engines keep their DIRECT getSearchManga
+                        // with their own candidate scoring (SmartSourceSearchEngine,
+                        // RepairLinksViewModel — INTOCABLE, R10).
+                        //
+                        // P6-rescate (descripción): a result the title filter DROPPED gets one
+                        // description chance before it goes — a strong query→description match
+                        // per DescriptionSearchPolicy rescues it (the same criterion Explorar's
+                        // TITLE_OR_DESCRIPTION mode uses), through the SAME machinery as
+                        // SourcePagingSource: fetches only for dropped candidates with an
+                        // unknown description (the undecided), capped per source by
+                        // SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE (page 1 is all this wire
+                        // loads), 3 in flight globally, 6 s each, LRU-cached — no unlimited
+                        // fan-out. A one-word query never decides by description, so no fetch
+                        // fires at all. Every rescue logs its own INFO «SearchFilter:» line. The
+                        // toggle OFF keeps the pre-rescue behaviour bit a bit, fetches included.
+                        val rescuedByDescription: Set<String>
                         val relevantResults = if (preferences.filterIrrelevantSearchResults.get()) {
                             val (kept, dropped) = searchResults.partition {
                                 SearchRelevancePolicy.isRelevant(query, it.title)
                             }
-                            dropped.forEach {
+                            val rescued = rescueDroppedByDescription(source, query, searchResults, dropped)
+                            rescuedByDescription = rescued.map { it.url }.toSet()
+                            dropped.filter { it.url !in rescuedByDescription }.forEach {
                                 logcat(LogPriority.INFO) {
                                     "SearchFilter: ${source.name} descartó «${it.title}» (sin tokens de «$query»)"
                                 }
                             }
-                            kept
+                            rescued.forEach {
+                                logcat(LogPriority.INFO) {
+                                    "SearchFilter: ${source.name} rescató «${it.title}» (descripción coincide con «$query»)"
+                                }
+                            }
+                            kept + rescued
                         } else {
+                            rescuedByDescription = emptySet()
                             searchResults
                         }
 
@@ -213,7 +240,7 @@ abstract class SearchViewModel(
                         sourceHealthStore.recordSuccess(source.id)
 
                         if (isActive) {
-                            updateItem(source, SearchItemResult.Success(titles))
+                            updateItem(source, SearchItemResult.Success(titles, rescuedByDescription))
                         }
                     } catch (e: Exception) {
                         if (e !is CancellationException) sourceHealthStore.recordFailure(source.id, e)
@@ -234,6 +261,57 @@ abstract class SearchViewModel(
                     .toSortedMap(sortComparator(items)),
             )
         }
+    }
+
+    /**
+     * P6-rescate (descripción): the description chance of the candidates P6 dropped — the
+     * ONLY ones judged or fetched here; a title hit pays nothing. Decided candidates (the
+     * description came with the search result) cost no request; the undecided (blank
+     * description) get a detail fetch through the shared SourceDescriptionFetcher, capped
+     * at [SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE] per source — the same budget
+     * SourcePagingSource.postFilter spends per page, and this wire only ever loads page 1.
+     * The criterion is DescriptionSearchPolicy's query→description rule — the exact
+     * TITLE_OR_DESCRIPTION rescue Explorar runs — so a source that translates or renames
+     * the title still surfaces the work when its synopsis carries a significant query
+     * token. Page-boilerplate tokens shared by most of the page's descriptions never rescue
+     * ([commonTokens], same as Explorar). A query whose significant tokens number under 2
+     * can never decide by description (the policy's own rule: too many false positives), so
+     * the whole rescue is skipped and NOT ONE request fires. A fetch failure, a timeout or
+     * a source without detail support yields null — Undecided, never a match — and the
+     * candidate stays dropped, exactly as in Explorar.
+     */
+    private suspend fun rescueDroppedByDescription(
+        source: Source,
+        query: String,
+        page: List<SManga>,
+        dropped: List<SManga>,
+    ): List<SManga> {
+        if (dropped.isEmpty()) return emptyList()
+        if (SearchRelevancePolicy.significantTokens(query).size < 2) return emptyList()
+        val common = DescriptionSearchPolicy.commonTokens(page.map { it.description })
+        val rescued = mutableListOf<SManga>()
+        val undecided = mutableListOf<SManga>()
+        for (manga in dropped) {
+            val description = manga.description
+            if (description.isNullOrBlank()) {
+                undecided += manga
+            } else if (DescriptionSearchPolicy.matchesDescription(query, description, common)) {
+                rescued += manga
+            }
+        }
+        val fetched = coroutineScope {
+            undecided.take(SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE)
+                .map { manga ->
+                    async { manga to descriptionFetcher.fetch(source, manga.url, manga.description) }
+                }
+                .awaitAll()
+        }
+        for ((manga, description) in fetched) {
+            if (description != null && DescriptionSearchPolicy.matchesDescription(query, description, common)) {
+                rescued += manga
+            }
+        }
+        return rescued
     }
 
     private fun updateItem(source: Source, result: SearchItemResult) {
@@ -289,6 +367,13 @@ sealed interface SearchItemResult {
 
     data class Success(
         val result: List<Manga>,
+        /**
+         * URLs of the results P6 dropped that a strong description match rescued — the
+         * candidates whose TITLE missed but whose DESCRIPTION hit. The migration screen
+         * marks them («coincidencia por descripción») and never lets them auto-select into
+         * the bulk run; global search shows them last in their source's row.
+         */
+        val rescuedByDescription: Set<String> = emptySet(),
     ) : SearchItemResult {
         val isEmpty: Boolean
             get() = result.isEmpty()

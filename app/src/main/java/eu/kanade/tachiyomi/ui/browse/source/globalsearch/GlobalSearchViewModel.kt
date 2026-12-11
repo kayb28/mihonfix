@@ -11,6 +11,7 @@ import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.data.source.SourceHealthStore
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.Source
+import tachiyomi.data.source.SourceDescriptionFetcher
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.source.service.SourceManager
@@ -26,6 +27,7 @@ class GlobalSearchViewModel(
     getManga: GetManga,
     preferences: SourcePreferences,
     sourceHealthStore: SourceHealthStore,
+    descriptionFetcher: SourceDescriptionFetcher,
 ) : SearchViewModel(
     initialState = State(searchQuery = initialQuery),
     sourcePreferences = sourcePreferences,
@@ -35,6 +37,7 @@ class GlobalSearchViewModel(
     getManga = getManga,
     preferences = preferences,
     sourceHealthStore = sourceHealthStore,
+    descriptionFetcher = descriptionFetcher,
 ) {
 
     @AssistedFactory
