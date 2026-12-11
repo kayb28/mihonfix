@@ -1,6 +1,6 @@
 # Historia consolidada — MihonFix (fork kayb28/mihonfix)
 
-<!-- build-state: versionCode=73 versionName=0.21.3 applicationId=app.mihonfix -->
+<!-- build-state: versionCode=74 versionName=0.21.3 applicationId=app.mihonfix -->
 
 > Última actualización: **2026-12-11** (punta `985c25fc` — merge PR #120, P6-bis «búsqueda»: cable del filtro de relevancia a la búsqueda global y de migración (re-aplicación -r2 de la #115), 2026-12-11; bump 72 → 73 en curso en su propia PR, release `v0.21.3-fork.73` pendiente de corte; build instalada vigente hasta entonces `v0.21.3-fork.72` (versionCode 72, sync de versiones con upstream: Kotlin 2.5.0 + catálogo, PR #116); revisión de coherencia 2026-12-11) · Compilada a partir del histórico de git (151 commits propios + consolidación v4), `docs/REGISTRO.md`, `docs/TRASPASO.md`, `CHANGELOG.md` y los manifiestos de trabajo.
 >
