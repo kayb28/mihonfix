@@ -3095,3 +3095,21 @@ Encargo del usuario (2026-12-10): implementar el sync completo de versiones eval
 
 ### Estado
 - PR ABIERTA contra main, **SIN MERGE hasta orden del dueño**, independiente de la #122 (P6-ter, también abierta — tocan ficheros distintos salvo el test del cable; si ambas se piden, la que llegue segunda rebasea solo esa línea). CI: se anota en el cuerpo de la PR al verificarse. SIN bump aquí (la instalable sale con el corte que siga).
+
+---
+
+## 2026-12-11 — P6-RESCATE, CORRECCIÓN DEL CRITERIO: en migración descripción↔descripción (isDescriptionStrong) y en global matchesDescription solo si el modo de Ajustes lo permite (mismo tramo `fix/p6-description-rescue-search-wire`, PR #123, SIN MERGE)
+
+### Corrección del dueño
+- El rescate del tramo anterior puntuaba la CONSULTA contra la descripción del candidato en AMBOS contextos. Corrección: **en migración hay manga original y el rescate debe comparar DESCRIPCIÓN CON DESCRIPCIÓN** — `descriptionScore`/`isDescriptionStrong` (sinopsis del original vs del candidato), NO `matchesDescription` con el título como consulta. **En global**, donde no hay original, **sí cabe `matchesDescription(query, description)` si el modo de Ajustes lo permite**. El resto del encargo (presupuesto, regla estricta, interruptor, auditoría) queda igual.
+
+### Diseño aplicado (commit `cd34de47d`, un cambio: el criterio del rescate)
+- **El criterio es el contexto** — `SearchViewModel.rescueDroppedByDescription` reparte a dos ramas. MIGRACIÓN (`from != null`, lo pone `MigrateSearchViewModel`): `DescriptionSearchPolicy.isDescriptionStrong(descripción del original, descripción del candidato, Romanizer::romanize)` — la MISMA regla de pares calibrada por MetadataMatcher que usa el «Buscar por descripción» de SmartSourceSearchEngine, romanización incluida (una sinopsis coreana casa con su transcripción latina). La consulta NO participa (el título del original solo fue la frase de búsqueda): un título traducido sin UNA palabra común con la del original rescata cuando su sinopsis es la del original — exactamente lo que `matchesDescription` con el título como consulta no podía rescatar. Un original SIN sinopsis jamás puntúa (la política floorea los pares en blanco a 0.0): el rescate se salta ANTES de disparar un solo pedido. El modo de Ajustes NO interfiere en esta rama: la corrección solo lo cita para global, y la regla de pares de migración, como la del propio motor, no es asunto del modo de Explorar. GLOBAL (`from == null`): `matchesDescription(query, description)` como estaba, pero SOLO si `descriptionSearchMode != TITLE` — «solo título» mantiene P6 exacto, sin rescate y sin un solo fetch.
+- **Invariantes intactos**: presupuesto de Explorar (solo descartados-indecisos, `MAX_FETCHES_PER_PAGE` por fuente, 3 en vuelo, 6 s, caché LRU; toggle «Filtrar resultados irrelevantes» apagado = bit a bit y CERO pedidos); auditoría por rescate INFO «SearchFilter: …» — en migración la línea dice «(la descripción coincide con la del original «…»)»; la marca `rescuedByDescription` y la regla estricta de migración (badge, JAMÁS auto-selección, JAMÁS bloque) SIN CAMBIOS — solo cambia QUIÉN se rescata.
+
+### Tests (en el MISMO commit)
+- `SearchDescriptionRescueWireTest` 5 → 10, por la ruta real: **global** (rescate con modo que lo permite · **modo TITLE = P6 exacto, CERO fetch** · irrelevante con descripción distinta sigue descartado · presupuesto respetado · toggle apagado bit a bit · consulta de una palabra sin fetch) + **migración con un `MigrateSearchViewModel` REAL** (el manga de biblioteca viaja en `from` y la búsqueda consulta por su título): **«進撃の巨人» sin palabra común con «Shingeki no Kyojin» pero con la MISMA sinopsis que el original → rescatado y marcado CON el modo en «solo título»** · sinopsis distinta → sigue descartado (el ya-decidido no paga fetch) · **presupuesto respetado** (9 indecisos → 6 pedidos, los over-cap fuera) · original sin descripción → **CERO pedidos**.
+- Local: `:app:testDebugUnitTest` VERDE COMPLETO (545) · `spotlessCheck` LIMPIO · `check_docs_consistency.py --check` SIN ERRORES.
+
+### Estado
+- Mismo tramo de la PR #123 (abierta contra main, **SIN MERGE**, independiente de la #122): el commit entra en la misma rama y la PR se actualiza sola; el cuerpo de la PR lleva la corrección anotada. SIN bump aquí (la instalable sale con el corte que siga).

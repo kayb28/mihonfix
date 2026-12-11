@@ -679,3 +679,16 @@ auditables INFO «SearchFilter: … rescató …». Tests: SearchDescriptionResc
 +2, suite :app VERDE, spotless y checker limpios. Commits 737e4629e (cable) + c85d5af07 (regla migración).
 Falta: orden de merge del dueño (PR abierta SIN merge; re-prueba en dispositivo con
 adb logcat | grep "SearchFilter:"). Necesito: nada.
+
+---
+
+[GLM | 2026-12-11 20:50 UTC | P6-rescate: corrección del criterio — migración desc↔desc, global gated por modo]
+Corrección del dueño aplicada al cable del rescate (commit cd34de47d, misma rama, PR #123): en
+migración el rescate compara descripción↔descripción con isDescriptionStrong + Romanizer
+(sinopsis del manga original vs la del candidato) — matchesDescription con el título como
+consulta NO podía rescatar un título traducido; en global (sin original) matchesDescription
+(query, descripción) solo si el modo de Ajustes lo permite (TITLE = P6 exacto, CERO fetch).
+Presupuesto de Explorar, regla estricta y auditoría intactos; original sin sinopsis → 0 pedidos.
+Tests 5→10 (migración por la ruta real con MigrateSearchViewModel), suite :app VERDE (545),
+spotless y checker limpios. PR #123 actualizada, SIN merge. Falta: orden de merge del dueño.
+Necesito: nada.
