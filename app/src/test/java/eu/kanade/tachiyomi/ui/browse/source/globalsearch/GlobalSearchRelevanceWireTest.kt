@@ -38,8 +38,10 @@ import tachiyomi.domain.source.service.SourceManager
  *
  * The contract, pinned through the real route (a GlobalSearchViewModel against a fake
  * source answering a query with its whole catalogue):
- *  1. Filter ON: the whole-catalogue answer filters down to the titles sharing AT
- *     LEAST ONE significant token of the query.
+ *  1. Filter ON: the whole-catalogue answer filters down to the titles carrying AT
+ *     LEAST ONE significant token of the query AS A WHOLE WORD (fork.74: ≥ 4
+ *     letters, mid-word fragments and 3-letter words no longer decide — the
+ *     fork.73 device test kept 8 irrelevant results in the migration search).
  *  2. Filter OFF: the whole catalogue rides through bit a bit — the pre-fix behaviour.
  *  3. Filter ON but a query with NO significant tokens never filters: the policy
  *     cannot decide, so nothing is discarded.
@@ -74,10 +76,10 @@ class GlobalSearchRelevanceWireTest {
 
     // --------------------------------------------------------------- fakes
 
-    /** The problem source's answer: its whole catalogue — 18 titles sharing no query token. */
+    /** The problem source's answer: its whole catalogue — 20 titles sharing no query token. */
     private fun wholeCatalogue(): List<SManga> = listOf(
-        entry(1, "One Piece — Vol. 1"),
-        entry(2, "One Punch Man"), // shares the "one" token — the V12 tolerance keeps it
+        entry(1, "One Piece — Vol. 1"), // the relevant one: «piece» as a whole word
+        entry(2, "One Punch Man"), // fork.73 device test: survived on the 3-letter «one» — the fork.74 bar drops it
         entry(3, "Berserk of Gluttony"),
         entry(4, "Chainsaw Man"),
         entry(5, "Aqua Man Adventures"),
@@ -150,12 +152,13 @@ class GlobalSearchRelevanceWireTest {
     // ------------------------------------------------- contract: ON filters
 
     @Test
-    fun `filter ON - a whole-catalogue answer filters down to the titles sharing a query token`() =
+    fun `filter ON - a whole-catalogue answer filters down to the titles carrying a query token as a whole word`() =
         runTest {
             val vm = viewModel(query = "one piece", filterOn = true)
+            // «One Punch Man» dropped: its only bridge to the query was the 3-letter
+            // «one», which stopped deciding at the fork.74 4-letter bar.
             vm.awaitDeliveredTitles() shouldBe listOf(
                 "One Piece — Vol. 1",
-                "One Punch Man",
             )
         }
 

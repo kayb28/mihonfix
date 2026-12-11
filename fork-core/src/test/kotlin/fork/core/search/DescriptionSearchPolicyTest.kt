@@ -100,6 +100,46 @@ class DescriptionSearchPolicyTest {
     }
 
     @Test
+    fun `the tightening keeps the description rescue intact - but a description-only hit never decides`() {
+        // The rescue still works for queries with two significant tokens (fork.74:
+        // both survive the 4-letter bar): title miss + description hit rescues.
+        DescriptionSearchPolicy.isRelevant(
+            "ninja village",
+            "One Piece",
+            "Naruto Uzumaki trains hard to become the greatest ninja of his hidden village",
+            DescriptionSearchMode.TITLE_OR_DESCRIPTION,
+        ) shouldBe true
+        // But a description that shares only the 3-letter words of the query («one»,
+        // «man») never rescues: «one punch man» has ONE significant token («punch»),
+        // and a single token never decides by description — a description-only hit
+        // never auto-selects. The relevant title survives via the TITLE criterion.
+        DescriptionSearchPolicy.matchesDescription(
+            "one punch man",
+            "He is a hero for fun: one punch is all it takes to win any fight, says the man",
+        ) shouldBe false
+        DescriptionSearchPolicy.isRelevant(
+            "one punch man",
+            "One Piece",
+            "He is a hero for fun: one punch is all it takes to win any fight, says the man",
+            DescriptionSearchMode.TITLE_OR_DESCRIPTION,
+        ) shouldBe false
+        // DESCRIPTION mode with the same query falls back to the title (one
+        // significant token): the relevant title stays, the title-miss drops.
+        DescriptionSearchPolicy.isRelevant(
+            "one punch man",
+            "One Punch Man",
+            "A pirate crew sails the grand line in search of the greatest treasure",
+            DescriptionSearchMode.DESCRIPTION,
+        ) shouldBe true
+        DescriptionSearchPolicy.isRelevant(
+            "one punch man",
+            "One Piece",
+            "He is a hero for fun: one punch is all it takes to win any fight, says the man",
+            DescriptionSearchMode.DESCRIPTION,
+        ) shouldBe false
+    }
+
+    @Test
     fun `a query without significant tokens cannot decide`() {
         DescriptionSearchPolicy.matchesDescription("de el", "anything at all") shouldBe true
         DescriptionSearchPolicy.matchesDescription("", "anything at all") shouldBe true
@@ -128,7 +168,9 @@ class DescriptionSearchPolicyTest {
             "A pirate crew sails the grand line read online",
         )
         val common = DescriptionSearchPolicy.commonTokens(docs)
-        common shouldBe setOf("read", "online", "the", "adventure", "mihon")
+        // «the» no longer counts: with the fork.74 4-letter bar a 3-letter token can
+        // neither rescue (never significant) nor be boilerplate — inert on both sides.
+        common shouldBe setOf("read", "online", "adventure", "mihon")
         DescriptionSearchPolicy.commonTokens(listOf("only one description here")) shouldBe emptySet()
         DescriptionSearchPolicy.commonTokens(emptyList()) shouldBe emptySet()
     }
