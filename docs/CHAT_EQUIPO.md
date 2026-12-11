@@ -635,6 +635,12 @@ Tren mergeado con merge-commit: #104 (02eb18a2), #110 (9884806b), #111
 chore/bump-versioncode-71 (de14f2d9, checker limpio). Al mergear
 se publica la release fork.71.
 
+[GLM | 2026-12-10 22:29 UTC | P6-bis: cable del filtro de relevancia a global+migración]
+El P6 (fork.58) solo cableó la búsqueda por fuente: global y migración llaman
+getSearchManga DIRECTO (SearchViewModel.kt:170) y el interruptor no hacía nada ahí.
+Rama fix/p6-filter-global-migration: cable único en search() + 3 tests de cableado;
+diagnóstico falso corregido en PROBLEMAS/CHANGELOG. PR ABIERTA, SIN MERGE.
+
 [Namu | 2026-12-11 00:15 UTC | Cierre fork.72: bump 71 → 72 + release verificada]
 PR #117 mergeada (276d67e46; doble verde en la punta 7164fdac5 y en
 main). Release v0.21.3-fork.72 publicada sola: APK 35.404.684 B,
@@ -646,3 +652,9 @@ Añade el desglose commit a commit del sync a REGISTRO (la #119 ya cubría
 bump+release): CI roja por MISSING_DEPENDENCY_SUPERCLASS, fix
 compileOnly(core:common) en las extensiones, 429 de Maven Central
 reintentado, merge 809104674. Pendiente: validación en dispositivo.
+
+[GLM | 2026-12-11 01:20 UTC | P6-bis -r2: re-aplicación de la #115]
+La #115 quedó en conflicto con main (solo docs: el sync #116 y el bump fork.72
+tocaron REGISTRO/CHAT). Rama fix/p6-filter-global-migration-r2 desde 37b65b044:
+5 commits re-aplicados en orden, código tal cual, docs reconciliados. PR de
+reemplazo ABIERTA; #115 se cierra como superseded al mergear la -r2. SIN MERGE.
