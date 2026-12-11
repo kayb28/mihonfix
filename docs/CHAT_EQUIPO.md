@@ -658,3 +658,10 @@ La #115 quedó en conflicto con main (solo docs: el sync #116 y el bump fork.72
 tocaron REGISTRO/CHAT). Rama fix/p6-filter-global-migration-r2 desde 37b65b044:
 5 commits re-aplicados en orden, código tal cual, docs reconciliados. PR de
 reemplazo ABIERTA; #115 se cierra como superseded al mergear la -r2. SIN MERGE.
+
+[GLM | 2026-12-11 03:55 UTC | Bump 72 → 73: release del P6-bis (PR #120)]
+PR #120 (P6-bis) mergeada con 985c25fc; #115 cerrada como reemplazada.
+Bump versionCode 72 → 73 en rama chore/bump-versioncode-73 (marcadores
+build-state en el mismo commit, checker sin errores) para cortar la
+release v0.21.3-fork.73, primera build instalable con el fix. PR del
+bump ABIERTA; al mergear la CI publica la release sola.
