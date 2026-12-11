@@ -3055,3 +3055,21 @@ Encargo del usuario (2026-12-10): implementar el sync completo de versiones eval
 
 ### Estado
 - Pendiente: validación en dispositivo del usuario sobre fork.72 (instalación encima + uso diario) — el cambio es de toolchain/dependencias, sin cambio de conducta esperado en la app.
+
+
+---
+
+## 2026-12-11 — P6-BIS MERGEADO (PR #120) + BUMP versionCode 72 → 73 (release v0.21.3-fork.73 pendiente de corte)
+
+### Merge del P6-bis (PR #120)
+- La PR de reemplazo -r2 **#120** (rama `fix/p6-filter-global-migration-r2`, re-aplicación de los 5 commits de la #115 sobre main `37b65b044`) se mergeó con merge-commit **`985c25fc`** (2026-12-11 03:31:03 UTC). La **#115 quedó CERRADA como reemplazada**. El «Estado» del tramo del 2026-12-10 22:29 («PR de reemplazo -r2 ABIERTA contra main, SIN MERGE») queda superado por este merge; el resto de ese tramo (motivo, serie de commits, lección de disparo de CI) sigue siendo la referencia de la serie.
+- CI del push a `main` sobre `985c25fc`: **doble verde** — «Build & Test» run `48706379769` success + «Build APK» run `48706379757` success. El job «Publish GitHub Release» SKIPPEA («Release v0.21.3-fork.72 already exists — versionCode frozen»): el merge del P6-bis NO publica build nueva (versionCode sin cambio), la build instalable del fix llega con el corte de fork.73. Doble verde también en la punta de la PR #120 (`6ec585b28`: «Build & Test» `48689967943` + «Build APK» `48689951508`).
+- La fila V12 de `docs/PROBLEMAS.md` SIGUE ABIERTA hasta la validación en dispositivo del usuario sobre la build del P6-bis (interruptor ON/OFF cambia los resultados de la global y de la migración; fuentes sanas sin falsos negativos; descartes auditables «SearchFilter:» en logcat).
+
+### Bump 72 → 73 (rama `chore/bump-versioncode-73`, PR propia contra main)
+- **Un bump por tren (§6.5a)**: `versionCode` 72 → 73 en `app/build.gradle.kts:40` (commit `7a36a2053`, un cambio) + marcadores `build-state` en los documentos vivos (AGENTS ×2, README, ESTADO, HISTORIA) + claims de versionCode sincronizados al 73 + punta de `main`/PRs mergeados 11-12/PRs abiertos al día en `docs/ESTADO.md`, en el MISMO commit (patrón `6fe0607fe`/`de14f2d9`/`7164fdac5`, Regla 1 del checker). `check_docs_consistency.py --check` local: SIN ERRORES. `versionName` queda 0.21.3; `applicationId` queda `app.mihonfix`.
+- Motivo: cortar la release **`v0.21.3-fork.73`**, primera build INSTALABLE con el fix P6-bis (PR #120) — fork.72 se publicó ANTES del merge del P6-bis y no lo incluye.
+- Al mergear, el push a `main` con el nuevo versionCode publica la release `v0.21.3-fork.73` (job «Publish GitHub Release», sin tag manual). Pendiente tras el merge: verificar la release (APK arm64 firmado, sha256, certificado ESTABLE) y completar la fila «Build instalable vigente» de `docs/ESTADO.md` + el §4 de `AGENTS.md`.
+
+### Estado
+- PR del bump ABIERTA contra `main` (commits: `7a36a2053` bump+marcadores · este docs). CI de la rama: se anota en el cuerpo de la PR al verificarse. Merge con merge-commit a la espera del doble verde de CI; SIN MERGE hasta entonces. La #100 (feat(library)) sigue abierta, sin tocar. 📲 Ninguna todavía — la build entregable es la release `v0.21.3-fork.73` que la CI publica sola al mergear esta PR.
