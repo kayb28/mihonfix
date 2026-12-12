@@ -220,6 +220,16 @@ object DescriptionSearchPolicy {
      * appear in most synopses and must never anchor a match on their own. The compact
      * ranking variant: the migration validation gate (MetadataMatcher) keeps its own
      * curated lists.
+     *
+     * fork.75 (device test 2026-12-11): the Spanish and Portuguese FUNCTION words and
+     * synopsis generics below are the owner's enumerated lists, verbatim — the fork.74
+     * device test's 6 irrelevant rescues rode Spanish function words counting as
+     * anchors («como», «hasta», «desde», «donde»… trivially gathering 4). Some overlap
+     * the earlier lists; a Set dedupes, and keeping the lists whole makes the section
+     * diffable against the encargo. «torre»/«magica» stay OUT: they were not in the
+     * owner's cut. Three-letter entries («muy», «tem», «pai»…) are inert by design —
+     * neither an anchor nor a significant token can be that short — and are kept only
+     * because the encargo lists them.
      */
     private val GENERIC_WORDS = setOf(
         // English function words
@@ -254,5 +264,36 @@ object DescriptionSearchPolicy {
         "aventura", "viaje", "fantasia", "romance", "comedia", "drama", "accion", "misterio",
         "terror", "capitulo", "volumen", "serie", "autor", "leer", "gratis", "ingles", "espanol",
         "coreano", "chino", "japones",
+        // Spanish function words — the fork.75 encargo list (device test: the 6 false
+        // rescues rode these; duplicates of the section above are inert in a Set)
+        "para", "como", "pero", "este", "esta", "esto", "estos", "estas", "todo", "toda",
+        "todos", "todas", "otro", "otra", "otros", "otras", "sobre", "entre", "hasta",
+        "desde", "donde", "cuando", "quien", "quienes", "tiene", "tienen", "puede", "pueden",
+        "hacer", "hace", "sido", "siendo", "tambien", "porque", "aunque", "mientras",
+        "despues", "antes", "ahora", "luego", "siempre", "nunca", "muy", "mas", "menos",
+        "tanto", "cada", "algo", "nada", "alguien", "nadie", "mismo", "misma", "propio",
+        "propia",
+        // Spanish synopsis generics — the fork.75 encargo list
+        "vida", "mundo", "historia", "chico", "chica", "joven", "magia", "reino", "escuela",
+        "amor", "poder", "batalla", "guerra", "ciudad", "tiempo", "noche", "sueno", "destino",
+        "secreto", "verdad", "muerte", "humano", "tierra", "corazon", "alma", "espada",
+        "caballero", "principe", "princesa", "reina", "imperio", "familia", "amigo", "amiga",
+        "padre", "madre", "hermano", "hermana", "hijo", "hija", "estudiante", "maestro",
+        "senor", "casa", "hogar", "luz", "oscuridad", "fuego", "agua", "viento", "dragon",
+        "demonio", "heroe", "rey", "dios", "diosa",
+        // Portuguese function words and synopsis generics — the fork.75 encargo list
+        // (equivalents of the Spanish entries; «ate», «tem», «pai», «mae», «irma» are
+        // sub-4-letter and inert, kept because the encargo lists them)
+        "para", "como", "mas", "este", "esta", "isso", "todo", "toda", "todos", "todas",
+        "outro", "outra", "sobre", "entre", "ate", "desde", "onde", "quando", "quem", "tem",
+        "pode", "fazer", "tambem", "porque", "embora", "enquanto", "depois", "antes", "agora",
+        "sempre", "nunca", "muito", "mais", "menos", "cada", "algo", "nada", "alguem",
+        "ninguem", "mesmo", "mesma", "vida", "mundo", "historia", "garoto", "garota", "jovem",
+        "magia", "reino", "escola", "amor", "poder", "batalha", "guerra", "cidade", "tempo",
+        "noite", "sonho", "destino", "segredo", "verdade", "morte", "humano", "terra",
+        "coracao", "alma", "espada", "cavaleiro", "principe", "princesa", "rainha", "imperio",
+        "familia", "amigo", "amiga", "pai", "mae", "irmao", "irma", "filho", "filha",
+        "estudante", "mestre", "senhor", "casa", "luz", "escuridao", "fogo", "agua", "vento",
+        "dragao", "demonio", "heroi", "rei", "deus", "deusa",
     )
 }
