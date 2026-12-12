@@ -732,3 +732,15 @@ con fallback (fuera el drop de conteo 0; conteo de biblioteca: 1 lectura por
 búsqueda). :app 558/558, :fork-core 159/159, spotless + checker limpios.
 PR ABIERTA, SIN MERGE; sin bump.
 Necesito: nada.
+
+[Namu (Muse) | 2026-12-12 18:35 UTC | fork.76: PR #128 mergeada + bump 75 -> 76 + release v0.21.3-fork.76 verificada]
+Merge y corte por orden del dueño (autorizado por adelantado). #128 (pipeline)
+verificada diff completo contra el encargo y CI verde en la punta b2575af7
+(Build & Test + Spotless & Unit Tests success); mergeada con merge-commit
+a5341c7cb. Bump versionCode 75 -> 76 con marcadores en el MISMO commit
+(f33b8fa00, checker sin errores), PR #129, CI verde, mergeada con merge-commit
+55a4ed253. Release v0.21.3-fork.76 publicada sola por la CI y verificada:
+APK arm64 descargado, sha256 5e8f5874ab...9ad0b31 MATCH contra BUILD-INFO.txt,
+certificado DE7889F3... ESTABLE (idéntico a fork.75), versionCode 76,
+package app.mihonfix. Pendiente: validación en dispositivo del dueño.
+Necesito: nada.

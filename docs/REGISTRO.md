@@ -3195,3 +3195,23 @@ Encargo del usuario (2026-12-10): implementar el sync completo de versiones eval
 
 ### Estado
 - Local: `:app:testDebugUnitTest` **558/558 VERDE** (552 previos + 6) · `:fork-core:test` **159/159 VERDE** (142 previos + 10 + 7) · `spotlessCheck` LIMPIO · `check_docs_consistency.py --check` SIN ERRORES. PR ABIERTA contra main, SIN MERGE hasta orden del dueño. SIN bump aquí. Números medidos para el PR (por título, por fuente, búsqueda regular, catálogo de 100): pedidos de búsqueda 1 → 1 (intacto); fichas calificadas 100 → 2; fetches de descripción 0 → 0 (un catálogo todo-indeciso topa en el presupuesto compartido de 6); el fetch de detalle del pick ya no puede comprar un pick equivocado — solo un superviviente puede ser pick.
+
+---
+
+## 2026-12-12 — FORK.76: PR #128 MERGEADA (pipeline de migración masiva) + BUMP versionCode 75 → 76 (release `v0.21.3-fork.76` publicada y verificada)
+
+### Verificación y merge de la PR #128 (por orden del dueño, autorizada por adelantado)
+- Diff completo revisado contra el encargo antes del merge: pipeline **buscar → filtrar → calificar solo supervivientes** (`PreRatingFilterPolicy` pura en fork-core: quórum adaptativo P6 + rescate por descripción ANTES de calificar; catálogo de 100 → 2 calificadas, contado en test); cada respuesta se filtra y califica al terminar SU búsqueda (calificación individual, no por lotes); **regla estricta intacta** (el pick rescatado sale marcado `matchedByDescription`/`descriptionScore`/0.9×score, jamás exact, jamás auto-seleccionado, jamás en el bloque, y jamás desplaza un acierto de título); **sin más pedidos por título** (presupuesto compartido `MAX_FETCHES_PER_PAGE=6` intacto, fetch de detalle solo para el pick sobreviviente, 1 `getMangaUpdate` por pick); **preferencia por más capítulos solo entre elegibles** (`ChapterPreferencePolicy` pura: exacto jamás pierde, conteo ausente NUNCA descarta — fuera el drop `chapterCount == 0`); sin tocar firma, `applicationId` ni `versionCode` en esa PR (diffstat: solo motor de migración, fork-core, tests y docs).
+- CI verde en la punta exacta `b2575af7`: «Build & Test App» success + «Spotless & Unit Tests» success (+ Build Release APK, Verify Build Output y extensiones en verde).
+- Mergeada con merge-commit **`a5341c7cb`** (2026-12-12).
+
+### Bump 75 → 76 (rama `chore/bump-versioncode-76`, PR #129)
+- `versionCode` 75 → 76 en `app/build.gradle.kts:40` + marcadores `build-state` en los cinco documentos vivos (AGENTS ×2, README, ESTADO, HISTORIA) + claims de versionCode sincronizados, en el MISMO commit (Regla 1, commit `f33b8fa00`). `check_docs_consistency.py --check` local: SIN ERRORES. `versionName` queda 0.21.3; `applicationId` queda `app.mihonfix`; firma sin tocar.
+- CI de la punta `f33b8fa00` verde (Build & Test App, Spotless & Unit Tests, Build Release APK, Verify Build Output). Mergeada con merge-commit **`55a4ed253`**; punta de `main` = `55a4ed253`.
+
+### Release `v0.21.3-fork.76` — publicada por la CI y verificada
+- Publicación: job «Publish GitHub Release» success sobre el push a `main` (APK `MihonFix-0.21.3-build-55a4ed2-20261212-1821-arm64.apk`).
+- Verificación: APK arm64 descargado de la release · **sha256 local = BUILD-INFO.txt** (`5e8f5874ab0eb5b5702ec26c6d508aee37e82b3a7b91b82ee0ebe9e669ad0b31`, MATCH) · **certificado ESTABLE `DE7889F34D731EF961794F0837B78B86D025387F20E036F357C94742D1296AD0`** — idéntico a fork.75 · versionCode 76 · package `app.mihonfix` · versionName 0.21.3.
+
+### Estado
+- Merge #128 + bump #129 + release fork.76 completados según la orden del dueño (2026-12-12 15:02 -03). Pendiente: validación en dispositivo del dueño sobre fork.76 (migración manual de un título con fuga de catálogo: aciertos estables, 0 irrelevantes, menos pedidos por título).
