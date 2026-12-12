@@ -241,10 +241,17 @@ class MigrationListViewModel(
                             )
                         }
                 } else {
-                    // Keep the first fuzzy hit as a fallback but keep scanning: an exact-title
-                    // match on a later source must win over a fuzzy one on an earlier source.
-                    // Only an exact hit stops the pass early (nothing can outrank it).
-                    var firstTitleHit: Pair<ScoredManga, ChapterInfo>? = null
+                    // fork.77, the order of criteria the owner set (2026-12-12): the
+                    // criteria the user chose run over ALL the eligible candidates —
+                    // the exact match included — BEFORE anything auto-selects. The
+                    // pre-fork.77 early exit («an exact hit stops the pass») made
+                    // «more chapters» decorative against the exact match: the device
+                    // case was an exact mirror 14 chapters behind beating a fuller
+                    // one. Now the sequential way collects every source's pick the
+                    // same way the parallel one does and hands them all to
+                    // ChapterPreferencePolicy; nothing outranks anything until the
+                    // criteria have spoken.
+                    val titleHits = mutableListOf<Pair<ScoredManga, ChapterInfo>>()
                     // A description-rescued pick never displaces a title match (the strict
                     // rule): the rescue saves an otherwise empty pass, it does not compete —
                     // so it rides separately and is only returned when no source produced a
@@ -262,15 +269,30 @@ class MigrationListViewModel(
                             null
                         }
                         if (result != null) {
-                            if (result.first.isExactTitle) return@async result
                             if (result.first.matchedByDescription) {
                                 if (rescuedHit == null) rescuedHit = result
-                            } else if (firstTitleHit == null) {
-                                firstTitleHit = result
+                            } else {
+                                titleHits += result
+                                // The criterion being OFF means the exact match cannot be
+                                // outranked (the pre-fork.77 order), so the early exit that
+                                // always lived here stays — the sources left unscanned are
+                                // requests saved, exactly as before.
+                                if (result.first.isExactTitle) return@async result
                             }
                         }
                     }
-                    firstTitleHit ?: rescuedHit
+                    ChapterPreferencePolicy.collectWinner(
+                        candidates = titleHits,
+                        isExactTitle = { it.first.isExactTitle },
+                        matchedByDescription = { it.first.matchedByDescription },
+                        chapterCount = { it.second.chapterCount },
+                        similarity = { it.first.similarity },
+                        latestChapter = { it.second.latestChapter },
+                        // The sequential way runs when the chapter criterion is OFF:
+                        // the policy then falls back to the pre-fork.77 order, where
+                        // the exact match never loses.
+                        preferMostChapters = false,
+                    ) ?: rescuedHit
                 }
             }
                 .await()

@@ -6,9 +6,11 @@ import org.junit.jupiter.api.Test
 /**
  * Behavior tests for the chapter preference of the bulk migration (the owner's
  * order, 2026-12-12: «entre candidatos ya calificados y elegibles, dar la
- * posibilidad de preferir el que tenga más capítulos»): the option promotes the
- * chapter count over similarity, the strict tiers above it never bend, and a
- * missing count never breaks the pick — the current order decides.
+ * posibilidad de preferir el que tenga más capítulos»; fork.77: the criterion
+ * applies over ALL the eligible candidates, the exact match included): the option
+ * promotes the chapter count over similarity AND over the exact-title tier, the
+ * description tier never bends, and a missing count never breaks the pick — the
+ * current order decides.
  *
  * Every candidate modelled here is already rated and eligible (identity + viability
  * gates passed upstream); the count arrives only for these survivors, never for a
@@ -50,16 +52,30 @@ class ChapterPreferencePolicyTest {
 
     @Test
     fun `the current order rules when the preference is off`() {
-        // Off: exactly the order that decided before the option existed — similarity
-        // first, the furthest-ahead chapter number as tiebreaker.
+        // Off: exactly the order that decided before the option existed — the exact
+        // match first, then similarity, the furthest-ahead chapter number as tiebreaker.
         winner(listOf(fuzzyMoreChapters, fuzzyBetterTitle), preferMostChapters = false) shouldBe fuzzyBetterTitle
     }
 
     @Test
-    fun `an exact title never loses, even to more chapters`() {
-        // The strict rule: only the exact match auto-preselects for bulk — a remake
-        // with more chapters must not steal it.
-        winner(listOf(exactFewerChapters, fuzzyMoreChapters), preferMostChapters = true) shouldBe exactFewerChapters
+    fun `with the criterion ON the exact title with fewer chapters loses to more chapters`() {
+        // fork.77, the device case (2026-12-12): an exact mirror 14 chapters behind
+        // beat a fuller one because the exact tier sat ABOVE the count. With the
+        // criterion active the count decides over ALL the eligible candidates, the
+        // exact match included — «más capítulos» stops being decorative.
+        winner(listOf(exactFewerChapters, fuzzyMoreChapters), preferMostChapters = true) shouldBe fuzzyMoreChapters
+
+        // The same duel with the criterion OFF keeps the pre-fork.77 behaviour: the
+        // exact match wins (the option was never asked for there).
+        winner(listOf(exactFewerChapters, fuzzyMoreChapters), preferMostChapters = false) shouldBe exactFewerChapters
+    }
+
+    @Test
+    fun `an exact title with the higher count still wins with the criterion ON`() {
+        // The count deciding does not mean the exact match losing on a tie: same
+        // count, the exact match's 1.0 similarity settles it.
+        val exactMore = Pick(isExactTitle = true, chapterCount = 130, similarity = 1.0)
+        winner(listOf(exactMore, fuzzyMoreChapters), preferMostChapters = true) shouldBe exactMore
     }
 
     @Test
@@ -71,8 +87,9 @@ class ChapterPreferencePolicyTest {
         )
         val titlePick = Pick(matchedByDescription = false, chapterCount = 60, similarity = 0.45)
         // The rescue saves an empty pass; it does not compete with what the title
-        // found — the tier sits above both the count and the similarity.
+        // found — the tier sits above the count, whatever the criterion.
         winner(listOf(descriptionPick, titlePick), preferMostChapters = true) shouldBe titlePick
+        winner(listOf(descriptionPick, titlePick), preferMostChapters = false) shouldBe titlePick
         // Among description matches only, the count still orders them.
         val descriptionPick2 = Pick(matchedByDescription = true, chapterCount = 40, similarity = 0.95)
         winner(listOf(descriptionPick, descriptionPick2), preferMostChapters = true) shouldBe descriptionPick
@@ -90,9 +107,10 @@ class ChapterPreferencePolicyTest {
         winner(noCounts, preferMostChapters = true) shouldBe noCounts[1]
 
         // Mixed: a counted candidate ranks above an uncounted one only by the count —
-        // here the uncounted candidate carries the exact title, which outranks it.
+        // with the criterion ON nothing outranks it; with it OFF the exact match does.
         val mixed = listOf(Pick(chapterCount = 12, similarity = 0.45), exactFewerChapters.copy(chapterCount = null))
-        winner(mixed, preferMostChapters = true) shouldBe mixed[1]
+        winner(mixed, preferMostChapters = true) shouldBe mixed[0]
+        winner(mixed, preferMostChapters = false) shouldBe mixed[1]
     }
 
     @Test

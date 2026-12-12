@@ -10,30 +10,34 @@ package fork.core.migration
  *
  * The tiers, strictest first:
  *
- * 1. an exact-title match never loses (the strict rule: it is the only pick that
- *    auto-preselects for bulk — a remake with more chapters must not steal it);
- * 2. a TITLE match never loses to a DESCRIPTION match: the rescue saves an empty
+ * 1. a TITLE match never loses to a DESCRIPTION match: the rescue saves an empty
  *    pass, it does not compete with what the title found — a description hit only
- *    ever moves by explicit per-row selection;
- * 3. with [preferMostChapters], the higher chapter count wins — the owner's option.
- *    Every candidate reaching this comparison already passed the identity and
- *    viability gates (same work, at least half the library's chapters), so among
- *    eligible candidates the more complete mirror IS the better destination; the
- *    old fear (a sequel riding newer chapters) is what those gates now reject;
- *    an unknown or zero count ranks here as 0 — below any counted candidate;
- * 4. similarity (the current order);
- * 5. the furthest-ahead chapter number (the current tiebreaker).
+ *    ever moves by explicit per-row selection (the strict rule, unchanged);
+ * 2. with [preferMostChapters], the higher chapter count wins — the owner's order
+ *    of 2026-12-12 (fork.77): the criterion applies over ALL the eligible
+ *    candidates, the exact-title match INCLUDED, BEFORE anything auto-selects.
+ *    Until fork.76 the exact match sat above this tier and «more chapters» was
+ *    decorative against it — the device case: an exact mirror 14 chapters behind
+ *    beat a fuller one. Every candidate reaching this comparison already passed
+ *    the identity and viability gates (same work, at least half the library's
+ *    chapters), so among eligible candidates the more complete mirror IS the
+ *    better destination; an unknown or zero count ranks here as 0 — below any
+ *    counted candidate, never a discard;
+ * 3. similarity;
+ * 4. the furthest-ahead chapter number.
  *
- * Tiers 4-5 are the current order untouched: with [preferMostChapters] off, or when
- * no candidate has a count, this is exactly the comparison the migration used before
- * the option existed.
+ * With [preferMostChapters] OFF this is exactly the comparison the migration used
+ * before the fork.77 order existed: a description match still loses to any title
+ * match (tier 1), the exact match still never loses (an exact tie on the count
+ * resolves by similarity, where the exact match carries 1.0), and a missing count
+ * falls to the current order.
  */
 object ChapterPreferencePolicy {
 
     /**
      * Picks the winner among [candidates] — each one already rated and eligible.
      * [chapterCount] answers null when the count failed or is unavailable; those
-     * candidates are never discarded, they fall to the current order (tiers 4-5).
+     * candidates are never discarded, they fall to the current order.
      */
     fun <T> collectWinner(
         candidates: List<T>,
@@ -45,9 +49,17 @@ object ChapterPreferencePolicy {
         preferMostChapters: Boolean,
     ): T? = candidates.maxWithOrNull(
         compareBy(
-            { isExactTitle(it) },
+            // Tier 1, ALWAYS — the strict rule: a description match never outranks a
+            // title match, whatever its count.
             { !matchedByDescription(it) },
+            // Tier 2 with the criterion ON — the count decides over ALL the eligible
+            // candidates, the exact match included (fork.77: «más capítulos» competes
+            // against the exact match too; unknown counts rank as 0, never discard).
             { if (preferMostChapters) chapterCount(it) ?: 0 else 0 },
+            // Tier 2 with the criterion OFF — the pre-fork.77 order: the exact match
+            // never loses (with it ON this tier is a constant tie and the count above
+            // has already spoken).
+            { if (!preferMostChapters) isExactTitle(it) else false },
             { similarity(it) },
             { latestChapter(it) ?: 0.0 },
         ),
