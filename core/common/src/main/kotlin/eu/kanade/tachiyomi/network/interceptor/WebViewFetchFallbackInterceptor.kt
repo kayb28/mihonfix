@@ -784,10 +784,14 @@ private const val BRIDGE_NAME = "mihonfix"
 private const val FALLBACK_HEADER = "X-MihonFix-Webview-Fallback"
 internal const val MAX_RESPONSE_BYTES = 25L * 1024 * 1024
 private const val MAX_REQUEST_BODY_BYTES = 2L * 1024 * 1024
-private const val OP_TIMEOUT_SECONDS = 60L
+
+// 75 s (was 60), with NAV_MAX_WAIT_MS below: slower Cloudflare challenges in
+// mass search need the extra seconds, as in the primary engine.
+private const val OP_TIMEOUT_SECONDS = 75L
 
 // Max time waiting for a challenge to auto-solve before running the fetch anyway
-private const val NAV_MAX_WAIT_MS = 20_000L
+// (30 s, was 20)
+private const val NAV_MAX_WAIT_MS = 30_000L
 
 private const val WARM_WINDOW_MS = 10L * 60_000L
 private const val WARM_THRESHOLD = 2

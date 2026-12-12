@@ -702,3 +702,22 @@ la búsqueda por descripción (acierto solo por descripción nunca se auto-selec
 ni los motores R10. Tests: 5 nuevos de política + cable actualizado («One Punch
 Man» ya cae de «one piece») + descripción pinneada. PR ABIERTA, SIN MERGE;
 descartes auditables en «SearchFilter:» para la re-prueba.
+[GLM | 2026-12-12 00:22 UTC | P6-quórum+anclas: quórum adaptativo en título + genéricas ES/PT en anclas]
+Prueba de fork.74 en dispositivo: 19 irrelevantes entraban por UNA palabra genérica de
+título («chico» ×16, «torre» ×2, «magica» ×1) y 6 por rescate de descripción (los
+funcionales del español contaban como anclas). Rama fix/p6-quorum-anclas-espt: Cambio 1
+(commit 9098e48b0) — de ≥3 tokens significativos, ≥2 palabras completas o 1 distintiva de
+≥7 letras; 1-2 tokens como siempre. Cambio 2 (commit d10f5e6ef) — listas ES/PT del dueño
+en GENERIC_WORDS; umbrales y regla estricta de migración intactos. Cambio 3 verificado
+SIN código: el carrusel de migración ya renderiza la marca (GlobalSearchCardRow, badge
+«Descripción» en coverBadgeEnd) — documentado en la PR. Tests: +3 política +2 descripción;
+ningún test previo dependía de la regla con ≥3 tokens. :app 552/552, :fork-core 16/16,
+spotless y checker limpios. PR ABIERTA, SIN MERGE.
+Necesito: nada.
+[Namu (Muse) | 2026-12-12 04:12 UTC | P6-quórum+anclas + espera captcha: corte fork.75]
+Orden del dueño: todo junto en la versión final. Sobre la rama de la PR #126 añadí
+espera Cloudflare principal 30→45 s, fallback NAV 20→30 s y OP
+60→75 s (los aciertos variaban 17→20 según el captcha resolviera a tiempo).
+Merge de la #126 + bump 74→75 en el mismo tren; re-prueba: misma búsqueda de
+migración, irrelevantes ~0 y aciertos estables o más.
+Necesito: nada.

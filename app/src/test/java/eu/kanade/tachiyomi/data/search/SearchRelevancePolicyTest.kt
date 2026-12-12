@@ -17,6 +17,15 @@ import org.junit.jupiter.api.Test
  * mid-word fragments no longer hit), accents and thousand-dot numbers normalize
  * away, and a query with NO significant tokens (or a blank title query) never
  * filters.
+ *
+ * The fork.75 device test (2026-12-11, «El chico problemático de la torre mágica»:
+ * 19 irrelevant titles entered on ONE generic whole word) raised the ADAPTIVE
+ * QUORUM — a CONTRACT CHANGE for queries with ≥ 3 significant tokens: one generic
+ * hit no longer keeps a title there; it takes two whole-word hits, or one hit on a
+ * distinctive [SearchRelevancePolicy.DISTINCTIVE_TOKEN_LENGTH]+-letter token.
+ * Queries of 1–2 tokens keep the one-hit rule. No existing test depended on the
+ * 1-hit rule with a ≥3-token query (all use ≤ 2 significant tokens), so nothing
+ * had to change — the new tests below pin the new contract.
  */
 class SearchRelevancePolicyTest {
 
@@ -95,6 +104,51 @@ class SearchRelevancePolicyTest {
     fun `a query left with NO significant tokens by the 4-letter bar never filters`() {
         // «the» and «man» were significant at 3 letters; at 4 the query cannot decide.
         SearchRelevancePolicy.isRelevant("the man", "Anything At All") shouldBe true
+    }
+
+    // ------------------- the fork.75 device-test leak, closed (ADAPTIVE QUORUM)
+
+    @Test
+    fun `a 4-token query no longer keeps a title on ONE generic whole word - the fork-75 device test`() {
+        // fork.74 on device (2026-12-11): the migration search for «El chico problemático
+        // de la torre mágica» kept 19 irrelevant titles riding ONE generic word
+        // («chico» ×16, «torre» ×2, «magica» ×1) — with FOUR significant tokens one
+        // generic hit no longer decides: «El Chico De Arriba» only carries «chico»
+        // (5 letters, generic-sized), so it DROPS.
+        SearchRelevancePolicy.isRelevant(
+            "El chico problemático de la torre mágica",
+            "El Chico De Arriba",
+        ) shouldBe false
+        // Two whole-word hits keep the title («torre» + «magica»)...
+        SearchRelevancePolicy.isRelevant("El chico problemático de la torre mágica", "La Torre Magica") shouldBe true
+        // …and the work's own title, carrying all four, of course stays.
+        SearchRelevancePolicy.isRelevant(
+            "El chico problemático de la torre mágica",
+            "El chico problemático de la torre mágica",
+        ) shouldBe true
+        // The 3-token boundary behaves the same: one generic hit is not enough.
+        SearchRelevancePolicy.isRelevant("chico torre magica", "El Chico De Arriba") shouldBe false
+        SearchRelevancePolicy.isRelevant("chico torre magica", "La Torre Magica") shouldBe true
+    }
+
+    @Test
+    fun `ONE hit on a distinctive 7-plus-letter token still keeps the title - problematico`() {
+        // «problematico» (12 letters) let ZERO false titles through in the device test:
+        // a token that names the work decides alone even under the quorum.
+        SearchRelevancePolicy.isRelevant("El chico problemático de la torre mágica", "Problematico") shouldBe true
+        // «magica» (6 letters) is generic-sized — one letter short of distinctive, and
+        // it does NOT decide alone under a ≥3-token query.
+        SearchRelevancePolicy.isRelevant("El chico problemático de la torre mágica", "Magica") shouldBe false
+    }
+
+    @Test
+    fun `a 2-token query keeps needing just ONE hit and a 1-token query is unchanged`() {
+        // The quorum only rises with the query's evidence: below
+        // [SearchRelevancePolicy.QUORUM_TOKENS] the one-hit rule stands.
+        SearchRelevancePolicy.isRelevant("chico magica", "Magica") shouldBe true
+        SearchRelevancePolicy.isRelevant("black clover", "Black Rock Shooter") shouldBe true
+        SearchRelevancePolicy.isRelevant("magica", "Magica") shouldBe true
+        SearchRelevancePolicy.isRelevant("chico", "El Chico De Arriba") shouldBe true
     }
 
     // ------------------------------------------------- never deciding on nothing

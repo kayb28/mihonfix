@@ -103,8 +103,10 @@ abstract class WebViewInterceptor(
         return true
     }
 
-    fun CountDownLatch.awaitFor30Seconds() {
-        await(30, TimeUnit.SECONDS)
+    // 45 s (was 30): slower Cloudflare challenges in mass search timed out just
+    // short of clearance and showed as not found (owner rounds, fork.74).
+    fun CountDownLatch.awaitForChallenge() {
+        await(45, TimeUnit.SECONDS)
     }
 
     fun createWebView(request: Request): WebView {

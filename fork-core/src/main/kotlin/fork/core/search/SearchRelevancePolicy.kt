@@ -21,6 +21,14 @@ import java.util.Locale
  * old substring tolerance — each of their characters delimits nothing, so a CJK
  * name inside a CJK title still matches; and a query with NO significant tokens (or
  * a blank title) never filters — the policy cannot decide, so nothing is discarded.
+ *
+ * The fork.75 device test (2026-12-11: the migration search for «El chico
+ * problemático de la torre mágica» kept 19 irrelevant titles riding ONE generic
+ * whole word — «chico» ×16, «torre» ×2, «magica» ×1) raised the ADAPTIVE QUORUM: a
+ * 1–2-token query keeps the one-hit tolerance, but from [QUORUM_TOKENS] tokens on
+ * one generic hit stops deciding — the title needs at least TWO whole-word hits, or
+ * ONE hit on a distinctive token of [DISTINCTIVE_TOKEN_LENGTH]+ letters
+ * ("problematico" — the words that NAME the work, not the ones that describe it).
  */
 object SearchRelevancePolicy {
 
@@ -33,6 +41,20 @@ object SearchRelevancePolicy {
      */
     const val MIN_TOKEN_LENGTH = 4
 
+    /**
+     * From this many significant tokens on, the ADAPTIVE QUORUM applies: one generic
+     * whole-word hit no longer keeps a title — it needs at least two hits, or one hit
+     * on a distinctive [DISTINCTIVE_TOKEN_LENGTH]+-letter token. The fork.75 device
+     * test: 19 irrelevant titles entered on a single generic word («chico», «torre»,
+     * «magica») while «problematico» alone let NOTHING false through — so the longer
+     * the query, the stronger the evidence a title must carry. Below this the one-hit
+     * tolerance stands (the V12 contract: short queries must not lose their match).
+     */
+    const val QUORUM_TOKENS = 3
+
+    /** A matched token of at least this length is distinctive enough to decide alone. */
+    const val DISTINCTIVE_TOKEN_LENGTH = 7
+
     fun significantTokens(query: String): List<String> =
         query.normalize()
             .split(' ')
@@ -44,7 +66,15 @@ object SearchRelevancePolicy {
         if (tokens.isEmpty()) return true
         val normalizedTitle = title.normalize()
         if (normalizedTitle.isEmpty()) return false
-        return tokens.any { normalizedTitle.containsWord(it) }
+        val matched = tokens.filter { normalizedTitle.containsWord(it) }
+        return if (tokens.size >= QUORUM_TOKENS) {
+            // The adaptive quorum: with a long query ONE generic hit is the device
+            // test's whole leak, so it takes two hits — or one distinctive ≥7-letter
+            // hit («problematico»), which «chico»/«torre»/«magica» never are.
+            matched.size >= 2 || matched.any { it.length >= DISTINCTIVE_TOKEN_LENGTH }
+        } else {
+            matched.isNotEmpty()
+        }
     }
 
     /**

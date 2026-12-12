@@ -3128,3 +3128,38 @@ Encargo del usuario (2026-12-10): implementar el sync completo de versiones eval
 
 ### Estado
 - PR ABIERTA contra main, SIN MERGE hasta orden del dueño. CI: se anota en el cuerpo de la PR al verificarse. La fila V12 de `docs/PROBLEMAS.md` sigue abierta hasta la re-prueba en dispositivo (objetivo: los 8 irrelevantes → ~0-2 con el umbral de palabra completa). SIN bump aquí: la build instalable del ajuste saldrá con el corte que siga.
+
+---
+
+## 2026-12-12 — P6-QUÓRUM+ANCLAS: quórum adaptativo en el título y palabras genéricas ES/PT en las anclas de descripción (rama `fix/p6-quorum-anclas-espt`, PR propia contra main `85aaac7a1`, SIN MERGE)
+
+### Prueba en dispositivo del dueño (2026-12-11, fork.74) — el diagnóstico
+- Búsqueda de migración de «El chico problemático de la torre mágica» (tokens significativos: `chico`, `problematico`, `torre`, `magica`), modo título-o-descripción, filtro activado: 19 aciertos (todos por título) y **25 fichas irrelevantes en 9 fuentes**. Dos fugas: **19 irrelevantes entraban por título** con UNA sola palabra genérica como palabra completa (`chico` ×16, `torre` ×2, `magica` ×1; `problematico` dejó pasar 0 falsos) — la regla de 1 acierto es demasiado floja para consultas largas; **6 irrelevantes entraban por rescate de descripción** — los funcionales del español contaban como anclas («como», «hasta», «desde», «donde», «aunque», «mientras», «siempre»…) y juntar 4 era trivial. El título inglés («The Magic Tower's Problem Child») sigue fuera: cero intersección léxica y descripción en otro idioma — NO es objetivo de este encargo (capa de posibles coincidencias, aparte).
+
+### Cambio 1 (commit `9098e48b0`) — quórum adaptativo en `SearchRelevancePolicy`
+- Con 1–2 tokens significativos: como siempre, basta 1 coincidencia de palabra completa (la tolerancia V12 de consultas cortas se conserva). Con **≥3 tokens** (`QUORUM_TOKENS`): se exigen **≥2 coincidencias de palabra completa, O 1 coincidencia con un token distintivo de ≥7 letras** (`DISTINCTIVE_TOKEN_LENGTH`, p. ej. `problematico`) — la palabra que NOMBRA la obra decide sola; una genérica no. Intacto TODO lo demás: normalización, palabra completa (delimitadores ASCII, CJK/cirílico como delimitador), `MIN_TOKEN_LENGTH = 4`, consulta sin tokens significativos jamás filtra, título vacío descartado. Ambos cables (`SearchViewModel.search()` y `SourcePagingSource.postFilter`) heredan el quórum sin un cambio propio.
+
+### Cambio 2 (commit `d10f5e6ef`) — funcionales y genéricos ES/PT en `GENERIC_WORDS` (`DescriptionSearchPolicy`)
+- Añadidas ÍNTEGRAS las tres listas del encargo: funcionales del español (para, como, pero, este/esta/esto/estos/estas, todo/toda/todos/todas, otro/otra/otros/otras, sobre, entre, hasta, desde, donde, cuando, quien/quienes, tiene/tienen, puede/pueden, hacer/hace, sido/siendo, tambien, porque, aunque, mientras, despues, antes, ahora, luego, siempre, nunca, muy, mas, menos, tanto, cada, algo, nada, alguien, nadie, mismo/misma, propio/propia), genéricos de sinopsis del español (vida, mundo, historia, chico, chica, joven, magia, reino, escuela, amor, poder, batalla, guerra, ciudad, tiempo, noche, sueno, destino, secreto, verdad, muerte, humano, tierra, corazon, alma, espada, caballero, principe, princesa, reina, imperio, familia, amigo, amiga, padre, madre, hermano, hermana, hijo, hija, estudiante, maestro, senor, casa, hogar, luz, oscuridad, fuego, agua, viento, dragon, demonio, heroe, rey, dios, diosa) y los equivalentes portugueses (funcionales y genéricos, incluidos garoto/garota, coracao, cavaleiro, rainha, escuridao, dragao, heroi, deusa…). Umbrales INTACTOS: similitud ≥0,6, anclas ≥4, longitud mínima 40. La regla estricta de migración queda intacta (rescatado marcado, JAMÁS auto-selección ni bloque). «torre»/«magica» quedan fuera: no venían en el recorte del dueño; las entradas de 3 letras («muy», «tem», «pai»…) son inertes por diseño y van por fidelidad a la lista.
+
+### Cambio 3 — verificación de la marca de rescate en el carrusel de migración (SIN cambio de código)
+- Verificado en código: la tarjeta del carrusel de migración YA renderiza la marca. `MigrateSearchScreen` (presentación) → `GlobalSearchContent` → **`GlobalSearchCardRow`** (`app/src/main/java/eu/kanade/presentation/browse/components/GlobalSearchCardRow.kt`) recibe `descriptionMatches = result.rescuedByDescription` y pinta el badge `MR.strings.search_description_match_badge` (base «Description», es «Descripción», color terciario) en `coverBadgeEnd` — `MangaGridCover` renderiza `badgesEnd` sin condición y `Badge` es un Text con fondo. La pantalla de migración comparte el composable con la global desde la #123; el select de la fila ya reporta `(Manga, rescatado)` a `addMatchOverride`. Documentado en el cuerpo de la PR con la referencia al composable; nada que añadir.
+
+### Tests (en los MISMOS commits que sus cambios)
+- `SearchRelevancePolicyTest` +3: «El Chico De Arriba» (solo `chico`) YA NO pasa con la consulta de 4 tokens · «La Torre Magica» (torre+magica, 2 aciertos) pasa · el título propio de la obra pasa · frontera de 3 tokens igual (1 genérica no basta, 2 sí) · solo `problematico` pasa (distintiva ≥7) · «Magica» sola (6 letras) NO · consulta de 2 tokens con 1 acierto sigue pasando · consulta de 1 token sin cambios. Contrato documentado: NINGÚN test previo dependía de la regla de 1 acierto con consultas de ≥3 tokens (todos usan ≤2 tokens significativos) — 14/14 verde.
+- `DescriptionSearchPolicyTest` +2: dos sinopsis en español DISTINTAS que solo comparten funcionales ya NO alcanzan 4 anclas (y su similitud está lejos de 0,6) · dos sinopsis de la MISMA obra con nombres propios compartidos (Aria, Ashmaka, Velmor) SIGUEN rescatando. 16/16 verde en `:fork-core:test`.
+
+### Estado
+- Local: `:app:testDebugUnitTest` **552/552 VERDE** · `:fork-core:test` 16/16 VERDE · `:app:spotlessCheck` + `:fork-core:spotlessCheck` LIMPIOS · `check_docs_consistency.py --check` SIN ERRORES. PR ABIERTA contra main, SIN MERGE hasta orden del dueño. SIN bump aquí (sale con el corte que siga, orden del dueño). Fuera de alcance de esta PR (ordenes del encargo): capa de posibles coincidencias, tolerancia morfológica plural/género, subir el presupuesto de pedidos de descripción (6 por fuente), espera del captcha en motores web.
+
+---
+
+## 2026-12-12 — ESPERA CAPTCHA: motores web con más segundos para resolver Cloudflare (misma rama `fix/p6-quorum-anclas-espt`, sale junto con el quórum en fork.75, orden del dueño)
+
+### Motivo
+- En las rondas de migración de fork.74 los aciertos variaban entre pasadas (17 → 20) según los motores web resolvieran Cloudflare a tiempo: si el captcha no se resolvía dentro de la espera, la UI decía «no encontrado» aunque la fuente tuviera el título. El dueño ordenó (2026-12-12) incluir la extensión en el mismo corte que el quórum+anclas: «si se resuelve lo de cloudflare aparecerán más aciertos».
+
+### Cambio
+- Motor principal (`CloudflareInterceptor` vía `WebViewInterceptor.awaitForChallenge`, antes `awaitFor30Seconds`): espera del clearance **30 → 45 s**.
+- Motor secundario (`WebViewFetchFallbackInterceptor`): espera de navegación/challenge `NAV_MAX_WAIT_MS` **20 → 30 s** y timeout total de la operación `OP_TIMEOUT_SECONDS` **60 → 75 s** (para que la espera mayor quepa dentro del total).
+- Sin cambio de lógica: mismos eventos de aborto (interactivo/fallo/renderer caído cortan la espera al instante); los segundos extra solo se pagan en challenges que fracasan o tardan. Sin tests nuevos: constantes de tiempo sin policy pura que pinnear; lo valida CI (compilación + suite) y la re-prueba en dispositivo.

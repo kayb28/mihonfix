@@ -11,6 +11,13 @@ import org.junit.jupiter.api.Test
  * intact (TITLE), only rescue (TITLE_OR_DESCRIPTION) or replace the title criterion
  * (DESCRIPTION), and a description pair is strong by similarity (≥ 0.6) or by shared
  * distinctive anchors (≥ 4).
+ *
+ * fork.75 (device test 2026-12-11, fork.74): Spanish function words counted as
+ * anchors — two UNRELATED Spanish synopses gather 4 shared «anchors» trivially
+ * («siempre», «donde», «aunque»…), which let 6 irrelevant candidates ride the
+ * description rescue in the migration search. The anchors now exclude the ES/PT
+ * generic lists, so the pairs below must hold: generic words alone never anchor,
+ * proper names still do.
  */
 class DescriptionSearchPolicyTest {
 
@@ -235,5 +242,38 @@ class DescriptionSearchPolicyTest {
         // …but romanized, the seven shared names anchor it.
         DescriptionSearchPolicy.sharedAnchors(korean, romanized, romanize) shouldBeGreaterThanOrEqualTo 4
         DescriptionSearchPolicy.isDescriptionStrong(korean, romanized, romanize) shouldBe true
+    }
+
+    // ----------------- the fork.75 device-test leak, closed (ES/PT generic anchors)
+
+    @Test
+    fun `two distinct Spanish synopses sharing only function words no longer anchor a pair`() {
+        // The fork.74 device test: 6 irrelevant candidates rode the migration
+        // description rescue because Spanish function words counted as anchors —
+        // gathering 4 («siempre», «donde», «aunque» + any fourth) was trivial. With
+        // the ES/PT lists those words stop anchoring, so an unrelated pair sharing
+        // ONLY them stays below the threshold. «piensa» (the one shared word OUTSIDE
+        // the lists) is a single anchor: not enough, and the wording similarity of
+        // two different synopses is far from 0.6.
+        val source = "Un aprendiz de magia domina el fuego, siempre elige donde " +
+            "entrenar, aunque su hermana piensa que el viaje es demasiado largo."
+        val candidate = "Una heredera del reino teme a los dragones, siempre decide " +
+            "donde esconderse, aunque su hermano piensa que la guerra terminara pronto."
+        DescriptionSearchPolicy.sharedAnchors(source, candidate) shouldBeLessThan 4
+        DescriptionSearchPolicy.isDescriptionStrong(source, candidate) shouldBe false
+    }
+
+    @Test
+    fun `two Spanish synopses of the same work with shared proper names still rescue`() {
+        // The strict rule survives the tightening: a reworded synopsis that shares
+        // the work's PROPER NAMES (Aria, Ashmaka, Velmor) and its specific nouns
+        // (aprendiz, sello, guardian) anchors well past 4 — «donde» being generic
+        // now does not take anything away from the pair.
+        val source = "Aria, la nueva aprendiz de la Torre de Ashmaka, descubre que " +
+            "el sello de Velmor contiene al guardian milenario."
+        val candidate = "La aprendiz Aria sube a la Torre de Ashmaka, donde el sello " +
+            "de Velmor despierta al guardian que dormia bajo la ciudad."
+        DescriptionSearchPolicy.sharedAnchors(source, candidate) shouldBeGreaterThanOrEqualTo 4
+        DescriptionSearchPolicy.isDescriptionStrong(source, candidate) shouldBe true
     }
 }
