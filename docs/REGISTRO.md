@@ -3151,3 +3151,15 @@ Encargo del usuario (2026-12-10): implementar el sync completo de versiones eval
 
 ### Estado
 - Local: `:app:testDebugUnitTest` **552/552 VERDE** · `:fork-core:test` 16/16 VERDE · `:app:spotlessCheck` + `:fork-core:spotlessCheck` LIMPIOS · `check_docs_consistency.py --check` SIN ERRORES. PR ABIERTA contra main, SIN MERGE hasta orden del dueño. SIN bump aquí (sale con el corte que siga, orden del dueño). Fuera de alcance de esta PR (ordenes del encargo): capa de posibles coincidencias, tolerancia morfológica plural/género, subir el presupuesto de pedidos de descripción (6 por fuente), espera del captcha en motores web.
+
+---
+
+## 2026-12-12 — ESPERA CAPTCHA: motores web con más segundos para resolver Cloudflare (misma rama `fix/p6-quorum-anclas-espt`, sale junto con el quórum en fork.75, orden del dueño)
+
+### Motivo
+- En las rondas de migración de fork.74 los aciertos variaban entre pasadas (17 → 20) según los motores web resolvieran Cloudflare a tiempo: si el captcha no se resolvía dentro de la espera, la UI decía «no encontrado» aunque la fuente tuviera el título. El dueño ordenó (2026-12-12) incluir la extensión en el mismo corte que el quórum+anclas: «si se resuelve lo de cloudflare aparecerán más aciertos».
+
+### Cambio
+- Motor principal (`CloudflareInterceptor` vía `WebViewInterceptor.awaitForChallenge`, antes `awaitFor30Seconds`): espera del clearance **30 → 45 s**.
+- Motor secundario (`WebViewFetchFallbackInterceptor`): espera de navegación/challenge `NAV_MAX_WAIT_MS` **20 → 30 s** y timeout total de la operación `OP_TIMEOUT_SECONDS` **60 → 75 s** (para que la espera mayor quepa dentro del total).
+- Sin cambio de lógica: mismos eventos de aborto (interactivo/fallo/renderer caído cortan la espera al instante); los segundos extra solo se pagan en challenges que fracasan o tardan. Sin tests nuevos: constantes de tiempo sin policy pura que pinnear; lo valida CI (compilación + suite) y la re-prueba en dispositivo.

@@ -714,3 +714,10 @@ SIN código: el carrusel de migración ya renderiza la marca (GlobalSearchCardRo
 ningún test previo dependía de la regla con ≥3 tokens. :app 552/552, :fork-core 16/16,
 spotless y checker limpios. PR ABIERTA, SIN MERGE.
 Necesito: nada.
+[Namu (Muse) | 2026-12-12 04:12 UTC | P6-quórum+anclas + espera captcha: corte fork.75]
+Orden del dueño: todo junto en la versión final. Sobre la rama de la PR #126 añadí
+espera Cloudflare principal 30→45 s, fallback NAV 20→30 s y OP
+60→75 s (los aciertos variaban 17→20 según el captcha resolviera a tiempo).
+Merge de la #126 + bump 74→75 en el mismo tren; re-prueba: misma búsqueda de
+migración, irrelevantes ~0 y aciertos estables o más.
+Necesito: nada.
