@@ -221,7 +221,13 @@ class MigrationListViewModel(
                     // Keep the first fuzzy hit as a fallback but keep scanning: an exact-title
                     // match on a later source must win over a fuzzy one on an earlier source.
                     // Only an exact hit stops the pass early (nothing can outrank it).
-                    var firstHit: Pair<ScoredManga, ChapterInfo>? = null
+                    var firstTitleHit: Pair<ScoredManga, ChapterInfo>? = null
+                    // A description-rescued pick never displaces a title match (the strict
+                    // rule): the rescue saves an otherwise empty pass, it does not compete —
+                    // so it rides separately and is only returned when no source produced a
+                    // title match at all. It lands on the row MARKED (matchedByDescription)
+                    // and never joins the bulk run.
+                    var rescuedHit: Pair<ScoredManga, ChapterInfo>? = null
                     sources.forEach { source ->
                         val result = try {
                             searchSource(manga.manga, source, deepSearchMode, byDescription)
@@ -234,10 +240,14 @@ class MigrationListViewModel(
                         }
                         if (result != null) {
                             if (result.first.isExactTitle) return@async result
-                            if (firstHit == null) firstHit = result
+                            if (result.first.matchedByDescription) {
+                                if (rescuedHit == null) rescuedHit = result
+                            } else if (firstTitleHit == null) {
+                                firstTitleHit = result
+                            }
                         }
                     }
-                    firstHit
+                    firstTitleHit ?: rescuedHit
                 }
             }
                 .await()
@@ -338,6 +348,15 @@ class MigrationListViewModel(
         val currentUrl = if (source.id == manga.source) manga.url else ""
         // Author/genres of the library manga feed the evidence-aware exact pass (M1):
         // without them the pass cannot tell a verified match from a vacuous one.
+        // The bulk-migration pipeline (the owner's order, 2026-12-12): every source
+        // response now runs through the pre-rating filter — P6's adaptive quorum with
+        // the description rescue — so the engine needs the library work's synopsis and
+        // a fetcher for the undecided rescue pairs. The fetch budget stays the engine's
+        // (one MAX_FETCHES_PER_PAGE shared per source-search); the fetcher keeps its
+        // own throttle (3 in flight) and LRU cache.
+        val fetchCandidateDescription: suspend (Source, String) -> String? = { src, url ->
+            descriptionFetcher.fetch(src, url, null)
+        }
         val searchResult = if (byDescription) {
             smartSearchEngine.descriptionSearch(
                 source,
@@ -346,11 +365,28 @@ class MigrationListViewModel(
                 currentUrl,
                 manga.author,
                 manga.genre,
-            ) { src, url -> descriptionFetcher.fetch(src, url, null) }
+                fetchCandidateDescription,
+            )
         } else if (deepSearchMode) {
-            smartSearchEngine.deepSearch(source, manga.title, currentUrl, manga.author, manga.genre)
+            smartSearchEngine.deepSearch(
+                source,
+                manga.title,
+                currentUrl,
+                manga.author,
+                manga.genre,
+                originalDescription = manga.description,
+                fetchDescription = fetchCandidateDescription,
+            )
         } else {
-            smartSearchEngine.regularSearch(source, manga.title, currentUrl, manga.author, manga.genre)
+            smartSearchEngine.regularSearch(
+                source,
+                manga.title,
+                currentUrl,
+                manga.author,
+                manga.genre,
+                originalDescription = manga.description,
+                fetchDescription = fetchCandidateDescription,
+            )
         }
         if (searchResult == null || (searchResult.manga.url == manga.url && source.id == manga.source)) return null
 
