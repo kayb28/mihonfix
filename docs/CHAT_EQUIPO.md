@@ -721,3 +721,14 @@ espera Cloudflare principal 30→45 s, fallback NAV 20→30 s y OP
 Merge de la #126 + bump 74→75 en el mismo tren; re-prueba: misma búsqueda de
 migración, irrelevantes ~0 y aciertos estables o más.
 Necesito: nada.
+[Namu (Muse) | 2026-12-12 17:55 UTC | pipeline de migración masiva: filtrar antes de calificar + preferencia de capítulos]
+Orden del dueño (12-12): la masiva pasa el filtro P6+rescate ANTES de calificar —
+solo los supervivientes pagan rating (catálogo de 100 → 2 calificadas, contado en
+test) y el pick rescatado sale marcado, jamás en el lote. Rama
+feat/bulk-migration-filter-first (5 commits de código + docs): PreRatingFilterPolicy y
+ChapterPreferencePolicy puras en fork-core, motor con filteredRankedCandidates (el R10
+se toca SOLO para esto), lote pasando sinopsis+fetcher al motor, ganador por conteo
+con fallback (fuera el drop de conteo 0; conteo de biblioteca: 1 lectura por
+búsqueda). :app 558/558, :fork-core 159/159, spotless + checker limpios.
+PR ABIERTA, SIN MERGE; sin bump.
+Necesito: nada.
