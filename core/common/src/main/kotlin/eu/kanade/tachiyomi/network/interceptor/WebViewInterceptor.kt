@@ -103,8 +103,12 @@ abstract class WebViewInterceptor(
         return true
     }
 
-    fun CountDownLatch.awaitFor30Seconds() {
-        await(30, TimeUnit.SECONDS)
+    // 45 s (was 30): in global/migration search several sources solve Cloudflare
+    // challenges at once and the slower ones used to time out just short of clearance,
+    // showing as «not found» even though the source has the title (owner's device
+    // rounds, fork.74). The extra seconds only cost time on challenges that fail.
+    fun CountDownLatch.awaitForChallenge() {
+        await(45, TimeUnit.SECONDS)
     }
 
     fun createWebView(request: Request): WebView {

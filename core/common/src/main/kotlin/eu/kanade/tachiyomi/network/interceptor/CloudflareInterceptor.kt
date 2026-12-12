@@ -229,7 +229,7 @@ class CloudflareInterceptor(
             webview.loadUrl(challengeUrl, headers)
         }
 
-        latch.awaitFor30Seconds()
+        latch.awaitForChallenge()
 
         executor.execute {
             // Only destroy can be called on a WebView whose renderer is gone
