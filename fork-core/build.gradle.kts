@@ -18,8 +18,14 @@ dependencies {
     api(libs.okhttp.core)
     // The description-search policy scores description pairs with NormalizedLevenshtein.
     api(libs.stringSimilarity)
+    // The pre-rating filter (PreRatingFilterPolicy) fetches undecided descriptions
+    // through an injected suspend fetcher, bounded by the caller's budget — pure JVM,
+    // no Android (ADR-001 keeps holding: the fetch is injected, the decision is pure).
+    api(libs.kotlinx.coroutines.core)
 
     testImplementation(libs.bundles.test)
+    // runTest for the suspend filter tests.
+    testImplementation(libs.kotlinx.coroutines.test)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
