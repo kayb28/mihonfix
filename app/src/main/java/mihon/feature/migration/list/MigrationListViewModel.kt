@@ -15,6 +15,7 @@ import eu.kanade.domain.manga.model.toSManga
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.getNameForMangaInfo
+import fork.core.migration.ChapterPreferencePolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -181,6 +182,13 @@ class MigrationListViewModel(
         val prioritizeByChapters = preferences.migrationPrioritizeByChapters.get()
         val deepSearchMode = preferences.migrationDeepSearchMode.get()
 
+        // The chapter-count cache of this title's pass (the owner's order, point 4): the
+        // library work's count is read ONCE per search instead of once per surviving
+        // source. Bounded fetching stays: counts are only ever paid for the filter and
+        // rating survivors (the picks — one getMangaUpdate each inside searchSource),
+        // never for a catalogue.
+        val originalChapterCount = getChapterInfo(manga.manga.id).chapterCount
+
         var searchHadError = false
         val result = try {
             manga.migrationScope.async {
@@ -190,9 +198,13 @@ class MigrationListViewModel(
                         async innerAsync@{
                             sourceSemaphore.withPermit {
                                 try {
-                                    val result = searchSource(manga.manga, source, deepSearchMode, byDescription)
-                                    if (result == null || result.second.chapterCount == 0) return@innerAsync null
-                                    result
+                                    searchSource(
+                                        manga.manga,
+                                        source,
+                                        deepSearchMode,
+                                        originalChapterCount,
+                                        byDescription,
+                                    )
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
@@ -206,17 +218,28 @@ class MigrationListViewModel(
                         }
                     }
                         .mapNotNull { it.await() }
-                        // Match quality beats raw recency: an exact title (or a higher
-                        // similarity) must never lose to a fuzzy candidate that just happens
-                        // to have a newer chapter — sequels and spin-offs tend to.
-                        // latestChapter is only the tiebreaker.
-                        .maxWithOrNull(
-                            compareBy(
-                                { it.first.isExactTitle },
-                                { it.first.similarity },
-                                { it.second.latestChapter ?: 0.0 },
-                            ),
-                        )
+                        // The winner among the already-rated, eligible candidates —
+                        // ChapterPreferencePolicy (pure, ADR-001), tiers strictest first:
+                        // 1. an exact-title match never loses (a remake with more chapters
+                        // does not steal it); 2. a title match never loses to a description
+                        // rescue (it saves an empty pass, it does not compete); 3. with the
+                        // option ON the most complete mirror wins — an unknown or zero count
+                        // ranks as 0 and NEVER discards: a candidate whose chapter fetch
+                        // failed used to be dropped here, now it falls to the current order
+                        // below; 4-5. similarity and the furthest-ahead chapter — the order
+                        // the migration always used, intact, as the fallback for ties and
+                        // missing counts.
+                        .let { candidates ->
+                            ChapterPreferencePolicy.collectWinner(
+                                candidates = candidates,
+                                isExactTitle = { it.first.isExactTitle },
+                                matchedByDescription = { it.first.matchedByDescription },
+                                chapterCount = { it.second.chapterCount },
+                                similarity = { it.first.similarity },
+                                latestChapter = { it.second.latestChapter },
+                                preferMostChapters = true,
+                            )
+                        }
                 } else {
                     // Keep the first fuzzy hit as a fallback but keep scanning: an exact-title
                     // match on a later source must win over a fuzzy one on an earlier source.
@@ -230,7 +253,7 @@ class MigrationListViewModel(
                     var rescuedHit: Pair<ScoredManga, ChapterInfo>? = null
                     sources.forEach { source ->
                         val result = try {
-                            searchSource(manga.manga, source, deepSearchMode, byDescription)
+                            searchSource(manga.manga, source, deepSearchMode, originalChapterCount, byDescription)
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
@@ -339,6 +362,7 @@ class MigrationListViewModel(
         manga: Manga,
         source: Source,
         deepSearchMode: Boolean,
+        originalChapterCount: Int,
         byDescription: Boolean = false,
     ): Pair<ScoredManga, ChapterInfo>? {
         // The exact-match pass (hybrid pick) must only reject same-URL candidates on the manga's
@@ -466,7 +490,6 @@ class MigrationListViewModel(
         // candidate is accepted AND flagged («Va N caps atrás»). A source that reports no
         // chapters is not judged here (its viability is unknown, not rejected — the parser
         // may simply fail to list them).
-        val originalChapterCount = getChapterInfo(manga.id).chapterCount
         val chapterVerdict = MetadataMatcher.validateChapters(
             currentChapterCount = originalChapterCount,
             candidateChapterCount = candidateChapterCount,
