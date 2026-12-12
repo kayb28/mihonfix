@@ -1,10 +1,13 @@
 package mihon.feature.migration.list.search
 
 import com.aallam.similarity.NormalizedLevenshtein
+import fork.core.search.PreRatingFilterPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.supervisorScope
+import tachiyomi.data.source.SourceDescriptionFetcher
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
 
 typealias SearchAction<T> = suspend (String) -> List<T>
 
@@ -54,6 +57,80 @@ abstract class BaseSmartSearchEngine<T>(
             }
                 .flatMap { it.await() }
         }
+    }
+
+    /**
+     * The bulk-migration pipeline (the owner's order, 2026-12-12): search → filter →
+     * rate. Each query's response runs through the fork.75 criterion — [PreRatingFilterPolicy],
+     * P6's adaptive-quorum title filter with the description rescue — BEFORE any
+     * rating: what it discards is never rated (the old flow scored whole catalogues
+     * ficha by ficha) and never generates an extra request. The rating itself stays
+     * post-search: it fires on each query's survivors the moment that query answers,
+     * without waiting for the other queries of the search.
+     *
+     * The survivors come back split, because they are NOT the same thing:
+     *
+     * - [RankedPool.entries]: the P6-relevant candidates, rated by [calculateDistance]
+     *   exactly as [rankedCandidates] always did (same legacy single-result
+     *   auto-accept, same eligible threshold) — the callers that only consume entries
+     *   keep their behaviour bit a bit;
+     * - [RankedPool.rescued]: the candidates P6 dropped but the description saved. The
+     *   rescue pair score is their rating («comparación de sinopsis» — the title is
+     *   why P6 dropped them), and the caller must carry them MARKED: a
+     *   description-only hit never auto-selects nor joins the bulk run (strict rule).
+     *   [originalDescription] is the library work's synopsis; when it is null or blank
+     *   (the link repairer passes none) the rescue cannot decide anything and the
+     *   undecided stay dropped — the P6 title filter alone still runs, it costs nothing.
+     *
+     * Relevance is judged by the RAW query, not the built one: the extra search params
+     * are facets, not title words, and must not tighten the quorum. The undecided
+     * description fetches (only candidates P6 dropped, only when their description did
+     * not come with the response) share ONE [SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE]
+     * budget across the whole search — never raised, the same budget the browse rescue
+     * spends per page — and the global fetcher keeps throttling (3 in flight, LRU cache).
+     */
+    protected suspend fun filteredRankedCandidates(
+        searchAction: SearchAction<T>,
+        queries: List<String>,
+        calculateDistance: suspend (T) -> Double,
+        description: (T) -> String?,
+        originalDescription: String?,
+        transliterate: (String) -> String = { it },
+        fetchDescription: (suspend (T) -> String?)? = null,
+    ): RankedPool<T> = supervisorScope {
+        val fetchBudget = AtomicInteger(SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE)
+        val perQuery = queries.map { query ->
+            async(Dispatchers.IO) {
+                val builtQuery = if (!extraSearchParams.isNullOrBlank()) {
+                    "$query $extraSearchParams"
+                } else {
+                    query
+                }
+                val outcome = PreRatingFilterPolicy.filter(
+                    query = query,
+                    candidates = searchAction(builtQuery),
+                    originalDescription = originalDescription,
+                    title = ::getTitle,
+                    description = description,
+                    transliterate = transliterate,
+                    fetchDescription = fetchDescription,
+                    fetchBudget = fetchBudget,
+                )
+                val autoAccept = queries.size <= 1 && outcome.relevant.size <= 1
+                val entries = outcome.relevant
+                    .map {
+                        val distance = if (!autoAccept) calculateDistance(it) else 1.0
+                        SearchEntry(it, distance, autoAccepted = autoAccept)
+                    }
+                    .filter { it.distance >= eligibleThreshold }
+                entries to outcome.rescued
+            }
+        }
+            .map { it.await() }
+        RankedPool(
+            entries = perQuery.flatMap { it.first },
+            rescued = perQuery.flatMap { it.second },
+        )
     }
 
     protected fun cleanDeepSearchTitle(title: String): String {
@@ -151,4 +228,16 @@ data class SearchEntry<T>(
      * without comparing titles — the score means "only result", not "same title".
      */
     val autoAccepted: Boolean = false,
+)
+
+/**
+ * The pre-rating survivors of one search, split by what saved them (see
+ * [BaseSmartSearchEngine.filteredRankedCandidates]): the P6-relevant candidates in
+ * [entries] — rated by title as always — and the description-rescued in [rescued],
+ * whose rating IS the rescue pair score, to be carried MARKED (a description-only hit
+ * never auto-selects nor joins the bulk run — the strict rule).
+ */
+data class RankedPool<T>(
+    val entries: List<SearchEntry<T>>,
+    val rescued: List<PreRatingFilterPolicy.Rescued<T>>,
 )

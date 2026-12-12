@@ -4,6 +4,7 @@ import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.applyEnabledContentFilters
 import eu.kanade.tachiyomi.source.model.SManga
 import fork.core.search.DescriptionSearchPolicy
+import fork.core.search.PreRatingFilterPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import mihon.domain.manga.model.toDomainManga
@@ -68,7 +69,11 @@ data class ScoredManga(
     val matchedByDescription: Boolean = false,
 )
 
-class SmartSourceSearchEngine(
+/**
+ * Open for the JVM tests to expose the protected pool machinery (the pipeline contract
+ * is asserted at the pool level: which candidates got rated, which got rescued).
+ */
+open class SmartSourceSearchEngine(
     extraSearchParams: String?,
     private val enabledContentFilters: (Long) -> Set<String> = { emptySet() },
     eligibleThreshold: Double = BaseSmartSearchEngine.MIN_ELIGIBLE_THRESHOLD,
@@ -76,17 +81,40 @@ class SmartSourceSearchEngine(
 
     override fun getTitle(result: SManga) = result.title
 
+    /**
+     * The bulk-migration regular search with the pipeline the owner ordered
+     * (2026-12-12): search → filter → rate. The response runs through the fork.75
+     * criterion — [PreRatingFilterPolicy]: P6's adaptive-quorum title filter with the
+     * description rescue — BEFORE any rating; only its survivors are rated. The pick
+     * falls back to the description rescue ONLY when no title survivor exists: a
+     * description hit never displaces a title match, and it always carries
+     * [ScoredManga.matchedByDescription] — it never auto-preselects and never joins the
+     * bulk run (strict rule). [originalDescription] is the library work's synopsis
+     * (the migration caller passes it; a caller without one — the link repairer —
+     * keeps the P6 title filter alone, which costs nothing).
+     */
     suspend fun regularSearch(
         source: Source,
         title: String,
         currentUrl: String? = null,
         currentAuthor: String? = null,
         currentGenres: List<String>? = null,
+        originalDescription: String? = null,
+        fetchDescription: (suspend (Source, String) -> String?)? = null,
     ): ScoredManga? {
-        val entries = rankedCandidates(makeSearchAction(source), listOf(title)) {
-            normalizedLevenshtein.similarity(title, it.title)
-        }
-        return pickHybridBest(entries, source.id, title, currentUrl, currentAuthor, currentGenres)
+        val pool = filteredRankedCandidates(
+            searchAction = makeSearchAction(source),
+            queries = listOf(title),
+            calculateDistance = { normalizedLevenshtein.similarity(title, it.title) },
+            description = { it.description },
+            originalDescription = originalDescription,
+            transliterate = Romanizer::romanize,
+            fetchDescription = fetchDescription?.let { fetch ->
+                { candidate: SManga -> fetch(source, candidate.url) }
+            },
+        )
+        return pickHybridBest(pool.entries, source.id, title, currentUrl, currentAuthor, currentGenres)
+            ?: pickRescued(pool.rescued, source.id)
     }
 
     suspend fun deepSearch(
@@ -95,6 +123,8 @@ class SmartSourceSearchEngine(
         currentUrl: String? = null,
         currentAuthor: String? = null,
         currentGenres: List<String>? = null,
+        originalDescription: String? = null,
+        fetchDescription: (suspend (Source, String) -> String?)? = null,
     ): ScoredManga? {
         val cleanedTitle = cleanDeepSearchTitle(title)
 
@@ -108,17 +138,28 @@ class SmartSourceSearchEngine(
             if (romanized != cleanedTitle) base + listOf(romanized) else base
         }
 
-        val entries = rankedCandidates(makeSearchAction(source), queries) {
-            val cleanedMangaTitle = cleanDeepSearchTitle(getTitle(it))
-            // Candidates kept in the original script score against the romanized search
-            // title too, so a hangul listing still ranks when the query was romanized.
-            val romanizedMangaTitle = cleanDeepSearchTitle(Romanizer.romanize(getTitle(it)))
-            maxOf(
-                normalizedLevenshtein.similarity(cleanedTitle, cleanedMangaTitle),
-                normalizedLevenshtein.similarity(cleanedTitle, romanizedMangaTitle),
-            )
-        }
-        return pickHybridBest(entries, source.id, title, currentUrl, currentAuthor, currentGenres)
+        val pool = filteredRankedCandidates(
+            searchAction = makeSearchAction(source),
+            queries = queries,
+            calculateDistance = {
+                val cleanedMangaTitle = cleanDeepSearchTitle(getTitle(it))
+                // Candidates kept in the original script score against the romanized search
+                // title too, so a hangul listing still ranks when the query was romanized.
+                val romanizedMangaTitle = cleanDeepSearchTitle(Romanizer.romanize(getTitle(it)))
+                maxOf(
+                    normalizedLevenshtein.similarity(cleanedTitle, cleanedMangaTitle),
+                    normalizedLevenshtein.similarity(cleanedTitle, romanizedMangaTitle),
+                )
+            },
+            description = { it.description },
+            originalDescription = originalDescription,
+            transliterate = Romanizer::romanize,
+            fetchDescription = fetchDescription?.let { fetch ->
+                { candidate: SManga -> fetch(source, candidate.url) }
+            },
+        )
+        return pickHybridBest(pool.entries, source.id, title, currentUrl, currentAuthor, currentGenres)
+            ?: pickRescued(pool.rescued, source.id)
     }
 
     /**
@@ -184,6 +225,30 @@ class SmartSourceSearchEngine(
             currentGenres,
             descriptionScores = descriptionScores,
             fromDescriptionSearch = true,
+        )
+    }
+
+    /**
+     * The rescue's own pick — ONLY when no title survivor exists for this source (see
+     * [regularSearch]/[deepSearch]): the description rescue saves an otherwise empty
+     * pass; it never displaces a title match. The rescue pair score is the pick's
+     * rating (the «comparación de sinopsis» the owner's pipeline orders; the title is
+     * why P6 dropped it), reported at the 0.9 x score the per-row description search
+     * convention uses for a description-decided pick, and the pick carries the
+     * strict-rule marks: [ScoredManga.matchedByDescription] — it never auto-preselects
+     * and never joins the bulk run, the user reviews it on the row.
+     */
+    private fun pickRescued(
+        rescued: List<PreRatingFilterPolicy.Rescued<SManga>>,
+        sourceId: Long,
+    ): ScoredManga? {
+        val best = rescued.maxByOrNull { it.descriptionScore } ?: return null
+        return ScoredManga(
+            best.entry.toDomainManga(sourceId),
+            0.9 * best.descriptionScore,
+            isExactTitle = false,
+            descriptionScore = best.descriptionScore,
+            matchedByDescription = true,
         )
     }
 

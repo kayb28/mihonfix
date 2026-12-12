@@ -15,6 +15,7 @@ import eu.kanade.domain.manga.model.toSManga
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.getNameForMangaInfo
+import fork.core.migration.ChapterPreferencePolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -181,6 +182,13 @@ class MigrationListViewModel(
         val prioritizeByChapters = preferences.migrationPrioritizeByChapters.get()
         val deepSearchMode = preferences.migrationDeepSearchMode.get()
 
+        // The chapter-count cache of this title's pass (the owner's order, point 4): the
+        // library work's count is read ONCE per search instead of once per surviving
+        // source. Bounded fetching stays: counts are only ever paid for the filter and
+        // rating survivors (the picks — one getMangaUpdate each inside searchSource),
+        // never for a catalogue.
+        val originalChapterCount = getChapterInfo(manga.manga.id).chapterCount
+
         var searchHadError = false
         val result = try {
             manga.migrationScope.async {
@@ -190,9 +198,13 @@ class MigrationListViewModel(
                         async innerAsync@{
                             sourceSemaphore.withPermit {
                                 try {
-                                    val result = searchSource(manga.manga, source, deepSearchMode, byDescription)
-                                    if (result == null || result.second.chapterCount == 0) return@innerAsync null
-                                    result
+                                    searchSource(
+                                        manga.manga,
+                                        source,
+                                        deepSearchMode,
+                                        originalChapterCount,
+                                        byDescription,
+                                    )
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
@@ -206,25 +218,42 @@ class MigrationListViewModel(
                         }
                     }
                         .mapNotNull { it.await() }
-                        // Match quality beats raw recency: an exact title (or a higher
-                        // similarity) must never lose to a fuzzy candidate that just happens
-                        // to have a newer chapter — sequels and spin-offs tend to.
-                        // latestChapter is only the tiebreaker.
-                        .maxWithOrNull(
-                            compareBy(
-                                { it.first.isExactTitle },
-                                { it.first.similarity },
-                                { it.second.latestChapter ?: 0.0 },
-                            ),
-                        )
+                        // The winner among the already-rated, eligible candidates —
+                        // ChapterPreferencePolicy (pure, ADR-001), tiers strictest first:
+                        // 1. an exact-title match never loses (a remake with more chapters
+                        // does not steal it); 2. a title match never loses to a description
+                        // rescue (it saves an empty pass, it does not compete); 3. with the
+                        // option ON the most complete mirror wins — an unknown or zero count
+                        // ranks as 0 and NEVER discards: a candidate whose chapter fetch
+                        // failed used to be dropped here, now it falls to the current order
+                        // below; 4-5. similarity and the furthest-ahead chapter — the order
+                        // the migration always used, intact, as the fallback for ties and
+                        // missing counts.
+                        .let { candidates ->
+                            ChapterPreferencePolicy.collectWinner(
+                                candidates = candidates,
+                                isExactTitle = { it.first.isExactTitle },
+                                matchedByDescription = { it.first.matchedByDescription },
+                                chapterCount = { it.second.chapterCount },
+                                similarity = { it.first.similarity },
+                                latestChapter = { it.second.latestChapter },
+                                preferMostChapters = true,
+                            )
+                        }
                 } else {
                     // Keep the first fuzzy hit as a fallback but keep scanning: an exact-title
                     // match on a later source must win over a fuzzy one on an earlier source.
                     // Only an exact hit stops the pass early (nothing can outrank it).
-                    var firstHit: Pair<ScoredManga, ChapterInfo>? = null
+                    var firstTitleHit: Pair<ScoredManga, ChapterInfo>? = null
+                    // A description-rescued pick never displaces a title match (the strict
+                    // rule): the rescue saves an otherwise empty pass, it does not compete —
+                    // so it rides separately and is only returned when no source produced a
+                    // title match at all. It lands on the row MARKED (matchedByDescription)
+                    // and never joins the bulk run.
+                    var rescuedHit: Pair<ScoredManga, ChapterInfo>? = null
                     sources.forEach { source ->
                         val result = try {
-                            searchSource(manga.manga, source, deepSearchMode, byDescription)
+                            searchSource(manga.manga, source, deepSearchMode, originalChapterCount, byDescription)
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
@@ -234,10 +263,14 @@ class MigrationListViewModel(
                         }
                         if (result != null) {
                             if (result.first.isExactTitle) return@async result
-                            if (firstHit == null) firstHit = result
+                            if (result.first.matchedByDescription) {
+                                if (rescuedHit == null) rescuedHit = result
+                            } else if (firstTitleHit == null) {
+                                firstTitleHit = result
+                            }
                         }
                     }
-                    firstHit
+                    firstTitleHit ?: rescuedHit
                 }
             }
                 .await()
@@ -329,6 +362,7 @@ class MigrationListViewModel(
         manga: Manga,
         source: Source,
         deepSearchMode: Boolean,
+        originalChapterCount: Int,
         byDescription: Boolean = false,
     ): Pair<ScoredManga, ChapterInfo>? {
         // The exact-match pass (hybrid pick) must only reject same-URL candidates on the manga's
@@ -338,6 +372,15 @@ class MigrationListViewModel(
         val currentUrl = if (source.id == manga.source) manga.url else ""
         // Author/genres of the library manga feed the evidence-aware exact pass (M1):
         // without them the pass cannot tell a verified match from a vacuous one.
+        // The bulk-migration pipeline (the owner's order, 2026-12-12): every source
+        // response now runs through the pre-rating filter — P6's adaptive quorum with
+        // the description rescue — so the engine needs the library work's synopsis and
+        // a fetcher for the undecided rescue pairs. The fetch budget stays the engine's
+        // (one MAX_FETCHES_PER_PAGE shared per source-search); the fetcher keeps its
+        // own throttle (3 in flight) and LRU cache.
+        val fetchCandidateDescription: suspend (Source, String) -> String? = { src, url ->
+            descriptionFetcher.fetch(src, url, null)
+        }
         val searchResult = if (byDescription) {
             smartSearchEngine.descriptionSearch(
                 source,
@@ -346,11 +389,28 @@ class MigrationListViewModel(
                 currentUrl,
                 manga.author,
                 manga.genre,
-            ) { src, url -> descriptionFetcher.fetch(src, url, null) }
+                fetchCandidateDescription,
+            )
         } else if (deepSearchMode) {
-            smartSearchEngine.deepSearch(source, manga.title, currentUrl, manga.author, manga.genre)
+            smartSearchEngine.deepSearch(
+                source,
+                manga.title,
+                currentUrl,
+                manga.author,
+                manga.genre,
+                originalDescription = manga.description,
+                fetchDescription = fetchCandidateDescription,
+            )
         } else {
-            smartSearchEngine.regularSearch(source, manga.title, currentUrl, manga.author, manga.genre)
+            smartSearchEngine.regularSearch(
+                source,
+                manga.title,
+                currentUrl,
+                manga.author,
+                manga.genre,
+                originalDescription = manga.description,
+                fetchDescription = fetchCandidateDescription,
+            )
         }
         if (searchResult == null || (searchResult.manga.url == manga.url && source.id == manga.source)) return null
 
@@ -430,7 +490,6 @@ class MigrationListViewModel(
         // candidate is accepted AND flagged («Va N caps atrás»). A source that reports no
         // chapters is not judged here (its viability is unknown, not rejected — the parser
         // may simply fail to list them).
-        val originalChapterCount = getChapterInfo(manga.id).chapterCount
         val chapterVerdict = MetadataMatcher.validateChapters(
             currentChapterCount = originalChapterCount,
             candidateChapterCount = candidateChapterCount,
