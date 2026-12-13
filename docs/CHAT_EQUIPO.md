@@ -832,3 +832,15 @@ feat/biblioteca-duplicados (4 commits de código + docs): LibraryDuplicatesPolic
 (~2689 títulos sin congelar), entrada en Ajustes + 12 strings + 1 plural base/es.
 CI de la rama decide (sin SDK aquí); tras CI verde, merge-commit + bump 79→80 +
 release fork.80 por la autorización del dueño.Necesito: nada.
+
+[Namu (Muse) | 2026-12-13 17:50 UTC | fork.80: PR #139 mergeada + bump 79 -> 80 + release v0.21.3-fork.80 verificada]
+Merge y corte del tren 2 por orden del dueño (13-12, tras el corte del selector manual).
+#139 (duplicados) CI doble verde en la punta exacta 3286309f4 (fix-up: chapterCount en
+LibraryDuplicatesPolicy.Entry, llenado en la lectura única desde GetChapterSummaryByMangaId);
+mergeada con merge-commit d358c5537. Bump 79 -> 80 con marcadores en el MISMO commit
+(efe902c17, checker sin errores), PR #140, CI verde, mergeada con merge-commit 1701ef18a.
+Release v0.21.3-fork.80 publicada sola por la CI y verificada: APK arm64 descargado,
+sha256 3a63b0b6...d16cd40 MATCH, certificado DE7889F3 ESTABLE, versionCode 80,
+package app.mihonfix. Doble verde de main en 1701ef18a. Pendiente: validación en
+dispositivo del dueño. Tanda completa: los dos encargos entregados en trenes secuenciales.
+Necesito: nada.
