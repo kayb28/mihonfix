@@ -1092,6 +1092,12 @@
     <string name="genre_catalog_screen_title">Géneros de la biblioteca</string>
     <string name="genre_catalog_empty_library">La biblioteca está vacía: no hay títulos guardados que leer.</string>
     <string name="genre_catalog_no_genres">Ningún título de la biblioteca tiene géneros guardados en su ficha.</string>
+    <string name="pref_library_source_inventory">Fuentes instaladas</string>
+    <string name="pref_library_source_inventory_summary">Cuántas fuentes hay instaladas y activas, por idioma; solo lectura, sin red</string>
+    <string name="source_inventory_screen_title">Fuentes instaladas</string>
+    <string name="source_inventory_summary">Instaladas: %1$d · Activas: %2$d</string>
+    <string name="source_inventory_language_counts">%1$d instaladas · %2$d activas</string>
+    <string name="source_inventory_empty">No hay fuentes instaladas</string>
     <string name="pref_library_duplicates">Duplicados en la biblioteca</string>
     <string name="pref_library_duplicates_summary">Grupos de títulos guardados que parecen la misma obra: descripción idéntica, misma fuente con el mismo título, o el mismo título (a verificar). Sin red; quitar una copia pide confirmación.</string>
     <string name="library_duplicates_screen_title">Duplicados en la biblioteca</string>
