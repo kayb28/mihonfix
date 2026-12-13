@@ -483,7 +483,7 @@ class MigrationListViewModel(
         // sheet reads the row's stored order.
         manga.options.value = ManualSelectionPolicy.offer(
             candidates = options,
-            url = { it.candidate.manga.url },
+            url = { it.manga.url },
             autoPickUrl = null,
         )
         manga.searchResult.value = SearchResult.ChooseDestination
