@@ -1314,4 +1314,10 @@
     <string name="about_diagnostic_copied">Diagnostic line copied</string>
     <string name="about_diagnostic_unavailable">unavailable</string>
     <string name="about_diagnostic_not_calculated">not calculated</string>
+
+    <string name="pref_library_genre_catalog">Library genres</string>
+    <string name="pref_library_genre_catalog_summary">Read-only list of the genres saved across your library titles; never queries the sources</string>
+    <string name="genre_catalog_screen_title">Library genres</string>
+    <string name="genre_catalog_empty_library">Your library is empty: there are no saved titles to read.</string>
+    <string name="genre_catalog_no_genres">No library title has genres saved in its details.</string>
 </resources>

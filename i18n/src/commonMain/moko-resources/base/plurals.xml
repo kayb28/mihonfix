@@ -118,4 +118,8 @@
         <item quantity="one">%1$d source had problems during the update</item>
         <item quantity="other">%1$d sources had problems during the update</item>
     </plurals>
+    <plurals name="genre_catalog_total">
+        <item quantity="one">Total: %d distinct genre</item>
+        <item quantity="other">Total: %d distinct genres</item>
+    </plurals>
 </resources>

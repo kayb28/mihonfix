@@ -1078,4 +1078,10 @@
     <string name="about_diagnostic_copied">Línea de diagnóstico copiada</string>
     <string name="about_diagnostic_unavailable">no disponible</string>
     <string name="about_diagnostic_not_calculated">sin calcular</string>
+
+    <string name="pref_library_genre_catalog">Géneros de la biblioteca</string>
+    <string name="pref_library_genre_catalog_summary">Lista de solo lectura con los géneros guardados en las fichas de los títulos; no hace pedidos a las fuentes</string>
+    <string name="genre_catalog_screen_title">Géneros de la biblioteca</string>
+    <string name="genre_catalog_empty_library">La biblioteca está vacía: no hay títulos guardados que leer.</string>
+    <string name="genre_catalog_no_genres">Ningún título de la biblioteca tiene géneros guardados en su ficha.</string>
 </resources>
