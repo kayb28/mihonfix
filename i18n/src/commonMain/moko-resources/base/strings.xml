@@ -1340,5 +1340,6 @@
     <string name="library_duplicates_chapters_label">%1$d chapters</string>
     <string name="library_duplicates_remove_title">Remove this copy from the library?</string>
     <string name="library_duplicates_remove_text">«%1$s» (%2$s) will leave the library. The other copies of the group are not touched.</string>
+    <string name="library_duplicates_view_sheet">View sheet</string>
     <string name="library_duplicates_remove_confirm">Remove</string>
 </resources>

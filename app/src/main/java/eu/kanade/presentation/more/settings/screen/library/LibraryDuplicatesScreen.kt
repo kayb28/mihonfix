@@ -38,6 +38,7 @@ import eu.kanade.domain.manga.interactor.UpdateManga
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.util.Screen
+import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import eu.kanade.tachiyomi.data.cache.CoverCache
 import fork.core.library.LibraryDuplicatesPolicy
 import kotlinx.coroutines.Dispatchers
@@ -118,6 +119,9 @@ class LibraryDuplicatesScreen : Screen() {
                                         onRemove = { manga ->
                                             viewModel.removeFromLibrary(manga)
                                         },
+                                    onViewSheet = { manga ->
+                                        navigator.push(MangaScreen(manga.id))
+                                    },
                                     )
                                 }
                             }
@@ -140,6 +144,7 @@ class LibraryDuplicatesScreen : Screen() {
         sourceNames: Map<Long, String>,
         rowsById: Map<Long, Manga>,
         onRemove: (Manga) -> Unit,
+        onViewSheet: (Manga) -> Unit,
     ) {
         var confirmFor by remember { mutableStateOf<Manga?>(null) }
 
@@ -175,6 +180,9 @@ class LibraryDuplicatesScreen : Screen() {
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    // fork.81 correction 3: the row no longer ONLY offers removal —
+                    // «Ver ficha» opens the title's sheet so the owner can decide
+                    // BEFORE removing anything (the removal stays behind its dialog).
                     MangaCover.Book(
                         data = manga.thumbnailUrl,
                         modifier = Modifier.width(40.dp),
@@ -214,6 +222,11 @@ class LibraryDuplicatesScreen : Screen() {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    TextButton(
+                        onClick = { onViewSheet(manga) },
+                    ) {
+                        Text(stringResource(MR.strings.library_duplicates_view_sheet))
+                    }
                 }
             }
         }
