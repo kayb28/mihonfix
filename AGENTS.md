@@ -121,7 +121,7 @@ reales; pertenencia de cada rama a `main` con `git merge-base --is-ancestor`.)
   `2f4e0b8dc`, `#19` T-D1 → `8d7f056d3`), el tren de la orden 2026-12-02 (#20–#26 +
   #41–#43, bump 40 → 41 en `beafcf272`) y los merges #44–#79 hasta fork.69 (09/12),
   más la limpieza docs fase 1 (PR #80, solo docs, sin bump), la limpieza docs fases 2–3 y los cierres de filas (PR #81/#82, #87–#92), el tren 2026-12-10: PR #95 (auto-update) + PR #96 (dual unificado) + PR #97 (bump 69 → 70, release fork.70) y los merges 10–11/12: PR #109 (P4), PR #114 (bump 70 → 71, fork.71), PR #116 (sync de versiones con upstream: Kotlin 2.5.0 + catálogo) y PR #117 (bump 71 → 72, release fork.72).
-  Las builds de `main` se instalan encima (firma estable, versionCode 81 — bump del 2026-12-13 tras la PR #142 correcciones de la prueba en dispositivo; antes 80, PR #139 detector de géneros de la biblioteca; antes 77, PR #131 trazabilidad de migración; antes 76, PR #128 pipeline de migración masiva (filtrar antes de calificar + preferencia de capítulos entre elegibles, merge `a5341c7cb`); antes 75, tren P6 «quórum+anclas+captcha» (PR #126).
+  Las builds de `main` se instalan encima (firma estable, versionCode 81 — bump del 2026-12-13 tras la PR #142 correcciones de la prueba en dispositivo de fork.80; antes 80, PR #139 pantalla de duplicados en la biblioteca; antes 79, PR #136 selector manual en la migración masiva; antes 78, PR #133 detector de géneros de la biblioteca; antes 77, PR #131 trazabilidad de migración; antes 76, PR #128 pipeline de migración masiva (filtrar antes de calificar + preferencia de capítulos entre elegibles, merge `a5341c7cb`); antes 75, tren P6 «quórum+anclas+captcha» (PR #126).
   CI verde en la punta `276d67e46` (10–11/12): runs `48676254923`
   (Build & Test) / `48676255003` (Build APK) — ambas success; Publish publicó `v0.21.3-fork.72`.
 - **Ramas MERGEADAS en `main` (verificado por `git merge-base --is-ancestor`, clon
@@ -310,7 +310,7 @@ Desde `ef0ece3` (06/11/2026) cada build se instala encima de la anterior en el t
 
 ### 3. versionCode nunca baja
 
-- `versionCode` (hoy **81**, bump del 2026-12-13 tras la PR #142 (correcciones de la prueba en dispositivo: capítulos de la ficha, botón horizontal, «Ver ficha», regla God Of War); antes 80, PR #139 (pantalla de duplicados en la biblioteca); antes 78, PR #133 (trazabilidad de migración); antes 76, PR #128 (pipeline de migración masiva: filtro P6+rescate antes de calificar + preferencia de capítulos entre elegibles), `app/build.gradle.kts:40`) debe ser siempre **≥** al de cualquier build que el usuario tenga instalada. Al subir `versionName`, no reducir `versionCode`.
+- `versionCode` (hoy **81**, bump del 2026-12-13 tras la PR #142 (correcciones de la prueba en dispositivo de fork.80); antes 80, PR #139 (pantalla de duplicados en la biblioteca); antes 79, PR #136 (selector manual en la migración masiva); antes 78, PR #133 (detector de géneros de la biblioteca); antes 76, PR #128 (pipeline de migración masiva: filtro P6+rescate antes de calificar + preferencia de capítulos entre elegibles), `app/build.gradle.kts:40`) debe ser siempre **≥** al de cualquier build que el usuario tenga instalada. Al subir `versionName`, no reducir `versionCode`.
 
 ### Verificación antes de entregar una build (automática en CI desde T-15.1, 2026-11-29)
 
