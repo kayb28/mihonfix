@@ -23,6 +23,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -79,6 +80,18 @@ class MigrationListViewModel(
         preferences::enabledContentFilterIds,
         preferences.migrationSimilarityThreshold.get() / 100.0,
     )
+
+    private companion object {
+        /**
+         * The titles-in-flight cap of the bulk-migration run (fork.77, the owner's
+         * device case: 3 titles, 3+ minutes, 0 completed — the titles ran one by
+         * one). Ten mirrors the per-title source fan-out the run already had
+         * (Semaphore(5) over the sources) without turning the run into a burst: the
+         * per-title request pattern each source sees is unchanged, only MORE
+         * titles' searches overlap in time.
+         */
+        const val MIGRATION_TITLES_IN_FLIGHT = 10
+    }
 
     val items
         inline get() = state.value.items
@@ -160,10 +173,27 @@ class MigrationListViewModel(
             return
         }
 
-        for (manga in mangas) {
-            if (!currentCoroutineContext().isActive) break
-            if (manga.manga.id !in state.value.mangaIds) continue
-            runSearch(manga, sources)
+        // fork.77 (the owner's device case, 2026-12-12: 3 titles, 3+ minutes, 0
+        // completed): runMigrations used to walk the titles ONE BY ONE, so the
+        // run's wall time was the SUM of the titles — each already waiting on its
+        // slowest source. The titles now fly in bounded batches of
+        // MIGRATION_TITLES_IN_FLIGHT: a slow title no longer blocks the ones
+        // behind it, and the per-title source semaphore (5) plus the migration
+        // pacing each title already keeps mean no burst the sources did not see —
+        // the cap bounds the ADDITIONAL in-flight titles, the per-title request
+        // pattern is unchanged, so the requests the sources see stay the same.
+        val titlesSemaphore = Semaphore(MIGRATION_TITLES_IN_FLIGHT)
+        coroutineScope {
+            mangas.map { manga ->
+                async {
+                    titlesSemaphore.withPermit {
+                        if (!currentCoroutineContext().isActive) return@withPermit
+                        if (manga.manga.id !in state.value.mangaIds) return@withPermit
+                        runSearch(manga, sources)
+                    }
+                }
+            }
+                .awaitAll()
         }
     }
 
