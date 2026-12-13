@@ -330,6 +330,7 @@ open class SmartSourceSearchEngine(
                 scored = ScoredManga(
                     manga = r.entry.toDomainManga(source.id),
                     similarity = 0.9 * r.descriptionScore,
+                    isExactTitle = false,
                     matchedByDescription = true,
                     descriptionScore = r.descriptionScore,
                 ),
