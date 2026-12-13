@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import tachiyomi.domain.chapter.interactor.GetChapterSummaryByMangaId
 import tachiyomi.domain.manga.interactor.GetFavorites
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
@@ -266,6 +267,7 @@ class LibraryDuplicatesScreen : Screen() {
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 class LibraryDuplicatesViewModel(
     private val getFavorites: GetFavorites,
+    private val getChapterSummaryByMangaId: GetChapterSummaryByMangaId,
     private val updateManga: UpdateManga,
     private val coverCache: CoverCache,
     private val sourceManager: SourceManager,
@@ -287,6 +289,7 @@ class LibraryDuplicatesViewModel(
                         title = manga.title,
                         sourceId = manga.source,
                         description = manga.description,
+                        chapterCount = getChapterSummaryByMangaId.await(manga.id).chapterCount.toInt(),
                     )
                 },
             )

@@ -22,7 +22,14 @@ class LibraryDuplicatesPolicyTest {
         title: String,
         source: Long = 1,
         description: String? = null,
-    ) = LibraryDuplicatesPolicy.Entry(mangaId = id, title = title, sourceId = source, description = description)
+        chapterCount: Int = 0,
+    ) = LibraryDuplicatesPolicy.Entry(
+        mangaId = id,
+        title = title,
+        sourceId = source,
+        description = description,
+        chapterCount = chapterCount,
+    )
 
     private fun groupsOf(vararg entries: LibraryDuplicatesPolicy.Entry) =
         LibraryDuplicatesPolicy.groups(entries.toList())
@@ -127,11 +134,13 @@ class LibraryDuplicatesPolicyTest {
 
         // The owner's library size, one real duplicate pair: exactly one group,
         // the scan stays linear (keyed by normalized title).
-        val big = (1..2688).map { entry(it.toLong(), "Obra número $it", source = 5) }
-        val withPair = big + entry(2689, "Obra número 1", source = 5)
+        val big = (1..2688).map { entry(it.toLong(), "Obra número $it", source = 5, chapterCount = it) }
+        val withPair = big + entry(2689, "Obra número 1", source = 5, chapterCount = 7)
         val groups = LibraryDuplicatesPolicy.groups(withPair)
         groups shouldHaveSize 1
         groups.first().signal shouldBe LibraryDuplicatesPolicy.Signal.SAME_SOURCE_TITLE
         groups.first().entries shouldHaveSize 2
+        // El total de capítulos viaja con cada copia tal como estaba guardado.
+        groups.first().entries.map { it.chapterCount } shouldContainExactly listOf(1, 7)
     }
 }

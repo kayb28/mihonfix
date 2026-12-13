@@ -51,6 +51,8 @@ object LibraryDuplicatesPolicy {
         val title: String,
         val sourceId: Long,
         val description: String?,
+        /** Chapters the saved copy has — the sheet's own count, never a network fetch. */
+        val chapterCount: Int = 0,
     )
 
     /** A group of library entries that are probably the same work saved twice. */
