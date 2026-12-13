@@ -101,7 +101,7 @@ class LibraryDuplicatesPolicyTest {
     }
 
     @Test
-    fun `fork.81 correction 4 - same title, one sheet without a description is NEVER confirmed`() {
+    fun `fork 81 correction 4 - same title, one sheet without a description is NEVER confirmed`() {
         // The owner's reported bug (2026-12-13): two DIFFERENT works under one
         // name, one sheet with a synopsis and one without it (source error).
         // It fell as a near-certain duplicate. The rule now: same title with no
@@ -129,7 +129,7 @@ class LibraryDuplicatesPolicyTest {
     }
 
     @Test
-    fun `fork.81 correction 4 - same SOURCE too, description missing on either side degrades to verify`() {
+    fun `fork 81 correction 4 - same SOURCE too, description missing on either side degrades to verify`() {
         // Even the same source: a synopsis missing on either copy means the
         // sheets were never compared — «same title, verify», not «near-certain».
         val groups = groupsOf(
