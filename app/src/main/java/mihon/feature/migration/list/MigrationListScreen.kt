@@ -112,6 +112,9 @@ class MigrationListScreen(private val mangaIds: Collection<Long>, private val ex
                         viewModel.chooseOption(mangaId, optionUrl)
                         optionsSheetFor = null
                     },
+                    onPreview = { candidateId ->
+                        navigator.push(MangaScreen(candidateId, true))
+                    },
                 )
             }
         }

@@ -1,6 +1,6 @@
 package mihon.feature.migration.list.components
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -42,6 +42,7 @@ fun MigrationOptionsSheet(
     options: List<ManualSelectionPolicy.Option<MigratingManga.SearchResult.Success>>,
     autoPickUrl: String?,
     onChoose: (String) -> Unit,
+    onPreview: (Long) -> Unit,
 ) {
     AdaptiveSheet(onDismissRequest = onDismissRequest) {
         Column(
@@ -52,6 +53,12 @@ fun MigrationOptionsSheet(
             Text(
                 text = stringResource(MR.strings.migrationListScreen_optionsSheetTitle),
                 style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            Text(
+                text = stringResource(MR.strings.migrationListScreen_optionsSheetPreviewHint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
             Text(
@@ -66,6 +73,7 @@ fun MigrationOptionsSheet(
                         option = option,
                         isAutoPick = option.candidate.manga.url == autoPickUrl,
                         onChoose = { onChoose(option.candidate.manga.url) },
+                        onPreview = { onPreview(option.candidate.manga.id) },
                     )
                 }
             }
@@ -78,13 +86,22 @@ private fun MigrationOptionRow(
     option: ManualSelectionPolicy.Option<MigratingManga.SearchResult.Success>,
     isAutoPick: Boolean,
     onChoose: () -> Unit,
+    onPreview: () -> Unit,
 ) {
     val candidate = option.candidate
     val choosable = ManualSelectionPolicy.isChoosable(option)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = choosable, onClick = onChoose)
+            // fork.83: a quick tap chooses (only when the option is choosable);
+            // a long press opens the candidate's sheet to inspect it first —
+            // the same gesture pair the manual search (MigrateSearchScreen)
+            // already uses. Preview is not gated by choosability: looking at
+            // a broken-sheet candidate is exactly how the owner judges it.
+            .combinedClickable(
+                onClick = { if (choosable) onChoose() },
+                onLongClick = onPreview,
+            )
             .padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
