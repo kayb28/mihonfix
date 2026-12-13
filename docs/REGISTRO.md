@@ -3431,3 +3431,43 @@ Pantalla en Ajustes → Biblioteca → «Duplicados en la biblioteca», junto a 
 - Merge #139 (duplicados) + bump #140 + release `v0.21.3-fork.80` completados según la autorización del dueño (2026-12-13): los dos trenes de la tanda corrieron secuenciales sobre el mismo main, como el encargo ordenaba — selector manual primero (corte fork.79 arriba), duplicados después, nunca en paralelo. CI doble verde en la punta exacta `3286309f4` (Build & Test + Build APK, tras el fix-up de chapterCount) y doble verde de `main` en `1701ef18a` (Build & Test `49142474967` + Build APK `49142474974`).
 - Release verificada (2026-12-13, bloque 📲): APK arm64 descargado, sha256 `3a63b0b6...d16cd40` MATCH contra BUILD-INFO.txt, certificado `DE7889F3...` ESTABLE (idéntico a fork.79/78/77/76 — se instala encima), versionCode 80, package `app.mihonfix`, publicada ~17:45 UTC.
 - Pendiente: validación en dispositivo del dueño — Ajustes → Biblioteca → «Duplicados en la biblioteca»: grupos con su señal (descripción confirmada / misma fuente+título / «mismo título, verificar» con descripción corta), portada/fuente/caps por copia, quitar una copia pide confirmación, ~2.689 títulos sin congelar.
+
+
+## 2026-12-13 — FORK.81 CORRECCIONES DE LA PRUEBA EN DISPOSITIVO DEL DUEÑO (rama , 4 commits de código + este docs, PR propia contra main  (fork.80))
+
+### El reporte del dueño (2026-12-13, con capturas) — 4 bugs
+
+1. **Opciones con 0 capítulos**: en «Elige la coincidencia» (selector manual apagado) todas las opciones mostraban «0 capítulos». El total debe salir de la ficha destino ya bajada para calificar.
+2. **Botón «Ver opciones» vertical**: en la fila de migración, el botón de la derecha se dibujaba letra por letra en vertical.
+3. **Duplicados sin ver ficha**: en «Duplicados en la biblioteca» solo se ofrecía quitar la copia; falta «Ver ficha» por copia.
+4. **«God Of War» confirmado por título**: dos obras distintas con el mismo nombre, una con descripción y otra sin ella por error de la fuente, cayeron como duplicado válido. Regla: mismo título normalizado sin descripción comparable en ambas copias = «mismo título, verificar», nunca confirmado.
+
+### Cambio 1 (commit `6b754af5e`) — el total de capítulos de cada opción sale de la ficha destino ya bajada
+
+- Causa raíz: `toSuccessSearchResult` llenaba `chapterCount` con `getChapterInfo(id)` — el resumen de capítulos EN BASE DE DATOS de la fila destino, que en el momento del offer está recién creada por `networkToLocalManga` y sin capítulos descargados: 0. La ficha YA estaba bajada (`getMangaUpdate` único por opción, `fetchChapters = true`) y su lista de capítulos (`candidateUpdate.chapters`) ya se medía para los gates (`validateChapters`) — el mismo fetch, cero pedidos nuevos.
+- Fix: `toSuccessSearchResult` acepta `chaptersFromFetchedSheet` (null = lectura de DB como antes, los demás call sites intactos); `collectOptionsForSource` pasa `candidateChapterCount`. 0 solo ocurre si la ficha está rota (ya marcada como tal).
+- **Evidencia sin dispositivo (lo que el encargo pide reportar)**: (a) estática — `candidateChapterCount = candidateUpdate?.chapters?.size ?: 0` es EL MISMO número que los gates evalúan, y las opciones que llegan a la oferta pasaron `validateChapters`, que rechaza `Rejected`/`NotViable`: una opción aceptada tiene conteo de ficha > 0 por construcción; el 0 mostrado no podía venir de la ficha, venía de la fila local vacía — tras el fix el número mostrado es el evaluado por los gates. (b) CI de la rama: compilación + suite fork-core (9/9, incluye los 2 tests nuevos de la corrección 4). (c) Pendiente de dispositivo: «verificar con un título con capítulos conocidos en varias fuentes» — la validación del dueño.
+
+### Cambio 2 (commit `fb19a517b`) — el botón horizontal siempre
+
+- Causa raíz: DOS «Ver opciones» — el del panel central (`widthIn(max=150.dp)`, correcto) y otro en el slot de acciones de la derecha, que mide `weight(0.2f)` ≈ 30dp: tan estrecho que el texto del Button envolvía una letra por línea.
+- Fix: el slot derecho pasa a `IconButton` con `FormatListBulleted` del catálogo de iconos del repo (contentDescription «Ver opciones»), el patrón del resto de estados del slot (Close, MoreVert). El botón con texto vive solo en el panel central, donde cabe horizontal. Sin tocar los pesos de la fila.
+
+### Cambio 3 (commit `6c82647d2`) — «Ver ficha» por copia en Duplicados
+
+- Cada copia del grupo lleva ahora un botón «Ver ficha» que abre `MangaScreen(manga.id)` (el mismo push que usa Próximamente) para decidir ANTES de quitar; la eliminación sigue detrás de su diálogo de confirmación. String `library_duplicates_view_sheet` nueva en base y es (paridad).
+
+### Cambio 4 (commit `f7f458276`) — la regla del «God Of War» en la policy
+
+- Causa raíz: `bySourceTitle` (misma fuente + mismo título) etiquetaba «casi seguro» sin mirar si las descripciones eran comparables; con una ficha sin sinopsis (error de la fuente) el par caía como duplicado casi seguro.
+- Regla nueva: `SAME_SOURCE_TITLE` solo si TODAS las copias del grupo traen descripción comparable (`usefulDescription != null`, ≥ 40 chars útiles); si no, la señal degrada a `TITLE` («mismo título, verificar», `needsVerification = true`). Confirmado solo con descripción idéntica del párrafo entero o misma fuente+mismo título con descripciones comparables. Sin tocar umbrales de búsqueda ni la regla estricta de descripción de la migración.
+- Tests: +2 (el caso asimétrico del dueño — una ficha con sinopsis larga y otra `null` — y la degradación con la MISMA fuente cuando falta la sinopsis en un lado); el test de la señal 2 pasa a sinopsis largas reales (con la regla nueva, descripciones cortas degradarían). 9 tests JVM en total.
+
+### Verificación local (2026-12-13)
+
+- Maven Central devolvía 429 (rate-limit) al reponer kotlinc/ktlint del harness de sesión (3 intentos): la suite fork-core y el formato los valida la CI de la rama — CI decide (como en el fix-up de fork.80).
+- Evidencia estática del punto 1 arriba (gates ya medían el conteo de la ficha).
+
+### Estado
+
+- Rama `fix/correcciones-fork80` con 5 commits (4 código + este docs), PR contra main `afc00bd34`. Tras CI verde en la punta exacta, y por la autorización del dueño (tren completo autorizado en el encargo): merge-commit + bump 80 → 81 con marcadores (Regla 1) + release `v0.21.3-fork.81`; corte registrado al verificarla. Pendiente: re-validación en dispositivo del dueño (los 4 puntos con sus capturas de origen).

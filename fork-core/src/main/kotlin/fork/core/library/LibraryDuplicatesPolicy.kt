@@ -109,7 +109,14 @@ object LibraryDuplicatesPolicy {
 
         for ((key, groupEntries) in bySourceTitle) {
             if (groupEntries.size >= 2) {
-                groups.add(Group(Signal.SAME_SOURCE_TITLE, "src-title:$key", groupEntries.toList()))
+                // fork.81 correction 4: «near-certain» needs the description
+                // comparison to have been possible in EVERY copy — a missing or
+                // too-short synopsis on either side means the sheets were never
+                // compared, so the group degrades to «same title, verify»
+                // (never confirmed without comparable descriptions).
+                val allComparable = groupEntries.all { usefulDescription(it.description) != null }
+                val signal = if (allComparable) Signal.SAME_SOURCE_TITLE else Signal.TITLE
+                groups.add(Group(signal, "src-title:$key", groupEntries.toList()))
             }
         }
 

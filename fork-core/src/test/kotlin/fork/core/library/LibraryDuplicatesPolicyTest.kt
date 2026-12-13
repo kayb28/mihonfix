@@ -85,15 +85,82 @@ class LibraryDuplicatesPolicyTest {
 
     @Test
     fun `signal 3 - same source plus same title is a near-certain group, stronger than title alone`() {
-        // Two copies of the same title from the SAME source: same-source+title
-        // group (near-certain), not the weaker title-only flag.
+        // Two copies of the same title from the SAME source, BOTH with a
+        // comparable (long) description — fork.81: «near-certain» now needs the
+        // description comparison to have been possible in every copy. Distinct
+        // synopses: identical ones would be signal 1 (DESCRIPTION). See the
+        // asymmetric cases below: without comparable sheets, it degrades.
         val groups = groupsOf(
-            entry(1, "God Of War", source = 10),
-            entry(2, "GOD OF WAR", source = 10),
+            entry(
+                1,
+                "God Of War",
+                source = 10,
+                description = "Un dios de la guerra reencarna en un mortal para reclamar su trono " +
+                    "entre clanes que juraron su muerte mientras el imperio se desmorona.",
+            ),
+            entry(
+                2,
+                "GOD OF WAR",
+                source = 10,
+                description = "Un empresario renace en un mundo de fantasía y funda un imperio " +
+                    "con las manos desnudas mientras los reinos se rinden a su paso.",
+            ),
         )
         groups shouldHaveSize 1
         groups.first().signal shouldBe LibraryDuplicatesPolicy.Signal.SAME_SOURCE_TITLE
         groups.first().needsVerification shouldBe false
+    }
+
+    @Test
+    fun `fork 81 correction 4 - same title, one sheet without a description is NEVER confirmed`() {
+        // The owner's reported bug (2026-12-13): two DIFFERENT works under one
+        // name, one sheet with a synopsis and one without it (source error).
+        // It fell as a near-certain duplicate. The rule now: same title with no
+        // comparable description in BOTH copies = «same title, verify» — never
+        // confirmed, whatever the source says.
+        val groups = groupsOf(
+            entry(
+                1,
+                "God Of War",
+                source = 10,
+                description = "Un dios de la guerra reencarna en un mortal para reclamar su trono " +
+                    "entre clanes que juraron su muerte mientras el imperio se desmorona.",
+            ),
+            entry(
+                2,
+                "God of war",
+                source = 20,
+                description = null,
+            ),
+        )
+        groups shouldHaveSize 1
+        val group = groups.first()
+        group.signal shouldBe LibraryDuplicatesPolicy.Signal.TITLE
+        group.needsVerification shouldBe true
+    }
+
+    @Test
+    fun `fork 81 correction 4 - same SOURCE too, description missing on either side degrades to verify`() {
+        // Even the same source: a synopsis missing on either copy means the
+        // sheets were never compared — «same title, verify», not «near-certain».
+        val groups = groupsOf(
+            entry(
+                1,
+                "Sacerdote catastrófico",
+                source = 7,
+                description = "Un sacerdote invoca lo que no debía y despierta algo que llevaba siglos durmiendo.",
+            ),
+            entry(
+                2,
+                "Sacerdote catastrofico",
+                source = 7,
+                description = null,
+            ),
+        )
+        groups shouldHaveSize 1
+        val group = groups.first()
+        group.signal shouldBe LibraryDuplicatesPolicy.Signal.TITLE
+        group.needsVerification shouldBe true
     }
 
     @Test
@@ -133,9 +200,27 @@ class LibraryDuplicatesPolicyTest {
         groupsOf(entry(1, "Único A"), entry(2, "Único B"), entry(3, "Tercero")) shouldHaveSize 0
 
         // The owner's library size, one real duplicate pair: exactly one group,
-        // the scan stays linear (keyed by normalized title).
-        val big = (1..2688).map { entry(it.toLong(), "Obra número $it", source = 5, chapterCount = it) }
-        val withPair = big + entry(2689, "Obra número 1", source = 5, chapterCount = 7)
+        // the scan stays linear (keyed by normalized title). fork.81: the pair
+        // carries comparable (long, distinct) descriptions — without them the
+        // same-source pair would degrade to «same title, verify».
+        val big = (1..2688).map {
+            entry(
+                it.toLong(),
+                "Obra número $it",
+                source = 5,
+                chapterCount = it,
+                description = "La saga número $it del catálogo: un clásico de la numeración " +
+                    "que abre la serie y define el tono de toda la colección.",
+            )
+        }
+        val withPair = big + entry(
+            2689,
+            "Obra número 1",
+            source = 5,
+            chapterCount = 7,
+            description = "La primera entrega de la numeración, la que funda el tono de la saga " +
+                "y la referencia de todas las que siguieron después.",
+        )
         val groups = LibraryDuplicatesPolicy.groups(withPair)
         groups shouldHaveSize 1
         groups.first().signal shouldBe LibraryDuplicatesPolicy.Signal.SAME_SOURCE_TITLE

@@ -1,5 +1,20 @@
 # Changelog
 
+## [Mihon Fix — Correcciones de la prueba en dispositivo] - 2026-12-13
+
+> Reporte del dueño (2026-12-13, con capturas) tras probar fork.80. Detalle por commit: tramo de `docs/REGISTRO.md`.
+
+### Fixed
+- **Opciones con 0 capítulos (selector manual):** el total de capítulos de cada opción sale de la ficha destino ya bajada para calificar (`candidateUpdate.chapters`, el mismo fetch de los gates) — no de la fila local recién creada sin capítulos. Cero pedidos nuevos por opción.
+- **Botón «Ver opciones» vertical:** el slot derecho de la fila (weight 0.2f ≈ 30dp) dibujaba el texto letra por letra; pasa a icono (`FormatListBulleted`), el botón con texto queda en el panel central donde cabe horizontal.
+- **Duplicados sin ver ficha:** cada copia lleva «Ver ficha» (abre la ficha del título) para decidir antes de quitar; la eliminación sigue detrás de su diálogo de confirmación.
+- **«God Of War» confirmado por título:** misma fuente + mismo título ahora exige descripción comparable en todas las copias del grupo; sin ella la señal degrada a «mismo título, verificar» — nunca confirmado. Confirmado solo con descripción idéntica del párrafo entero o misma fuente+mismo título con descripciones comparables.
+
+### Added
+- String `library_duplicates_view_sheet` («Ver ficha») en base y es.
+- 2 tests JVM nuevos en `LibraryDuplicatesPolicyTest` (caso asimétrico del dueño + degradación con misma fuente); 9 en total.
+
+
 ## [Mihon Fix — Migración masiva con selector manual (interruptor «Selector automático»)] - 2026-12-13
 
 > Encargo del dueño (2026-12-13): no cambiar lo que la app busca ni cómo filtra — cambiar lo que muestra y quién elige. Interruptor «Selector automático» en la hoja de migración masiva, encendido por defecto (comportamiento actual intacto, trazabilidad fork.77 incluida). Apagado: la pasada busca y filtra exactamente igual (P6 + gates + calificación, umbrales intactos) pero NO auto-selecciona — cada título resuelto ofrece «Ver opciones»: las coincidencias ya filtradas con portada, fuente, título y total de capítulos (el ganador automático primero, marcado), y la elección del dueño aterriza como pick manual que respeta toda la trazabilidad (plan origen→destino con capítulos antes/después antes de confirmar). Regla estricta intacta: una coincidencia solo por descripción se ofrece y es elegible A MANO en su fila (elegirla ahí ES la selección explícita que la regla exige); jamás auto-seleccionada en ningún modo. Una ficha destino que no carga se ofrece con «La ficha no carga» y no es pulsable hasta que cargue o se reintente. El total de capítulos por opción sale de la ficha ya bajada para calificar (el mismo getMangaUpdate único del pick): cero pedidos nuevos por opción. Detalle por commit: tramo de `docs/REGISTRO.md`.
