@@ -3282,3 +3282,18 @@ Una pantalla o sección en Ajustes que, al abrirla o tocar un botón, lea las fi
 ### Estado
 
 - Rama `feat/generos-biblioteca` con 3 commits (2 código + este docs), PR abierta contra main `f10112c5` (fork.77). Tras CI verde en la punta exacta, y por la autorización del dueño (2026-12-13), el tren continúa: merge-commit + bump 77 → 78 con marcadores (Regla 1) + release `v0.21.3-fork.78`; el corte queda registrado aquí mismo al verificarla. SIN bump en esta rama. Pendiente: validación en dispositivo del dueño (abrir Ajustes → Biblioteca → «Géneros de la biblioteca» y contrastar la lista con sus fuentes).
+
+### Merge #133 y bump 77 → 78 (rama `chore/bump-versioncode-78`, PR #134)
+
+- CI de la punta de la #133 `f7c9bd1ef` VERDE (Build & Test `49063231822` · Build APK `49063194556` — 10 checks success: Spotless & Unit Tests, Build Release APK, Verify Build Output, Build & Test App, extensiones). Mergeada con merge-commit **`0b97e598aa`**; rama borrada tras el merge (higiene §3). CI de `main` sobre `0b97e598a`: doble verde (`49064084766` / `49064084769`).
+- `versionCode` 77 → 78 en `app/build.gradle.kts:40` + marcadores `build-state` en los cinco documentos vivos (AGENTS ×2, README, ESTADO, HISTORIA) + claims de versionCode sincronizados, en el MISMO commit (Regla 1, commit `bd02905b2`). `check_docs_consistency.py --check` local: SIN ERRORES. `versionName` queda 0.21.3; `applicationId` queda `app.mihonfix`; firma sin tocar.
+- CI de la punta de la #134 `bd02905b2` VERDE (Build & Test `49064202341` · Build APK `49064181085`). Mergeada con merge-commit **`c8b14f11d`**; punta de `main` = `c8b14f11d`; rama borrada tras el merge.
+
+### Release `v0.21.3-fork.78` — publicada por la CI y verificada
+
+- Publicación: job «Publish GitHub Release» success sobre el push a `main` (APK `MihonFix-0.21.3-build-c8b14f1-20261213-0413-arm64.apk`, release publicada 2026-12-13 04:24 UTC). Doble verde de `main` en `c8b14f11d`: Build & Test `49065530777` success · Build APK `49065530688` success (build, verify, determinism y publish).
+- Verificación: APK arm64 descargado de la release · **sha256 local = BUILD-INFO.txt** (`b66a8b9d8c4e8c2cb577eb35822b376b33da9c932281edbf39dea4a05129a144`, MATCH) · **certificado ESTABLE `DE7889F34D731EF961794F0837B78B86D025387F20E036F357C94742D1296AD0`** (`scripts/verify_apk_signature.py`, idéntico a fork.75/76/77) · versionCode 78 · package `app.mihonfix` · versionName 0.21.3 · 35.434.088 bytes.
+
+### Estado
+
+- Merge #133 (detector de géneros) + bump #134 + release `v0.21.3-fork.78` completados según la autorización del dueño (2026-12-13): el tren corrió entero sin esperar. Pendiente: validación en dispositivo del dueño — Ajustes → Biblioteca → «Géneros de la biblioteca»: lista alfabética + total correctos; casos biblioteca vacía / títulos sin géneros; sin congelar la interfaz al abrir con ~2.689 títulos.
