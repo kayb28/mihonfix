@@ -154,12 +154,18 @@ class MigrationListViewModel(
         chaptersBehind: Int? = null,
         matchedByDescription: Boolean = false,
         destinationSheetBroken: Boolean = false,
+        /**
+         * fork.81 correction 1: the chapter total the offer already measured
+         * from the fetched sheet (candidateUpdate.chapters). When null the
+         * old DB read stays — callers without a fetched sheet keep working.
+         */
+        chaptersFromFetchedSheet: Int? = null,
     ): SearchResult.Success {
         val chapterInfo = getChapterInfo(id)
         val source = sourceManager.getOrStub(source).getNameForMangaInfo()
         return SearchResult.Success(
             manga = this,
-            chapterCount = chapterInfo.chapterCount,
+            chapterCount = chaptersFromFetchedSheet ?: chapterInfo.chapterCount,
             latestChapter = chapterInfo.latestChapter,
             source = source,
             similarity = similarity,
@@ -586,6 +592,10 @@ class MigrationListViewModel(
                 metadataVerdict = metadataVerdict,
                 matchedByDescription = entry.scored.matchedByDescription,
                 destinationSheetBroken = sheetBroken,
+                // fork.81 correction 1: the sheet was already downloaded for
+                // the gates — its chapter list is the total the row shows. 0
+                // only happens when the sheet is broken (already marked).
+                chaptersFromFetchedSheet = candidateChapterCount,
             )
             built.add(
                 ManualSelectionPolicy.Option(
