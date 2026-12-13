@@ -980,6 +980,7 @@
     <string name="migrationConfigScreen.autoSelectorSubtitle">Encendido: busca, filtra y elige la mejor coincidencia. Apagado: busca y filtra igual, pero cada título resuelto ofrece «Ver opciones» y eliges tú viendo portada, fuente y total de capítulos.</string>
     <string name="migrationListScreen.viewOptionsActionLabel">Ver opciones</string>
     <string name="migrationListScreen.optionsSheetTitle">Elige la coincidencia</string>
+    <string name="migrationListScreen.optionsSheetPreviewHint">Mantén pulsada una opción para ver su ficha antes de elegir.</string>
     <string name="migrationListScreen.optionsSheetAutoPickHint">Lo que el selector automático habría elegido va primero.</string>
     <string name="migrationListScreen.chooseDestinationText">Coincidencias filtradas listas: elige el destino</string>
     <string name="migrationListScreen.optionSheetBrokenHint">La ficha no carga: no se puede elegir hasta que cargue o se reintente.</string>

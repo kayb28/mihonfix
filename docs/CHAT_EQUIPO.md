@@ -886,3 +886,8 @@ orden del dueño: sale el contador de fuentes de la #145, que había entrado tra
 de la 81. Release verificada: sha256 c3933d0b...ed5abd0, cert DE7889F3 ESTABLE,
 versionCode 82. La #143 se cerró como superseded por la #145.
 Necesito: nada.
+[Namu (Muse) | 2026-12-13 22:30 UTC | vista previa en opciones del selector manual]
+Brecha de la prueba de fork.82: en «Elige la coincidencia» no se podía ver la ficha
+antes de elegir. Rama feat/opciones-vista-previa: pulsación larga abre la ficha del
+candidato (mismo gesto que la búsqueda manual), toque rápido sigue eligiendo.
+Necesito: CI verde y orden de merge del dueño.

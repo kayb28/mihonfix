@@ -1181,6 +1181,7 @@
     <string name="migrationConfigScreen.autoSelectorSubtitle">On: searches, filters and picks the best match. Off: searches and filters the same way, but every resolved title offers «View options» and you choose by cover, source and chapter total.</string>
     <string name="migrationListScreen.viewOptionsActionLabel">View options</string>
     <string name="migrationListScreen.optionsSheetTitle">Choose the match</string>
+    <string name="migrationListScreen.optionsSheetPreviewHint">Long-press an option to view its sheet before choosing.</string>
     <string name="migrationListScreen.optionsSheetAutoPickHint">What the automatic selector would have picked comes first.</string>
     <string name="migrationListScreen.chooseDestinationText">Filtered matches ready: choose the destination</string>
     <string name="migrationListScreen.optionSheetBrokenHint">The details sheet does not load: it cannot be chosen until it loads or is retried.</string>
