@@ -744,3 +744,25 @@ APK arm64 descargado, sha256 5e8f5874ab...9ad0b31 MATCH contra BUILD-INFO.txt,
 certificado DE7889F3... ESTABLE (idéntico a fork.75), versionCode 76,
 package app.mihonfix. Pendiente: validación en dispositivo del dueño.
 Necesito: nada.
+
+[Namu (Muse) | 2026-12-13 01:00 UTC | fork.77 encargo trazabilidad: orden de criterios + estado visible + ficha destino + velocidad]
+Caso del dueño (12-12, fork.76 en dispositivo: 3 títulos, 3+ min, 0 completados; +14 caps
+en el primero; uno desapareció sin explicación; al parar volvió a su fuente sin avisar).
+Diagnóstico con evidencia: A) el early-exit por exacta (MigrationListViewModel.kt:265) y el
+tier 1 de ChapterPreferencePolicy hacían que «más capítulos» jamás compitiera contra la
+exacta — decorativo para las exactas. B) sin estado de corrida: parar descartaba en silencio
+(cancelMigrate cancelaba el Job sin registro), sin lista previa, sin resumen posterior. C)
+runMigrations era SECUENCIAL y cada título esperaba a TODAS sus fuentes: la corrida era la
+SUMA de los máximos. Rama feat/migration-trazabilidad (4 commits + este docs): 1) el conteo
+decide sobre TODOS los elegibles (la exacta incluida) con el criterio ON; regla estricta de
+descripción INTACTA como tier superior; con OFF el orden de siempre (early-exit conservado).
+2) títulos en lotes de 10 en vuelo — la corrida pasa de SUMA a MÁXIMO, sin más pedidos
+(por título el patrón no cambia). 3) getMangaUpdate fallido → destinationSheetBroken: la
+coincidencia queda en fila con «La ficha no carga» y nunca se auto-migra ni entra al lote.
+4) MigrationRunLogEntry: diálogo de confirmación lista lo que se va a aplicar ANTES de
+confirmar (origen→destino, caps antes/después, %), progreso muestra resueltos/pendientes,
+parar marca DISCARDED y abre el resumen post-corrida (migrados/descartados/fichas
+rotas/fallidos). :app 575/575, :fork-core 164/164, spotless + checker limpios. Umbrales del
+quórum y regla estricta: sin tocar. PR ABIERTA contra main (c825cf2c6, fork.76),
+SIN MERGE; sin bump.
+Necesito: nada.

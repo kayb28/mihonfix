@@ -67,6 +67,13 @@ data class ScoredManga(
      * per-row migration moves it.
      */
     val matchedByDescription: Boolean = false,
+    /**
+     * True when the destination sheet failed to load (getMangaUpdate threw): the match
+     * itself may be real, but a broken sheet is only discovered by migrating — or by
+     * this mark. The row stays for manual review with the reason; the candidate never
+     * auto-migrates and never joins the bulk run (fork.77, commission correction 4).
+     */
+    val destinationSheetBroken: Boolean = false,
 )
 
 /**

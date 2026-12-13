@@ -3215,3 +3215,38 @@ Encargo del usuario (2026-12-10): implementar el sync completo de versiones eval
 
 ### Estado
 - Merge #128 + bump #129 + release fork.76 completados según la orden del dueño (2026-12-12 15:02 -03). Pendiente: validación en dispositivo del dueño sobre fork.76 (migración manual de un título con fuga de catálogo: aciertos estables, 0 irrelevantes, menos pedidos por título).
+
+---
+
+## 2026-12-13 — FORK.77 ENCARGO TRAZABILIDAD: ORDEN DE CRITERIOS + ESTADO VISIBLE + FICHA DESTINO + VELOCIDAD (rama `feat/migration-trazabilidad`, 5 commits, PR propia contra main `c825cf2c6` (fork.76), SIN MERGE)
+
+### Diagnóstico del caso del dueño (2026-12-12, fork.76 en dispositivo: 3 títulos, 3+ minutos, 0 completados; el primero apareció con +14 capítulos; uno desapareció de la lista sin explicación; al parar volvió a su fuente original sin avisar)
+
+- **A — Orden de criterios (confirmado):** la auto-selección por coincidencia ≥ precisión se resolvía ANTES de comparar capítulos, así que «más capítulos» jamás competía contra una coincidencia exacta — el criterio quedaba decorativo para las exactas. Evidencia: la vía NO prioritaria cortaba el escaneo apenas la exacta aparecía (`MigrationListViewModel.kt:265`, `if (result.first.isExactTitle) return@async result` — early-exit); la vía prioritaria la devolvía por encima de todo (`SmartSourceSearchEngine.kt:289-299`, `pickHybridBest`); y `ChapterPreferencePolicy` ponía `isExactTitle` como tier 1 (la exacta jamás perdía). «Ocultar sin capítulos nuevos» sí actuaba sobre la exacta (eliminaba la fila), pero era el único criterio de usuario que la tocaba. Con precisión 90 %, una exacta con 14 capítulos menos ganaba siempre: exactamente el caso reportado.
+- **B — Trazabilidad (confirmado):** sin estado de «qué se resolvió / qué se va a aplicar»: `State` solo tenía `items/finishedCount/migrationComplete` (número, no contenido); `migrateMangas` (líneas 615-683) migraba secuencialmente en silencio; `cancelMigrate` (685-688) cancelaba el `Job` sin registrar qué se descartaba; sin registro posterior (solo toast de fallo de fila).
+- **C — Velocidad (confirmado en código, medido en test):** `runMigrations` (163-167) ejecutaba los títulos SECUENCIALMENTE (`for (manga in mangas) runSearch(...)`) y cada `runSearch` esperaba a TODAS las fuentes del título (`.mapNotNull { it.await() }`, línea 220): el cuello era doble — la fuente más lenta bloqueaba su título, y los títulos se acumulaban en serie. 3 títulos = suma de las latencias máximas de cada uno.
+
+### Cambio 1 (commit `f3c749fd7`) — orden de criterios del dueño: el conteo decide sobre TODOS los elegibles (la exacta incluida) ANTES de auto-seleccionar
+- `ChapterPreferencePolicy` (pura, fork-core): con el criterio ON, el conteo de capítulos decide sobre TODOS los elegibles incluida la exacta — la regla estricta de descripción queda INTACTA como tier superior (un acierto de título jamás pierde contra un rescate de descripción); con el criterio OFF, el orden pre-fork.76 exacto (la exacta jamás pierde, conteo ausente → orden actual, NUNCA descarta).
+- La vía secuencial del ViewModel recolecta TODOS los aciertos de título (nada hace early-exit) y entrega el lote a `ChapterPreferencePolicy`; el early-exit por exacta se conserva SOLO con el criterio apagado (el ahorro de pedidos de siempre: una exacta no superable deja de escanear fuentes).
+
+### Cambio 2 (commit `7be5a53c6`) — velocidad: títulos en lotes acotados, sin ráfagas
+- `runMigrations` pasa del bucle secuencial a lotes de `MIGRATION_TITLES_IN_FLIGHT = 10` títulos en vuelo (Semaphore): la corrida tarda el MÁXIMO de los títulos y no la SUMA. El patrón de pedidos POR título no cambia (semáforo de 5 fuentes por título intacto): solo se solapan más títulos en el tiempo — sin aumentar pedidos totales, sin ráfagas nuevas hacia las fuentes.
+- Test JVM con reloj virtual (`MigrationRunConcurrencyTest`): el antes (suma = 3000 ms) y el después (máximo = 3000 ms con 10 títulos y un rezagado de 3000) + el tope de 10 en vuelo verificado con `maxInFlight`.
+
+### Cambio 3 (commit `aaa768072`) — verificación de ficha destino antes de auto-aplicar
+- Un `getMangaUpdate` fallido durante el pase de búsqueda marca al candidato `destinationSheetBroken` (ScoredManga + SearchResult.Success + fila): la coincidencia (exacta, manual o por opt-in) queda en la fila con el motivo («La ficha no carga») para elección manual y NUNCA se auto-migra ni entra al lote (`isPreselected`/`canJoinBulkByOptIn` la filtran). El fallo de ficha se descubre ANTES de migrar, no después.
+
+### Cambio 4 (commit `6d71944bc`) — trazabilidad de la corrida
+- `MigrationRunLogEntry` + `MigrationRunLogSummary` (puras, fork-core): fila por título con origen → destino, título del espejo, capítulos antes/después, % de coincidencia y desenlace (APPLIED / DISCARDED / SHEET_ERROR / ERROR / PENDING / SKIPPED), claveada por `mangaId`.
+- Diálogo de confirmación lista lo que se va a aplicar ANTES de confirmar (título, origen → destino, capítulos antes/después, % de coincidencia — «elección manual» para las manuales), con scroll.
+- Diálogo de progreso muestra «N de M resueltos» y avisa que parar descarta lo resuelto-sin-aplicar; `cancelMigrate` marca PENDING → DISCARDED y abre el resumen post-corrida (migrados / descartados al parar / fichas rotas / fallidos + fila por título) — consultable, no solo un toast.
+
+### Tests (en los MISMOS commits que sus cambios)
+- `ChapterPreferencePolicyTest` re-escrita (+8): el caso del encargo (exacta con menos caps vs elegible con más caps → gana el de más caps con el criterio ON; con OFF comportamiento actual) · exacta con conteo mayor sigue ganando · rescate de descripción jamás desplaza · conteos ausentes/cero → orden actual, NUNCA descarta · capítulo más avanzado desempata · lista vacía → sin ganador.
+- `MigrationRunConcurrencyTest` (+3): el cuello medido (suma vs máximo) + tope de 10 en vuelo.
+- `MigratingMangaTest` (+3): ficha rota jamás auto-migra (exacta/90 %/manual) · destino sano conserva las reglas de siempre (control).
+- `MigrationRunLogTest` (+5): contadores por desenlace · la fila lleva la evidencia del encargo (origen, destino, +14, 91 %) · sin destino se registra · clave `mangaId` sin colisión de títulos · vacío → cero.
+
+### Estado
+- Local: `:app:testDebugUnitTest` **575/575 VERDE** (558 previos + 17) · `:fork-core:test` **164/164 VERDE** (159 previos + 5) · `spotlessCheck` LIMPIO · `check_docs_consistency.py --check` SIN ERRORES. PR ABIERTA contra main `c825cf2c6` (fork.76), SIN MERGE hasta orden del dueño. SIN bump aquí. Umbrales del quórum y regla estricta de descripción: INTACTOS (no se tocaron).

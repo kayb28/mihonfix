@@ -16,6 +16,7 @@ import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.getNameForMangaInfo
 import fork.core.migration.ChapterPreferencePolicy
+import fork.core.migration.MigrationRunLogEntry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -23,6 +24,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -80,6 +82,18 @@ class MigrationListViewModel(
         preferences.migrationSimilarityThreshold.get() / 100.0,
     )
 
+    private companion object {
+        /**
+         * The titles-in-flight cap of the bulk-migration run (fork.77, the owner's
+         * device case: 3 titles, 3+ minutes, 0 completed — the titles ran one by
+         * one). Ten mirrors the per-title source fan-out the run already had
+         * (Semaphore(5) over the sources) without turning the run into a burst: the
+         * per-title request pattern each source sees is unchanged, only MORE
+         * titles' searches overlap in time.
+         */
+        const val MIGRATION_TITLES_IN_FLIGHT = 10
+    }
+
     val items
         inline get() = state.value.items
 
@@ -129,6 +143,7 @@ class MigrationListViewModel(
         metadataVerdict: MetadataMatcher.MetadataVerdict? = null,
         chaptersBehind: Int? = null,
         matchedByDescription: Boolean = false,
+        destinationSheetBroken: Boolean = false,
     ): SearchResult.Success {
         val chapterInfo = getChapterInfo(id)
         val source = sourceManager.getOrStub(source).getNameForMangaInfo()
@@ -144,6 +159,7 @@ class MigrationListViewModel(
             metadataVerdict = metadataVerdict,
             chaptersBehind = chaptersBehind,
             matchedByDescription = matchedByDescription,
+            destinationSheetBroken = destinationSheetBroken,
         )
     }
 
@@ -160,10 +176,27 @@ class MigrationListViewModel(
             return
         }
 
-        for (manga in mangas) {
-            if (!currentCoroutineContext().isActive) break
-            if (manga.manga.id !in state.value.mangaIds) continue
-            runSearch(manga, sources)
+        // fork.77 (the owner's device case, 2026-12-12: 3 titles, 3+ minutes, 0
+        // completed): runMigrations used to walk the titles ONE BY ONE, so the
+        // run's wall time was the SUM of the titles — each already waiting on its
+        // slowest source. The titles now fly in bounded batches of
+        // MIGRATION_TITLES_IN_FLIGHT: a slow title no longer blocks the ones
+        // behind it, and the per-title source semaphore (5) plus the migration
+        // pacing each title already keeps mean no burst the sources did not see —
+        // the cap bounds the ADDITIONAL in-flight titles, the per-title request
+        // pattern is unchanged, so the requests the sources see stay the same.
+        val titlesSemaphore = Semaphore(MIGRATION_TITLES_IN_FLIGHT)
+        coroutineScope {
+            mangas.map { manga ->
+                async {
+                    titlesSemaphore.withPermit {
+                        if (!currentCoroutineContext().isActive) return@withPermit
+                        if (manga.manga.id !in state.value.mangaIds) return@withPermit
+                        runSearch(manga, sources)
+                    }
+                }
+            }
+                .awaitAll()
         }
     }
 
@@ -241,10 +274,17 @@ class MigrationListViewModel(
                             )
                         }
                 } else {
-                    // Keep the first fuzzy hit as a fallback but keep scanning: an exact-title
-                    // match on a later source must win over a fuzzy one on an earlier source.
-                    // Only an exact hit stops the pass early (nothing can outrank it).
-                    var firstTitleHit: Pair<ScoredManga, ChapterInfo>? = null
+                    // fork.77, the order of criteria the owner set (2026-12-12): the
+                    // criteria the user chose run over ALL the eligible candidates —
+                    // the exact match included — BEFORE anything auto-selects. The
+                    // pre-fork.77 early exit («an exact hit stops the pass») made
+                    // «more chapters» decorative against the exact match: the device
+                    // case was an exact mirror 14 chapters behind beating a fuller
+                    // one. Now the sequential way collects every source's pick the
+                    // same way the parallel one does and hands them all to
+                    // ChapterPreferencePolicy; nothing outranks anything until the
+                    // criteria have spoken.
+                    val titleHits = mutableListOf<Pair<ScoredManga, ChapterInfo>>()
                     // A description-rescued pick never displaces a title match (the strict
                     // rule): the rescue saves an otherwise empty pass, it does not compete —
                     // so it rides separately and is only returned when no source produced a
@@ -262,15 +302,30 @@ class MigrationListViewModel(
                             null
                         }
                         if (result != null) {
-                            if (result.first.isExactTitle) return@async result
                             if (result.first.matchedByDescription) {
                                 if (rescuedHit == null) rescuedHit = result
-                            } else if (firstTitleHit == null) {
-                                firstTitleHit = result
+                            } else {
+                                titleHits += result
+                                // The criterion being OFF means the exact match cannot be
+                                // outranked (the pre-fork.77 order), so the early exit that
+                                // always lived here stays — the sources left unscanned are
+                                // requests saved, exactly as before.
+                                if (result.first.isExactTitle) return@async result
                             }
                         }
                     }
-                    firstTitleHit ?: rescuedHit
+                    ChapterPreferencePolicy.collectWinner(
+                        candidates = titleHits,
+                        isExactTitle = { it.first.isExactTitle },
+                        matchedByDescription = { it.first.matchedByDescription },
+                        chapterCount = { it.second.chapterCount },
+                        similarity = { it.first.similarity },
+                        latestChapter = { it.second.latestChapter },
+                        // The sequential way runs when the chapter criterion is OFF:
+                        // the policy then falls back to the pre-fork.77 order, where
+                        // the exact match never loses.
+                        preferMostChapters = false,
+                    ) ?: rescuedHit
                 }
             }
                 .await()
@@ -298,6 +353,7 @@ class MigrationListViewModel(
                     scored.metadataVerdict,
                     scored.chaptersBehind,
                     scored.matchedByDescription,
+                    scored.destinationSheetBroken,
                 )
             }
             searchHadError -> SearchResult.Error
@@ -433,6 +489,14 @@ class MigrationListViewModel(
             logcat(LogPriority.WARN, e) { "Source ${source.id} update fetch failed for manga ${manga.id}" }
             null
         }
+        // fork.77, correction 4 of the commission (2026-12-12): a 90-100% match whose
+        // destination sheet is broken (it does not load, it errors) used to be
+        // discovered AFTER migrating — if ever. The failed getMangaUpdate above is
+        // exactly that signal, so the candidate is marked: the match still lands on
+        // the row (the user may review and migrate it by hand), but it never
+        // AUTO-migrates and never joins the bulk run — the row shows why
+        // («La ficha no carga»), the choice stays manual.
+        val destinationSheetBroken = candidateUpdate == null
         val candidateChapterCount = candidateUpdate?.chapters?.size ?: 0
         val detailedManga = if (candidateUpdate != null) {
             searchResult.manga.copyFrom(candidateUpdate.manga)
@@ -526,7 +590,8 @@ class MigrationListViewModel(
         }
         // Preserve the engine's verdict (exact vs fuzzy + its score, and whether it was a
         // single-result auto-accept) on the local manga it resolved to — networkToLocalManga
-        // returns the persisted row, same title/url.
+        // returns the persisted row, same title/url. The broken-sheet mark rides along so
+        // the row (and the bulk gates above) know the destination never loaded.
         val scored = ScoredManga(
             localManga,
             searchResult.similarity,
@@ -536,6 +601,7 @@ class MigrationListViewModel(
             metadataVerdict = metadataVerdict,
             chaptersBehind = chaptersBehind.takeIf { it > 0 },
             matchedByDescription = searchResult.matchedByDescription,
+            destinationSheetBroken = destinationSheetBroken,
         )
         return scored to getChapterInfo(localManga.id)
     }
@@ -620,6 +686,22 @@ class MigrationListViewModel(
                 (entry.searchResult.value as? SearchResult.Success)
                     ?.isBulkEligible(includeNonExact) == true
             }
+            // fork.77 traceability: the run log is consulted after the run, so the
+            // already-built plan (PENDING rows) records what actually happened to each
+            // entry as it happens. Entries the run does not touch (review candidates,
+            // no-match rows) are marked SKIPPED up front — stopping later rewrites the
+            // still-PENDING ones to DISCARDED.
+            state.update { state ->
+                state.copy(
+                    runLog = state.runLog.map { entry ->
+                        if (entry.outcome == MigrationRunLogEntry.Outcome.PENDING) {
+                            entry.copy(outcome = MigrationRunLogEntry.Outcome.PENDING)
+                        } else {
+                            entry
+                        }
+                    },
+                )
+            }
             try {
                 items.forEachIndexed { index, manga ->
                     try {
@@ -630,11 +712,25 @@ class MigrationListViewModel(
                         // the confirmation dialog, those candidates join the bulk run too —
                         // except description matches, which never join it (strict rule: they
                         // only migrate by explicit per-row selection).
-                        val target = (manga.searchResult.value as? SearchResult.Success)
-                            ?.takeIf { it.isBulkEligible(includeNonExact) }
-                            ?.manga
+                        val success = (manga.searchResult.value as? SearchResult.Success)
+                        val eligible = success?.isBulkEligible(includeNonExact) == true
+                        val target = success?.takeIf { eligible }?.manga
                         if (target != null) {
                             migrateManga(current = manga.manga, target = target, replace = replace)
+                            updateRunLogEntry(manga.manga.id, MigrationRunLogEntry.Outcome.APPLIED)
+                        } else if (success == null) {
+                            // No destination chosen (no match / search error): the row stays
+                            // for review; the log records it as left behind.
+                            updateRunLogEntry(
+                                manga.manga.id,
+                                if (manga.searchResult.value is SearchResult.NotFound) {
+                                    MigrationRunLogEntry.Outcome.SKIPPED
+                                } else {
+                                    MigrationRunLogEntry.Outcome.ERROR
+                                },
+                            )
+                        } else if (!eligible) {
+                            updateRunLogEntry(manga.manga.id, MigrationRunLogEntry.Outcome.SKIPPED)
                         }
                     } catch (e: Exception) {
                         if (e is CancellationException) throw e
@@ -642,6 +738,7 @@ class MigrationListViewModel(
                         // entry failed so the post-run cleanup can tell migrated from failed.
                         failedCount++
                         failedIds.add(manga.manga.id)
+                        updateRunLogEntry(manga.manga.id, MigrationRunLogEntry.Outcome.ERROR)
                         logcat(LogPriority.WARN, throwable = e)
                     }
                     state.update {
@@ -682,7 +779,51 @@ class MigrationListViewModel(
         }
     }
 
+    /**
+     * Flips one title's run-log row to [outcome] (fork.77 traceability). The row keeps
+     * its evidence fields (origin, destination, chapters, similarity) — only the
+     * outcome changes.
+     */
+    private fun updateRunLogEntry(mangaId: Long, outcome: MigrationRunLogEntry.Outcome) {
+        state.update { state ->
+            state.copy(
+                runLog = state.runLog.map { entry ->
+                    if (entry.mangaId == mangaId) {
+                        entry.copy(outcome = outcome)
+                    } else {
+                        entry
+                    }
+                },
+            )
+        }
+    }
+
     fun cancelMigrate() {
+        // fork.77 traceability (commission correction 2, 2026-12-12): stopping the run
+        // used to discard the resolved-but-unapplied work in silence. Every still-PENDING
+        // row becomes DISCARDED — and the summary dialog opens so the discard is said,
+        // not lived: the owner's device case («al parar, ese título volvió a su fuente
+        // original: no se migró ni se duplicó... la interfaz no lo comunica») ends here.
+        state.update { state ->
+            state.copy(
+                runLog = state.runLog.map { entry ->
+                    if (entry.outcome == MigrationRunLogEntry.Outcome.PENDING) {
+                        entry.copy(outcome = MigrationRunLogEntry.Outcome.DISCARDED)
+                    } else {
+                        entry
+                    }
+                },
+                dialog = Dialog.RunSummary(
+                    entries = state.runLog.map { entry ->
+                        if (entry.outcome == MigrationRunLogEntry.Outcome.PENDING) {
+                            entry.copy(outcome = MigrationRunLogEntry.Outcome.DISCARDED)
+                        } else {
+                            entry
+                        }
+                    },
+                ),
+            )
+        }
         migrateJob?.cancel()
         migrateJob = null
     }
@@ -764,8 +905,14 @@ class MigrationListViewModel(
                 SearchResult.Searching -> false
             }
         }
+        // fork.77 traceability (commission correction 2, 2026-12-12): the pre-confirmation
+        // dialog lists WHAT the run is about to apply — title, origin → destination,
+        // chapters before/after, match percent — so nothing is applied blind. The plan is
+        // rebuilt on every dialog open (rows can change between openings) and every entry
+        // starts PENDING: the run flips it to APPLIED / DISCARDED / ERROR as it goes.
         state.update { state ->
             state.copy(
+                runLog = items.mapNotNull { entry -> entry.toRunLogEntry() },
                 dialog = Dialog.Migrate(
                     copy = copy,
                     migratingCount = migratingCount,
@@ -791,6 +938,32 @@ class MigrationListViewModel(
         val chapterCount: Int,
     )
 
+    /**
+     * One row of the run log (fork.77 traceability): the library title, its origin,
+     * the destination chosen for it and the chapters/confidence on both sides. Null
+     * for rows still searching — they enter the log once they resolve.
+     */
+    private fun MigratingManga.toRunLogEntry(): MigrationRunLogEntry? {
+        val success = searchResult.value as? SearchResult.Success
+        return MigrationRunLogEntry(
+            mangaId = manga.id,
+            title = manga.title,
+            // The row's own `source` field is the origin's display name already —
+            // loaded once when the item was built, no extra lookup here.
+            originSource = source,
+            destinationSource = success?.source,
+            destinationTitle = success?.manga?.title,
+            chaptersBefore = chapterCount,
+            chaptersAfter = success?.chapterCount ?: 0,
+            similarity = success?.similarity,
+            outcome = when {
+                success == null -> MigrationRunLogEntry.Outcome.PENDING
+                success.destinationSheetBroken -> MigrationRunLogEntry.Outcome.SHEET_ERROR
+                else -> MigrationRunLogEntry.Outcome.PENDING
+            },
+        )
+    }
+
     sealed interface Dialog {
         data class Migrate(
             val copy: Boolean,
@@ -801,6 +974,12 @@ class MigrationListViewModel(
         data class Progress(@FloatRange(0.0, 1.0) val progress: Float) : Dialog
         data class MigrateFailed(val failedCount: Int, val totalCount: Int) : Dialog
         data object Exit : Dialog
+
+        /**
+         * The post-run summary (fork.77 traceability): the run log after stopping or
+         * failing, so the outcome is consultable afterwards — not just a toast.
+         */
+        data class RunSummary(val entries: List<MigrationRunLogEntry>) : Dialog
     }
 
     data class State(
@@ -808,6 +987,13 @@ class MigrationListViewModel(
         val finishedCount: Int = 0,
         val migrationComplete: Boolean = false,
         val noEligibleSources: Boolean = false,
+        /**
+         * The traceability record of the run in progress (fork.77): what was resolved,
+         * what is about to be applied and — once the run ends — what each entry became
+         * (applied, discarded by stopping, sheet error, failed). Built when the
+         * confirmation dialog opens; updated as the run advances.
+         */
+        val runLog: List<MigrationRunLogEntry> = listOf(),
         val dialog: Dialog? = null,
     ) {
         val mangaIds: List<Long> = items.map { it.manga.id }

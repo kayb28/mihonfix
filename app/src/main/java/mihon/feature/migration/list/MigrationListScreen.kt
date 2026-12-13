@@ -18,6 +18,7 @@ import mihon.feature.migration.list.components.MigrationExitDialog
 import mihon.feature.migration.list.components.MigrationFailedDialog
 import mihon.feature.migration.list.components.MigrationMangaDialog
 import mihon.feature.migration.list.components.MigrationProgressDialog
+import mihon.feature.migration.list.components.MigrationRunSummaryDialog
 import tachiyomi.i18n.MR
 
 class MigrationListScreen(private val mangaIds: Collection<Long>, private val extraSearchQuery: String?) : Screen() {
@@ -93,6 +94,7 @@ class MigrationListScreen(private val mangaIds: Collection<Long>, private val ex
                     migratingCount = dialog.migratingCount,
                     nonExactCount = dialog.nonExactCount,
                     skippedCount = dialog.skippedCount,
+                    runLog = state.runLog,
                     onMigrate = { includeNonExact ->
                         if (dialog.copy) {
                             viewModel.copyMangas(includeNonExact)
@@ -106,12 +108,20 @@ class MigrationListScreen(private val mangaIds: Collection<Long>, private val ex
                 MigrationProgressDialog(
                     progress = dialog.progress,
                     exitMigration = viewModel::cancelMigrate,
+                    resolvedCount = state.finishedCount,
+                    pendingCount = state.items.size - state.finishedCount,
                 )
             }
             is MigrationListViewModel.Dialog.MigrateFailed -> {
                 MigrationFailedDialog(
                     failedCount = dialog.failedCount,
                     totalCount = dialog.totalCount,
+                    onDismissRequest = viewModel::dismissDialog,
+                )
+            }
+            is MigrationListViewModel.Dialog.RunSummary -> {
+                MigrationRunSummaryDialog(
+                    entries = dialog.entries,
                     onDismissRequest = viewModel::dismissDialog,
                 )
             }
