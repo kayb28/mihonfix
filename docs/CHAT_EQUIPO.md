@@ -779,3 +779,14 @@ main; por autorización del dueño el tren continúa tras CI verde (merge-commit
 #131 + bump #132 + release v0.21.3-fork.77 publicada 02:05 UTC) no llegó a docs de
 aquella sesión — verificado hoy contra la API; sin duplicar datos, REGISTRO lo certifica.
 Necesito: nada.
+
+[Namu (Muse) | 2026-12-13 04:35 UTC | fork.78: PR #133 mergeada + bump 77 -> 78 + release v0.21.3-fork.78 verificada]
+Merge y corte por orden del dueño (autorizado por adelantado, 13-12). #133 (detector de
+géneros) CI verde en la punta exacta f7c9bd1ef (Build & Test + Build APK, 10 checks
+success); mergeada con merge-commit 0b97e598aa. Bump versionCode 77 -> 78 con marcadores
+en el MISMO commit (bd02905b2, checker sin errores), PR #134, CI verde, mergeada con
+merge-commit c8b14f11d. Release v0.21.3-fork.78 publicada sola por la CI y verificada:
+APK arm64 descargado, sha256 b66a8b9d...29a144 MATCH contra BUILD-INFO.txt, certificado
+DE7889F3... ESTABLE (idéntico a fork.77), versionCode 78, package app.mihonfix. Doble
+verde de main en c8b14f11d. Pendiente: validación en dispositivo del dueño.
+Necesito: nada.
