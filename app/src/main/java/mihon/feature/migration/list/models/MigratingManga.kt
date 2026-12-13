@@ -1,5 +1,6 @@
 package mihon.feature.migration.list.models
 
+import fork.core.migration.ManualSelectionPolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -22,9 +23,25 @@ class MigratingManga(
 
     val searchResult = MutableStateFlow<SearchResult>(SearchResult.Searching)
 
+    /**
+     * The fork.79 manual offer of this row («Selector automático» OFF): the
+     * already-filtered matches of the title's pass, each gate-passed and
+     * sheet-fetched — the «Ver opciones» sheet reads them. Empty in the ON
+     * mode and before the manual pass resolves.
+     */
+    val options = MutableStateFlow<List<ManualSelectionPolicy.Option<SearchResult.Success>>>(emptyList())
+
     sealed interface SearchResult {
         data object Searching : SearchResult
         data object NotFound : SearchResult
+
+        /**
+         * The fork.79 manual mode's row state: the pass found and filtered
+         * candidates but did NOT auto-select — the owner reviews them on the
+         * «Ver opciones» sheet ([options]) and chooses one via the ViewModel's
+         * choice handler; until then the row migrates nothing.
+         */
+        data object ChooseDestination : SearchResult
 
         /**
          * Every source's search failed (network, source down) — distinct from [NotFound], which
