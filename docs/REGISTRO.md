@@ -3395,3 +3395,34 @@ release, reporte con bloque 📲 verificado.
 - Merge #136 (selector manual) + bump #137 + release `v0.21.3-fork.79` completados según la autorización del dueño (2026-12-13): el tren corrió entero sin esperar. CI doble verde en la punta exacta `92d55ee1e` (Build & Test `49082396578` + Build APK, tras 3 fix-ups de compilación anotados en la PR) y doble verde de `main` en `62ba483f6` (Build & Test `49084921720` + Build APK `49084921683`, ambos success).
 - Release verificada (2026-12-13, bloque 📲): APK arm64 descargado, sha256 `03ed1d33...c8ace6e86` MATCH contra BUILD-INFO.txt, certificado `DE7889F3...` ESTABLE (idéntico a fork.78/77/76 — firma estable, se instala encima), versionCode 79, package `app.mihonfix`, publicada 08:15 UTC.
 - Pendiente: validación en dispositivo del dueño — interruptor OFF → «Ver opciones» (portadas/fuentes/caps por opción, el ganador automático primero), elección → plan origen→destino → Migrar; regla estricta (descripción elegible a mano, ficha rota no elegible hasta cargar); interruptor ON bit a bit como hoy.
+
+## 2026-12-13 — FORK.80 ENCARGO PANTALLA DE DUPLICADOS EN LA BIBLIOTECA (rama `feat/biblioteca-duplicados`, 4 commits de código + este docs, PR propia contra main `482a5eace` (fork.79))
+
+### El encargo del dueño (2026-12-13)
+
+Pantalla en Ajustes → Biblioteca → «Duplicados en la biblioteca», junto a «Géneros de la biblioteca» (fork.78). Recorre los favoritos guardados, sin red, y agrupa duplicados con normalización lingüística: minúsculas, sin acentos, sin puntuación, espacios colapsados — así «Sacerdote catastrófico» y «Sacerdote catastrofico» caen en el mismo grupo. Señales en orden de fuerza: (1) descripción idéntica tras normalizar el párrafo entero (mínimo 40 caracteres útiles) = duplicado CONFIRMADO, aunque los títulos difieran («Soy un genio invencible» = «Invincible Xueba System»); (2) título normalizado idéntico = sospecha, no certeza (caso real del dueño: «God Of War» son dos obras distintas con el mismo nombre) — grupos marcados «mismo título, verificar» con portada y descripción corta para que el dueño distinga; (3) misma fuente + mismo título normalizado = casi seguro. Cada grupo muestra portada, título tal como está guardado, fuente y total de capítulos de cada copia; botón para quitar una copia SOLO con confirmación; total de grupos al inicio. Solo lectura hasta confirmar. Funcionar con ~2.689 títulos sin congelar la interfaz. Strings nuevas en español. Tren completo autorizado.
+
+### Cambio 1 (commit `21dafa9ac`) — LibraryDuplicatesPolicy pura en fork-core (ADR-001)
+
+- `fork-core/src/main/kotlin/fork/core/library/LibraryDuplicatesPolicy.kt`: normalización del dueño (NFD, marcas diacríticas fuera; no-letra/no-dígito fuera; espacios colapsados) + las 3 señales en orden de fuerza (DESCRIPTION / SAME_SOURCE_TITLE / TITLE) + `needsVerification` para el flag «mismo título, verificar» + `MIN_DESCRIPTION_CHARS = 40` (una descripción corta jamás confirma) + `usefulDescription`. Agrupación por CLAVE (HashMaps por título normalizado, fuente+título y hash de descripción): lineal en el tamaño de la biblioteca, jamás comparaciones por pares (~3,6M con 2.689 títulos). Grupos con el mismo conjunto de entradas colapsan a la señal más fuerte.
+- Tests (`fork-core/src/test/kotlin/fork/core/library/LibraryDuplicatesPolicyTest.kt`, mismo commit): 7 tests JVM — el caso del dueño de las dos grafías · la descripción confirma con títulos distintos · la descripción corta jamás confirma · misma fuente+título casi seguro · el caso «God Of War» con fuentes distintas (verificar) · la señal más fuerte gana el reporte · sin duplicados = sin grupos + biblioteca del tamaño del dueño con UN par real.
+
+### Cambio 2 (commit `a318c4f3d`) — LibraryDuplicatesScreen en Ajustes → Biblioteca
+
+- `app/src/main/java/eu/kanade/presentation/more/settings/screen/library/LibraryDuplicatesScreen.kt` (patrón GenreCatalogScreen: Screen + ViewModel en el mismo fichero, inyección Metro). Al abrirla, el ViewModel lee UNA vez las fichas de todos los favoritos (`GetFavorites.await()`) en `Dispatchers.IO` con `LoadingScreen()` — jamás congela con ~2.689 títulos. Estado `Ready(groups, libraryIsEmpty, rowsById, sourceNames)`: total de grupos al inicio (plural), cada grupo con su señal y cada copia con portada, título tal cual guardado, fuente y total de capítulos; los grupos «mismo título, verificar» añaden la descripción corta (2 líneas) para distinguir obras bajo un mismo nombre.
+- Quitar una copia: diálogo de confirmación (AlertDialog) → `UpdateManga.awaitUpdateFavorite(id, false)` + `coverCache.deleteFromCache` (la MISMA escritura que la ficha de manga usa) — jamás se borra sin toque+y confirmación del dueño; las demás copias del grupo no se tocan. Sin red.
+
+### Cambio 3 (commit `e478f1ce2`) — entrada en Ajustes + strings
+
+- `SettingsLibraryScreen`: fila «Duplicados en la biblioteca» junto a «Géneros de la biblioteca» (grupo «Categorías»); el buscador de Ajustes la encuentra.
+- i18n base + es con paridad (12 claves + 1 plural `library_duplicates_total`).
+
+### Verificación local (2026-12-13)
+
+- Harness JVM (kotlinc 2.5.0 + kotest 6.2.7, versiones del catálogo): **7/7 VERDE** sobre la policy y el test exactos del repo.
+- ktlint 1.8.0 sobre los 4 ficheros .kt tocados: LIMPIO.
+- Sin SDK de Android en el sandbox: compilación :app y tests completos los valida la CI de la rama. CI decide.
+
+### Estado
+
+- Rama `feat/biblioteca-duplicados` con 5 commits (4 código + este docs), PR abierta contra main `482a5eace` (fork.79). Tras CI verde en la punta exacta, y por la autorización del dueño (2026-12-13), el tren continúa: merge-commit + bump 79 → 80 con marcadores (Regla 1) + release `v0.21.3-fork.80`; el corte queda registrado aquí mismo al verificarla. SIN bump en esta rama. Pendiente: validación en dispositivo del dueño (Ajustes → Biblioteca → «Duplicados»: grupos con señal, quitar una copia con confirmación, ~2.689 títulos sin congelar).

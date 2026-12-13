@@ -817,5 +817,18 @@ sin errores), PR #137, CI verde, mergeada con merge-commit 62ba483f6. Release v0
 publicada sola por la CI y verificada: APK arm64 descargado, sha256 03ed1d33...c8ace6e86 MATCH
 contra BUILD-INFO.txt, certificado DE7889F3... ESTABLE (idéntico a fork.78), versionCode 79,
 package app.mihonfix. Doble verde de main en 62ba483f6. Pendiente: validación en dispositivo
-del dueño. Ahora el tren de «Pantalla de duplicados en la biblioteca» sobre el main limpio.
-Necesito: nada.
+del dueño. Ahora el tren de «Pantalla de duplicados en la biblioteca» sobre el main limpio.[Namu (Muse) | 2026-12-13 08:35 UTC | fork.80 pantalla de duplicados en la biblioteca]
+Encargo del dueño (13-12, tren 2 tras el corte del selector manual): pantalla Ajustes →
+Biblioteca «Duplicados en la biblioteca» (junto a «Géneros», fork.78) que recorre los
+favoritos SIN RED y agrupa por normalización lingüística (minúsculas/sin acentos/sin
+puntuación/espacios colapsados) con 3 señales en orden de fuerza: descripción idéntica
+(≥40 chars útiles) = CONFIRMADO aunque los títulos difieran; misma fuente + mismo título
+= casi seguro; solo título = «mismo título, verificar» (caso real «God Of War»: dos obras
+bajo un nombre — el grupo muestra portada y descripción corta para distinguirlas).
+Cada copia: portada, título tal cual guardado, fuente y total de capítulos. Quitar una
+copia SOLO con confirmación; nada se borra sin toque del dueño. Rama
+feat/biblioteca-duplicados (4 commits de código + docs): LibraryDuplicatesPolicy pura
++ 7 tests (7/7 VERDE en harness local), pantalla con lectura única en IO + LoadingScreen
+(~2689 títulos sin congelar), entrada en Ajustes + 12 strings + 1 plural base/es.
+CI de la rama decide (sin SDK aquí); tras CI verde, merge-commit + bump 79→80 +
+release fork.80 por la autorización del dueño.Necesito: nada.
