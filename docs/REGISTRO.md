@@ -3471,3 +3471,9 @@ Pantalla en Ajustes → Biblioteca → «Duplicados en la biblioteca», junto a 
 ### Estado
 
 - Rama `fix/correcciones-fork80` con 5 commits (4 código + este docs), PR contra main `afc00bd34`. Tras CI verde en la punta exacta, y por la autorización del dueño (tren completo autorizado en el encargo): merge-commit + bump 80 → 81 con marcadores (Regla 1) + release `v0.21.3-fork.81`; corte registrado al verificarla. Pendiente: re-validación en dispositivo del dueño (los 4 puntos con sus capturas de origen).
+
+### Release `v0.21.3-fork.81` — publicada por la CI y verificada
+
+- Merge #142 (correcciones) + bump #144 + release `v0.21.3-fork.81` completados según la autorización del dueño (tren completo autorizado en el encargo, 2026-12-13). CI doble verde en la punta exacta `7fea62d2a` (Build & Test `49151531147` + Build APK, tras 5 fix-ups anotados en la PR: formato spotless ×3, nombres de test sin punto, 2 tests ajustados a la regla nueva) y doble verde de `main` en `253730558` (Build & Test `49154072142` + Build APK `49154072124`).
+- Release verificada (2026-12-13, bloque 📲): APK arm64 descargado, sha256 `50906491...b5652cf` MATCH contra BUILD-INFO.txt, certificado `DE7889F3...` ESTABLE (idéntico a fork.80/79/78 — firma estable, se instala encima), versionCode 81, package `app.mihonfix`, publicada ~19:34 UTC.
+- Pendiente: re-validación en dispositivo del dueño de los 4 puntos del reporte: (1) opciones con capítulos reales — «verificar con un título con capítulos conocidos en varias fuentes»; (2) botón «Ver opciones» horizontal; (3) «Ver ficha» por copia en Duplicados; (4) «God Of War» asimétrico aparece como «mismo título, verificar», nunca confirmado.
