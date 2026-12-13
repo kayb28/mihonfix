@@ -880,3 +880,9 @@ v0.21.3-fork.81 publicada sola por la CI y verificada: APK arm64 descargado, sha
 app.mihonfix. Doble verde de main en 253730558. Pendiente: re-validacion en
 dispositivo del dueño (los 4 puntos del reporte).
 Necesito: nada.
+[Namu (Muse) | 2026-12-13 20:35 UTC | fork.82: bump 81 -> 82 + release v0.21.3-fork.82 verificada]
+Bump #149 (commit 6dc466aff, CI verde completa) mergeado con merge-commit a222a9c21 por
+orden del dueño: sale el contador de fuentes de la #145, que había entrado tras el corte
+de la 81. Release verificada: sha256 c3933d0b...ed5abd0, cert DE7889F3 ESTABLE,
+versionCode 82. La #143 se cerró como superseded por la #145.
+Necesito: nada.
