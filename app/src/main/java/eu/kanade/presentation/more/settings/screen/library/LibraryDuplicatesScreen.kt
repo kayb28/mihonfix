@@ -119,9 +119,9 @@ class LibraryDuplicatesScreen : Screen() {
                                         onRemove = { manga ->
                                             viewModel.removeFromLibrary(manga)
                                         },
-                                    onViewSheet = { manga ->
-                                        navigator.push(MangaScreen(manga.id))
-                                    },
+                                        onViewSheet = { manga ->
+                                            navigator.push(MangaScreen(manga.id))
+                                        },
                                     )
                                 }
                             }
