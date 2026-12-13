@@ -886,3 +886,8 @@ orden del dueño: sale el contador de fuentes de la #145, que había entrado tra
 de la 81. Release verificada: sha256 c3933d0b...ed5abd0, cert DE7889F3 ESTABLE,
 versionCode 82. La #143 se cerró como superseded por la #145.
 Necesito: nada.
+[Namu (Muse) | 2026-12-13 22:48 UTC | contador de actualización siempre visible]
+El dueño vio el contador «X de Y · Filtros» solo en huecos de la ronda: el BigTextStyle
+de títulos tapa el contentText. Rama feat/contador-siempre-visible: el contador
+encabeza el texto expandido. Viaja en fork.83 con la PR #151 (vista previa).
+Necesito: CI verde y orden de merge del dueño.

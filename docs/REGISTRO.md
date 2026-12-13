@@ -3492,3 +3492,9 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Release verificada (2026-12-13, bloque 📲): BUILD-INFO.txt de `v0.21.3-fork.82` — APK `MihonFix-0.21.3-build-a222a9c-20261213-2023-arm64.apk`, sha256 `c3933d0b7debaeeda040a5d5be80d1739c19586a6845a7b3668c10d52ed5abd0`, tamaño 35467052, certificado `DE7889F3...` ESTABLE, versionCode 82, package `app.mihonfix`.
 - La PR #143 (contador original) quedó cerrada como superseded por la #145, con comentario explicativo.
 - Pendiente: prueba en dispositivo del dueño — abrir «Fuentes instaladas» y anotar su número real de fuentes (instaladas/activas por idioma), más la re-validación de los 4 puntos de fork.81.
+
+### Contador de actualización siempre visible — rama `feat/contador-siempre-visible`
+
+- Reporte del dueño probando fork.82 (2026-12-13): la línea «X de Y títulos · Filtros: …» de la notificación de actualización se veía solo a ratos. Causa verificada en `LibraryUpdateNotifier`: el contador es el texto corto (contentText) y la lista de títulos en curso es el BigTextStyle; expandida, Android muestra los títulos y tapa el contador siempre que hay un título en vuelo.
+- Corrección: la línea del contador (con los nombres de los filtros en pases filtrados) encabeza el texto expandido, encima de los títulos. Sin cambios en el porcentaje del título ni en el texto corto.
+- Estado: pendiente CI de la rama y orden de merge del dueño; viaja en fork.83 junto a la vista previa de opciones (PR #151).
