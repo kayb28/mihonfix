@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.collectAsState
@@ -218,7 +220,7 @@ class LibraryDuplicatesScreen : Screen() {
         // The removal confirmation: nothing is deleted without the owner's
         // touch AND an explicit confirm — the commission's strict rule.
         confirmFor?.let { manga ->
-            androidx.compose.material3.AlertDialog(
+            AlertDialog(
                 onDismissRequest = { confirmFor = null },
                 title = { Text(stringResource(MR.strings.library_duplicates_remove_title)) },
                 text = {
@@ -232,7 +234,7 @@ class LibraryDuplicatesScreen : Screen() {
                     )
                 },
                 confirmButton = {
-                    androidx.compose.material3.TextButton(
+                    TextButton(
                         onClick = {
                             confirmFor = null
                             onRemove(manga)
@@ -245,7 +247,7 @@ class LibraryDuplicatesScreen : Screen() {
                     }
                 },
                 dismissButton = {
-                    androidx.compose.material3.TextButton(onClick = { confirmFor = null }) {
+                    TextButton(onClick = { confirmFor = null }) {
                         Text(stringResource(MR.strings.action_cancel))
                     }
                 },
