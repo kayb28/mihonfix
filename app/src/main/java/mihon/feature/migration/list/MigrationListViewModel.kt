@@ -16,6 +16,7 @@ import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.getNameForMangaInfo
 import fork.core.migration.ChapterPreferencePolicy
+import fork.core.migration.MigrationRunLogEntry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -685,6 +686,22 @@ class MigrationListViewModel(
                 (entry.searchResult.value as? SearchResult.Success)
                     ?.isBulkEligible(includeNonExact) == true
             }
+            // fork.77 traceability: the run log is consulted after the run, so the
+            // already-built plan (PENDING rows) records what actually happened to each
+            // entry as it happens. Entries the run does not touch (review candidates,
+            // no-match rows) are marked SKIPPED up front — stopping later rewrites the
+            // still-PENDING ones to DISCARDED.
+            state.update { state ->
+                state.copy(
+                    runLog = state.runLog.map { entry ->
+                        if (entry.outcome == MigrationRunLogEntry.Outcome.PENDING) {
+                            entry.copy(outcome = MigrationRunLogEntry.Outcome.PENDING)
+                        } else {
+                            entry
+                        }
+                    },
+                )
+            }
             try {
                 items.forEachIndexed { index, manga ->
                     try {
@@ -695,11 +712,25 @@ class MigrationListViewModel(
                         // the confirmation dialog, those candidates join the bulk run too —
                         // except description matches, which never join it (strict rule: they
                         // only migrate by explicit per-row selection).
-                        val target = (manga.searchResult.value as? SearchResult.Success)
-                            ?.takeIf { it.isBulkEligible(includeNonExact) }
-                            ?.manga
+                        val success = (manga.searchResult.value as? SearchResult.Success)
+                        val eligible = success?.isBulkEligible(includeNonExact) == true
+                        val target = success?.takeIf { eligible }?.manga
                         if (target != null) {
                             migrateManga(current = manga.manga, target = target, replace = replace)
+                            updateRunLogEntry(manga.manga.id, MigrationRunLogEntry.Outcome.APPLIED)
+                        } else if (success == null) {
+                            // No destination chosen (no match / search error): the row stays
+                            // for review; the log records it as left behind.
+                            updateRunLogEntry(
+                                manga.manga.id,
+                                if (manga.searchResult.value is SearchResult.NotFound) {
+                                    MigrationRunLogEntry.Outcome.SKIPPED
+                                } else {
+                                    MigrationRunLogEntry.Outcome.ERROR
+                                },
+                            )
+                        } else if (!eligible) {
+                            updateRunLogEntry(manga.manga.id, MigrationRunLogEntry.Outcome.SKIPPED)
                         }
                     } catch (e: Exception) {
                         if (e is CancellationException) throw e
@@ -707,6 +738,7 @@ class MigrationListViewModel(
                         // entry failed so the post-run cleanup can tell migrated from failed.
                         failedCount++
                         failedIds.add(manga.manga.id)
+                        updateRunLogEntry(manga.manga.id, MigrationRunLogEntry.Outcome.ERROR)
                         logcat(LogPriority.WARN, throwable = e)
                     }
                     state.update {
@@ -747,7 +779,51 @@ class MigrationListViewModel(
         }
     }
 
+    /**
+     * Flips one title's run-log row to [outcome] (fork.77 traceability). The row keeps
+     * its evidence fields (origin, destination, chapters, similarity) — only the
+     * outcome changes.
+     */
+    private fun updateRunLogEntry(mangaId: Long, outcome: MigrationRunLogEntry.Outcome) {
+        state.update { state ->
+            state.copy(
+                runLog = state.runLog.map { entry ->
+                    if (entry.mangaId == mangaId) {
+                        entry.copy(outcome = outcome)
+                    } else {
+                        entry
+                    }
+                },
+            )
+        }
+    }
+
     fun cancelMigrate() {
+        // fork.77 traceability (commission correction 2, 2026-12-12): stopping the run
+        // used to discard the resolved-but-unapplied work in silence. Every still-PENDING
+        // row becomes DISCARDED — and the summary dialog opens so the discard is said,
+        // not lived: the owner's device case («al parar, ese título volvió a su fuente
+        // original: no se migró ni se duplicó... la interfaz no lo comunica») ends here.
+        state.update { state ->
+            state.copy(
+                runLog = state.runLog.map { entry ->
+                    if (entry.outcome == MigrationRunLogEntry.Outcome.PENDING) {
+                        entry.copy(outcome = MigrationRunLogEntry.Outcome.DISCARDED)
+                    } else {
+                        entry
+                    }
+                },
+                dialog = Dialog.RunSummary(
+                    entries = state.runLog.map { entry ->
+                        if (entry.outcome == MigrationRunLogEntry.Outcome.PENDING) {
+                            entry.copy(outcome = MigrationRunLogEntry.Outcome.DISCARDED)
+                        } else {
+                            entry
+                        }
+                    },
+                ),
+            )
+        }
         migrateJob?.cancel()
         migrateJob = null
     }
@@ -829,8 +905,14 @@ class MigrationListViewModel(
                 SearchResult.Searching -> false
             }
         }
+        // fork.77 traceability (commission correction 2, 2026-12-12): the pre-confirmation
+        // dialog lists WHAT the run is about to apply — title, origin → destination,
+        // chapters before/after, match percent — so nothing is applied blind. The plan is
+        // rebuilt on every dialog open (rows can change between openings) and every entry
+        // starts PENDING: the run flips it to APPLIED / DISCARDED / ERROR as it goes.
         state.update { state ->
             state.copy(
+                runLog = items.mapNotNull { entry -> entry.toRunLogEntry() },
                 dialog = Dialog.Migrate(
                     copy = copy,
                     migratingCount = migratingCount,
@@ -856,6 +938,32 @@ class MigrationListViewModel(
         val chapterCount: Int,
     )
 
+    /**
+     * One row of the run log (fork.77 traceability): the library title, its origin,
+     * the destination chosen for it and the chapters/confidence on both sides. Null
+     * for rows still searching — they enter the log once they resolve.
+     */
+    private fun MigratingManga.toRunLogEntry(): MigrationRunLogEntry? {
+        val success = searchResult.value as? SearchResult.Success
+        return MigrationRunLogEntry(
+            mangaId = manga.id,
+            title = manga.title,
+            // The row's own `source` field is the origin's display name already —
+            // loaded once when the item was built, no extra lookup here.
+            originSource = source,
+            destinationSource = success?.source,
+            destinationTitle = success?.manga?.title,
+            chaptersBefore = chapterCount,
+            chaptersAfter = success?.chapterCount ?: 0,
+            similarity = success?.similarity,
+            outcome = when {
+                success == null -> MigrationRunLogEntry.Outcome.PENDING
+                success.destinationSheetBroken -> MigrationRunLogEntry.Outcome.SHEET_ERROR
+                else -> MigrationRunLogEntry.Outcome.PENDING
+            },
+        )
+    }
+
     sealed interface Dialog {
         data class Migrate(
             val copy: Boolean,
@@ -866,6 +974,12 @@ class MigrationListViewModel(
         data class Progress(@FloatRange(0.0, 1.0) val progress: Float) : Dialog
         data class MigrateFailed(val failedCount: Int, val totalCount: Int) : Dialog
         data object Exit : Dialog
+
+        /**
+         * The post-run summary (fork.77 traceability): the run log after stopping or
+         * failing, so the outcome is consultable afterwards — not just a toast.
+         */
+        data class RunSummary(val entries: List<MigrationRunLogEntry>) : Dialog
     }
 
     data class State(
@@ -873,6 +987,13 @@ class MigrationListViewModel(
         val finishedCount: Int = 0,
         val migrationComplete: Boolean = false,
         val noEligibleSources: Boolean = false,
+        /**
+         * The traceability record of the run in progress (fork.77): what was resolved,
+         * what is about to be applied and — once the run ends — what each entry became
+         * (applied, discarded by stopping, sheet error, failed). Built when the
+         * confirmation dialog opens; updated as the run advances.
+         */
+        val runLog: List<MigrationRunLogEntry> = listOf(),
         val dialog: Dialog? = null,
     ) {
         val mangaIds: List<Long> = items.map { it.manga.id }

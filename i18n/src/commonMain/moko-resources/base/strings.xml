@@ -1198,6 +1198,22 @@
     <string name="migrationListScreen.signalDescription">Description</string>
     <string name="migrationListScreen.signalGenres">Genres</string>
     <string name="migrationListScreen.failedDialog.title">Some migrations failed</string>
+    <string name="migrationListScreen.planHeader">What the run will apply</string>
+    <string name="migrationListScreen.planRow">%1$s → %2$s · chapters %3$d → %4$d · %5$s</string>
+    <string name="migrationListScreen.planNoDestination">no destination</string>
+    <string name="migrationListScreen.planManualPick">manual pick</string>
+    <string name="migrationListScreen.planMoreRows">…and %1$d more</string>
+    <string name="migrationListScreen.progressResolved">%1$d of %2$d resolved</string>
+    <string name="migrationListScreen.progressStopHint">Stopping discards what was resolved but not yet applied.</string>
+    <string name="migrationListScreen.runSummaryTitle">Run summary</string>
+    <string name="migrationListScreen.runSummaryCounts">Applied: %1$d · discarded by stopping: %2$d · destination sheet did not load: %3$d · failed: %4$d</string>
+    <string name="migrationListScreen.runSummaryRow">%1$s · %2$s · chapters %3$d → %4$d</string>
+    <string name="migrationListScreen.outcomeApplied">applied</string>
+    <string name="migrationListScreen.outcomeDiscarded">discarded by stopping</string>
+    <string name="migrationListScreen.outcomeSheetError">destination sheet did not load</string>
+    <string name="migrationListScreen.outcomeError">failed</string>
+    <string name="migrationListScreen.outcomePending">pending</string>
+    <string name="migrationListScreen.outcomeSkipped">left for review</string>
     <string name="migrationListScreen.failedDialog.message">%1$d of %2$d entries could not be migrated. Check the list and try again with the Migrate button.</string>
 
     <string name="supportUsScreen.perks">Patrons get access to exclusive channels, with more perks to come.</string>
