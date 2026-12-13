@@ -868,4 +868,15 @@ Necesito: nada.
 La PR #143 conflictuó con el merge previo de la #142 (correcciones): re-aplicada como
 feat/contador-fuentes-r2 sobre el main actual, código intacto, docs reconciliados.
 La #143 se cierra como superseded. El bump 80 -> 81 va por las correcciones de la #142.
-Necesito: CI verde y orden de merge del dueño.
+Necesito: CI verde y orden de merge del dueño.[Namu (Muse) | 2026-12-13 19:40 UTC | fork.81: PR #142 mergeada + bump 80 -> 81 + release v0.21.3-fork.81 verificada]
+Merge y corte por orden del dueño (13-12, reporte con capturas). #142 (correcciones de la
+prueba en dispositivo) CI doble verde en la punta exacta 7fea62d2a tras 5 fix-ups (spotless
+x3: entry() un argumento por linea, orden de imports, indentacion; nombres de test sin
+punto; 2 tests ajustados a la regla nueva del God Of War); mergeada con merge-commit
+1ce1d7343. Bump 80 -> 81 con marcadores en el MISMO commit (748cd3347, checker sin
+errores), PR #144, CI verde, mergeada con merge-commit 253730558. Release
+v0.21.3-fork.81 publicada sola por la CI y verificada: APK arm64 descargado, sha256
+50906491...b5652cf MATCH, certificado DE7889F3 ESTABLE, versionCode 81, package
+app.mihonfix. Doble verde de main en 253730558. Pendiente: re-validacion en
+dispositivo del dueño (los 4 puntos del reporte).
+Necesito: nada.

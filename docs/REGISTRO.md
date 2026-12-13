@@ -3479,4 +3479,8 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Contenido intacto: policy pura + 5 tests, pantalla «Fuentes instaladas» en Ajustes → Biblioteca (instaladas/activas por idioma), 6 strings base/es.
 - La PR #143 queda superseded por esta; se cierra como reemplazada.
 - El bump 80 → 81 corresponde a las correcciones fork.80 ya mergeadas (PR #142): va en su propio commit/PR de bump, con este contador incluido si el dueño lo mergea antes.
-- Estado: pendiente CI de la rama y orden de merge del dueño.
+- Estado: pendiente CI de la rama y orden de merge del dueño.### Release `v0.21.3-fork.81` — publicada por la CI y verificada
+
+- Merge #142 (correcciones) + bump #144 + release `v0.21.3-fork.81` completados según la autorización del dueño (tren completo autorizado en el encargo, 2026-12-13). CI doble verde en la punta exacta `7fea62d2a` (Build & Test `49151531147` + Build APK, tras 5 fix-ups anotados en la PR: formato spotless ×3, nombres de test sin punto, 2 tests ajustados a la regla nueva) y doble verde de `main` en `253730558` (Build & Test `49154072142` + Build APK `49154072124`).
+- Release verificada (2026-12-13, bloque 📲): APK arm64 descargado, sha256 `50906491...b5652cf` MATCH contra BUILD-INFO.txt, certificado `DE7889F3...` ESTABLE (idéntico a fork.80/79/78 — firma estable, se instala encima), versionCode 81, package `app.mihonfix`, publicada ~19:34 UTC.
+- Pendiente: re-validación en dispositivo del dueño de los 4 puntos del reporte: (1) opciones con capítulos reales — «verificar con un título con capítulos conocidos en varias fuentes»; (2) botón «Ver opciones» horizontal; (3) «Ver ficha» por copia en Duplicados; (4) «God Of War» asimétrico aparece como «mismo título, verificar», nunca confirmado.
