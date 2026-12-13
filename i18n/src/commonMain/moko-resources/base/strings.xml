@@ -1328,6 +1328,12 @@
     <string name="genre_catalog_screen_title">Library genres</string>
     <string name="genre_catalog_empty_library">Your library is empty: there are no saved titles to read.</string>
     <string name="genre_catalog_no_genres">No library title has genres saved in its details.</string>
+    <string name="pref_library_source_inventory">Installed sources</string>
+    <string name="pref_library_source_inventory_summary">How many sources are installed and active, split by language; read-only, no network</string>
+    <string name="source_inventory_screen_title">Installed sources</string>
+    <string name="source_inventory_summary">Installed: %1$d · Active: %2$d</string>
+    <string name="source_inventory_language_counts">%1$d installed · %2$d active</string>
+    <string name="source_inventory_empty">No sources installed</string>
     <string name="pref_library_duplicates">Library duplicates</string>
     <string name="pref_library_duplicates_summary">Groups of saved titles that look like the same work: identical description, same source with the same title, or the same title (verify). No network; removing a copy asks for confirmation.</string>
     <string name="library_duplicates_screen_title">Library duplicates</string>
