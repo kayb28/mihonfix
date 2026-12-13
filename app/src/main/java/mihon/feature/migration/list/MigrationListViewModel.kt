@@ -1142,6 +1142,8 @@ class MigrationListViewModel(
                 // A description match never joins the bulk run, so the dialog counts it as
                 // skipped (its row still offers «Migrar ahora»).
                 is SearchResult.Success -> result.matchedByDescription
+                // fork.79: the manual mode's un-chosen row migrates nothing.
+                SearchResult.ChooseDestination -> true
                 SearchResult.Searching -> false
             }
         }

@@ -320,8 +320,7 @@ open class SmartSourceSearchEngine(
                 scored = ScoredManga(
                     manga = entry.entry.toDomainManga(source.id),
                     similarity = entry.distance,
-                    isExactTitle = entry.distance == 1.0 && autoPick?.isExactTitle == true &&
-                        autoUrl == entry.entry.url,
+                    isExactTitle = autoPick?.isExactTitle == true && autoUrl == entry.entry.url,
                     isSingleResult = entry.autoAccepted,
                 ),
                 chapterCount = 0,
