@@ -18,6 +18,7 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.category.visualName
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.screen.library.GenreCatalogScreen
+import eu.kanade.presentation.more.settings.screen.library.LibraryDuplicatesScreen
 import eu.kanade.presentation.more.settings.widget.TriStateListDialog
 import eu.kanade.tachiyomi.data.library.LibraryFilterLabels
 import eu.kanade.tachiyomi.data.library.LibraryUpdateFilters
@@ -114,6 +115,14 @@ object SettingsLibraryScreen : SearchableSettings {
                     title = stringResource(MR.strings.pref_library_genre_catalog),
                     subtitle = stringResource(MR.strings.pref_library_genre_catalog_summary),
                     onClick = { navigator.push(GenreCatalogScreen()) },
+                ),
+                // The library duplicates report (fork.80, the commission of
+                // 2026-12-13): read-only grouping of the saved favourites that
+                // look like the same work; removing a copy always confirms.
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(MR.strings.pref_library_duplicates),
+                    subtitle = stringResource(MR.strings.pref_library_duplicates_summary),
+                    onClick = { navigator.push(LibraryDuplicatesScreen()) },
                 ),
             ),
         )
