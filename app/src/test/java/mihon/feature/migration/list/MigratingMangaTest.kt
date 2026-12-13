@@ -117,4 +117,68 @@ class MigratingMangaTest {
         assertTrue(titlePick.canJoinBulkByOptIn)
         assertTrue(titlePick.isBulkEligible(includeNonExact = true))
     }
+
+    @Test
+    fun `a broken destination sheet never auto-migrates, whatever the match level`() {
+        // fork.77, commission correction 4 (2026-12-12): «una coincidencia catalogada
+        // 90-100% puede tener la ficha rota; hoy eso se descubre después de migrar».
+        // The failed getMangaUpdate marks the row; the match stays for manual review
+        // — an exact pick (top), a 90% fuzzy (middle) and a manual pick (bottom) are
+        // all barred from the unattended run.
+        val exactBroken = MigratingManga.SearchResult.Success(
+            manga = tachiyomi.domain.manga.model.Manga.create(),
+            chapterCount = 1,
+            latestChapter = null,
+            source = "test",
+            similarity = 1.0,
+            isExactTitle = true,
+            destinationSheetBroken = true,
+        )
+        assertFalse(exactBroken.isPreselected)
+        assertFalse(exactBroken.canJoinBulkByOptIn)
+        assertFalse(exactBroken.isBulkEligible(includeNonExact = false))
+        assertFalse(exactBroken.isBulkEligible(includeNonExact = true))
+
+        val fuzzyBroken = MigratingManga.SearchResult.Success(
+            manga = tachiyomi.domain.manga.model.Manga.create(),
+            chapterCount = 1,
+            latestChapter = null,
+            source = "test",
+            similarity = 0.95,
+            destinationSheetBroken = true,
+        )
+        assertFalse(fuzzyBroken.isPreselected)
+        assertFalse(fuzzyBroken.canJoinBulkByOptIn)
+        assertFalse(fuzzyBroken.isBulkEligible(includeNonExact = true))
+
+        val manualBroken = MigratingManga.SearchResult.Success(
+            manga = tachiyomi.domain.manga.model.Manga.create(),
+            chapterCount = 1,
+            latestChapter = null,
+            source = "test",
+            similarity = null,
+            destinationSheetBroken = true,
+        )
+        // A hand pick keeps the bulk convention only when its destination loads: the
+        // sheet failing is not a choice the user could have verified.
+        assertFalse(manualBroken.isPreselected)
+        assertFalse(manualBroken.isBulkEligible(includeNonExact = false))
+    }
+
+    @Test
+    fun `a healthy destination keeps the usual bulk rules`() {
+        // The mark is false whenever getMangaUpdate answered: the strict rules that
+        // existed before fork.77 apply unchanged (control case).
+        val exactHealthy = MigratingManga.SearchResult.Success(
+            manga = tachiyomi.domain.manga.model.Manga.create(),
+            chapterCount = 1,
+            latestChapter = null,
+            source = "test",
+            similarity = 1.0,
+            isExactTitle = true,
+            destinationSheetBroken = false,
+        )
+        assertTrue(exactHealthy.isPreselected)
+        assertTrue(exactHealthy.isBulkEligible(includeNonExact = false))
+    }
 }

@@ -85,6 +85,16 @@ class MigratingManga(
              * effect, by running the description search on its row and reviewing it.
              */
             val matchedByDescription: Boolean = false,
+            /**
+             * True when the destination sheet failed to load during the search pass
+             * (getMangaUpdate threw): a 90-100% match with a broken sheet used to be
+             * discovered only after migrating. The match stays on the row with its
+             * reason for manual review — it never auto-migrates and never joins the
+             * bulk run, not even through the non-exact opt-in (fork.77, commission
+             * correction 4: «si la ficha no carga, no auto-migrar; dejarlo para
+             * elección manual con el motivo»).
+             */
+            val destinationSheetBroken: Boolean = false,
         ) : SearchResult {
             /**
              * Entries the bulk Migrate/Copy action processes unattended: exact-title matches and
@@ -97,13 +107,18 @@ class MigratingManga(
              * migration search (the P6 description rescue marks those matchedByDescription
              * with a null similarity, the same signature as any manual pick): the strict
              * owner rule, it only migrates by explicit per-row selection.
+             *
+             * A broken-sheet destination is never preselected either, whatever the match
+             * level: an unattended migration onto a sheet that does not load is exactly
+             * the failure the fork.77 commission asked to prevent.
              */
             val isPreselected: Boolean
-                get() = !matchedByDescription && ((isExactTitle && !exactUnverified) || similarity == null)
+                get() = !matchedByDescription && !destinationSheetBroken &&
+                    ((isExactTitle && !exactUnverified) || similarity == null)
 
-            /** A description match never joins the bulk run through the opt-in tick. */
+            /** A description match or broken-sheet destination never joins the bulk run through the opt-in tick. */
             val canJoinBulkByOptIn: Boolean
-                get() = !matchedByDescription
+                get() = !matchedByDescription && !destinationSheetBroken
 
             /**
              * Whether the bulk Migrate/Copy action processes this entry: preselected entries

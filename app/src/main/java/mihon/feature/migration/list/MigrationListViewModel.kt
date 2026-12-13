@@ -142,6 +142,7 @@ class MigrationListViewModel(
         metadataVerdict: MetadataMatcher.MetadataVerdict? = null,
         chaptersBehind: Int? = null,
         matchedByDescription: Boolean = false,
+        destinationSheetBroken: Boolean = false,
     ): SearchResult.Success {
         val chapterInfo = getChapterInfo(id)
         val source = sourceManager.getOrStub(source).getNameForMangaInfo()
@@ -157,6 +158,7 @@ class MigrationListViewModel(
             metadataVerdict = metadataVerdict,
             chaptersBehind = chaptersBehind,
             matchedByDescription = matchedByDescription,
+            destinationSheetBroken = destinationSheetBroken,
         )
     }
 
@@ -350,6 +352,7 @@ class MigrationListViewModel(
                     scored.metadataVerdict,
                     scored.chaptersBehind,
                     scored.matchedByDescription,
+                    scored.destinationSheetBroken,
                 )
             }
             searchHadError -> SearchResult.Error
@@ -485,6 +488,14 @@ class MigrationListViewModel(
             logcat(LogPriority.WARN, e) { "Source ${source.id} update fetch failed for manga ${manga.id}" }
             null
         }
+        // fork.77, correction 4 of the commission (2026-12-12): a 90-100% match whose
+        // destination sheet is broken (it does not load, it errors) used to be
+        // discovered AFTER migrating — if ever. The failed getMangaUpdate above is
+        // exactly that signal, so the candidate is marked: the match still lands on
+        // the row (the user may review and migrate it by hand), but it never
+        // AUTO-migrates and never joins the bulk run — the row shows why
+        // («La ficha no carga»), the choice stays manual.
+        val destinationSheetBroken = candidateUpdate == null
         val candidateChapterCount = candidateUpdate?.chapters?.size ?: 0
         val detailedManga = if (candidateUpdate != null) {
             searchResult.manga.copyFrom(candidateUpdate.manga)
@@ -578,7 +589,8 @@ class MigrationListViewModel(
         }
         // Preserve the engine's verdict (exact vs fuzzy + its score, and whether it was a
         // single-result auto-accept) on the local manga it resolved to — networkToLocalManga
-        // returns the persisted row, same title/url.
+        // returns the persisted row, same title/url. The broken-sheet mark rides along so
+        // the row (and the bulk gates above) know the destination never loaded.
         val scored = ScoredManga(
             localManga,
             searchResult.similarity,
@@ -588,6 +600,7 @@ class MigrationListViewModel(
             metadataVerdict = metadataVerdict,
             chaptersBehind = chaptersBehind.takeIf { it > 0 },
             matchedByDescription = searchResult.matchedByDescription,
+            destinationSheetBroken = destinationSheetBroken,
         )
         return scored to getChapterInfo(localManga.id)
     }

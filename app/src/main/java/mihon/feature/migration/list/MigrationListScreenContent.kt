@@ -207,6 +207,7 @@ fun MigrationListItem(
     metadataVerdict: MetadataMatcher.MetadataVerdict? = null,
     chaptersBehind: Int? = null,
     matchedByDescription: Boolean = false,
+    destinationSheetBroken: Boolean = false,
 ) {
     Column(
         modifier = modifier
@@ -293,6 +294,16 @@ fun MigrationListItem(
                         text = stringResource(MR.strings.migrationListScreen_descriptionMatchBadge),
                         color = MaterialTheme.colorScheme.tertiary,
                         textColor = MaterialTheme.colorScheme.onTertiary,
+                    )
+                }
+                // A destination whose sheet failed to load carries the reason on the row
+                // (fork.77, commission correction 4): the match may be real, but nothing
+                // auto-migrates onto a sheet that does not load — the choice stays manual.
+                if (destinationSheetBroken) {
+                    Badge(
+                        text = stringResource(MR.strings.migrationListScreen_sheetBrokenBadge),
+                        color = MaterialTheme.colorScheme.error,
+                        textColor = MaterialTheme.colorScheme.onError,
                     )
                 }
             }
@@ -459,6 +470,7 @@ fun MigrationListItemResult(
                     metadataVerdict = result.metadataVerdict,
                     chaptersBehind = result.chaptersBehind,
                     matchedByDescription = result.matchedByDescription,
+                    destinationSheetBroken = result.destinationSheetBroken,
                 )
             }
         }
