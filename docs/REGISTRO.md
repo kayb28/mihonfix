@@ -3431,3 +3431,22 @@ Pantalla en Ajustes → Biblioteca → «Duplicados en la biblioteca», junto a 
 - Merge #139 (duplicados) + bump #140 + release `v0.21.3-fork.80` completados según la autorización del dueño (2026-12-13): los dos trenes de la tanda corrieron secuenciales sobre el mismo main, como el encargo ordenaba — selector manual primero (corte fork.79 arriba), duplicados después, nunca en paralelo. CI doble verde en la punta exacta `3286309f4` (Build & Test + Build APK, tras el fix-up de chapterCount) y doble verde de `main` en `1701ef18a` (Build & Test `49142474967` + Build APK `49142474974`).
 - Release verificada (2026-12-13, bloque 📲): APK arm64 descargado, sha256 `3a63b0b6...d16cd40` MATCH contra BUILD-INFO.txt, certificado `DE7889F3...` ESTABLE (idéntico a fork.79/78/77/76 — se instala encima), versionCode 80, package `app.mihonfix`, publicada ~17:45 UTC.
 - Pendiente: validación en dispositivo del dueño — Ajustes → Biblioteca → «Duplicados en la biblioteca»: grupos con su señal (descripción confirmada / misma fuente+título / «mismo título, verificar» con descripción corta), portada/fuente/caps por copia, quitar una copia pide confirmación, ~2.689 títulos sin congelar.
+
+## 2026-12-13 — CONTADOR DE FUENTES INSTALADAS (rama `feat/contador-fuentes`, 2 commits de código + este docs, PR propia contra main `afc00bd34` (fork.80))
+
+Encargo del dueño (2026-12-13): saber cuántas fuentes reales hay. Él contó 406 por el prefijo de paquete tachiyomi y una hoja de desactivación en lote le ofreció 1.452; las fuentes nuevas de keiyoushi no llevan ese prefijo, así que ninguna cuenta desde fuera es fiable. La respuesta honesta sale de la propia app: pantalla de solo lectura en Ajustes → Biblioteca → «Fuentes instaladas», junto a «Géneros» y «Duplicados».
+
+### Cambio 1 (commit `1725d74`) — SourceInventory pura en fork-core (ADR-001)
+
+- `fork-core/src/main/kotlin/fork/core/sources/SourceInventory.kt`: resume la lista que la app ya tiene — instaladas, activas (idioma habilitado y no desactivada individualmente: la MISMA regla de `GetEnabledSources`) y desglose por idioma ordenado por instaladas. La fuente local (lang vacío) no cuenta como fuente en línea: no forma parte de ninguna ráfaga de búsqueda/migración. Los stubs se cuentan aparte.
+- Tests (`SourceInventoryTest.kt`, mismo commit): 5 tests JVM — conteo por idioma, desactivada no activa, local excluida, stubs aparte, entrada vacía. Sin harness local en esta sesión (sin JDK en el sandbox de Namu): los valida la CI de la rama. CI decide.
+
+### Cambio 2 (commit `7edb4e9`) — SourceInventoryScreen + entrada + strings
+
+- `SourceInventoryScreen.kt` (patrón GenreCatalogScreen): el ViewModel lee UNA vez `SourceRepository.getOnlineSources()` en `Dispatchers.IO` y cruza con `enabledLanguages`/`disabledSources` de `SourcePreferences`. Sin red, sin toggles: solo el conteo.
+- Entrada en `SettingsLibraryScreen` + 6 strings base/es con paridad.
+
+### Estado
+
+- Rama `feat/contador-fuentes`, PR contra main `afc00bd34` (fork.80). SIN merge y SIN bump hasta orden explícita del dueño (esta vez el tren NO está preautorizado: lo ejecuta Namu y el dueño quiere control). Si se mergea, será fork.81.
+- Pendiente: CI de la rama y validación en dispositivo (el número real de fuentes del dueño).

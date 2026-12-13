@@ -1,5 +1,14 @@
 # Changelog
 
+## [Mihon Fix — Contador de fuentes instaladas] - 2026-12-13
+
+> Encargo del dueño (2026-12-13): saber cuántas fuentes reales hay instaladas. Su cuenta por prefijo de paquete (406, solo tachiyomi) y la hoja de desactivación en lote (1.452) no coinciden, y las fuentes nuevas de keiyoushi quedan fuera de la primera. Nueva pantalla de solo lectura en Ajustes → Biblioteca → «Fuentes instaladas»: total de instaladas, total de activas (idioma habilitado y no desactivada, la misma regla de la lista de fuentes habilitadas) y desglose por idioma. Sin red, sin toggles. Detalle por commit: tramo de `docs/REGISTRO.md`.
+
+### Added
+- **`fork.core.sources.SourceInventory`** (policy pura JVM, ADR-001): instaladas/activas/stubs y desglose por idioma; la fuente local no cuenta como fuente en línea; 5 tests JVM.
+- **Ajustes → Biblioteca → «Fuentes instaladas» (nueva pantalla):** totales y desglose por idioma desde `SourceRepository` + `SourcePreferences`; lectura única en segundo plano.
+- **i18n:** 6 cadenas nuevas en base y es (paridad de claves).
+
 ## [Mihon Fix — Migración masiva con selector manual (interruptor «Selector automático»)] - 2026-12-13
 
 > Encargo del dueño (2026-12-13): no cambiar lo que la app busca ni cómo filtra — cambiar lo que muestra y quién elige. Interruptor «Selector automático» en la hoja de migración masiva, encendido por defecto (comportamiento actual intacto, trazabilidad fork.77 incluida). Apagado: la pasada busca y filtra exactamente igual (P6 + gates + calificación, umbrales intactos) pero NO auto-selecciona — cada título resuelto ofrece «Ver opciones»: las coincidencias ya filtradas con portada, fuente, título y total de capítulos (el ganador automático primero, marcado), y la elección del dueño aterriza como pick manual que respeta toda la trazabilidad (plan origen→destino con capítulos antes/después antes de confirmar). Regla estricta intacta: una coincidencia solo por descripción se ofrece y es elegible A MANO en su fila (elegirla ahí ES la selección explícita que la regla exige); jamás auto-seleccionada en ningún modo. Una ficha destino que no carga se ofrece con «La ficha no carga» y no es pulsable hasta que cargue o se reintente. El total de capítulos por opción sale de la ficha ya bajada para calificar (el mismo getMangaUpdate único del pick): cero pedidos nuevos por opción. Detalle por commit: tramo de `docs/REGISTRO.md`.

@@ -844,3 +844,9 @@ sha256 3a63b0b6...d16cd40 MATCH, certificado DE7889F3 ESTABLE, versionCode 80,
 package app.mihonfix. Doble verde de main en 1701ef18a. Pendiente: validación en
 dispositivo del dueño. Tanda completa: los dos encargos entregados en trenes secuenciales.
 Necesito: nada.
+
+[Namu (Muse) | 2026-12-13 19:00 UTC | contador de fuentes instaladas]
+Encargo del dueño ejecutado por Namu (no GLM): policy pura SourceInventory + pantalla
+«Fuentes instaladas» (Ajustes → Biblioteca) con instaladas/activas por idioma.
+Rama feat/contador-fuentes, PR contra fork.80, SIN merge ni bump hasta su orden.
+Necesito: CI verde en la rama y su decisión de merge.
