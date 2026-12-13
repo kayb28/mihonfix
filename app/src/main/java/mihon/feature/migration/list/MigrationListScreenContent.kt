@@ -61,6 +61,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.Badge
 import tachiyomi.presentation.core.components.BadgeGroup
 import tachiyomi.presentation.core.components.FastScrollLazyColumn
+import tachiyomi.presentation.core.components.material.Button
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.components.material.topSmallPaddingValues
@@ -80,6 +81,8 @@ fun MigrationListScreenContent(
     onCopy: (Long) -> Unit,
     onRetry: (Long) -> Unit,
     onSearchByDescription: (Long) -> Unit,
+    onViewOptions: (Long) -> Unit,
+    onChooseOption: (Long, String) -> Unit,
     openMigrationDialog: (Boolean) -> Unit,
 ) {
     Scaffold(
@@ -174,6 +177,7 @@ fun MigrationListScreenContent(
                         result = result,
                         originalChapterCount = item.chapterCount,
                         onItemClick = onItemClick,
+                        onViewOptions = { onViewOptions(item.manga.id) },
                     )
 
                     MigrationListItemAction(
@@ -185,6 +189,7 @@ fun MigrationListScreenContent(
                         onCopy = { onCopy(item.manga.id) },
                         onRetry = { onRetry(item.manga.id) },
                         onSearchByDescription = { onSearchByDescription(item.manga.id) },
+                        onViewOptions = { onViewOptions(item.manga.id) },
                     )
                 }
             }
@@ -392,6 +397,7 @@ fun MigrationListItemResult(
     result: MigratingManga.SearchResult,
     originalChapterCount: Int? = null,
     onItemClick: (Manga) -> Unit,
+    onViewOptions: () -> Unit,
 ) {
     Box(modifier.height(IntrinsicSize.Min)) {
         when (result) {
@@ -455,6 +461,27 @@ fun MigrationListItemResult(
                     )
                 }
             }
+            MigratingManga.SearchResult.ChooseDestination -> {
+                // fork.79: the manual mode's resolved row — matches were found and
+                // filtered but nothing is auto-selected. The middle panel says what
+                // is ready (the offer lives on the «Ver opciones» sheet) and opens
+                // it too: tapping anywhere on this side chooses, same as the action.
+                Column(
+                    Modifier
+                        .widthIn(max = 150.dp)
+                        .fillMaxSize()
+                        .padding(4.dp),
+                ) {
+                    Text(
+                        text = stringResource(MR.strings.migrationListScreen_chooseDestinationText),
+                        modifier = Modifier.padding(MaterialTheme.padding.extraSmall),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Button(onClick = onViewOptions) {
+                        Text(stringResource(MR.strings.migrationListScreen_viewOptionsActionLabel))
+                    }
+                }
+            }
             is MigratingManga.SearchResult.Success -> {
                 MigrationListItem(
                     modifier = Modifier.fillMaxSize(),
@@ -487,6 +514,7 @@ private fun MigrationListItemAction(
     onCopy: () -> Unit,
     onRetry: () -> Unit,
     onSearchByDescription: () -> Unit,
+    onViewOptions: () -> Unit,
 ) {
     var menuExpanded by rememberSaveable { mutableStateOf(false) }
     val closeMenu = { menuExpanded = false }
@@ -536,6 +564,7 @@ private fun MigrationListItemAction(
                         MigratingManga.SearchResult.NotFound, MigratingManga.SearchResult.Error -> true
                         is MigratingManga.SearchResult.Success -> !result.isPreselected
                         MigratingManga.SearchResult.Searching -> false
+                        MigratingManga.SearchResult.ChooseDestination -> false
                     }
                     if (showSearchByDescription) {
                         DropdownMenuItem(
@@ -571,6 +600,17 @@ private fun MigrationListItemAction(
                             },
                         )
                     }
+                }
+            }
+
+            // fork.79 (the commission of 2026-12-13): the manual mode's resolved
+            // row — the pass found and filtered matches but did NOT auto-select.
+            // The action IS the offer: «Ver opciones» opens the sheet of already
+            // filtered matches (cover, source, title, chapter total) and the
+            // owner's touch chooses the destination.
+            MigratingManga.SearchResult.ChooseDestination -> {
+                Button(onClick = onViewOptions) {
+                    Text(stringResource(MR.strings.migrationListScreen_viewOptionsActionLabel))
                 }
             }
         }

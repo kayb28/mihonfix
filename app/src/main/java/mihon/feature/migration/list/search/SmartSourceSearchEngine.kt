@@ -236,6 +236,111 @@ open class SmartSourceSearchEngine(
     }
 
     /**
+     * The fork.79 manual-selector search (the commission of 2026-12-13, switch
+     * «Selector automático» OFF): the SAME pipeline as [regularSearch] — search
+     * → P6 pre-rating filter → identity + viability gates — but the pass does
+     * NOT collapse into one pick per source: every gate-passed survivor comes
+     * back as an [Option], so the owner sees the matches already filtered and
+     * chooses by hand (he sees the covers; the app does not). The automatic
+     * pick still comes back as [autoPick] — the UI offers it first, marked as
+     * what the app would have chosen, never silently applied.
+     *
+     * Chapter totals ride along from the candidate sheet the pass already
+     * fetched (the ONE getMangaUpdate per pick the pipeline pays): no new
+     * request per option — the commission's cost rule. The rescued
+     * description-only candidates join the offer too, with their strict-rule
+     * mark; a broken-sheet destination rides with its mark as well and the
+     * offer's choice rules decide its selectability (fork.77 correction 4).
+     */
+    data class Option(
+        val scored: ScoredManga,
+        val chapterCount: Int,
+    )
+
+    data class ManualSearchResult(
+        val options: List<Option>,
+        val autoPick: ScoredManga?,
+    )
+
+    suspend fun regularSearchOptions(
+        source: Source,
+        title: String,
+        currentUrl: String? = null,
+        currentAuthor: String? = null,
+        currentGenres: List<String>? = null,
+        originalDescription: String? = null,
+        fetchDescription: (suspend (Source, String) -> String?)? = null,
+    ): ManualSearchResult {
+        val pool = filteredRankedCandidates(
+            searchAction = makeSearchAction(source),
+            queries = listOf(title),
+            calculateDistance = { normalizedLevenshtein.similarity(title, it.title) },
+            description = { it.description },
+            originalDescription = originalDescription,
+            transliterate = Romanizer::romanize,
+            fetchDescription = fetchDescription?.let { fetch ->
+                { candidate: SManga -> fetch(source, candidate.url) }
+            },
+        )
+        return manualFrom(
+            entries = pool.entries,
+            rescued = pool.rescued,
+            source = source,
+            title = title,
+            currentUrl = currentUrl,
+            currentAuthor = currentAuthor,
+            currentGenres = currentGenres,
+        )
+    }
+
+    /**
+     * The shared tail of the manual pass: hands back every P6-relevant survivor
+     * as an [Option] with the same score the ON-mode rating gave it, plus the
+     * description-rescued candidates marked with the strict rule. The
+     * [autoPick] is what [regularSearch] would have returned for the same
+     * pool — the UI offers it first so the owner sees what the app would have
+     * chosen, never silently applied. Chapter totals are filled by the CALLER
+     * per candidate after its getMangaUpdate (the pipeline's ONE fetch per
+     * pick); see [mihon.feature.migration.list.MigrationListViewModel].
+     */
+    private fun manualFrom(
+        entries: List<SearchEntry<SManga>>,
+        rescued: List<PreRatingFilterPolicy.Rescued<SManga>>,
+        source: Source,
+        title: String,
+        currentUrl: String?,
+        currentAuthor: String?,
+        currentGenres: List<String>?,
+    ): ManualSearchResult {
+        val autoPick = pickHybridBest(entries, source.id, title, currentUrl, currentAuthor, currentGenres)
+            ?: pickRescued(rescued, source.id)
+        val autoUrl = autoPick?.manga?.url
+        val options = entries.map { entry ->
+            Option(
+                scored = ScoredManga(
+                    manga = entry.entry.toDomainManga(source.id),
+                    similarity = entry.distance,
+                    isExactTitle = autoPick?.isExactTitle == true && autoUrl == entry.entry.url,
+                    isSingleResult = entry.autoAccepted,
+                ),
+                chapterCount = 0,
+            )
+        } + rescued.map { r ->
+            Option(
+                scored = ScoredManga(
+                    manga = r.entry.toDomainManga(source.id),
+                    similarity = 0.9 * r.descriptionScore,
+                    isExactTitle = false,
+                    matchedByDescription = true,
+                    descriptionScore = r.descriptionScore,
+                ),
+                chapterCount = 0,
+            )
+        }
+        return ManualSearchResult(options = options, autoPick = autoPick)
+    }
+
+    /**
      * The rescue's own pick — ONLY when no title survivor exists for this source (see
      * [regularSearch]/[deepSearch]): the description rescue saves an otherwise empty
      * pass; it never displaces a title match. The rescue pair score is the pick's

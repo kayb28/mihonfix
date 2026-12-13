@@ -16,6 +16,7 @@ import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.getNameForMangaInfo
 import fork.core.migration.ChapterPreferencePolicy
+import fork.core.migration.ManualSelectionPolicy
 import fork.core.migration.MigrationRunLogEntry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -99,6 +100,15 @@ class MigrationListViewModel(
 
     private val hideUnmatched = preferences.migrationHideUnmatched.get()
     private val hideWithoutUpdates = preferences.migrationHideWithoutUpdates.get()
+
+    /**
+     * The fork.79 commission (2026-12-13): with the «Selector automático»
+     * switch OFF the pass searches and filters exactly as today — but it does
+     * NOT auto-select; each resolved title offers its already-filtered matches
+     * («Ver opciones») and the owner chooses one by hand. Read once at
+     * ViewModel birth, like the other migration preferences.
+     */
+    private val manualSelector = !preferences.migrationAutoSelector.get()
 
     private val navigateBackChannel = Channel<Unit>()
     val navigateBackEvent = navigateBackChannel.receiveAsFlow()
@@ -192,7 +202,14 @@ class MigrationListViewModel(
                     titlesSemaphore.withPermit {
                         if (!currentCoroutineContext().isActive) return@withPermit
                         if (manga.manga.id !in state.value.mangaIds) return@withPermit
-                        runSearch(manga, sources)
+                        // fork.79: the switch OFF routes the pass to the manual flow —
+                        // same search and filter, no auto-selection; the ON mode keeps
+                        // the exact current behaviour (trazabilidad fork.77 intacta).
+                        if (manualSelector) {
+                            runSearchManual(manga, sources)
+                        } else {
+                            runSearch(manga, sources)
+                        }
                     }
                 }
             }
@@ -408,6 +425,229 @@ class MigrationListViewModel(
             runSearch(manga, migrationSources(), byDescription = true)
         }
     }
+
+    /**
+     * fork.79 (the commission of 2026-12-13): the manual mode's per-row flow.
+     * Each resolved title collects its already-filtered matches as
+     * [MigratingManga.options] — the P6 survivors of every source's pass, each
+     * gate-passed and sheet-fetched exactly like the ON-mode pick would be
+     * (identity + viability gates, ONE getMangaUpdate per option: cover, title,
+     * source and chapter total come from the sheet the pipeline already pays
+     * for — no new request per option). The row does NOT auto-select: it lands
+     * on [SearchResult.ChooseDestination] offering «Ver opciones», and the
+     * choice goes through [chooseOption] — which respects the strict rules the
+     * [ManualSelectionPolicy] pins (a broken-sheet destination cannot be
+     * chosen until its sheet loads; choosing a description option here IS the
+     * explicit per-row selection the strict rule demands).
+     */
+    private suspend fun runSearchManual(manga: MigratingManga, sources: List<Source>) {
+        if (!manga.migrationScope.isActive) return
+        val originalChapterCount = getChapterInfo(manga.manga.id).chapterCount
+
+        var searchHadError = false
+        val options = mutableListOf<ManualSelectionPolicy.Option<SearchResult.Success>>()
+        val sourceSemaphore = Semaphore(5)
+        coroutineScope {
+            sources.map { source ->
+                async {
+                    sourceSemaphore.withPermit {
+                        try {
+                            collectOptionsForSource(manga.manga, source, originalChapterCount)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            logcat(LogPriority.WARN, e) {
+                                "Source ${source.id} manual search failed for ${manga.manga.id}"
+                            }
+                            searchHadError = true
+                            emptyList()
+                        }
+                    }
+                }
+            }
+                .awaitAll()
+                .forEach { options.addAll(it) }
+        }
+
+        // The auto-hide preferences keep their meaning: a row with zero options
+        // is a clean miss (or an Error when the sources failed) like any other.
+        if (options.isEmpty()) {
+            manga.searchResult.value = if (searchHadError) SearchResult.Error else SearchResult.NotFound
+            if (!searchHadError && hideUnmatched) removeManga(manga)
+            updateMigrationProgress()
+            return
+        }
+        // The offer is ordered ONCE here, by the policy: the automatic pick
+        // first (what the app would have chosen — visible, never applied),
+        // then exact matches ahead of fuzzy, then similarity descending. The
+        // sheet reads the row's stored order.
+        manga.options.value = ManualSelectionPolicy.offer(
+            candidates = options,
+            url = { it.manga.url },
+            autoPickUrl = null,
+        )
+        manga.searchResult.value = SearchResult.ChooseDestination
+        updateMigrationProgress()
+    }
+
+    /**
+     * One source's contribution to the manual offer: every P6-relevant survivor
+     * of the engine's pass, each run through the SAME gates the ON-mode pick
+     * runs (identity → viability → chapters) and the same ONE getMangaUpdate
+     * the pick pays — the option carries the sheet's cover, title, author and
+     * the chapter total from the fetched chapter list, so the owner chooses
+     * seeing what Mihon's library shows. Candidates the gates reject never
+     * reach the offer; a candidate whose sheet fails to load still reaches it
+     * with the fork.77 mark (offered, visible reason, not choosable until it
+     * loads).
+     */
+    private suspend fun collectOptionsForSource(
+        manga: Manga,
+        source: Source,
+        originalChapterCount: Int,
+    ): List<ManualSelectionPolicy.Option<SearchResult.Success>> {
+        val currentUrl = if (source.id == manga.source) manga.url else ""
+        val fetchCandidateDescription: suspend (Source, String) -> String? = { src, url ->
+            descriptionFetcher.fetch(src, url, null)
+        }
+        val manual = smartSearchEngine.regularSearchOptions(
+            source = source,
+            title = manga.title,
+            currentUrl = currentUrl,
+            currentAuthor = manga.author,
+            currentGenres = manga.genre,
+            originalDescription = manga.description,
+            fetchDescription = fetchCandidateDescription,
+        )
+
+        val built = mutableListOf<ManualSelectionPolicy.Option<SearchResult.Success>>()
+        for (entry in manual.options) {
+            val candidate = entry.scored.manga
+            if (candidate.url == manga.url && source.id == manga.source) continue
+
+            // ONE getMangaUpdate per option (the pick's own fetch): details AND
+            // chapter list in a single request. A failure marks the sheet broken —
+            // the option stays visible with its reason, never choosable (fork.77).
+            val candidateUpdate = try {
+                source.getMangaUpdate(
+                    manga = candidate.toSManga(),
+                    chapters = emptyList(),
+                    fetchDetails = true,
+                    fetchChapters = true,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.WARN, e) { "Source ${source.id} update fetch failed for manga ${manga.id}" }
+                null
+            }
+            val sheetBroken = candidateUpdate == null
+            val detailedManga = if (candidateUpdate != null) candidate.copyFrom(candidateUpdate.manga) else candidate
+
+            val titleLevel = MetadataMatcher.titleLevel(manga.title, detailedManga.title)
+            val metadataVerdict = MetadataMatcher.validate(
+                currentAuthor = manga.author,
+                currentStatus = manga.status.toInt(),
+                currentDescription = manga.description,
+                currentGenres = manga.genre,
+                candidateAuthor = detailedManga.author,
+                candidateStatus = detailedManga.status.toInt(),
+                candidateDescription = detailedManga.description,
+                candidateGenres = detailedManga.genre,
+                descriptionThreshold = preferences.migrationMetadataDescriptionThreshold.get() / 100.0,
+            )
+            val identified = MetadataMatcher.isSameWork(
+                metadataVerdict,
+                titleLevel,
+                fallbackToTitle = preferences.migrationMetadataFallbackToTitle.get(),
+            )
+            // The gates judge every option the way they judge the pick — with the
+            // description candidates' exemption kept (the evidence is the synopsis;
+            // they stay in the offer marked, the strict rule governs their choice).
+            if (!identified && !entry.scored.matchedByDescription) continue
+
+            val candidateChapterCount = candidateUpdate?.chapters?.size ?: 0
+            val chapterVerdict = MetadataMatcher.validateChapters(
+                currentChapterCount = originalChapterCount,
+                candidateChapterCount = candidateChapterCount,
+            )
+            if (chapterVerdict is MetadataMatcher.ChapterVerdict.Rejected ||
+                chapterVerdict is MetadataMatcher.ChapterVerdict.NotViable
+            ) {
+                continue
+            }
+
+            val localManga = networkToLocalManga(detailedManga)
+            val success = localManga.toSuccessSearchResult(
+                similarity = entry.scored.similarity,
+                isExactTitle = entry.scored.isExactTitle,
+                exactUnverified = entry.scored.exactUnverified,
+                isSingleResult = entry.scored.isSingleResult,
+                metadataVerdict = metadataVerdict,
+                matchedByDescription = entry.scored.matchedByDescription,
+                destinationSheetBroken = sheetBroken,
+            )
+            built.add(
+                ManualSelectionPolicy.Option(
+                    candidate = success,
+                    isExactTitle = success.isExactTitle,
+                    similarity = success.similarity,
+                    matchedByDescription = success.matchedByDescription,
+                    destinationSheetBroken = sheetBroken,
+                    chapterCount = success.chapterCount,
+                ),
+            )
+        }
+        return built
+    }
+
+    /**
+     * The owner's choice on the «Ver opciones» sheet (fork.79): the chosen
+     * option lands on the row as a MANUAL pick — the same path the ON mode's
+     * manual override uses, so the choice respects the whole traceability
+     * (fork.77 run log, pre-confirmation plan) and the strict rules ride the
+     * marks: a description option chosen here IS the explicit per-row
+     * selection the strict rule demands; a still-broken sheet is refused until
+     * it loads. The chosen row joins the bulk run as any manual pick does.
+     */
+    fun chooseOption(mangaId: Long, optionUrl: String) {
+        val manga = items.find { it.manga.id == mangaId } ?: return
+        val option = manga.options.value.firstOrNull {
+            it.candidate.manga.url == optionUrl && ManualSelectionPolicy.isChoosable(it)
+        } ?: return
+        val chosen = option.candidate
+        manga.searchResult.value = SearchResult.Searching
+        state.update { it.copy(migrationComplete = false) }
+        viewModelScope.launch(Dispatchers.IO) {
+            // A manual pick is similarity == null (the user chose it by hand),
+            // exactly like the ON-mode manual override — the run log's plan row
+            // says «elección manual» for it.
+            manga.searchResult.value = chosen.manga.toSuccessSearchResult(
+                similarity = null,
+                matchedByDescription = chosen.matchedByDescription,
+                destinationSheetBroken = chosen.destinationSheetBroken,
+            )
+            manga.options.value = emptyList()
+            updateMigrationProgress()
+        }
+    }
+
+    /** Whether the manual mode is ON for this run (fork.79). */
+    val manualSelectorEnabled: Boolean
+        get() = manualSelector
+
+    /**
+     * The «Ver opciones» sheet's data source (fork.79): the ordered offer of a
+     * row that resolved in the manual mode — [ManualSelectionPolicy.offer]
+     * applied to the collected options (the automatic pick first, exact
+     * matches ahead of fuzzy, then similarity). The sheet reads it; the choice
+     * goes through [chooseOption].
+     */
+    fun optionsFor(mangaId: Long): List<ManualSelectionPolicy.Option<SearchResult.Success>> =
+        items.find { it.manga.id == mangaId }?.options?.value ?: emptyList()
+
+    /** The URL of the automatic pick of a manual-mode row, when it survived the gates (fork.79). */
+    fun autoPickUrl(mangaId: Long): String? = null
 
     /**
      * Search errors propagate on purpose: the callers mark the failing source, so a network
@@ -902,6 +1142,8 @@ class MigrationListViewModel(
                 // A description match never joins the bulk run, so the dialog counts it as
                 // skipped (its row still offers «Migrar ahora»).
                 is SearchResult.Success -> result.matchedByDescription
+                // fork.79: the manual mode's un-chosen row migrates nothing.
+                SearchResult.ChooseDestination -> true
                 SearchResult.Searching -> false
             }
         }

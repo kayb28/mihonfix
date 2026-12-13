@@ -6,6 +6,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -17,6 +20,7 @@ import eu.kanade.tachiyomi.util.system.toast
 import mihon.feature.migration.list.components.MigrationExitDialog
 import mihon.feature.migration.list.components.MigrationFailedDialog
 import mihon.feature.migration.list.components.MigrationMangaDialog
+import mihon.feature.migration.list.components.MigrationOptionsSheet
 import mihon.feature.migration.list.components.MigrationProgressDialog
 import mihon.feature.migration.list.components.MigrationRunSummaryDialog
 import tachiyomi.i18n.MR
@@ -40,6 +44,11 @@ class MigrationListScreen(private val mangaIds: Collection<Long>, private val ex
             }
         val state by viewModel.state.collectAsState()
         val context = LocalContext.current
+
+        // fork.79: the «Ver opciones» sheet of the manual mode — which title's
+        // offer is open, null when none. The sheet lives over the list so the
+        // owner can compare covers while the rows stay visible.
+        var optionsSheetFor by remember { mutableStateOf<Long?>(null) }
 
         LaunchedEffect(matchOverride) {
             val (current, target, byDescription) = matchOverride ?: return@LaunchedEffect
@@ -83,8 +92,29 @@ class MigrationListScreen(private val mangaIds: Collection<Long>, private val ex
             onCopy = { viewModel.migrateNow(mangaId = it, replace = false) },
             onRetry = { viewModel.retrySearch(it) },
             onSearchByDescription = viewModel::searchByDescription,
+            onViewOptions = { optionsSheetFor = it },
+            onChooseOption = viewModel::chooseOption,
             openMigrationDialog = viewModel::showMigrateDialog,
         )
+
+        // fork.79: the manual mode's offer sheet. The options were ordered by
+        // ManualSelectionPolicy when the row resolved (the automatic pick first);
+        // choosing one lands it on the row as a manual pick and closes the sheet.
+        optionsSheetFor?.let { mangaId ->
+            val item = state.items.find { it.manga.id == mangaId }
+            val options = item?.options?.collectAsState()?.value.orEmpty()
+            if (options.isNotEmpty()) {
+                MigrationOptionsSheet(
+                    onDismissRequest = { optionsSheetFor = null },
+                    options = options,
+                    autoPickUrl = viewModel.autoPickUrl(mangaId),
+                    onChoose = { optionUrl ->
+                        viewModel.chooseOption(mangaId, optionUrl)
+                        optionsSheetFor = null
+                    },
+                )
+            }
+        }
 
         when (val dialog = state.dialog) {
             is MigrationListViewModel.Dialog.Migrate -> {

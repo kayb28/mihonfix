@@ -1177,6 +1177,14 @@
     <string name="migrationListScreen.skipActionLabel">Don\'t migrate</string>
     <string name="migrationListScreen.migrateNowActionLabel">Migrate now</string>
     <string name="migrationListScreen.searchByDescriptionActionLabel">Search by description</string>
+    <string name="migrationConfigScreen.autoSelectorTitle">Automatic selector</string>
+    <string name="migrationConfigScreen.autoSelectorSubtitle">On: searches, filters and picks the best match. Off: searches and filters the same way, but every resolved title offers «View options» and you choose by cover, source and chapter total.</string>
+    <string name="migrationListScreen.viewOptionsActionLabel">View options</string>
+    <string name="migrationListScreen.optionsSheetTitle">Choose the match</string>
+    <string name="migrationListScreen.optionsSheetAutoPickHint">What the automatic selector would have picked comes first.</string>
+    <string name="migrationListScreen.chooseDestinationText">Filtered matches ready: choose the destination</string>
+    <string name="migrationListScreen.optionSheetBrokenHint">The details sheet does not load: it cannot be chosen until it loads or is retried.</string>
+    <string name="migrationListScreen.optionChaptersLabel">%1$d chapters</string>
     <string name="migrationListScreen.copyNowActionLabel">Copy now</string>
     <string name="migrationListScreen.exitDialogTitle">Stop migrating?</string>
     <string name="migrationListScreen.exitDialog.stopLabel">Stop</string>

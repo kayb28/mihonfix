@@ -142,6 +142,18 @@ class SourcePreferences(
 
     val migrationDeepSearchMode: Preference<Boolean> = preferenceStore.getBoolean("migration_deep_search", false)
 
+    /**
+     * The fork.79 «Selector automático» switch (the commission of 2026-12-13):
+     * ON (default) keeps the current behaviour — search, filter and
+     * auto-select the best match; OFF searches and filters exactly the same
+     * way but does NOT auto-select: each resolved title offers its
+     * already-filtered matches («Ver opciones») and the owner chooses one.
+     */
+    val migrationAutoSelector: Preference<Boolean> = preferenceStore.getBoolean(
+        "migration_auto_selector",
+        true,
+    )
+
     val migrationPrioritizeByChapters: Preference<Boolean> = preferenceStore.getBoolean(
         "migration_prioritize_by_chapters",
         false,

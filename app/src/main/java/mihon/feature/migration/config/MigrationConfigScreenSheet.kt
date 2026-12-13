@@ -188,6 +188,15 @@ fun MigrationConfigScreenSheet(
                     subtitle = null,
                     preference = preferences.migrationHideUnmatched,
                 )
+                // fork.79 (the commission of 2026-12-13): the «Selector automático»
+                // switch, ON by default — the current behaviour intact. OFF: the
+                // pass searches and filters exactly the same, but does NOT
+                // auto-select; each resolved title offers «Ver opciones».
+                MigrationSheetSwitchItem(
+                    title = stringResource(MR.strings.migrationConfigScreen_autoSelectorTitle),
+                    subtitle = stringResource(MR.strings.migrationConfigScreen_autoSelectorSubtitle),
+                    preference = preferences.migrationAutoSelector,
+                )
                 MigrationSheetSwitchItem(
                     title = stringResource(MR.strings.migrationConfigScreen_hideWithoutUpdatesTitle),
                     subtitle = stringResource(MR.strings.migrationConfigScreen_hideWithoutUpdatesSubtitle),
