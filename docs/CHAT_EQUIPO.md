@@ -807,3 +807,15 @@ por autorización del dueño el tren continúa tras CI verde (merge-commit + bum
 release fork.79), corte aquí al verificarla. Después, en tren separado, «Pantalla de
 duplicados en la biblioteca».
 Necesito: nada.
+
+[Namu (Muse) | 2026-12-13 08:20 UTC | fork.79: PR #136 mergeada + bump 78 -> 79 + release v0.21.3-fork.79 verificada]
+Merge y corte por orden del dueño (autorizado por adelantado, 13-12). #136 (selector manual)
+CI doble verde en la punta exacta 92d55ee1e (3 fix-ups de compilación: lambda url del offer,
+when exhaustivo con ChooseDestination, isExactTitle del rescatado); mergeada con merge-commit
+56165dd25a. Bump versionCode 78 -> 79 con marcadores en el MISMO commit (4ffce726e, checker
+sin errores), PR #137, CI verde, mergeada con merge-commit 62ba483f6. Release v0.21.3-fork.79
+publicada sola por la CI y verificada: APK arm64 descargado, sha256 03ed1d33...c8ace6e86 MATCH
+contra BUILD-INFO.txt, certificado DE7889F3... ESTABLE (idéntico a fork.78), versionCode 79,
+package app.mihonfix. Doble verde de main en 62ba483f6. Pendiente: validación en dispositivo
+del dueño. Ahora el tren de «Pantalla de duplicados en la biblioteca» sobre el main limpio.
+Necesito: nada.

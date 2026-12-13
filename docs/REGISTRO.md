@@ -3389,3 +3389,9 @@ release, reporte con bloque 📲 verificado.
   (interruptor OFF → «Ver opciones» con portadas/fuentes/caps; elección → plan
   origen→destino → Migrar; regla estricta: descripción elegible a mano, ficha rota no
   elegible hasta cargar; interruptor ON bit a bit como hoy).
+
+### Release `v0.21.3-fork.79` — publicada por la CI y verificada
+
+- Merge #136 (selector manual) + bump #137 + release `v0.21.3-fork.79` completados según la autorización del dueño (2026-12-13): el tren corrió entero sin esperar. CI doble verde en la punta exacta `92d55ee1e` (Build & Test `49082396578` + Build APK, tras 3 fix-ups de compilación anotados en la PR) y doble verde de `main` en `62ba483f6` (Build & Test `49084921720` + Build APK `49084921683`, ambos success).
+- Release verificada (2026-12-13, bloque 📲): APK arm64 descargado, sha256 `03ed1d33...c8ace6e86` MATCH contra BUILD-INFO.txt, certificado `DE7889F3...` ESTABLE (idéntico a fork.78/77/76 — firma estable, se instala encima), versionCode 79, package `app.mihonfix`, publicada 08:15 UTC.
+- Pendiente: validación en dispositivo del dueño — interruptor OFF → «Ver opciones» (portadas/fuentes/caps por opción, el ganador automático primero), elección → plan origen→destino → Migrar; regla estricta (descripción elegible a mano, ficha rota no elegible hasta cargar); interruptor ON bit a bit como hoy.
