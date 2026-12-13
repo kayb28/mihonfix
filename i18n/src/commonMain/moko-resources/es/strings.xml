@@ -976,6 +976,14 @@
     <string name="migrationListScreenTitleWithProgress">Migrando (%1$d/%2$d)</string>
     <string name="migrationListScreen.migrateNowActionLabel">Migrar ahora</string>
     <string name="migrationListScreen.searchByDescriptionActionLabel">Buscar por descripción</string>
+    <string name="migrationConfigScreen.autoSelectorTitle">Selector automático</string>
+    <string name="migrationConfigScreen.autoSelectorSubtitle">Encendido: busca, filtra y elige la mejor coincidencia. Apagado: busca y filtra igual, pero cada título resuelto ofrece «Ver opciones» y eliges tú viendo portada, fuente y total de capítulos.</string>
+    <string name="migrationListScreen.viewOptionsActionLabel">Ver opciones</string>
+    <string name="migrationListScreen.optionsSheetTitle">Elige la coincidencia</string>
+    <string name="migrationListScreen.optionsSheetAutoPickHint">Lo que el selector automático habría elegido va primero.</string>
+    <string name="migrationListScreen.chooseDestinationText">Coincidencias filtradas listas: elige el destino</string>
+    <string name="migrationListScreen.optionSheetBrokenHint">La ficha no carga: no se puede elegir hasta que cargue o se reintente.</string>
+    <string name="migrationListScreen.optionChaptersLabel">%1$d capítulos</string>
     <string name="pref_hide_missing_chapter_indicators">Ocultar los indicadores de capítulos que falten</string>
     <string name="pref_display_images_description">Ver imágenes en las descripciones de manga</string>
     <string name="pref_disallow_non_ascii_filenames">Prohibir los nombres de archivo que no sean ASCII</string>

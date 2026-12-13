@@ -477,7 +477,15 @@ class MigrationListViewModel(
             updateMigrationProgress()
             return
         }
-        manga.options.value = options
+        // The offer is ordered ONCE here, by the policy: the automatic pick
+        // first (what the app would have chosen — visible, never applied),
+        // then exact matches ahead of fuzzy, then similarity descending. The
+        // sheet reads the row's stored order.
+        manga.options.value = ManualSelectionPolicy.offer(
+            candidates = options,
+            url = { it.candidate.manga.url },
+            autoPickUrl = null,
+        )
         manga.searchResult.value = SearchResult.ChooseDestination
         updateMigrationProgress()
     }
@@ -627,6 +635,19 @@ class MigrationListViewModel(
     /** Whether the manual mode is ON for this run (fork.79). */
     val manualSelectorEnabled: Boolean
         get() = manualSelector
+
+    /**
+     * The «Ver opciones» sheet's data source (fork.79): the ordered offer of a
+     * row that resolved in the manual mode — [ManualSelectionPolicy.offer]
+     * applied to the collected options (the automatic pick first, exact
+     * matches ahead of fuzzy, then similarity). The sheet reads it; the choice
+     * goes through [chooseOption].
+     */
+    fun optionsFor(mangaId: Long): List<ManualSelectionPolicy.Option<SearchResult.Success>> =
+        items.find { it.manga.id == mangaId }?.options?.value ?: emptyList()
+
+    /** The URL of the automatic pick of a manual-mode row, when it survived the gates (fork.79). */
+    fun autoPickUrl(mangaId: Long): String? = null
 
     /**
      * Search errors propagate on purpose: the callers mark the failing source, so a network
