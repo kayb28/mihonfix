@@ -50,6 +50,7 @@ import mihon.feature.migration.list.models.MigratingManga
 import mihon.feature.migration.repair.MetadataMatcher
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowForward
+import mihon.icons.materialsymbols.automirroredrounded.FormatListBulleted
 import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.ContentCopy
@@ -603,14 +604,20 @@ private fun MigrationListItemAction(
                 }
             }
 
-            // fork.79 (the commission of 2026-12-13): the manual mode's resolved
-            // row — the pass found and filtered matches but did NOT auto-select.
-            // The action IS the offer: «Ver opciones» opens the sheet of already
-            // filtered matches (cover, source, title, chapter total) and the
-            // owner's touch chooses the destination.
+            // fork.79 + fork.81 correction 2: the manual mode's resolved row —
+            // the action opens the sheet of already-filtered matches. The panel
+            // already carries the «Ver opciones» button (its middle slot is
+            // widthIn-capped, text fits); this right slot is weight(0.2f) ≈ 30dp
+            // wide, where a Button wrapped its text one letter per line. An
+            // IconButton here matches the slot's other states (Close, MoreVert).
             MigratingManga.SearchResult.ChooseDestination -> {
-                Button(onClick = onViewOptions) {
-                    Text(stringResource(MR.strings.migrationListScreen_viewOptionsActionLabel))
+                IconButton(onClick = onViewOptions) {
+                    Icon(
+                        imageVector = MaterialSymbols.AutoMirroredRounded.FormatListBulleted,
+                        contentDescription = stringResource(
+                            MR.strings.migrationListScreen_viewOptionsActionLabel,
+                        ),
+                    )
                 }
             }
         }
