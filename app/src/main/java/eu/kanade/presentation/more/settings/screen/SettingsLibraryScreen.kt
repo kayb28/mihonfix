@@ -17,6 +17,7 @@ import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.category.visualName
 import eu.kanade.presentation.more.settings.Preference
+import eu.kanade.presentation.more.settings.screen.library.GenreCatalogScreen
 import eu.kanade.presentation.more.settings.widget.TriStateListDialog
 import eu.kanade.tachiyomi.data.library.LibraryFilterLabels
 import eu.kanade.tachiyomi.data.library.LibraryUpdateFilters
@@ -106,6 +107,13 @@ object SettingsLibraryScreen : SearchableSettings {
                         }
                         true
                     },
+                ),
+                // The library genre catalog (fork.78): a read-only report of the
+                // distinct genres saved across every title's sheet.
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(MR.strings.pref_library_genre_catalog),
+                    subtitle = stringResource(MR.strings.pref_library_genre_catalog_summary),
+                    onClick = { navigator.push(GenreCatalogScreen()) },
                 ),
             ),
         )

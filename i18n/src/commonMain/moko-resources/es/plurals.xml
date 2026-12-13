@@ -120,4 +120,9 @@
         <item quantity="many">%1$d fuentes dieron problemas en la actualización</item>
         <item quantity="other">%1$d fuentes dieron problemas en la actualización</item>
     </plurals>
+    <plurals name="genre_catalog_total">
+        <item quantity="one">Total: %d género distinto</item>
+        <item quantity="many">Total: %d géneros distintos</item>
+        <item quantity="other">Total: %d géneros distintos</item>
+    </plurals>
 </resources>
