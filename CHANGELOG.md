@@ -1,5 +1,14 @@
 # Changelog
 
+## [Mihon Fix — Contador de fuentes instaladas] - 2026-12-13
+
+> Encargo del dueño (2026-12-13): saber cuántas fuentes reales hay instaladas. Su cuenta por prefijo de paquete (406, solo tachiyomi) y la hoja de desactivación en lote (1.452) no coinciden, y las fuentes nuevas de keiyoushi quedan fuera de la primera. Nueva pantalla de solo lectura en Ajustes → Biblioteca → «Fuentes instaladas»: total de instaladas, total de activas (idioma habilitado y no desactivada, la misma regla de la lista de fuentes habilitadas) y desglose por idioma. Sin red, sin toggles. Re-aplicación sobre el main con las correcciones fork.80 (la rama original conflictuó en docs). Detalle por commit: tramo de `docs/REGISTRO.md`.
+
+### Added
+- **`fork.core.sources.SourceInventory`** (policy pura JVM, ADR-001): instaladas/activas/stubs y desglose por idioma; la fuente local no cuenta como fuente en línea; 5 tests JVM.
+- **Ajustes → Biblioteca → «Fuentes instaladas» (nueva pantalla):** totales y desglose por idioma desde `SourceRepository` + `SourcePreferences`; lectura única en segundo plano.
+- **i18n:** 6 cadenas nuevas en base y es (paridad de claves).
+
 ## [Mihon Fix — Correcciones de la prueba en dispositivo] - 2026-12-13
 
 > Reporte del dueño (2026-12-13, con capturas) tras probar fork.80. Detalle por commit: tramo de `docs/REGISTRO.md`.
