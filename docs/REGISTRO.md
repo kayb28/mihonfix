@@ -3250,3 +3250,35 @@ Encargo del usuario (2026-12-10): implementar el sync completo de versiones eval
 
 ### Estado
 - Local: `:app:testDebugUnitTest` **575/575 VERDE** (558 previos + 17) · `:fork-core:test` **164/164 VERDE** (159 previos + 5) · `spotlessCheck` LIMPIO · `check_docs_consistency.py --check` SIN ERRORES. PR ABIERTA contra main `c825cf2c6` (fork.76), SIN MERGE hasta orden del dueño. SIN bump aquí. Umbrales del quórum y regla estricta de descripción: INTACTOS (no se tocaron).
+
+---
+
+## 2026-12-13 — FORK.78 ENCARGO DETECTOR DE GÉNEROS DE LA BIBLIOTECA (rama `feat/generos-biblioteca`, 2 commits de código + este docs, PR propia contra main `f10112c5` (fork.77))
+
+### El encargo del dueño (2026-12-13)
+
+Una pantalla o sección en Ajustes que, al abrirla o tocar un botón, lea las fichas de TODOS los títulos guardados en la biblioteca y muestre: la lista completa de categorías/géneros distintos presentes, ordenada alfabéticamente, y el total (cuántas son). Sin frecuencias (al dueño no le interesa cuántas veces se repite cada una); sin tocar búsqueda, migración ni filtros; sin modificar títulos ni categorías guardadas; sin pedidos de red — se lee lo que ya está guardado localmente en las fichas; si un título no tiene categorías guardadas, simplemente no aporta (no ir a buscarlas a la fuente). Normalizar para deduplicar: minúsculas y sin acentos («Acción» y «accion» son una); mostrar la forma más común o la primera vista, contando una sola vez. Debe funcionar con bibliotecas grandes (~2.689 títulos) sin congelar la interfaz: lectura en segundo plano con indicador simple. Strings nuevas en español. Autorización del dueño (2026-12-13): el tren completo sin esperar — PR, merge con merge-commit tras CI verde en el head exacto, bump de versionCode con marcadores y publicación de la release; reportar con el bloque 📲 verificado.
+
+### Cambio 1 (commit `fefd1432b`) — GenreCatalog pura en fork-core (ADR-001)
+
+- `fork-core/src/main/kotlin/fork/core/genres/GenreCatalog.kt`: `alphabeticalGenres(genresByTitle: List<List<String>?>)` — la decisión es una policy pura JVM sin Android; el cableado vive en app. Fold minúsculas + sin acentos (NFD, marcas diacríticas fuera) para deduplicar; la forma mostrada es la MÁS COMÚN entre las que plegaron (la primera vista desempata — determinista); orden alfabético por la clave plegada («Épsilon» se ordena con las e, no tras la z); nulos, listas vacías y entradas en blanco no aportan. Repeticiones dentro de un mismo título cuentan una.
+- `fork-core/src/test/kotlin/fork/core/genres/GenreCatalogTest.kt` (mismo commit): 6 tests JVM — el ejemplo exacto del encargo («Acción»+«accion»+«ACCIÓN» → 1, se muestra «Acción») · la forma más común gana («Webtoon» 2× sobre «webtoon» y «WEBTOON») · orden por la clave plegada (Aventura < «Épsilon» < eta < Zombis) · títulos sin géneros y entradas en blanco no aportan · el total es el conteo de géneros distintos de toda la biblioteca · una biblioteca del tamaño de la del dueño (2.689 títulos, dos grafías por género: «Acción» 1345 vs «ACCIÓN» 1344, «Comedia» 1792 vs «comedia» 897) plega a sus 2 géneros.
+
+### Cambio 2 (commit `7d12bb2d1`) — pantalla en Ajustes → Biblioteca + strings
+
+- `app/src/main/java/eu/kanade/presentation/more/settings/screen/library/GenreCatalogScreen.kt`: pantalla propia (patrón ClearDatabaseScreen: Screen + ViewModel en el mismo fichero, inyección Metro). Al abrirla, el ViewModel lee UNA vez las fichas de todos los favoritos (`GetFavorites.await()`) en `Dispatchers.IO` mientras el `LoadingScreen()` hace de indicador — la interfaz jamás se congela con los ~2.689 títulos del dueño. Estado `Ready(genres, libraryIsEmpty)`: cabecera con el total (plural `MR.plurals.genre_catalog_total`) + lista alfabética en LazyColumn. SIN red y SIN escritura: solo lo guardado en las fichas.
+- Entrada en `SettingsLibraryScreen` (grupo «Categorías», al final): fila «Géneros de la biblioteca» con subtítulo que avisa «lista de solo lectura… no hace pedidos a las fuentes»; empuja la pantalla. El buscador de Ajustes la encuentra (vive en una pantalla SearchableSettings ya registrada).
+- Nomenclatura deliberada (documentada): «categorías» ya significa en Mihon las COLECCIONES del usuario (Ajustes → «Editar categorías»); para no confundir dos conceptos distintos, la UI del encargo usa «géneros» — el campo de las fichas de donde salen los datos (el propio ejemplo del encargo, «Acción», es un género).
+- Casos límite pedidos por el dueño: biblioteca VACÍA → mensaje propio («La biblioteca está vacía: no hay títulos guardados que leer.»); títulos sin géneros guardados → mensaje propio («Ningún título de la biblioteca tiene géneros guardados en su ficha.»); ambos sin crash y sin red.
+- i18n base + es con paridad de claves (patrón del repo): 5 strings (`pref_library_genre_catalog(_summary)`, `genre_catalog_screen_title`, `genre_catalog_empty_library`, `genre_catalog_no_genres`) + 1 plural (`genre_catalog_total`).
+
+### Verificación local (2026-12-13 03:43 UTC)
+
+- Harness JVM de la sesión (kotlinc 2.5.0 + kotest-assertions 6.2.7 + junit 6.1.3, las versiones del catálogo del repo; compila SOLO los ficheros de este encargo): **6/6 VERDE** sobre la policy y el test exactos del repo.
+- ktlint 1.8.0 (la versión del catálogo) sobre los 4 ficheros .kt tocados: LIMPIO (exit 0).
+- `check_docs_consistency.py --check`: SIN ERRORES.
+- Nota de operación: sin SDK de Android en el sandbox del agente (AGENTS.md §2) — la compilación de :app y los tests completos los valida la CI de la rama; CI decide.
+
+### Estado
+
+- Rama `feat/generos-biblioteca` con 3 commits (2 código + este docs), PR abierta contra main `f10112c5` (fork.77). Tras CI verde en la punta exacta, y por la autorización del dueño (2026-12-13), el tren continúa: merge-commit + bump 77 → 78 con marcadores (Regla 1) + release `v0.21.3-fork.78`; el corte queda registrado aquí mismo al verificarla. SIN bump en esta rama. Pendiente: validación en dispositivo del dueño (abrir Ajustes → Biblioteca → «Géneros de la biblioteca» y contrastar la lista con sus fuentes).

@@ -766,3 +766,16 @@ rotas/fallidos). :app 575/575, :fork-core 164/164, spotless + checker limpios. U
 quórum y regla estricta: sin tocar. PR ABIERTA contra main (c825cf2c6, fork.76),
 SIN MERGE; sin bump.
 Necesito: nada.
+
+[Namu (Muse) | 2026-12-13 03:45 UTC | fork.78 detector de géneros de la biblioteca]
+Encargo del dueño (13-12): pantalla en Ajustes que lea las fichas de TODOS los títulos
+y muestre los géneros distintos (lista alfabética + total; sin frecuencias, sin red,
+solo lo guardado). Rama feat/generos-biblioteca: GenreCatalog pura en fork-core
+(fold minúsculas/sin acentos, forma más común) + 6 tests, pantalla Ajustes→Biblioteca
+(lectura en 2º plano con indicador, casos vacía/sin géneros con mensaje propio) +
+strings base/es. Harness local 6/6 VERDE, ktlint y checker limpios. PR ABIERTA contra
+main; por autorización del dueño el tren continúa tras CI verde (merge-commit + bump
+77→78 + release fork.78), corte aquí al verificarla. Nota: el corte fork.77 (merge
+#131 + bump #132 + release v0.21.3-fork.77 publicada 02:05 UTC) no llegó a docs de
+aquella sesión — verificado hoy contra la API; sin duplicar datos, REGISTRO lo certifica.
+Necesito: nada.
