@@ -149,7 +149,30 @@ class LibraryUpdateNotifier(
         applyShownCount()
 
         if (!securityPreferences.hideNotificationContent.get()) {
-            val updatingText = manga.joinToString("\n") { it.title.chop(40) }
+            // fork.83: the count line («X de Y títulos», with the filter names on a
+            // filtered pass) leads the expanded text, above the in-flight titles.
+            // As plain content text it was hidden behind the BigTextStyle titles
+            // whenever any title was in flight, so the owner only saw it in gaps.
+            val countLine = lastShownCount?.let { count ->
+                val scopeLabel = lastShownScopeLabel
+                if (scopeLabel != null) {
+                    context.stringResource(
+                        MR.strings.notification_updating_progress_count_filtered,
+                        count.current,
+                        count.total,
+                        scopeLabel,
+                    )
+                } else {
+                    context.stringResource(
+                        MR.strings.notification_updating_progress_count,
+                        count.current,
+                        count.total,
+                    )
+                }
+            }
+            val titlesText = manga.joinToString("\n") { it.title.chop(40) }
+            val updatingText = listOfNotNull(countLine, titlesText).filter { it.isNotEmpty() }
+                .joinToString("\n")
             progressNotificationBuilder.setStyle(NotificationCompat.BigTextStyle().bigText(updatingText))
         }
 

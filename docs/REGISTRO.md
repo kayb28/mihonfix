@@ -3498,3 +3498,9 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Brecha reportada por el dueño en la prueba de fork.82 (2026-12-13): en «Elige la coincidencia» no se podía ver la ficha de una opción antes de elegirla (toque = elegir; pulsación larga sin efecto), a diferencia de la búsqueda manual del modo automático.
 - Corrección: la fila de opción usa `combinedClickable` — toque rápido elige (respetando la elegibilidad de siempre) y pulsación larga abre la ficha del candidato (`MangaScreen(id, true)`), el mismo par de gestos de `MigrateSearchScreen`. La vista previa no está bloqueada por la marca de ficha rota: mirar el candidato es como el dueño lo juzga. Los candidatos ya viven en la base local (`networkToLocalManga` inserta al recolectar), así que la ficha abre sin red nueva. String nueva base/es con la pista del gesto.
 - Estado: pendiente CI de la rama y orden de merge del dueño; si se mergea, bump a fork.83.
+
+### Contador de actualización siempre visible — rama `feat/contador-siempre-visible-r2`
+
+- Reporte del dueño probando fork.82 (2026-12-13): la línea «X de Y títulos · Filtros: …» de la notificación de actualización se veía solo a ratos. Causa verificada en `LibraryUpdateNotifier`: el contador es el texto corto (contentText) y la lista de títulos en curso es el BigTextStyle; expandida, Android muestra los títulos y tapa el contador siempre que hay un título en vuelo.
+- Corrección: la línea del contador (con los nombres de los filtros en pases filtrados) encabeza el texto expandido, encima de los títulos. Sin cambios en el porcentaje del título ni en el texto corto.
+- La PR #152 quedó en conflicto de docs al mergear primero la #151 (ambas añadían al final de REGISTRO/CHAT); esta rama -r2 re-aplica el mismo cambio sobre main ya mergeado. Estado: pendiente CI y merge; viaja en fork.83.

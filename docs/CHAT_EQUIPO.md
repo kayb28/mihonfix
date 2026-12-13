@@ -891,3 +891,7 @@ Brecha de la prueba de fork.82: en «Elige la coincidencia» no se podía ver la
 antes de elegir. Rama feat/opciones-vista-previa: pulsación larga abre la ficha del
 candidato (mismo gesto que la búsqueda manual), toque rápido sigue eligiendo.
 Necesito: CI verde y orden de merge del dueño.
+[Namu (Muse) | 2026-12-13 23:22 UTC | contador siempre visible — rama -r2]
+La #152 chocó en docs tras mergear la #151; se re-aplica como feat/contador-siempre-visible-r2
+con el mismo cambio de código (LibraryUpdateNotifier). La #152 se cierra como reemplazada.
+Necesito: CI verde de la -r2 para completar el tren de fork.83 ordenado por el dueño.
