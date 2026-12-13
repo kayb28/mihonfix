@@ -790,3 +790,20 @@ APK arm64 descargado, sha256 b66a8b9d...29a144 MATCH contra BUILD-INFO.txt, cert
 DE7889F3... ESTABLE (idéntico a fork.77), versionCode 78, package app.mihonfix. Doble
 verde de main en c8b14f11d. Pendiente: validación en dispositivo del dueño.
 Necesito: nada.
+
+[Namu (Muse) | 2026-12-13 07:25 UTC | fork.79 selector manual en la migración masiva]
+Encargo del dueño (13-12): interruptor «Selector automático» en la hoja de migración
+masiva, default ON (comportamiento actual intacto). Con OFF la pasada busca y filtra
+IGUAL (P6 + gates + calificación intactos, sin tocar umbrales) pero NO auto-selecciona:
+cada título resuelto ofrece «Ver opciones» (portada, fuente, título y total de capítulos,
+el ganador automático primero) y la elección del dueño aterriza como pick manual con la
+trazabilidad fork.77 intacta. Rama feat/migration-manual-selector (3 commits de código +
+este docs): ManualSelectionPolicy pura + 5 tests (ganador primero, dedupe por URL,
+descripción elegible a mano — la regla estricta viaja en la oferta, ficha rota ofrecida
+pero no elegible), regularSearchOptions en el motor (todos los supervivientes P6, mismo
+getMangaUpdate único por opción: cero pedidos nuevos), UI del sheet + strings base/es
+(8 claves). Harness local 5/5 VERDE, ktlint limpio. PR ABIERTA contra main (fork.78);
+por autorización del dueño el tren continúa tras CI verde (merge-commit + bump 78→79 +
+release fork.79), corte aquí al verificarla. Después, en tren separado, «Pantalla de
+duplicados en la biblioteca».
+Necesito: nada.

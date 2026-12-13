@@ -3297,3 +3297,95 @@ Una pantalla o sección en Ajustes que, al abrirla o tocar un botón, lea las fi
 ### Estado
 
 - Merge #133 (detector de géneros) + bump #134 + release `v0.21.3-fork.78` completados según la autorización del dueño (2026-12-13): el tren corrió entero sin esperar. Pendiente: validación en dispositivo del dueño — Ajustes → Biblioteca → «Géneros de la biblioteca»: lista alfabética + total correctos; casos biblioteca vacía / títulos sin géneros; sin congelar la interfaz al abrir con ~2.689 títulos.
+
+## 2026-12-13 — FORK.79 ENCARGO SELECTOR MANUAL EN LA MIGRACIÓN MASIVA (rama `feat/migration-manual-selector`, 3 commits de código + este docs, PR propia contra main `fe9a6f09b` (fork.78))
+
+### El encargo del dueño (2026-12-13)
+
+No cambiar lo que la app busca ni cómo filtra. Cambiar lo que muestra y quién elige:
+interruptor «Selector automático» en la pantalla de migración masiva, encendido por
+defecto (comportamiento actual intacto, trazabilidad fork.77 incluida). Apagado: busca
+y filtra igual, pero NO auto-selecciona — cada título resuelto ofrece «Ver opciones»,
+que muestra las coincidencias ya filtradas con portada, fuente, título y total de
+capítulos; el dueño toca una y esa queda elegida para aplicar. La elección manual
+respeta la trazabilidad existente (lista previa origen→destino con capítulos
+antes/después antes de confirmar). Regla estricta intacta: coincidencia solo por
+descripción solo migra si el dueño la elige en su fila — en modo manual eso es natural;
+nunca auto-seleccionada en ningún modo. Ficha destino que no carga sigue marcada «La
+ficha no carga» y no se puede elegir hasta que cargue o se reintente. El total de
+capítulos por opción sale de la ficha ya bajada para calificar — sin pedidos nuevos por
+opción. Strings nuevas en español. Tren completo autorizado por el dueño: rama propia
++ PR, merge con merge-commit tras CI verde en head exacto, bump con marcadores y
+release, reporte con bloque 📲 verificado.
+
+### Cambio 1 (commit `ccbf864a6`) — ManualSelectionPolicy pura en fork-core (ADR-001)
+
+- `fork-core/src/main/kotlin/fork/core/migration/ManualSelectionPolicy.kt`: la decisión
+  de la oferta — qué opciones se ofrecen (todas las supervivientes de la pasada, ya
+  filtradas), en qué orden (el ganador automático primero cuando existe entre ellas:
+  visible, jamás aplicado en silencio; luego exactas antes que fuzzy; luego similitud
+  descendente), deduplicación por URL, y las reglas de elección: `isChoosable` — todo es
+  elegible salvo una ficha destino rota (hasta que cargue); una coincidencia por
+  descripción ES elegible a mano (elegirla en su fila ES la selección explícita que la
+  regla estricta exige). `neverAutoMigrates` marca lo que jamás entra en un lote sin
+  atención.
+- `fork-core/src/test/kotlin/fork/core/migration/ManualSelectionPolicyTest.kt` (mismo
+  commit): 5 tests JVM — el ganador automático encabeza · sin ganador las exactas
+  lideran y la similitud ordena · dedupe por URL · la descripción se ofrece y es
+  elegible (la regla estricta viaja en la oferta) · la ficha rota se ofrece con su marca
+  y NO es elegible.
+
+### Cambio 2 (commit `9865356df`) — el motor expone las opciones y el ViewModel monta la corrida manual
+
+- `SmartSourceSearchEngine.regularSearchOptions`: la MISMA pasada (búsqueda → filtro
+  P6 pre-rating con rescate → calificación) pero sin colapsar en un pick por fuente:
+  devuelve TODOS los supervivientes P6 como `Option` + `autoPick` (lo que la app habría
+  elegido con el interruptor ON — la UI lo ofrece primero, jamás lo aplica en silencio).
+- `MigrationListViewModel`: `runSearchManual`/`collectOptionsForSource` corren por
+  candidata los MISMOS gates del pick (identidad → viabilidad → capítulos, con la
+  exención de las candidatas por descripción) y el MISMO `getMangaUpdate` ÚNICO por
+  opción — portada, título, fuente y total de capítulos salen de la ficha ya bajada:
+  cero pedidos nuevos por opción (la regla de coste del encargo). La fila aterriza en
+  `SearchResult.ChooseDestination` (no auto-selecciona); `chooseOption` aterriza la
+  elección como pick manual (`similarity == null`) — el plan de fork.77 la lista como
+  «elección manual» antes de confirmar, y la corrida masiva la procesa como cualquier
+  pick manual. Preferencia `migrationAutoSelector` default ON.
+- `MigratingManga.options` (StateFlow) porta la oferta de la fila.
+
+### Cambio 3 (commit `784a70e42`) — la UI
+
+- `MigrationConfigScreenSheet`: interruptor «Selector automático» (encima de «Ocultar
+  los títulos que no coincidan», default ON).
+- `MigrationListScreenContent`: la fila resuelta muestra «Coincidencias filtradas
+  listas: elige el destino» + botón «Ver opciones» (también desde el menú de la fila);
+  `MigrationOptionsSheet` (AdaptiveSheet): cada opción con portada (MangaCover.Book),
+  fuente, título y total de capítulos, ordenadas por la policy (el ganador automático
+  primero con su marca EXACTO; «Coincide por descripción» con su marca; «La ficha no
+  carga» mostrada con su motivo y sin ser pulsable hasta cargar); tocar una opción la
+  elige para aplicar y cierra la hoja.
+- i18n base + es con paridad de claves (8 cadenas):
+  `migrationConfigScreen.autoSelectorTitle/Subtitle`,
+  `migrationListScreen.viewOptionsActionLabel/optionsSheetTitle/optionsSheetAutoPickHint/
+  chooseDestinationText/optionSheetBrokenHint/optionChaptersLabel`.
+
+### Verificación local (2026-12-13 07:20 UTC)
+
+- Harness JVM de la sesión (kotlinc 2.5.0 + kotest 6.2.7 + junit 6.1.3, las versiones
+  del catálogo del repo; compila SOLO los ficheros de este encargo): **5/5 VERDE** sobre
+  la policy y el test exactos del repo (y 6/6 del GenreCatalogTest de fork.78 como
+  control del harness).
+- ktlint 1.8.0 (la versión del catálogo) sobre los 8 ficheros .kt tocados: LIMPIO.
+- `check_docs_consistency.py --check`: SIN ERRORES.
+- Nota de operación: sin SDK de Android en el sandbox del agente (AGENTS.md §2) — la
+  compilación de :app y los tests completos los valida la CI de la rama; CI decide.
+
+### Estado
+
+- Rama `feat/migration-manual-selector` con 4 commits (3 código + este docs), PR abierta
+  contra main `fe9a6f09b` (fork.78). Tras CI verde en la punta exacta, y por la
+  autorización del dueño (2026-12-13), el tren continúa: merge-commit + bump 78 → 79 con
+  marcadores (Regla 1) + release `v0.21.3-fork.79`; el corte queda registrado aquí mismo
+  al verificarla. SIN bump en esta rama. Pendiente: validación en dispositivo del dueño
+  (interruptor OFF → «Ver opciones» con portadas/fuentes/caps; elección → plan
+  origen→destino → Migrar; regla estricta: descripción elegible a mano, ficha rota no
+  elegible hasta cargar; interruptor ON bit a bit como hoy).
