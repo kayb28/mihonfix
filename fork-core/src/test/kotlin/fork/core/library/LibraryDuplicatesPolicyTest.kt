@@ -109,11 +109,18 @@ class LibraryDuplicatesPolicyTest {
         // confirmed, whatever the source says.
         val groups = groupsOf(
             entry(
-                1, "God Of War", source = 10,
+                1,
+                "God Of War",
+                source = 10,
                 description = "Un dios de la guerra reencarna en un mortal para reclamar su trono " +
                     "entre clanes que juraron su muerte mientras el imperio se desmorona.",
             ),
-            entry(2, "God of war", source = 20, description = null),
+            entry(
+                2,
+                "God of war",
+                source = 20,
+                description = null,
+            ),
         )
         groups shouldHaveSize 1
         val group = groups.first()
@@ -127,10 +134,17 @@ class LibraryDuplicatesPolicyTest {
         // sheets were never compared — «same title, verify», not «near-certain».
         val groups = groupsOf(
             entry(
-                1, "Sacerdote catastrófico", source = 7,
+                1,
+                "Sacerdote catastrófico",
+                source = 7,
                 description = "Un sacerdote invoca lo que no debía y despierta algo que llevaba siglos durmiendo.",
             ),
-            entry(2, "Sacerdote catastrofico", source = 7, description = null),
+            entry(
+                2,
+                "Sacerdote catastrofico",
+                source = 7,
+                description = null,
+            ),
         )
         groups shouldHaveSize 1
         val group = groups.first()
