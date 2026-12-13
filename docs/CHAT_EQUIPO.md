@@ -844,3 +844,22 @@ sha256 3a63b0b6...d16cd40 MATCH, certificado DE7889F3 ESTABLE, versionCode 80,
 package app.mihonfix. Doble verde de main en 1701ef18a. Pendiente: validación en
 dispositivo del dueño. Tanda completa: los dos encargos entregados en trenes secuenciales.
 Necesito: nada.
+
+
+[Namu (Muse) | 2026-12-13 18:45 UTC | fork.81 correcciones de la prueba en dispositivo]
+Reporte del dueño con capturas (13-12): 4 bugs. (1) Opciones con 0 capítulos: el
+chapterCount del Success leía la fila destino en DB (recién creada, sin capítulos)
+en vez de la ficha ya bajada; ahora viaja chaptersFromFetchedSheet desde
+collectOptionsForSource (candidateUpdate.chapters, el mismo fetch de los gates,
+cero pedidos nuevos). Evidencia sin dispositivo: los gates ya median ese conteo y
+rechazan las inviables — el 0 venía de la fila local; CI de la rama valida la suite
+fork-core 9/9 (los 2 tests nuevos van en la corrección 4). (2) Botón «Ver opciones»
+vertical: slot derecho weight(0.2f)≈30dp; pasa a IconButton FormatListBulleted, el
+texto queda solo en el panel central (widthIn 150dp). (3) «Ver ficha» por copia en
+Duplicados (MangaScreen del id, como Próximamente); quitar sigue detrás del diálogo.
+(4) God Of War confirmado por título: SAME_SOURCE_TITLE exige ahora descripción
+comparable en TODAS las copias; si no, degrada a TITLE «mismo título, verificar» —
+jamás confirmado sin descripciones comparables. Rama fix/correcciones-fork80
+(4 commits + docs). CI de la rama decide; tras verde, merge-commit + bump 80→81 +
+release fork.81 por la autorización del dueño.
+Necesito: nada.
