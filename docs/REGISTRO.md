@@ -3492,3 +3492,9 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Release verificada (2026-12-13, bloque 📲): BUILD-INFO.txt de `v0.21.3-fork.82` — APK `MihonFix-0.21.3-build-a222a9c-20261213-2023-arm64.apk`, sha256 `c3933d0b7debaeeda040a5d5be80d1739c19586a6845a7b3668c10d52ed5abd0`, tamaño 35467052, certificado `DE7889F3...` ESTABLE, versionCode 82, package `app.mihonfix`.
 - La PR #143 (contador original) quedó cerrada como superseded por la #145, con comentario explicativo.
 - Pendiente: prueba en dispositivo del dueño — abrir «Fuentes instaladas» y anotar su número real de fuentes (instaladas/activas por idioma), más la re-validación de los 4 puntos de fork.81.
+
+### Vista previa en la hoja de opciones del selector manual — rama `feat/opciones-vista-previa`
+
+- Brecha reportada por el dueño en la prueba de fork.82 (2026-12-13): en «Elige la coincidencia» no se podía ver la ficha de una opción antes de elegirla (toque = elegir; pulsación larga sin efecto), a diferencia de la búsqueda manual del modo automático.
+- Corrección: la fila de opción usa `combinedClickable` — toque rápido elige (respetando la elegibilidad de siempre) y pulsación larga abre la ficha del candidato (`MangaScreen(id, true)`), el mismo par de gestos de `MigrateSearchScreen`. La vista previa no está bloqueada por la marca de ficha rota: mirar el candidato es como el dueño lo juzga. Los candidatos ya viven en la base local (`networkToLocalManga` inserta al recolectar), así que la ficha abre sin red nueva. String nueva base/es con la pista del gesto.
+- Estado: pendiente CI de la rama y orden de merge del dueño; si se mergea, bump a fork.83.
