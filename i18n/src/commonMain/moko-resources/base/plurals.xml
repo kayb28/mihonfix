@@ -122,4 +122,8 @@
         <item quantity="one">Total: %d distinct genre</item>
         <item quantity="other">Total: %d distinct genres</item>
     </plurals>
+    <plurals name="library_duplicates_total">
+        <item quantity="one">Total: %d duplicate group</item>
+        <item quantity="other">Total: %d duplicate groups</item>
+    </plurals>
 </resources>
