@@ -863,3 +863,9 @@ jamás confirmado sin descripciones comparables. Rama fix/correcciones-fork80
 (4 commits + docs). CI de la rama decide; tras verde, merge-commit + bump 80→81 +
 release fork.81 por la autorización del dueño.
 Necesito: nada.
+
+[Namu (Muse) | 2026-12-13 19:40 UTC | contador de fuentes, re-aplicación]
+La PR #143 conflictuó con el merge previo de la #142 (correcciones): re-aplicada como
+feat/contador-fuentes-r2 sobre el main actual, código intacto, docs reconciliados.
+La #143 se cierra como superseded. El bump 80 -> 81 va por las correcciones de la #142.
+Necesito: CI verde y orden de merge del dueño.

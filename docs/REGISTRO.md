@@ -3471,3 +3471,12 @@ Pantalla en Ajustes → Biblioteca → «Duplicados en la biblioteca», junto a 
 ### Estado
 
 - Rama `fix/correcciones-fork80` con 5 commits (4 código + este docs), PR contra main `afc00bd34`. Tras CI verde en la punta exacta, y por la autorización del dueño (tren completo autorizado en el encargo): merge-commit + bump 80 → 81 con marcadores (Regla 1) + release `v0.21.3-fork.81`; corte registrado al verificarla. Pendiente: re-validación en dispositivo del dueño (los 4 puntos con sus capturas de origen).
+
+## 2026-12-13 — CONTADOR DE FUENTES INSTALADAS, RE-APLICACIÓN (rama `feat/contador-fuentes-r2`, PR propia contra main `1ce1d7343` (correcciones fork.80 mergeadas, PR #142))
+
+La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó en conflicto cuando la PR #142 (correcciones de la prueba en dispositivo) se mergeó primero, tocando los mismos docs y strings. Re-aplicación limpia sobre el main actual: los 2 commits de código cherry-pickeados sin conflicto (la policy `SourceInventory` y la pantalla no solapan con las correcciones) y esta entrada de docs en vez de la original.
+
+- Contenido intacto: policy pura + 5 tests, pantalla «Fuentes instaladas» en Ajustes → Biblioteca (instaladas/activas por idioma), 6 strings base/es.
+- La PR #143 queda superseded por esta; se cierra como reemplazada.
+- El bump 80 → 81 corresponde a las correcciones fork.80 ya mergeadas (PR #142): va en su propio commit/PR de bump, con este contador incluido si el dueño lo mergea antes.
+- Estado: pendiente CI de la rama y orden de merge del dueño.
