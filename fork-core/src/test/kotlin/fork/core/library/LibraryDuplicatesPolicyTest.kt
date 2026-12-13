@@ -85,15 +85,57 @@ class LibraryDuplicatesPolicyTest {
 
     @Test
     fun `signal 3 - same source plus same title is a near-certain group, stronger than title alone`() {
-        // Two copies of the same title from the SAME source: same-source+title
-        // group (near-certain), not the weaker title-only flag.
+        // Two copies of the same title from the SAME source, BOTH with a
+        // comparable (long) description — fork.81: «near-certain» now needs the
+        // description comparison to have been possible in every copy. See the
+        // asymmetric cases below: without that, it degrades to «verify».
+        val synopsis = "Un dios de la guerra reencarna en un mortal para reclamar su trono " +
+            "entre clanes que juraron su muerte mientras el imperio se desmorona."
         val groups = groupsOf(
-            entry(1, "God Of War", source = 10),
-            entry(2, "GOD OF WAR", source = 10),
+            entry(1, "God Of War", source = 10, description = synopsis),
+            entry(2, "GOD OF WAR", source = 10, description = synopsis),
         )
         groups shouldHaveSize 1
         groups.first().signal shouldBe LibraryDuplicatesPolicy.Signal.SAME_SOURCE_TITLE
         groups.first().needsVerification shouldBe false
+    }
+
+    @Test
+    fun `fork.81 correction 4 - same title, one sheet without a description is NEVER confirmed`() {
+        // The owner's reported bug (2026-12-13): two DIFFERENT works under one
+        // name, one sheet with a synopsis and one without it (source error).
+        // It fell as a near-certain duplicate. The rule now: same title with no
+        // comparable description in BOTH copies = «same title, verify» — never
+        // confirmed, whatever the source says.
+        val groups = groupsOf(
+            entry(
+                1, "God Of War", source = 10,
+                description = "Un dios de la guerra reencarna en un mortal para reclamar su trono " +
+                    "entre clanes que juraron su muerte mientras el imperio se desmorona.",
+            ),
+            entry(2, "God of war", source = 20, description = null),
+        )
+        groups shouldHaveSize 1
+        val group = groups.first()
+        group.signal shouldBe LibraryDuplicatesPolicy.Signal.TITLE
+        group.needsVerification shouldBe true
+    }
+
+    @Test
+    fun `fork.81 correction 4 - same SOURCE too, description missing on either side degrades to verify`() {
+        // Even the same source: a synopsis missing on either copy means the
+        // sheets were never compared — «same title, verify», not «near-certain».
+        val groups = groupsOf(
+            entry(
+                1, "Sacerdote catastrófico", source = 7,
+                description = "Un sacerdote invoca lo que no debía y despierta algo que llevaba siglos durmiendo.",
+            ),
+            entry(2, "Sacerdote catastrofico", source = 7, description = null),
+        )
+        groups shouldHaveSize 1
+        val group = groups.first()
+        group.signal shouldBe LibraryDuplicatesPolicy.Signal.TITLE
+        group.needsVerification shouldBe true
     }
 
     @Test
