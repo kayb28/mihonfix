@@ -3536,3 +3536,10 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Cambio: esa rama recolecta ahora las opciones de todas las fuentes en paralelo (Semaphore(5), mismo patrón que la rama de capítulos) y las entrega a `ChapterPreferencePolicy` con `preferMostChapters = false`. El orden de fuentes se conserva al esperar en orden de lista, así que el rescate por descripción elegido es el mismo de antes (el primero en orden de fuentes, solo si ninguna produjo coincidencia por título).
 - Cambios de comportamiento declarados y aceptados por el dueño: se pierde el ahorro de peticiones del corte temprano (la pasada consulta todas las fuentes de cada título; el semáforo mantiene la presión por fuente al nivel de las demás pasadas), y si varias fuentes dan coincidencia exacta, compiten entre sí dentro de la política — su primer nivel sigue siendo «la exacta nunca pierde».
 - Ítem 4 del paquete fork.84. Estado: pendiente CI de la rama; el merge lo ordenó el dueño («La merge», 2026-12-14) condicionado a CI verde.
+
+### Corte fork.84 — release `v0.21.3-fork.84` publicada
+
+- Bump PR #160 (commit `3f32de20e`, merge `276922e4f3306a42b11f8ce0094f2f66ab7a048a`): versionCode 83 → 84, CI verde completa verificada antes del merge.
+- Release `v0.21.3-fork.84` creada automáticamente por el job «Publish GitHub Release» del workflow Build APK sobre el merge del bump (2026-12-14 19:05 UTC), target `276922e4f`.
+- APK: `MihonFix-0.21.3-build-276922e-20261214-1853-arm64.apk`, 35.469.152 B, SHA-256 `c72f8583e8e9856b9aef77379602a04519cdf62ba217a1cfe7a6e0346d6cca9b` (verificado por Namu sobre el archivo descargado: coincide con el BUILD-INFO de la release), versionCode 84, certificado `DE7889F3…` ESTABLE (instala encima).
+- Contenido: PR #156 (hoja persistente), #157 (menú fusionado), #158 (pasada solo por descripción), #159 (automática en paralelo). APK entregado al dueño; pendiente su validación en dispositivo, ítem por ítem.
