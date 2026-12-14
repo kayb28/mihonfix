@@ -3504,3 +3504,9 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Reporte del dueño probando fork.82 (2026-12-13): la línea «X de Y títulos · Filtros: …» de la notificación de actualización se veía solo a ratos. Causa verificada en `LibraryUpdateNotifier`: el contador es el texto corto (contentText) y la lista de títulos en curso es el BigTextStyle; expandida, Android muestra los títulos y tapa el contador siempre que hay un título en vuelo.
 - Corrección: la línea del contador (con los nombres de los filtros en pases filtrados) encabeza el texto expandido, encima de los títulos. Sin cambios en el porcentaje del título ni en el texto corto.
 - La PR #152 quedó en conflicto de docs al mergear primero la #151 (ambas añadían al final de REGISTRO/CHAT); esta rama -r2 re-aplica el mismo cambio sobre main ya mergeado. Estado: pendiente CI y merge; viaja en fork.83.
+
+### Corte fork.83 — release publicada (2026-12-13)
+
+- Contenido: PR #151 (vista previa con pulsación larga en la hoja de opciones del selector manual) + PR #153 (contador de actualización siempre visible; re-aplicación de la #152, cerrada como reemplazada tras el conflicto de docs al mergear la #151) + bump PR #154 (merge `245be533f`).
+- Release `v0.21.3-fork.83`: target `245be533faee4ff63e5b5cc5b0741c23b47c998d`, APK `MihonFix-0.21.3-build-245be53-20261214-0007-arm64.apk`, 35.467.668 bytes, SHA-256 `f59a7300c4fa8bb7406968285648c387a6a57f242eaf0f377c4033fcccb3ee9f` (coincide con BUILD-INFO, verificado por Namu (Muse) tras descargar el APK), versionCode 83, certificado `DE7889F3…` ESTABLE (instala encima de fork.82).
+- Pendiente: validación del dueño en dispositivo (pulsación larga en la hoja de opciones; contador visible durante una ronda de actualización).

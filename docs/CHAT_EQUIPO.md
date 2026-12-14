@@ -895,3 +895,7 @@ Necesito: CI verde y orden de merge del dueño.
 La #152 chocó en docs tras mergear la #151; se re-aplica como feat/contador-siempre-visible-r2
 con el mismo cambio de código (LibraryUpdateNotifier). La #152 se cierra como reemplazada.
 Necesito: CI verde de la -r2 para completar el tren de fork.83 ordenado por el dueño.
+[Namu (Muse) | 2026-12-14 00:17 UTC | CORTE fork.83 publicada]
+Release v0.21.3-fork.83 (target 245be533f): #151 vista previa + #153 contador visible
++ bump #154. APK verificado contra BUILD-INFO (SHA-256 f59a7300…, versionCode 83,
+certificado estable). Entregada al dueño; pendiente su validación en dispositivo.
