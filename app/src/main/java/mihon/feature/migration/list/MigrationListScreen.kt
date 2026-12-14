@@ -6,9 +6,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -23,6 +20,7 @@ import mihon.feature.migration.list.components.MigrationMangaDialog
 import mihon.feature.migration.list.components.MigrationOptionsSheet
 import mihon.feature.migration.list.components.MigrationProgressDialog
 import mihon.feature.migration.list.components.MigrationRunSummaryDialog
+import mihon.feature.migration.list.models.MigratingManga
 import tachiyomi.i18n.MR
 
 class MigrationListScreen(private val mangaIds: Collection<Long>, private val extraSearchQuery: String?) : Screen() {
@@ -47,8 +45,23 @@ class MigrationListScreen(private val mangaIds: Collection<Long>, private val ex
 
         // fork.79: the «Ver opciones» sheet of the manual mode — which title's
         // offer is open, null when none. The sheet lives over the list so the
-        // owner can compare covers while the rows stay visible.
-        var optionsSheetFor by remember { mutableStateOf<Long?>(null) }
+        // owner can compare covers while the rows stay visible. fork.84: the
+        // open sheet is held by the ViewModel, not in a remember here, so
+        // previewing a candidate (fork.83) and coming back no longer closes it.
+        val optionsSheetFor by viewModel.optionsSheetMangaId.collectAsState()
+        val sheetItem = optionsSheetFor?.let { mangaId -> state.items.find { it.manga.id == mangaId } }
+        val sheetSearchResult = sheetItem?.searchResult?.collectAsState()?.value
+
+        // fork.84: if the row leaves «elige el destino» while its sheet is open
+        // (a pick landed through another path, the row was removed), the open
+        // sheet is stale — close it instead of showing a dead offer.
+        LaunchedEffect(optionsSheetFor, sheetSearchResult) {
+            if (optionsSheetFor != null &&
+                sheetSearchResult !is MigratingManga.SearchResult.ChooseDestination
+            ) {
+                viewModel.closeOptionsSheet()
+            }
+        }
 
         LaunchedEffect(matchOverride) {
             val (current, target, byDescription) = matchOverride ?: return@LaunchedEffect
@@ -92,7 +105,7 @@ class MigrationListScreen(private val mangaIds: Collection<Long>, private val ex
             onCopy = { viewModel.migrateNow(mangaId = it, replace = false) },
             onRetry = { viewModel.retrySearch(it) },
             onSearchByDescription = viewModel::searchByDescription,
-            onViewOptions = { optionsSheetFor = it },
+            onViewOptions = viewModel::openOptionsSheet,
             onChooseOption = viewModel::chooseOption,
             openMigrationDialog = viewModel::showMigrateDialog,
         )
@@ -101,16 +114,15 @@ class MigrationListScreen(private val mangaIds: Collection<Long>, private val ex
         // ManualSelectionPolicy when the row resolved (the automatic pick first);
         // choosing one lands it on the row as a manual pick and closes the sheet.
         optionsSheetFor?.let { mangaId ->
-            val item = state.items.find { it.manga.id == mangaId }
-            val options = item?.options?.collectAsState()?.value.orEmpty()
+            val options = sheetItem?.options?.collectAsState()?.value.orEmpty()
             if (options.isNotEmpty()) {
                 MigrationOptionsSheet(
-                    onDismissRequest = { optionsSheetFor = null },
+                    onDismissRequest = viewModel::closeOptionsSheet,
                     options = options,
                     autoPickUrl = viewModel.autoPickUrl(mangaId),
                     onChoose = { optionUrl ->
                         viewModel.chooseOption(mangaId, optionUrl)
-                        optionsSheetFor = null
+                        viewModel.closeOptionsSheet()
                     },
                     onPreview = { candidateId ->
                         navigator.push(MangaScreen(candidateId, true))

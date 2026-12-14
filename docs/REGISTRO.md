@@ -3510,3 +3510,9 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Contenido: PR #151 (vista previa con pulsación larga en la hoja de opciones del selector manual) + PR #153 (contador de actualización siempre visible; re-aplicación de la #152, cerrada como reemplazada tras el conflicto de docs al mergear la #151) + bump PR #154 (merge `245be533f`).
 - Release `v0.21.3-fork.83`: target `245be533faee4ff63e5b5cc5b0741c23b47c998d`, APK `MihonFix-0.21.3-build-245be53-20261214-0007-arm64.apk`, 35.467.668 bytes, SHA-256 `f59a7300c4fa8bb7406968285648c387a6a57f242eaf0f377c4033fcccb3ee9f` (coincide con BUILD-INFO, verificado por Namu (Muse) tras descargar el APK), versionCode 83, certificado `DE7889F3…` ESTABLE (instala encima de fork.82).
 - Pendiente: validación del dueño en dispositivo (pulsación larga en la hoja de opciones; contador visible durante una ronda de actualización).
+
+### La hoja de opciones queda abierta al volver de la vista previa — rama `feat/hoja-opciones-persistente`
+
+- Reporte del dueño probando fork.83 (2026-12-14): la pulsación larga abre la ficha del candidato, pero al retroceder la hoja de opciones se cerraba y había que tocar «Ver opciones» otra vez. Causa: `optionsSheetFor` era un `remember` de `MigrationListScreen`; al navegar a la ficha, la pantalla sale de composición y ese estado se pierde.
+- Corrección: la hoja abierta vive en el `MigrationListViewModel` (`optionsSheetMangaId`, con abrir/cerrar), que sobrevive a la navegación. La pantalla lo observa y dibuja la hoja desde ahí; si la fila sale de «elige el destino» con la hoja abierta, esta se cierra sola en vez de mostrar una oferta muerta.
+- Ítem 2 del paquete fork.84 (plan aprobado por el dueño el 2026-12-14). Estado: pendiente CI de la rama y orden de merge del dueño.
