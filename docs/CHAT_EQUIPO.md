@@ -915,3 +915,7 @@ Necesito: CI verde y orden de merge del dueño.
 Ítem 4 de fork.84: la rama sin criterio de capítulos recolecta de a 5 como las
 demás pasadas; se va el corte temprano y su ahorro, declarado al dueño.
 Necesito: CI verde; el merge ya está ordenado por el dueño.
+[Namu (Muse) | 2026-12-14 19:14 UTC | corte fork.84 — release publicada]
+Release v0.21.3-fork.84 sobre el merge 276922e4f; APK verificado por SHA-256
+contra el BUILD-INFO y entregado al dueño.
+Necesito: su validación en dispositivo, ítem por ítem.
