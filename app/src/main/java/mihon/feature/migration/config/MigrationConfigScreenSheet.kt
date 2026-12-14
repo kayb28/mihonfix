@@ -197,6 +197,15 @@ fun MigrationConfigScreenSheet(
                     subtitle = stringResource(MR.strings.migrationConfigScreen_autoSelectorSubtitle),
                     preference = preferences.migrationAutoSelector,
                 )
+                // fork.84 (the owner's order, 2026-12-14): the description-only
+                // pass — a separate run he launches when he wants, for the
+                // titles the title pass left out. It overrides the selector
+                // dispatch for the run; its matches never join the bulk run.
+                MigrationSheetSwitchItem(
+                    title = stringResource(MR.strings.migrationConfigScreen_descriptionOnlyPassTitle),
+                    subtitle = stringResource(MR.strings.migrationConfigScreen_descriptionOnlyPassSubtitle),
+                    preference = preferences.migrationDescriptionOnlyPass,
+                )
                 MigrationSheetSwitchItem(
                     title = stringResource(MR.strings.migrationConfigScreen_hideWithoutUpdatesTitle),
                     subtitle = stringResource(MR.strings.migrationConfigScreen_hideWithoutUpdatesSubtitle),

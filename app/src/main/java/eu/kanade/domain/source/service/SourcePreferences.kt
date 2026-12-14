@@ -154,6 +154,19 @@ class SourcePreferences(
         true,
     )
 
+    /**
+     * fork.84 (the owner's order, 2026-12-14): the «Pasada solo por descripción»
+     * switch. ON: the run skips the title pipeline and every title is searched
+     * by description only — the per-row description pass applied to the whole
+     * run, for the titles the normal pass left out. Description matches keep
+     * the strict rule: they never join the bulk run; each lands marked on its
+     * row and migrates only by the owner's per-row action. Default OFF.
+     */
+    val migrationDescriptionOnlyPass: Preference<Boolean> = preferenceStore.getBoolean(
+        "migration_description_only_pass",
+        false,
+    )
+
     val migrationPrioritizeByChapters: Preference<Boolean> = preferenceStore.getBoolean(
         "migration_prioritize_by_chapters",
         false,
