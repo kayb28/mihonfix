@@ -3550,3 +3550,10 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - El emparejamiento interno del pipeline ya ignora la puntuación; la consulta que salía, no. Corrección: política pura nueva `SearchQueryPolicy` (fork-core, ADR-001) que sustituye por espacio todo carácter que no sea letra, dígito o espacio y colapsa los espacios; la búsqueda regular (la automática y las opciones del selector manual) la usa para construir su única consulta. La calificación y el emparejamiento no cambian.
 - Ítem 1 del paquete fork.85. El dueño dejó el título sin migrar a propósito, como caso de prueba: tras la release, la migración debe encontrarlo sola, con su punto.
 - Estado: tren fork.85 autorizado completo por el dueño (2026-12-14), sin permisos por paso.
+
+### fork.85 ítem 2: una consulta fallida ya no descarta la fuente entera — rama `fix/consulta-fallida-no-descarta-fuente`
+
+- Diagnóstico (verificado en código): `rankedCandidates` y `filteredRankedCandidates` lanzaban las consultas por fuente en `async` y las recogían con `await()`, que relanza la excepción: una sola consulta fallida descartaba la fuente entera, candidatos ya encontrados incluidos.
+- La pasada por descripción lanza hasta 6 consultas por fuente (5 variantes del título + el ancla), 6× la exposición del pipeline por título (1 consulta). Encaja con el fallo que el dueño vio en dispositivo con fork.84: «Error de búsqueda» sin resultados en la pasada por descripción, con las obras presentes en las fuentes.
+- Cambio: cada consulta captura su propia excepción (la cancelación se relanza) y aporta vacío; la fuente responde con lo que sus consultas sobrevivientes hayan producido. Sin cambios de firmas ni de criterios.
+- Firmado: Namu (Muse), a orden del dueño (tren fork.85 autorizado completo, 2026-12-14).
