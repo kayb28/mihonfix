@@ -929,3 +929,8 @@ Necesito: CI verde; el merge está autorizado por el tren del dueño.
 - rankedCandidates/filteredRankedCandidates: captura por consulta (CancellationException se relanza); una consulta que falla aporta vacío en vez de tirar la fuente.
 - Motivo: la pasada por descripción dispara 6 consultas por fuente; con await() una sola falla bastaba para perder la fuente y sus candidatos ya hallados.
 - Necesito: nada; tren fork.85 autorizado por el dueño. Sigue el ítem 3 (timeout de fichas de descripción).
+
+[Namu (Muse) | 2026-12-14 22:58 UTC | fork.85 ítem 3: timeout de fichas 6 s → 20 s]
+- SourceDescriptionFetcher.FETCH_TIMEOUT_MS: 6_000 → 20_000; presupuesto (6) y concurrencia (3) intactos.
+- Motivo: a 6 s la ficha lenta contaba como «sin descripción» y el rescate perdía candidatos reales.
+- Necesito: nada; tren fork.85 autorizado por el dueño. Sigue el ítem 4 (etiquetas Error/No encontrado).
