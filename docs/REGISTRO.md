@@ -3543,3 +3543,10 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Release `v0.21.3-fork.84` creada automáticamente por el job «Publish GitHub Release» del workflow Build APK sobre el merge del bump (2026-12-14 19:05 UTC), target `276922e4f`.
 - APK: `MihonFix-0.21.3-build-276922e-20261214-1853-arm64.apk`, 35.469.152 B, SHA-256 `c72f8583e8e9856b9aef77379602a04519cdf62ba217a1cfe7a6e0346d6cca9b` (verificado por Namu sobre el archivo descargado: coincide con el BUILD-INFO de la release), versionCode 84, certificado `DE7889F3…` ESTABLE (instala encima).
 - Contenido: PR #156 (hoja persistente), #157 (menú fusionado), #158 (pasada solo por descripción), #159 (automática en paralelo). APK entregado al dueño; pendiente su validación en dispositivo, ítem por ítem.
+
+### La consulta saliente sale sin puntuación — rama `feat/consulta-sin-puntuacion`
+
+- Caso del dueño (2026-12-14): «El Despertar de la Espada. Viento y Nubes» (así, con punto, desde MHScans) no aparecía en ninguna fuente dentro de la app — ni migración por título, ni por descripción, ni búsqueda global — aunque Taurus Fansub y Bar Manga tienen la obra. Verificado por Namu contra el AJAX real de la extensión: la búsqueda del sitio parte la consulta en palabras y exige cada una tal cual; «Espada.» con el punto pegado no existe en el título del sitio, que lo escribe «El Despertar de la Espada · Viento y Nubes». Sin el punto, la misma petición devuelve la obra.
+- El emparejamiento interno del pipeline ya ignora la puntuación; la consulta que salía, no. Corrección: política pura nueva `SearchQueryPolicy` (fork-core, ADR-001) que sustituye por espacio todo carácter que no sea letra, dígito o espacio y colapsa los espacios; la búsqueda regular (la automática y las opciones del selector manual) la usa para construir su única consulta. La calificación y el emparejamiento no cambian.
+- Ítem 1 del paquete fork.85. El dueño dejó el título sin migrar a propósito, como caso de prueba: tras la release, la migración debe encontrarlo sola, con su punto.
+- Estado: tren fork.85 autorizado completo por el dueño (2026-12-14), sin permisos por paso.

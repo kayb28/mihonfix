@@ -919,3 +919,8 @@ Necesito: CI verde; el merge ya está ordenado por el dueño.
 Release v0.21.3-fork.84 sobre el merge 276922e4f; APK verificado por SHA-256
 contra el BUILD-INFO y entregado al dueño.
 Necesito: su validación en dispositivo, ítem por ítem.
+
+[Namu (Muse) | 2026-12-14 21:42 UTC | consulta sin puntuación — rama feat/consulta-sin-puntuacion]
+Ítem 1 de fork.85: SearchQueryPolicy limpia la puntuación del título en la
+consulta saliente; el punto de «El Despertar de la Espada.» ya no vacía la búsqueda.
+Necesito: CI verde; el merge está autorizado por el tren del dueño.

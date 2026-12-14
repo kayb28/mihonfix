@@ -5,6 +5,7 @@ import eu.kanade.tachiyomi.source.applyEnabledContentFilters
 import eu.kanade.tachiyomi.source.model.SManga
 import fork.core.search.DescriptionSearchPolicy
 import fork.core.search.PreRatingFilterPolicy
+import fork.core.search.SearchQueryPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import mihon.domain.manga.model.toDomainManga
@@ -111,7 +112,7 @@ open class SmartSourceSearchEngine(
     ): ScoredManga? {
         val pool = filteredRankedCandidates(
             searchAction = makeSearchAction(source),
-            queries = listOf(title),
+            queries = listOf(SearchQueryPolicy.clean(title)),
             calculateDistance = { normalizedLevenshtein.similarity(title, it.title) },
             description = { it.description },
             originalDescription = originalDescription,
@@ -273,7 +274,7 @@ open class SmartSourceSearchEngine(
     ): ManualSearchResult {
         val pool = filteredRankedCandidates(
             searchAction = makeSearchAction(source),
-            queries = listOf(title),
+            queries = listOf(SearchQueryPolicy.clean(title)),
             calculateDistance = { normalizedLevenshtein.similarity(title, it.title) },
             description = { it.description },
             originalDescription = originalDescription,
