@@ -328,44 +328,53 @@ class MigrationListViewModel(
                 } else {
                     // fork.77, the order of criteria the owner set (2026-12-12): the
                     // criteria the user chose run over ALL the eligible candidates —
-                    // the exact match included — BEFORE anything auto-selects. The
-                    // pre-fork.77 early exit («an exact hit stops the pass») made
-                    // «more chapters» decorative against the exact match: the device
-                    // case was an exact mirror 14 chapters behind beating a fuller
-                    // one. Now the sequential way collects every source's pick the
-                    // same way the parallel one does and hands them all to
-                    // ChapterPreferencePolicy; nothing outranks anything until the
-                    // criteria have spoken.
-                    val titleHits = mutableListOf<Pair<ScoredManga, ChapterInfo>>()
-                    // A description-rescued pick never displaces a title match (the strict
-                    // rule): the rescue saves an otherwise empty pass, it does not compete —
-                    // so it rides separately and is only returned when no source produced a
-                    // title match at all. It lands on the row MARKED (matchedByDescription)
-                    // and never joins the bulk run.
-                    var rescuedHit: Pair<ScoredManga, ChapterInfo>? = null
-                    sources.forEach { source ->
-                        val result = try {
-                            searchSource(manga.manga, source, deepSearchMode, originalChapterCount, byDescription)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            logcat(LogPriority.WARN, e) { "Source ${source.id} search failed for ${manga.manga.id}" }
-                            searchHadError = true
-                            null
-                        }
-                        if (result != null) {
-                            if (result.first.matchedByDescription) {
-                                if (rescuedHit == null) rescuedHit = result
-                            } else {
-                                titleHits += result
-                                // The criterion being OFF means the exact match cannot be
-                                // outranked (the pre-fork.77 order), so the early exit that
-                                // always lived here stays — the sources left unscanned are
-                                // requests saved, exactly as before.
-                                if (result.first.isExactTitle) return@async result
+                    // the exact match included — BEFORE anything auto-selects.
+                    // fork.84 (the owner's order, 2026-12-14): this branch used to
+                    // walk the sources ONE BY ONE, cutting the pass short only on
+                    // an exact-title hit; without one, a title paid the full
+                    // serial round of every source while the manual mode and the
+                    // chapters branch already flew 5 at a time on the same
+                    // search. It now collects every source's pick in parallel,
+                    // like the branch above. The exact match stays protected by
+                    // ChapterPreferencePolicy itself (its first tier: an exact
+                    // match never loses), not by the early exit — the declared
+                    // cost is the requests that exit used to save, and the
+                    // semaphore keeps the per-source pressure at the level the
+                    // other passes already apply.
+                    val sourceSemaphore = Semaphore(5)
+                    val hits = sources.map { source ->
+                        async {
+                            sourceSemaphore.withPermit {
+                                try {
+                                    searchSource(
+                                        manga.manga,
+                                        source,
+                                        deepSearchMode,
+                                        originalChapterCount,
+                                        byDescription,
+                                    )
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    logcat(LogPriority.WARN, e) {
+                                        "Source ${source.id} search failed for ${manga.manga.id}"
+                                    }
+                                    searchHadError = true
+                                    null
+                                }
                             }
                         }
                     }
+                        .map { it.await() }
+                    // Awaiting in list order preserves the source order, so the
+                    // rescued pick below is the same one the serial pass kept:
+                    // a description-rescued pick never displaces a title match
+                    // (the strict rule) — it rides separately and is only
+                    // returned when no source produced a title match at all. It
+                    // lands on the row MARKED (matchedByDescription) and never
+                    // joins the bulk run.
+                    val titleHits = hits.filterNotNull().filter { !it.first.matchedByDescription }
+                    val rescuedHit = hits.filterNotNull().firstOrNull { it.first.matchedByDescription }
                     ChapterPreferencePolicy.collectWinner(
                         candidates = titleHits,
                         isExactTitle = { it.first.isExactTitle },
@@ -373,8 +382,8 @@ class MigrationListViewModel(
                         chapterCount = { it.second.chapterCount },
                         similarity = { it.first.similarity },
                         latestChapter = { it.second.latestChapter },
-                        // The sequential way runs when the chapter criterion is OFF:
-                        // the policy then falls back to the pre-fork.77 order, where
+                        // This way runs when the chapter criterion is OFF: the
+                        // policy then falls back to the pre-fork.77 order, where
                         // the exact match never loses.
                         preferMostChapters = false,
                     ) ?: rescuedHit
