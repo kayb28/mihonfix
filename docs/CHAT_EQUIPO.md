@@ -934,3 +934,8 @@ Necesito: CI verde; el merge está autorizado por el tren del dueño.
 - SourceDescriptionFetcher.FETCH_TIMEOUT_MS: 6_000 → 20_000; presupuesto (6) y concurrencia (3) intactos.
 - Motivo: a 6 s la ficha lenta contaba como «sin descripción» y el rescate perdía candidatos reales.
 - Necesito: nada; tren fork.85 autorizado por el dueño. Sigue el ítem 4 (etiquetas Error/No encontrado).
+
+[Namu (Muse) | 2026-12-14 23:33 UTC | fork.85 ítem 4: etiquetas Error/No encontrado honestas]
+- runSearch y runSearchManual llevan searchAnswered: Error solo si fallaron fuentes y ninguna respondió; si alguna respondió sin hits, «No encontrado».
+- Motivo: con 200+ fuentes casi siempre falla alguna y «Error» tapaba al «no encontrado» real.
+- Necesito: nada; tren fork.85 autorizado por el dueño. Sigue el bump a versionCode 85 y la release.

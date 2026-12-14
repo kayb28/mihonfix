@@ -254,11 +254,13 @@ class MigrationListViewModel(
 
     /**
      * Searches one manga across [sources] and reports the outcome on it. A source that throws
-     * (network down, source error) is logged and remembered: if no source produced a match but
-     * at least one failed, the item lands on [SearchResult.Error] — visible, with a retry —
-     * instead of [SearchResult.NotFound], which used to pass a network outage off as a clean
-     * "no alternatives found". Reused by [retrySearch] so a failed pass runs the exact same
-     * code as the initial one.
+     * (network down, source error) is logged and remembered. The labels tell the truth
+     * (fork.85): the item lands on [SearchResult.Error] — visible, with a retry — only when
+     * EVERY source failed, a real outage; when at least one source answered and none matched,
+     * the item lands on [SearchResult.NotFound], even if other sources failed along the way.
+     * The old rule (any single failure + no match = Error) made "Error" the usual face of
+     * "not found" at the owner's scale, where some source always fails. Reused by
+     * [retrySearch] so a failed pass runs the exact same code as the initial one.
      */
     private suspend fun runSearch(manga: MigratingManga, sources: List<Source>, byDescription: Boolean = false) {
         if (manga.searchResult.value != SearchResult.Searching) return
@@ -275,6 +277,7 @@ class MigrationListViewModel(
         val originalChapterCount = getChapterInfo(manga.manga.id).chapterCount
 
         var searchHadError = false
+        var searchAnswered = false
         val result = try {
             manga.migrationScope.async {
                 if (prioritizeByChapters) {
@@ -289,7 +292,7 @@ class MigrationListViewModel(
                                         deepSearchMode,
                                         originalChapterCount,
                                         byDescription,
-                                    )
+                                    ).also { searchAnswered = true }
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
@@ -352,7 +355,7 @@ class MigrationListViewModel(
                                         deepSearchMode,
                                         originalChapterCount,
                                         byDescription,
-                                    )
+                                    ).also { searchAnswered = true }
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
@@ -417,13 +420,13 @@ class MigrationListViewModel(
                     scored.destinationSheetBroken,
                 )
             }
-            searchHadError -> SearchResult.Error
+            searchHadError && !searchAnswered -> SearchResult.Error
             else -> SearchResult.NotFound
         }
 
         // "Hide unmatched" only hides clean misses: an errored search is not a "no match", and
         // hiding it would take the retry away with it.
-        if (result == null && !searchHadError && hideUnmatched) {
+        if (result == null && !(searchHadError && !searchAnswered) && hideUnmatched) {
             removeManga(manga)
         }
         if (result != null &&
@@ -507,6 +510,7 @@ class MigrationListViewModel(
         val originalChapterCount = getChapterInfo(manga.manga.id).chapterCount
 
         var searchHadError = false
+        var searchAnswered = false
         val options = mutableListOf<ManualSelectionPolicy.Option<SearchResult.Success>>()
         val sourceSemaphore = Semaphore(5)
         coroutineScope {
@@ -515,6 +519,7 @@ class MigrationListViewModel(
                     sourceSemaphore.withPermit {
                         try {
                             collectOptionsForSource(manga.manga, source, originalChapterCount)
+                                .also { searchAnswered = true }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
@@ -534,8 +539,12 @@ class MigrationListViewModel(
         // The auto-hide preferences keep their meaning: a row with zero options
         // is a clean miss (or an Error when the sources failed) like any other.
         if (options.isEmpty()) {
-            manga.searchResult.value = if (searchHadError) SearchResult.Error else SearchResult.NotFound
-            if (!searchHadError && hideUnmatched) removeManga(manga)
+            manga.searchResult.value = if (searchHadError && !searchAnswered) {
+                SearchResult.Error
+            } else {
+                SearchResult.NotFound
+            }
+            if (!(searchHadError && !searchAnswered) && hideUnmatched) removeManga(manga)
             updateMigrationProgress()
             return
         }
