@@ -899,3 +899,7 @@ Necesito: CI verde de la -r2 para completar el tren de fork.83 ordenado por el d
 Release v0.21.3-fork.83 (target 245be533f): #151 vista previa + #153 contador visible
 + bump #154. APK verificado contra BUILD-INFO (SHA-256 f59a7300…, versionCode 83,
 certificado estable). Entregada al dueño; pendiente su validación en dispositivo.
+[Namu (Muse) | 2026-12-14 16:37 UTC | hoja de opciones persistente — rama feat/hoja-opciones-persistente]
+Ítem 2 de fork.84: la hoja «Ver opciones» ya no se cierra al volver de la ficha
+del candidato; su estado pasa al ViewModel, que sobrevive a la navegación.
+Necesito: CI verde y orden de merge del dueño.

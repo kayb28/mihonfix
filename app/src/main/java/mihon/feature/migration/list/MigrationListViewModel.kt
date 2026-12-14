@@ -70,6 +70,24 @@ class MigrationListViewModel(
     val state: StateFlow<MigrationListViewModel.State>
         field = MutableStateFlow<MigrationListViewModel.State>(State())
 
+    /**
+     * fork.84: which row's «Ver opciones» sheet is open, null when none. Held in
+     * the ViewModel instead of the screen's `remember` so previewing a candidate
+     * (fork.83: push MangaScreen) and coming back does not lose it — the
+     * ViewModel survives the navigation, the screen's composition does not, and
+     * the sheet used to close on return, forcing a second tap on «Ver opciones».
+     */
+    val optionsSheetMangaId: StateFlow<Long?>
+        field = MutableStateFlow<Long?>(null)
+
+    fun openOptionsSheet(mangaId: Long) {
+        optionsSheetMangaId.update { mangaId }
+    }
+
+    fun closeOptionsSheet() {
+        optionsSheetMangaId.update { null }
+    }
+
     @AssistedFactory
     @ManualViewModelAssistedFactoryKey
     @ContributesIntoMap(AppScope::class)
