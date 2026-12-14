@@ -50,7 +50,6 @@ import mihon.feature.migration.list.models.MigratingManga
 import mihon.feature.migration.repair.MetadataMatcher
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowForward
-import mihon.icons.materialsymbols.automirroredrounded.FormatListBulleted
 import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.ContentCopy
@@ -530,7 +529,7 @@ private fun MigrationListItemAction(
                 }
             }
             MigratingManga.SearchResult.NotFound, is MigratingManga.SearchResult.Error,
-            is MigratingManga.SearchResult.Success,
+            is MigratingManga.SearchResult.Success, MigratingManga.SearchResult.ChooseDestination,
             -> {
                 IconButton(onClick = { menuExpanded = true }) {
                     Icon(
@@ -543,7 +542,23 @@ private fun MigrationListItemAction(
                     onDismissRequest = closeMenu,
                     offset = DpOffset(8.dp, (-56).dp),
                 ) {
-                    if (result is MigratingManga.SearchResult.Error) {
+                    // fork.84: in «elige el destino» the fused menu opens with
+                    // «Ver opciones» — the sheet the lone list icon used to open —
+                    // and carries the standard entries below, so the row keeps
+                    // every way out the other states have (the owner's order:
+                    // the original menu was never his to lose in this state).
+                    if (result is MigratingManga.SearchResult.ChooseDestination) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(MR.strings.migrationListScreen_viewOptionsActionLabel)) },
+                            onClick = {
+                                closeMenu()
+                                onViewOptions()
+                            },
+                        )
+                    }
+                    if (result is MigratingManga.SearchResult.Error ||
+                        result is MigratingManga.SearchResult.ChooseDestination
+                    ) {
                         DropdownMenuItem(
                             text = { Text(stringResource(MR.strings.migrationListScreen_retrySearchActionLabel)) },
                             onClick = {
@@ -565,7 +580,7 @@ private fun MigrationListItemAction(
                         MigratingManga.SearchResult.NotFound, MigratingManga.SearchResult.Error -> true
                         is MigratingManga.SearchResult.Success -> !result.isPreselected
                         MigratingManga.SearchResult.Searching -> false
-                        MigratingManga.SearchResult.ChooseDestination -> false
+                        MigratingManga.SearchResult.ChooseDestination -> true
                     }
                     if (showSearchByDescription) {
                         DropdownMenuItem(
@@ -601,23 +616,6 @@ private fun MigrationListItemAction(
                             },
                         )
                     }
-                }
-            }
-
-            // fork.79 + fork.81 correction 2: the manual mode's resolved row —
-            // the action opens the sheet of already-filtered matches. The panel
-            // already carries the «Ver opciones» button (its middle slot is
-            // widthIn-capped, text fits); this right slot is weight(0.2f) ≈ 30dp
-            // wide, where a Button wrapped its text one letter per line. An
-            // IconButton here matches the slot's other states (Close, MoreVert).
-            MigratingManga.SearchResult.ChooseDestination -> {
-                IconButton(onClick = onViewOptions) {
-                    Icon(
-                        imageVector = MaterialSymbols.AutoMirroredRounded.FormatListBulleted,
-                        contentDescription = stringResource(
-                            MR.strings.migrationListScreen_viewOptionsActionLabel,
-                        ),
-                    )
                 }
             }
         }

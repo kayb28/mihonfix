@@ -903,3 +903,7 @@ certificado estable). Entregada al dueño; pendiente su validación en dispositi
 Ítem 2 de fork.84: la hoja «Ver opciones» ya no se cierra al volver de la ficha
 del candidato; su estado pasa al ViewModel, que sobrevive a la navegación.
 Necesito: CI verde y orden de merge del dueño.
+[Namu (Muse) | 2026-12-14 17:25 UTC | menú fusionado en «elige el destino» — rama feat/menu-fusionado-elegir-destino]
+Ítem 1 de fork.84: la fila en «elige el destino» recupera el menú ⋮ original,
+abierto por «Ver opciones» y con Reintentar/Búsqueda manual/por descripción/No migrar.
+Necesito: CI verde y orden de merge del dueño.
