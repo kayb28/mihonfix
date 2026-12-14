@@ -3563,3 +3563,9 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Diagnóstico (verificado en código): `SourceDescriptionFetcher` cortaba cada ficha a los 6 s (`withTimeoutOrNull(FETCH_TIMEOUT_MS)`); una fuente lenta contaba como «sin descripción» y el rescate por descripción perdía candidatos que sí existían.
 - Cambio: `FETCH_TIMEOUT_MS` 6_000 → 20_000, con el motivo documentado en el propio companion. El presupuesto de fichas por búsqueda (6) y la concurrencia (3) no cambian; solo crece la espera por ficha.
 - Firmado: Namu (Muse), a orden del dueño (tren fork.85 autorizado completo, 2026-12-14).
+
+### fork.85 ítem 4: «Error de búsqueda» solo cuando fallaron TODAS las fuentes — rama `fix/etiquetas-error-no-encontrado`
+
+- Diagnóstico (verificado en código): la fila caía en `SearchResult.Error` cuando ninguna fuente daba resultado Y al menos una lanzaba excepción. Con 200+ fuentes activas casi siempre hay alguna que falla, así que «Error» era la cara habitual de «no encontrado» — y el «Reintentar» no cambiaba nada.
+- Cambio: `runSearch` y `runSearchManual` registran además si alguna fuente RESPONDIÓ (`searchAnswered`, marcado cuando la búsqueda de la fuente vuelve sin excepción, aunque no traiga candidato). La fila cae en Error solo si falló al menos una y no respondió ninguna; si alguna respondió, es «No encontrado». Ocultar sin coincidencia (`hideUnmatched`) sigue atado al «No encontrado», no al error.
+- Firmado: Namu (Muse), a orden del dueño (tren fork.85 autorizado completo, 2026-12-14).
