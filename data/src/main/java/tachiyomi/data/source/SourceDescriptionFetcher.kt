@@ -58,8 +58,15 @@ class SourceDescriptionFetcher @Inject constructor() {
         /** Detail fetches in flight at once, across all callers. */
         const val MAX_CONCURRENT_FETCHES = 3
 
-        /** Per-fetch timeout. */
-        const val FETCH_TIMEOUT_MS = 6_000L
+        /**
+         * Per-fetch timeout. 20 s since fork.85: at the old 6 s a slow source's
+         * sheet counted as "no description" instead of being waited for, and
+         * under the stalls the owner observes (sources answering all at once
+         * after a long pause) the description pass starved — its candidates
+         * were there, their sheets just landed late. The fetch budget and the
+         * concurrency cap stay as they were; only the wait grew.
+         */
+        const val FETCH_TIMEOUT_MS = 20_000L
 
         /** Fetched descriptions kept (a synopsis rarely changes). */
         const val CACHE_SIZE = 300

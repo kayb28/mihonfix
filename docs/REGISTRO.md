@@ -3557,3 +3557,9 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - La pasada por descripción lanza hasta 6 consultas por fuente (5 variantes del título + el ancla), 6× la exposición del pipeline por título (1 consulta). Encaja con el fallo que el dueño vio en dispositivo con fork.84: «Error de búsqueda» sin resultados en la pasada por descripción, con las obras presentes en las fuentes.
 - Cambio: cada consulta captura su propia excepción (la cancelación se relanza) y aporta vacío; la fuente responde con lo que sus consultas sobrevivientes hayan producido. Sin cambios de firmas ni de criterios.
 - Firmado: Namu (Muse), a orden del dueño (tren fork.85 autorizado completo, 2026-12-14).
+
+### fork.85 ítem 3: el timeout de las fichas de descripción sube de 6 s a 20 s — rama `fix/timeout-fichas-descripcion`
+
+- Diagnóstico (verificado en código): `SourceDescriptionFetcher` cortaba cada ficha a los 6 s (`withTimeoutOrNull(FETCH_TIMEOUT_MS)`); una fuente lenta contaba como «sin descripción» y el rescate por descripción perdía candidatos que sí existían.
+- Cambio: `FETCH_TIMEOUT_MS` 6_000 → 20_000, con el motivo documentado en el propio companion. El presupuesto de fichas por búsqueda (6) y la concurrencia (3) no cambian; solo crece la espera por ficha.
+- Firmado: Namu (Muse), a orden del dueño (tren fork.85 autorizado completo, 2026-12-14).
