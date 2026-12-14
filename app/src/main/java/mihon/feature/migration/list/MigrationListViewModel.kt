@@ -128,6 +128,10 @@ class MigrationListViewModel(
      */
     private val manualSelector = !preferences.migrationAutoSelector.get()
 
+    // fork.84: the «Pasada solo por descripción» switch, read once at ViewModel
+    // birth like the selector above — this ViewModel is created per migration run.
+    private val descriptionOnlyPass = preferences.migrationDescriptionOnlyPass.get()
+
     private val navigateBackChannel = Channel<Unit>()
     val navigateBackEvent = navigateBackChannel.receiveAsFlow()
 
@@ -229,7 +233,14 @@ class MigrationListViewModel(
                         // fork.79: the switch OFF routes the pass to the manual flow —
                         // same search and filter, no auto-selection; the ON mode keeps
                         // the exact current behaviour (trazabilidad fork.77 intacta).
-                        if (manualSelector) {
+                        // fork.84: the description-only pass overrides the
+                        // dispatch — every title runs the description search
+                        // from the start, whichever selector mode is set. Its
+                        // matches land marked (matchedByDescription) and never
+                        // join the bulk run, as the per-row pass already does.
+                        if (descriptionOnlyPass) {
+                            runSearch(manga, sources, byDescription = true)
+                        } else if (manualSelector) {
                             runSearchManual(manga, sources)
                         } else {
                             runSearch(manga, sources)

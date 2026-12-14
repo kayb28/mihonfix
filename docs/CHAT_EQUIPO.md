@@ -907,3 +907,7 @@ Necesito: CI verde y orden de merge del dueño.
 Ítem 1 de fork.84: la fila en «elige el destino» recupera el menú ⋮ original,
 abierto por «Ver opciones» y con Reintentar/Búsqueda manual/por descripción/No migrar.
 Necesito: CI verde y orden de merge del dueño.
+[Namu (Muse) | 2026-12-14 17:52 UTC | pasada solo por descripción — rama feat/pasada-solo-descripcion]
+Ítem 3 de fork.84: interruptor nuevo en la configuración de migración; la corrida
+corre solo la búsqueda por descripción y sus coincidencias nunca migran en bloque.
+Necesito: CI verde y orden de merge del dueño.
