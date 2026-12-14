@@ -911,3 +911,7 @@ Necesito: CI verde y orden de merge del dueño.
 Ítem 3 de fork.84: interruptor nuevo en la configuración de migración; la corrida
 corre solo la búsqueda por descripción y sus coincidencias nunca migran en bloque.
 Necesito: CI verde y orden de merge del dueño.
+[Namu (Muse) | 2026-12-14 18:08 UTC | automática en paralelo — rama feat/paralelizar-busqueda-automatica]
+Ítem 4 de fork.84: la rama sin criterio de capítulos recolecta de a 5 como las
+demás pasadas; se va el corte temprano y su ahorro, declarado al dueño.
+Necesito: CI verde; el merge ya está ordenado por el dueño.
