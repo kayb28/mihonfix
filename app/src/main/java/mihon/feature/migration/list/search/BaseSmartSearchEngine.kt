@@ -2,6 +2,7 @@ package mihon.feature.migration.list.search
 
 import com.aallam.similarity.NormalizedLevenshtein
 import fork.core.search.PreRatingFilterPolicy
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.supervisorScope
@@ -36,23 +37,35 @@ abstract class BaseSmartSearchEngine<T>(
         return supervisorScope {
             queries.map { query ->
                 async(Dispatchers.IO) {
-                    val builtQuery = if (!extraSearchParams.isNullOrBlank()) {
-                        "$query $extraSearchParams"
-                    } else {
-                        query
-                    }
-
-                    val candidates = searchAction(builtQuery)
-                    // Single query returning a single candidate: the legacy auto-accept keeps it
-                    // eligible without scoring, but the flag records WHY it got distance 1.0 so the
-                    // UI can say "only result" instead of claiming a title match it never checked.
-                    val autoAccept = queries.size <= 1 && candidates.size <= 1
-                    candidates
-                        .map {
-                            val distance = if (!autoAccept) calculateDistance(it) else 1.0
-                            SearchEntry(it, distance, autoAccepted = autoAccept)
+                    try {
+                        val builtQuery = if (!extraSearchParams.isNullOrBlank()) {
+                            "$query $extraSearchParams"
+                        } else {
+                            query
                         }
-                        .filter { it.distance >= eligibleThreshold }
+
+                        val candidates = searchAction(builtQuery)
+                        // Single query returning a single candidate: the legacy auto-accept keeps it
+                        // eligible without scoring, but the flag records WHY it got distance 1.0 so the
+                        // UI can say "only result" instead of claiming a title match it never checked.
+                        val autoAccept = queries.size <= 1 && candidates.size <= 1
+                        candidates
+                            .map {
+                                val distance = if (!autoAccept) calculateDistance(it) else 1.0
+                                SearchEntry(it, distance, autoAccepted = autoAccept)
+                            }
+                            .filter { it.distance >= eligibleThreshold }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        // One failed query loses only itself (fork.85): the description
+                        // search fires up to six queries per source, and collecting with
+                        // await() used to rethrow the first failure, so a single flaky
+                        // request discarded the whole source — candidates its other
+                        // queries had already found included. The source now answers
+                        // with whatever its surviving queries produced, possibly nothing.
+                        emptyList()
+                    }
                 }
             }
                 .flatMap { it.await() }
@@ -101,29 +114,38 @@ abstract class BaseSmartSearchEngine<T>(
         val fetchBudget = AtomicInteger(SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE)
         val perQuery = queries.map { query ->
             async(Dispatchers.IO) {
-                val builtQuery = if (!extraSearchParams.isNullOrBlank()) {
-                    "$query $extraSearchParams"
-                } else {
-                    query
-                }
-                val outcome = PreRatingFilterPolicy.filter(
-                    query = query,
-                    candidates = searchAction(builtQuery),
-                    originalDescription = originalDescription,
-                    title = ::getTitle,
-                    description = description,
-                    transliterate = transliterate,
-                    fetchDescription = fetchDescription,
-                    fetchBudget = fetchBudget,
-                )
-                val autoAccept = queries.size <= 1 && outcome.relevant.size <= 1
-                val entries = outcome.relevant
-                    .map {
-                        val distance = if (!autoAccept) calculateDistance(it) else 1.0
-                        SearchEntry(it, distance, autoAccepted = autoAccept)
+                try {
+                    val builtQuery = if (!extraSearchParams.isNullOrBlank()) {
+                        "$query $extraSearchParams"
+                    } else {
+                        query
                     }
-                    .filter { it.distance >= eligibleThreshold }
-                entries to outcome.rescued
+                    val outcome = PreRatingFilterPolicy.filter(
+                        query = query,
+                        candidates = searchAction(builtQuery),
+                        originalDescription = originalDescription,
+                        title = ::getTitle,
+                        description = description,
+                        transliterate = transliterate,
+                        fetchDescription = fetchDescription,
+                        fetchBudget = fetchBudget,
+                    )
+                    val autoAccept = queries.size <= 1 && outcome.relevant.size <= 1
+                    val entries = outcome.relevant
+                        .map {
+                            val distance = if (!autoAccept) calculateDistance(it) else 1.0
+                            SearchEntry(it, distance, autoAccepted = autoAccept)
+                        }
+                        .filter { it.distance >= eligibleThreshold }
+                    entries to outcome.rescued
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Same rule as rankedCandidates (fork.85): a failed query
+                    // contributes an empty pool slice instead of failing the
+                    // source's whole search.
+                    emptyList<SearchEntry<T>>() to emptyList<PreRatingFilterPolicy.Rescued<T>>()
+                }
             }
         }
             .map { it.await() }

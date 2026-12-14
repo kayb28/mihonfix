@@ -924,3 +924,8 @@ Necesito: su validación en dispositivo, ítem por ítem.
 Ítem 1 de fork.85: SearchQueryPolicy limpia la puntuación del título en la
 consulta saliente; el punto de «El Despertar de la Espada.» ya no vacía la búsqueda.
 Necesito: CI verde; el merge está autorizado por el tren del dueño.
+
+[Namu (Muse) | 2026-12-14 22:31 UTC | fork.85 ítem 2: consulta fallida no descarta la fuente]
+- rankedCandidates/filteredRankedCandidates: captura por consulta (CancellationException se relanza); una consulta que falla aporta vacío en vez de tirar la fuente.
+- Motivo: la pasada por descripción dispara 6 consultas por fuente; con await() una sola falla bastaba para perder la fuente y sus candidatos ya hallados.
+- Necesito: nada; tren fork.85 autorizado por el dueño. Sigue el ítem 3 (timeout de fichas de descripción).
