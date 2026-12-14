@@ -416,16 +416,28 @@ class MigrationListViewModel(
         updateMigrationProgress()
     }
 
-    /** Re-runs the search of an item whose previous pass ended in [SearchResult.Error]. */
+    /**
+     * Re-runs the search of an item whose previous pass ended in
+     * [SearchResult.Error]. fork.84: the fused menu also offers it in
+     * «elige el destino», where it re-runs the row's own pass (the manual flow
+     * included, per the run's mode) and drops the stale offer the row held.
+     */
     fun retrySearch(mangaId: Long) {
         val manga = items.find { it.manga.id == mangaId } ?: return
-        if (manga.searchResult.value != SearchResult.Error) return
+        val current = manga.searchResult.value
+        if (current != SearchResult.Error && current !is SearchResult.ChooseDestination) return
+        if (current is SearchResult.ChooseDestination) manga.options.value = emptyList()
         manga.searchResult.value = SearchResult.Searching
         // A row back in Searching invalidates the "all searches finished" flag; without this
         // the bulk buttons stay enabled and the dialog counts can desync from the list.
         state.update { it.copy(migrationComplete = false) }
         viewModelScope.launch(Dispatchers.IO) {
-            runSearch(manga, migrationSources())
+            val sources = migrationSources()
+            if (manualSelector) {
+                runSearchManual(manga, sources)
+            } else {
+                runSearch(manga, sources)
+            }
         }
     }
 
@@ -433,7 +445,9 @@ class MigrationListViewModel(
      * Per-row description search («Buscar por descripción» in the row menu): the user
      * explicitly asks THIS row to be searched by description — the automatic pass never
      * does it. Offered only when the row holds no preselected match (nothing to lose:
-     * re-searching an exact/manual pick could replace it with a weaker one). The result
+     * re-searching an exact/manual pick could replace it with a weaker one; fork.84:
+     * «elige el destino» holds no pick either, so the fused menu offers it there).
+     * The result
      * lands on the row like any other pick, marked «Coincide por descripción», and it
      * never joins the bulk run.
      */
@@ -441,8 +455,12 @@ class MigrationListViewModel(
         val manga = items.find { it.manga.id == mangaId } ?: return
         val current = manga.searchResult.value
         val canSearchByDescription = current is SearchResult.NotFound || current is SearchResult.Error ||
+            current is SearchResult.ChooseDestination ||
             (current is SearchResult.Success && !current.isPreselected)
         if (!canSearchByDescription) return
+        // fork.84: from «elige el destino» the description pass replaces the
+        // offer the row was holding — drop it so no stale sheet can resurface.
+        if (current is SearchResult.ChooseDestination) manga.options.value = emptyList()
         manga.searchResult.value = SearchResult.Searching
         state.update { it.copy(migrationComplete = false) }
         viewModelScope.launch(Dispatchers.IO) {

@@ -3516,3 +3516,9 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Reporte del dueño probando fork.83 (2026-12-14): la pulsación larga abre la ficha del candidato, pero al retroceder la hoja de opciones se cerraba y había que tocar «Ver opciones» otra vez. Causa: `optionsSheetFor` era un `remember` de `MigrationListScreen`; al navegar a la ficha, la pantalla sale de composición y ese estado se pierde.
 - Corrección: la hoja abierta vive en el `MigrationListViewModel` (`optionsSheetMangaId`, con abrir/cerrar), que sobrevive a la navegación. La pantalla lo observa y dibuja la hoja desde ahí; si la fila sale de «elige el destino» con la hoja abierta, esta se cierra sola en vez de mostrar una oferta muerta.
 - Ítem 2 del paquete fork.84 (plan aprobado por el dueño el 2026-12-14). Estado: pendiente CI de la rama y orden de merge del dueño.
+
+### Menú ⋮ fusionado en «elige el destino» — rama `feat/menu-fusionado-elegir-destino`
+
+- Reporte del dueño (2026-12-14): en «elige el destino» la fila perdía el menú ⋮ original de Mihon (verificado contra upstream v0.21.3: «Búsqueda manual» y «No migrar» siempre; «Migrar ahora»/«Copiar ahora» con destino) y quedaba solo el ícono de opciones; sin opciones elegibles, la fila era un callejón sin salida. La pérdida vino con el estado nuevo del selector manual (fork.79) y el arreglo del botón (fork.81), sin decisión del dueño.
+- Corrección (orden del dueño: incluir las opciones estándar fusionando los botones): la columna derecha muestra el menú ⋮ en este estado también, abierto por «Ver opciones» y seguido de «Reintentar búsqueda», «Búsqueda manual», «Buscar por descripción» y «No migrar». El botón «Ver opciones» del panel del medio no cambia. `searchByDescription` acepta el estado y descarta la oferta vieja; `retrySearch` acepta el estado y re-corre la pasada propia de la fila (flujo manual incluido).
+- Ítem 1 del paquete fork.84. Estado: pendiente CI de la rama y orden de merge del dueño.
