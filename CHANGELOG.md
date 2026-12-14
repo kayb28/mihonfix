@@ -1,5 +1,15 @@
 # Changelog
 
+## [Mihon Fix fork.83 — Vista previa en opciones y contador siempre visible] - 2026-12-13
+
+> Dos reportes del dueño probando fork.82 (2026-12-13). Detalle por commit: tramos de `docs/REGISTRO.md`.
+
+### Added
+- **Vista previa en la hoja de opciones del selector manual (PR #151):** en «Elige la coincidencia», la pulsación larga sobre una opción abre la ficha del candidato para inspeccionarla antes de elegir — el mismo par de gestos que la búsqueda manual del modo automático. El toque rápido sigue eligiendo y respetando la elegibilidad (una ficha rota se puede mirar, no elegir). String nueva base/es con la pista del gesto.
+
+### Fixed
+- **Contador de actualización intermitente (PR #153, re-aplicación de la #152):** la línea «X de Y títulos · Filtros: …» de la notificación de actualización solo se veía en huecos de la ronda: es el texto corto y el BigTextStyle de títulos en curso lo tapaba siempre que había un título en vuelo. Ahora la línea encabeza el texto expandido, encima de los títulos, y se ve durante toda la pasada.
+
 ## [Mihon Fix — Contador de fuentes instaladas] - 2026-12-13
 
 > Encargo del dueño (2026-12-13): saber cuántas fuentes reales hay instaladas. Su cuenta por prefijo de paquete (406, solo tachiyomi) y la hoja de desactivación en lote (1.452) no coinciden, y las fuentes nuevas de keiyoushi quedan fuera de la primera. Nueva pantalla de solo lectura en Ajustes → Biblioteca → «Fuentes instaladas»: total de instaladas, total de activas (idioma habilitado y no desactivada, la misma regla de la lista de fuentes habilitadas) y desglose por idioma. Sin red, sin toggles. Re-aplicación sobre el main con las correcciones fork.80 (la rama original conflictuó en docs). Detalle por commit: tramo de `docs/REGISTRO.md`.
