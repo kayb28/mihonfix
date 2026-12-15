@@ -32,12 +32,58 @@ class SourceDescriptionFetcher @Inject constructor() {
         synchronized(cache) {
             if (cache.containsKey(key)) return cache[key]
         }
-        val fetched = fetchGate.withPermit {
+        val fetched = fetchSheet(source, url, fetchChapters = false)?.description
+        if (fetched != null) {
+            synchronized(cache) { cache[key] = fetched }
+        }
+        return fetched
+    }
+
+    /**
+     * One candidate's sheet WITH its chapter list (fork.86, single-title migration):
+     * the SAME bounded fetch [fetch] pays — same gate, same timeout, same caller
+     * cap ([MAX_FETCHES_PER_PAGE]) — with `fetchChapters = true`, so the caller
+     * learns the candidate's chapter count from the very request that already
+     * judged its description. No extra request is fired: details and chapters
+     * ride one [Source.getMangaUpdate]. A blank description on the candidate is
+     * NOT short-circuited here (unlike [fetch]): the chapter count is the point,
+     * so the fetch fires even when [knownDescription] is present — callers must
+     * therefore only spend it on candidates they already fetch a sheet for.
+     * The count is null when the fetch fails/times out or the source reports no
+     * chapters — unknown, never judged by the caller. Counts are not cached
+     * (they change as a source publishes); a fetched description still lands in
+     * the shared description cache.
+     */
+    suspend fun fetchWithChapters(source: Source, url: String, knownDescription: String?): FetchedSheet? {
+        val sheet = fetchSheet(source, url, fetchChapters = true) ?: return null
+        val description = sheet.description ?: knownDescription?.takeIf { it.isNotBlank() }
+        if (description != null) {
+            synchronized(cache) { cache[source.id to url] = description }
+        }
+        return FetchedSheet(description = description, chapterCount = sheet.chapterCount)
+    }
+
+    /** A sheet fetched by [fetchWithChapters]: its description and chapter count, either nullable. */
+    data class FetchedSheet(
+        val description: String?,
+        val chapterCount: Int?,
+    )
+
+    private suspend fun fetchSheet(source: Source, url: String, fetchChapters: Boolean): FetchedSheet? =
+        fetchGate.withPermit {
             withTimeoutOrNull(FETCH_TIMEOUT_MS) {
                 runCatching {
                     val manga = SManga.create().apply { this.url = url }
-                    source.getMangaUpdate(manga, emptyList(), fetchDetails = true, fetchChapters = false)
-                        .manga.description?.takeIf { it.isNotBlank() }
+                    val update = source.getMangaUpdate(
+                        manga,
+                        emptyList(),
+                        fetchDetails = true,
+                        fetchChapters = fetchChapters,
+                    )
+                    FetchedSheet(
+                        description = update.manga.description?.takeIf { it.isNotBlank() },
+                        chapterCount = if (fetchChapters) update.chapters.size.takeIf { it > 0 } else null,
+                    )
                 }.onFailure { e ->
                     logcat(LogPriority.DEBUG) {
                         "DescriptionFetch: ${source.name} no pudo traer la descripción de $url — $e"
@@ -45,11 +91,6 @@ class SourceDescriptionFetcher @Inject constructor() {
                 }.getOrNull()
             }
         }
-        if (fetched != null) {
-            synchronized(cache) { cache[key] = fetched }
-        }
-        return fetched
-    }
 
     companion object {
         /** Detail fetches a caller may attempt for undecided candidates, per page/search. */

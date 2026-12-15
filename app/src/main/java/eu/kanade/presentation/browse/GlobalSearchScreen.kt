@@ -91,6 +91,7 @@ internal fun GlobalSearchContent(
                             GlobalSearchCardRow(
                                 titles = result.result,
                                 descriptionMatches = result.rescuedByDescription,
+                                chaptersBehindByUrl = result.chaptersBehindByUrl,
                                 getManga = getManga,
                                 onClick = onClickItem,
                                 onLongClick = onLongClickItem,

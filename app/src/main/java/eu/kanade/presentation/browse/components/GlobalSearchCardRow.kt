@@ -1,6 +1,7 @@
 package eu.kanade.presentation.browse.components
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
@@ -32,6 +33,10 @@ fun GlobalSearchCardRow(
     // reported on the click so the migration flow can apply the strict owner rule
     // (a description match never auto-selects nor joins the bulk run).
     descriptionMatches: Set<String> = emptySet(),
+    // fork.86 partial 1: per-URL chapter delay of rescued candidates (SearchViewModel's
+    // chaptersBehindByUrl) — shown with the same Badge the description mark uses and
+    // the migration list's own string (migrationListScreen_chaptersBehindLabel).
+    chaptersBehindByUrl: Map<String, Int> = emptyMap(),
     getManga: @Composable (Manga) -> State<Manga>,
     onClick: (Manga, Boolean) -> Unit,
     onLongClick: (Manga) -> Unit,
@@ -53,6 +58,7 @@ fun GlobalSearchCardRow(
                 cover = title.asMangaCover(),
                 isFavorite = title.favorite,
                 isDescriptionMatch = isDescriptionMatch,
+                chaptersBehind = chaptersBehindByUrl[it.url],
                 onClick = { onClick(title, isDescriptionMatch) },
                 onLongClick = { onLongClick(title) },
             )
@@ -66,6 +72,7 @@ private fun MangaItem(
     cover: MangaCover,
     isFavorite: Boolean,
     isDescriptionMatch: Boolean,
+    chaptersBehind: Int? = null,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
@@ -78,15 +85,25 @@ private fun MangaItem(
                 InLibraryBadge(enabled = isFavorite)
             },
             coverBadgeEnd = {
-                // The rescued-by-description mark, in the tertiary colour the migration
-                // list already uses for its «Coincide por descripción» badge: the match
-                // came from the synopsis, not the title, and it must be reviewed.
-                if (isDescriptionMatch) {
-                    Badge(
-                        text = stringResource(MR.strings.search_description_match_badge),
-                        color = MaterialTheme.colorScheme.tertiary,
-                        textColor = MaterialTheme.colorScheme.onTertiary,
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    // The rescued-by-description mark, in the tertiary colour the migration
+                    // list already uses for its «Coincide por descripción» badge: the match
+                    // came from the synopsis, not the title, and it must be reviewed.
+                    if (isDescriptionMatch) {
+                        Badge(
+                            text = stringResource(MR.strings.search_description_match_badge),
+                            color = MaterialTheme.colorScheme.tertiary,
+                            textColor = MaterialTheme.colorScheme.onTertiary,
+                        )
+                    }
+                    // fork.86 partial 1: the chapter delay, with the migration list's
+                    // own label — a visible preference for the owner's manual pick,
+                    // never a gate (an unknown count simply shows nothing).
+                    if (chaptersBehind != null) {
+                        Badge(
+                            text = stringResource(MR.strings.migrationListScreen_chaptersBehindLabel, chaptersBehind),
+                        )
+                    }
                 }
             },
             coverAlpha = if (isFavorite) CommonMangaItemDefaults.BrowseFavoriteCoverAlpha else 1f,
