@@ -949,3 +949,7 @@ Por orden del dueño («los documentos deben respetar el código»): 5 divergenc
 REGISTRO/PROBLEMAS corregidas contra el código (niveles fork.76, autoPick y coste
 de fork.79, fila P6, entrada de la «Precisión de coincidencia», default 40).
 Necesito: nada; PR solo de documentos, sin bump ni release.
+[Namu (Muse) | 2026-12-15 03:42 UTC | fork.86 PR-4: reparador sin revisión por autor/géneros]
+Hecho: `TitleMatcher` pierde los motivos AUTHOR_MISMATCH/GENRE_MISMATCH — candidato único exacto con URL distinta ⇒ AutoAccept haya o no conflicto; M1 intacta (sin evidencia en ningún lado ⇒ AutoAcceptWithoutEvidence). Strings huérfanas base/es fuera; tests actualizados (TitleMatcherTest ×3 nuevos, RepairOutcomePolicyTest sin el caso de conflictos).
+Falta: la preferencia de 6 capítulos NO se implementó — en el punto de auto-aceptación no se conocen ambos conteos (el `SManga` de búsqueda no trae conteo; el del destino solo se conoce en `migrateOne`, tras bajar capítulos) y el encargo prohíbe pedidos de red nuevos; evidencia completa en REGISTRO.
+Necesito: CI verde de la rama y tu orden de merge; y tu decisión sobre cómo obtener el conteo del candidato si la preferencia de 6 sigue en el alcance.

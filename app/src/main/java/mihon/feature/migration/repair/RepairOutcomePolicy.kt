@@ -95,9 +95,10 @@ object RepairOutcomePolicy {
             Outcome(Status.NEEDS_REVIEW, isExactMatch = true)
 
         is TitleMatcher.MatchResult.NeedsReview -> when {
-            // Only NO_MATCH goes to the deeper passes; MULTIPLE_EXACT_MATCHES, SAME_URL
-            // and the metadata conflicts stay manual-review — a fuzzy pick cannot
-            // resolve a tie or a self-link.
+            // Only NO_MATCH goes to the deeper passes; MULTIPLE_EXACT_MATCHES and
+            // SAME_URL stay manual-review — a fuzzy pick cannot resolve a tie or a
+            // self-link. (Author/genre conflicts are no longer review reasons at all:
+            // TitleMatcher auto-accepts past them since fork.86.)
             exact.reason != TitleMatcher.MatchResult.NeedsReview.Reason.NO_MATCH ->
                 Outcome(
                     Status.NEEDS_REVIEW,

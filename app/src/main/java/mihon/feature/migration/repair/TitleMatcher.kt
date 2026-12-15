@@ -71,8 +71,10 @@ object TitleMatcher {
 
     sealed interface MatchResult {
         /**
-         * Exactly one candidate has an identical normalized title and a different URL,
-         * with no author/genre conflict against the current manga.
+         * Exactly one candidate has an identical normalized title and a different URL.
+         * Author/genre conflicts do NOT block this verdict (fork.86): most sources do
+         * not even publish an author and genre labels vary per source, so neither is
+         * evidence against an exact-title repair.
          */
         data class AutoAccept(val candidate: SManga) : MatchResult
 
@@ -87,8 +89,8 @@ object TitleMatcher {
         data class AutoAcceptWithoutEvidence(val candidate: SManga) : MatchResult
 
         /**
-         * Needs manual review (e.g. 0 matches, multiple identical matches, same URL as current,
-         * or a secondary-signal conflict like author/genres).
+         * Needs manual review (e.g. 0 matches, multiple identical matches, or same URL
+         * as current). Author/genre conflicts are never a review reason (fork.86).
          */
         data class NeedsReview(
             val reason: Reason,
@@ -98,8 +100,6 @@ object TitleMatcher {
                 NO_MATCH,
                 MULTIPLE_EXACT_MATCHES,
                 SAME_URL,
-                AUTHOR_MISMATCH,
-                GENRE_MISMATCH,
             }
         }
     }
@@ -188,10 +188,6 @@ object TitleMatcher {
                 when {
                     candidate.url == currentUrl ->
                         MatchResult.NeedsReview(MatchResult.NeedsReview.Reason.SAME_URL, pool)
-                    !candidateAuthorCompatible(candidate) ->
-                        MatchResult.NeedsReview(MatchResult.NeedsReview.Reason.AUTHOR_MISMATCH, pool)
-                    !candidateGenreCompatible(candidate) ->
-                        MatchResult.NeedsReview(MatchResult.NeedsReview.Reason.GENRE_MISMATCH, pool)
                     // M1: no comparable evidence on either side (no author on both, no genres
                     // on both) — offer the exact match but do not let it decide unattended.
                     evidenceSupplied &&

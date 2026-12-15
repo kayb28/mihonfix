@@ -20,8 +20,8 @@ import org.junit.jupiter.api.Test
  *     timeout) with no candidate leaves the item retryable, not "no match".
  *  3. One hanging source does not sink the item — a cross-source candidate wins over
  *     the cross resolver's error flag (the other sources' exact match is real).
- *  4. Ambiguity never falls through — MULTIPLE_EXACT_MATCHES / SAME_URL /
- *     metadata conflicts go straight to NEEDS_REVIEW without any second pass.
+ *  4. Ambiguity never falls through — MULTIPLE_EXACT_MATCHES / SAME_URL go
+ *     straight to NEEDS_REVIEW without any second pass.
  */
 class RepairOutcomePolicyTest {
 
@@ -193,25 +193,6 @@ class RepairOutcomePolicyTest {
         )
         outcome.status shouldBe Status.NEEDS_REVIEW
         outcome.reason shouldBe "Same URL as current"
-    }
-
-    @Test
-    fun `author or genre conflicts stay in review`() {
-        for (reason in listOf(
-            MatchResult.NeedsReview.Reason.AUTHOR_MISMATCH,
-            MatchResult.NeedsReview.Reason.GENRE_MISMATCH,
-        )) {
-            val outcome = RepairOutcomePolicy.resolve(
-                sourceAvailable = true,
-                exact = MatchResult.NeedsReview(reason),
-                exactFailed = false,
-                deep = null,
-                deepFailed = false,
-                cross = null,
-            )
-            outcome.status shouldBe Status.NEEDS_REVIEW
-            outcome.reason shouldBe null
-        }
     }
 
     @Test

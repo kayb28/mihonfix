@@ -38,8 +38,6 @@
     <string name="repair_links_status_failed">Migración fallida</string>
     <string name="repair_links_reason_multiple_exact_matches">Títulos idénticos múltiples</string>
     <string name="repair_links_reason_same_url">Misma URL que la actual</string>
-    <string name="repair_links_reason_author_mismatch">El autor no coincide</string>
-    <string name="repair_links_reason_genre_mismatch">Los géneros no coinciden</string>
     <string name="repair_links_reason_search_error">La búsqueda falló</string>
     <string name="repair_links_reason_migration_error">La migración falló</string>
     <string name="repair_links_confirm_title">¿Reparar todos los enlaces rotos?</string>
