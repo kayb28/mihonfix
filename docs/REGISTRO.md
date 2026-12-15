@@ -3569,3 +3569,10 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Diagnóstico (verificado en código): la fila caía en `SearchResult.Error` cuando ninguna fuente daba resultado Y al menos una lanzaba excepción. Con 200+ fuentes activas casi siempre hay alguna que falla, así que «Error» era la cara habitual de «no encontrado» — y el «Reintentar» no cambiaba nada.
 - Cambio: `runSearch` y `runSearchManual` registran además si alguna fuente RESPONDIÓ (`searchAnswered`, marcado cuando la búsqueda de la fuente vuelve sin excepción, aunque no traiga candidato). La fila cae en Error solo si falló al menos una y no respondió ninguna; si alguna respondió, es «No encontrado». Ocultar sin coincidencia (`hideUnmatched`) sigue atado al «No encontrado», no al error.
 - Firmado: Namu (Muse), a orden del dueño (tren fork.85 autorizado completo, 2026-12-14).
+
+### Corte fork.85 — release `v0.21.3-fork.85` publicada
+
+- Bump PR #166 (commit `a83b5e8d4`, merge `c53cee0b48168b7e8bb830f5ad6f3f8351a35cc6`): versionCode 84 → 85, CI verde completa verificada antes del merge.
+- Release `v0.21.3-fork.85` creada automáticamente por el job «Publish GitHub Release» del workflow Build APK sobre el merge del bump (build 2026-12-15 00:08 UTC), target `c53cee0b4`.
+- APK: `MihonFix-0.21.3-build-c53cee0-20261215-0008-arm64.apk`, 35.469.152 B, SHA-256 `b7620a11186ce11f196127d004ee1a250210de38d0671ac08621476e3f9da86e` (verificado por Namu sobre el archivo descargado: coincide con el BUILD-INFO de la release), versionCode 85, certificado `DE7889F3…` ESTABLE (instala encima).
+- Contenido: PR #162 (la puntuación del título sale de la consulta), #163 (una consulta fallida ya no descarta la fuente), #164 (timeout de fichas de descripción 6 s → 20 s), #165 («No encontrado» separado de «Error de búsqueda»). APK entregado al dueño; pendiente su validación en dispositivo, ítem por ítem, incluido el caso vivo «El Despertar de la Espada. Viento y Nubes», que debe aparecer solo sin tocar el título.
