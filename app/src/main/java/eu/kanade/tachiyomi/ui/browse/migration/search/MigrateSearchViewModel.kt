@@ -14,10 +14,13 @@ import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SearchItemResult
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SearchViewModel
+import fork.core.search.SearchQueryPolicy
 import kotlinx.coroutines.launch
 import tachiyomi.data.source.SourceDescriptionFetcher
+import tachiyomi.domain.chapter.interactor.GetChapterSummaryByMangaId
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
+import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
 
 @AssistedInject
@@ -31,6 +34,7 @@ class MigrateSearchViewModel(
     private val sourceManager: SourceManager,
     sourceHealthStore: SourceHealthStore,
     private val descriptionFetcher: SourceDescriptionFetcher,
+    private val getChapterSummaryByMangaId: GetChapterSummaryByMangaId,
 ) : SearchViewModel(
     sourcePreferences = sourcePreferences,
     sourceManager = sourceManager,
@@ -50,6 +54,53 @@ class MigrateSearchViewModel(
 
     private val migrationSources by lazy { sourcePreferences.migrationSources.get() }
 
+    // fork.86: the outgoing query leaves CLEANED, like the migration list's does
+    // (fork.85 SearchQueryPolicy) — the period glued to a word («Espada.») emptied
+    // whole sources. Any query typed on this screen is cleaned on its way out too.
+    override fun effectiveQuery(query: String): String = SearchQueryPolicy.clean(query)
+
+    // fork.86: the candidacy rule of single-title migration (title OR description)
+    // is not optional — the partition + description rescue of SearchViewModel.search()
+    // run even with the «Filtrar resultados irrelevantes» switch OFF. The switch
+    // keeps governing Explorar only.
+    override val alwaysApplyRelevanceCriterion: Boolean = true
+
+    // fork.86 partial 1: the description rescue's sheet fetch also brings the
+    // candidate's chapter list — the SAME bounded request (cap 6/source, 3 in
+    // flight, 20 s), never a fetch per raw result and never a second request.
+    override val fetchRescueChapterCounts: Boolean = true
+
+    private var cachedLibraryChapterCount: Int? = null
+
+    /**
+     * fork.86 partial 1: the original's chapter count from the LOCAL chapter
+     * summary (the same GetChapterSummaryByMangaId read the migration list
+     * uses for its original count) — a database read, no network. Cached for
+     * the life of this search; 0 or a read failure stays null = unknown, and
+     * an unknown original count judges no candidate by chapters.
+     */
+    override suspend fun libraryChapterCount(original: Manga): Int? {
+        cachedLibraryChapterCount?.let { return it }
+        val count = runCatching { getChapterSummaryByMangaId.await(original.id).chapterCount.toInt() }
+            .getOrNull()
+            ?.takeIf { it > 0 }
+        if (count != null) cachedLibraryChapterCount = count
+        return count
+    }
+
+    /**
+     * fork.86: the raw title as the second pass, for a source that answered the
+     * cleaned query with zero results. The query in flight usually IS the cleaned
+     * title (the init below cleans it), so the raw spelling is recovered from the
+     * library work in the state; a query the user typed with its punctuation still
+     * on is its own fallback.
+     */
+    override fun rawQueryFallback(query: String): String? {
+        if (query != SearchQueryPolicy.clean(query)) return query
+        val rawTitle = state.value.from?.title ?: return null
+        return rawTitle.takeIf { it != query && SearchQueryPolicy.clean(it) == query }
+    }
+
     override val sortComparator = { map: Map<Source, SearchItemResult> ->
         compareBy<Source>(
             { (map[it] as? SearchItemResult.Success)?.isEmpty ?: true },
@@ -63,7 +114,9 @@ class MigrateSearchViewModel(
             updateState {
                 it.copy(
                     from = manga,
-                    searchQuery = manga.title,
+                    // fork.86: the search starts from the CLEANED title (the raw
+                    // spelling survives in `from` — the raw fallback reads it there).
+                    searchQuery = SearchQueryPolicy.clean(manga.title),
                 )
             }
             search()

@@ -26,6 +26,8 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.InMemoryPreferenceStore
 import tachiyomi.data.source.SourceDescriptionFetcher
+import tachiyomi.domain.chapter.interactor.GetChapterSummaryByMangaId
+import tachiyomi.domain.chapter.model.ChapterSummary
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
@@ -208,6 +210,13 @@ class SearchDescriptionRescueWireTest {
             sourceManager = sourceManagerOf(source),
             sourceHealthStore = SourceHealthStore(preferenceStore),
             descriptionFetcher = SourceDescriptionFetcher(),
+            // fork.86 partial 1: MigrateSearchViewModel requires the local chapter
+            // summary interactor; the mock reports 0 = unknown, so the original
+            // count stays unknown and no candidate is judged by chapters (this
+            // harness predates the chapter badge and asserts rescue behavior only).
+            getChapterSummaryByMangaId = mockk<GetChapterSummaryByMangaId>().also {
+                coEvery { it.await(any()) } returns ChapterSummary(chapterCount = 0L, latestChapterNumber = null)
+            },
         )
     }
 

@@ -11,6 +11,7 @@ import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.applyEnabledContentFilters
 import eu.kanade.tachiyomi.source.model.SManga
+import fork.core.migration.ChapterDifferencePolicy
 import fork.core.search.DescriptionSearchPolicy
 import fork.core.search.DescriptionSearchPolicy.DescriptionSearchMode
 import fork.core.search.SearchRelevancePolicy
@@ -131,6 +132,49 @@ abstract class SearchViewModel(
         state.update { it.copy(searchQuery = query) }
     }
 
+    /**
+     * The query the sources and the relevance criterion actually see. Identity by
+     * default — Explorar searches exactly what the user typed. The single-title
+     * migration overrides it so its query leaves cleaned, like the migration
+     * list's does (fork.86; the fork.85 policy, [fork.core.search.SearchQueryPolicy]).
+     */
+    protected open fun effectiveQuery(query: String): String = query
+
+    /**
+     * True when the relevance partition + description rescue of [search] must run
+     * even if the «Filtrar resultados irrelevantes» switch is off. False by
+     * default — Explorar obeys the switch. The single-title migration overrides
+     * it: its candidacy rule (title OR description) is not optional (fork.86).
+     */
+    protected open val alwaysApplyRelevanceCriterion: Boolean = false
+
+    /**
+     * A second-chance query for a source that answered [search] with ZERO results
+     * for the outgoing query, or null when there is none. Null by default — Explorar
+     * runs exactly one pass per source. The single-title migration overrides it
+     * with the RAW title (fork.86): a source that answers the cleaned query with
+     * nothing gets one retry spelled as the library spells it, and the retry's
+     * answer rides the same relevance + description criterion below.
+     */
+    protected open fun rawQueryFallback(query: String): String? = null
+
+    /**
+     * True when the migration description rescue's sheet fetch must ALSO bring the
+     * candidate's chapter list (fork.86 partial 1). False by default — Explorar's
+     * fetch stays details-only, bit a bit. The single-title migration overrides it:
+     * its rescue fetch rides SourceDescriptionFetcher.fetchWithChapters, the SAME
+     * bounded request (same per-source cap, gate and timeout), never a second one.
+     */
+    protected open val fetchRescueChapterCounts: Boolean = false
+
+    /**
+     * The library copy's chapter count for [original], read locally (no network),
+     * or null when it cannot be known locally. Null by default — only the
+     * single-title migration overrides it. An unknown original count means no
+     * candidate is judged by chapters (ChapterDifferencePolicy semantics).
+     */
+    protected open suspend fun libraryChapterCount(original: Manga): Int? = null
+
     fun setSourceFilter(filter: SourceFilter) {
         state.update { it.copy(sourceFilter = filter) }
         search()
@@ -145,6 +189,8 @@ abstract class SearchViewModel(
         val sourceFilter = state.value.sourceFilter
 
         if (query.isNullOrBlank()) return
+
+        val outgoingQuery = effectiveQuery(query)
 
         val sameQuery = this.lastQuery == query
         if (sameQuery && this.lastSourceFilter == sourceFilter) return
@@ -178,14 +224,32 @@ abstract class SearchViewModel(
                     }
 
                     try {
-                        val page = withContext(coroutineDispatcher) {
-                            source.getSearchManga(1, query, source.getFilterList())
+                        var sourceQuery = outgoingQuery
+                        var page = withContext(coroutineDispatcher) {
+                            source.getSearchManga(1, sourceQuery, source.getFilterList())
                         }
 
-                        val searchResults = source.applyEnabledContentFilters(
+                        var searchResults = source.applyEnabledContentFilters(
                             page.mangas,
                             preferences.enabledContentFilterIds(source.id),
                         )
+
+                        // fork.86 raw fallback (single-title migration only — the hook
+                        // is null on Explorar, which stays bit a bit): a source that
+                        // answered the outgoing query with ZERO results gets ONE retry
+                        // with the raw query, and that answer replaces the empty one
+                        // before the criterion below judges it like any other answer.
+                        val rawFallback = rawQueryFallback(query)
+                        if (searchResults.isEmpty() && rawFallback != null && rawFallback != sourceQuery) {
+                            sourceQuery = rawFallback
+                            page = withContext(coroutineDispatcher) {
+                                source.getSearchManga(1, sourceQuery, source.getFilterList())
+                            }
+                            searchResults = source.applyEnabledContentFilters(
+                                page.mangas,
+                                preferences.enabledContentFilterIds(source.id),
+                            )
+                        }
 
                         // P6: the global and migration searches call source.getSearchManga
                         // DIRECTLY (the line above) and never ride SourceSearchPagingSource's
@@ -206,7 +270,7 @@ abstract class SearchViewModel(
                         // SourcePagingSource: fetches only for dropped candidates with an
                         // unknown description (the undecided), capped per source by
                         // SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE (page 1 is all this wire
-                        // loads), 3 in flight globally, 6 s each, LRU-cached — no unlimited
+                        // loads), 3 in flight globally, 20 s each, LRU-cached — no unlimited
                         // fan-out. The CRITERION is whichever screen rides this wire (the
                         // owner's correction): MIGRATION (an original Manga in the state)
                         // compares DESCRIPTION WITH DESCRIPTION — the library work's synopsis
@@ -220,19 +284,33 @@ abstract class SearchViewModel(
                         // TITLE_OR_DESCRIPTION rescue Explorar runs) — and only when the
                         // Ajustes mode allows the description criterion at all: «solo título»
                         // keeps P6 exactly, not one fetch. Every rescue logs its own INFO
-                        // «SearchFilter:» line. The toggle OFF keeps the pre-rescue behaviour
-                        // bit a bit, fetches included.
+                        // «SearchFilter:» line. On Explorar the toggle OFF keeps the pre-rescue
+                        // behaviour bit a bit, fetches included; the single-title migration
+                        // (alwaysApplyRelevanceCriterion, fork.86) runs the partition + rescue
+                        // regardless of the toggle — its candidacy rule is title OR description.
                         val rescuedByDescription: Set<String>
-                        val relevantResults = if (preferences.filterIrrelevantSearchResults.get()) {
+                        var chaptersBehindByUrl: Map<String, Int> = emptyMap()
+                        val relevantResults = if (
+                            preferences.filterIrrelevantSearchResults.get() || alwaysApplyRelevanceCriterion
+                        ) {
                             val (kept, dropped) = searchResults.partition {
-                                SearchRelevancePolicy.isRelevant(query, it.title)
+                                SearchRelevancePolicy.isRelevant(sourceQuery, it.title)
                             }
                             val original = state.value.from
-                            val rescued = rescueDroppedByDescription(source, query, searchResults, dropped, original)
+                            val rescueOutcome = rescueDroppedByDescription(
+                                source,
+                                sourceQuery,
+                                searchResults,
+                                dropped,
+                                original,
+                            )
+                            val rescued = rescueOutcome.rescued
+                            chaptersBehindByUrl = rescueOutcome.chaptersBehindByUrl
                             rescuedByDescription = rescued.map { it.url }.toSet()
                             dropped.filter { it.url !in rescuedByDescription }.forEach {
                                 logcat(LogPriority.INFO) {
-                                    "SearchFilter: ${source.name} descartó «${it.title}» (sin tokens de «$query»)"
+                                    "SearchFilter: ${source.name} descartó «${it.title}» " +
+                                        "(sin tokens de «$sourceQuery»)"
                                 }
                             }
                             rescued.forEach {
@@ -242,7 +320,7 @@ abstract class SearchViewModel(
                                             "(la descripción coincide con la del original «${original.title}»)"
                                     } else {
                                         "SearchFilter: ${source.name} rescató «${it.title}» " +
-                                            "(descripción coincide con «$query»)"
+                                            "(descripción coincide con «$sourceQuery»)"
                                     }
                                 }
                             }
@@ -259,7 +337,10 @@ abstract class SearchViewModel(
                         sourceHealthStore.recordSuccess(source.id)
 
                         if (isActive) {
-                            updateItem(source, SearchItemResult.Success(titles, rescuedByDescription))
+                            updateItem(
+                                source,
+                                SearchItemResult.Success(titles, rescuedByDescription, chaptersBehindByUrl),
+                            )
                         }
                     } catch (e: Exception) {
                         if (e !is CancellationException) sourceHealthStore.recordFailure(source.id, e)
@@ -281,6 +362,12 @@ abstract class SearchViewModel(
             )
         }
     }
+
+    /** The rescue's outcome: the rescued candidates plus, per rescued URL, its chapter delay. */
+    private data class RescueOutcome(
+        val rescued: List<SManga>,
+        val chaptersBehindByUrl: Map<String, Int> = emptyMap(),
+    )
 
     /**
      * P6-rescate (descripción): the description chance of the candidates P6 dropped — the
@@ -323,12 +410,12 @@ abstract class SearchViewModel(
         page: List<SManga>,
         dropped: List<SManga>,
         original: Manga?,
-    ): List<SManga> {
-        if (dropped.isEmpty()) return emptyList()
+    ): RescueOutcome {
+        if (dropped.isEmpty()) return RescueOutcome(emptyList())
         return if (original != null) {
             rescueDroppedInMigration(source, dropped, original)
         } else {
-            rescueDroppedInGlobalSearch(source, query, page, dropped)
+            RescueOutcome(rescueDroppedInGlobalSearch(source, query, page, dropped))
         }
     }
 
@@ -344,8 +431,8 @@ abstract class SearchViewModel(
         source: Source,
         dropped: List<SManga>,
         original: Manga,
-    ): List<SManga> {
-        val originalDescription = original.description?.takeIf { it.isNotBlank() } ?: return emptyList()
+    ): RescueOutcome {
+        val originalDescription = original.description?.takeIf { it.isNotBlank() } ?: return RescueOutcome(emptyList())
         val rescued = mutableListOf<SManga>()
         val undecided = mutableListOf<SManga>()
         for (manga in dropped) {
@@ -361,14 +448,51 @@ abstract class SearchViewModel(
                 rescued += manga
             }
         }
-        for ((manga, description) in fetchUndecidedDescriptions(source, undecided)) {
+        // fork.86 partial 1: the chapter delay of a rescued candidate, from the SAME
+        // sheet fetch that judged its description (fetchRescueChapterCounts — the
+        // single-title migration only; Explorar never reaches this branch). The
+        // original's count is the LOCAL library count (libraryChapterCount, no
+        // network). ChapterDifferencePolicy is the only rule: a candidate whose
+        // count is unknown (the fetch reported none) or an original whose local
+        // count is unknown is NOT judged — no delay is shown and nothing is
+        // discarded; in «migrar uno» the owner picks by hand anyway, so the delay
+        // is a visible preference (the card badge), never a gate.
+        val chaptersBehindByUrl = mutableMapOf<String, Int>()
+        var originalCount: Int? = null
+        var originalCountRead = false
+        for (fetched in fetchUndecidedDescriptions(source, undecided)) {
+            val description = fetched.description
             if (description != null &&
                 DescriptionSearchPolicy.isDescriptionStrong(originalDescription, description, Romanizer::romanize)
             ) {
-                rescued += manga
+                rescued += fetched.manga
+                val candidateCount = fetched.chapterCount
+                if (candidateCount != null) {
+                    if (!originalCountRead) {
+                        originalCount = libraryChapterCount(original)
+                        originalCountRead = true
+                    }
+                    val knownOriginal = originalCount
+                    if (knownOriginal != null) {
+                        val behind = ChapterDifferencePolicy.chaptersBehind(knownOriginal, candidateCount)
+                        if (behind > 0) {
+                            chaptersBehindByUrl[fetched.manga.url] = behind
+                            val withinPreference = ChapterDifferencePolicy.autoPickAllowed(
+                                knownOriginal,
+                                candidateCount,
+                            )
+                            logcat(LogPriority.INFO) {
+                                "SearchFilter: ${source.name} «${fetched.manga.title}» va $behind caps " +
+                                    "atrás del original ($candidateCount de $knownOriginal); " +
+                                    "preferencia de ${ChapterDifferencePolicy.MAX_PREFERRED_CHAPTERS_BEHIND}: " +
+                                    if (withinPreference) "dentro" else "fuera"
+                            }
+                        }
+                    }
+                }
             }
         }
-        return rescued
+        return RescueOutcome(rescued, chaptersBehindByUrl)
     }
 
     /**
@@ -397,27 +521,47 @@ abstract class SearchViewModel(
                 rescued += manga
             }
         }
-        for ((manga, description) in fetchUndecidedDescriptions(source, undecided)) {
+        for (fetched in fetchUndecidedDescriptions(source, undecided)) {
+            val description = fetched.description
             if (description != null && DescriptionSearchPolicy.matchesDescription(query, description, common)) {
-                rescued += manga
+                rescued += fetched.manga
             }
         }
         return rescued
     }
 
+    /** One undecided candidate after its sheet fetch: description and (migration only) chapter count. */
+    private data class FetchedUndecided(
+        val manga: SManga,
+        val description: String?,
+        val chapterCount: Int? = null,
+    )
+
     /**
      * The undecided candidates' descriptions, within the per-source budget Explorar's
      * postFilter spends per page ([SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE]) — the
-     * fetcher throttles (3 concurrent) and times out (6 s) each one; over-cap candidates
+     * fetcher throttles (3 concurrent) and times out (20 s) each one; over-cap candidates
      * stay dropped.
      */
     private suspend fun fetchUndecidedDescriptions(
         source: Source,
         undecided: List<SManga>,
-    ): List<Pair<SManga, String?>> = coroutineScope {
+    ): List<FetchedUndecided> = coroutineScope {
         undecided.take(SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE)
             .map { manga ->
-                async { manga to descriptionFetcher.fetch(source, manga.url, manga.description) }
+                async {
+                    if (fetchRescueChapterCounts) {
+                        // fork.86 partial 1: the same ONE fetch, with chapters — no
+                        // second request per candidate, same cap/gate/timeout.
+                        val sheet = descriptionFetcher.fetchWithChapters(source, manga.url, manga.description)
+                        FetchedUndecided(manga, sheet?.description, sheet?.chapterCount)
+                    } else {
+                        FetchedUndecided(
+                            manga,
+                            descriptionFetcher.fetch(source, manga.url, manga.description),
+                        )
+                    }
+                }
             }
             .awaitAll()
     }
@@ -482,6 +626,15 @@ sealed interface SearchItemResult {
          * the bulk run; global search shows them last in their source's row.
          */
         val rescuedByDescription: Set<String> = emptySet(),
+        /**
+         * fork.86 partial 1: per-URL chapter delay («Va N caps atrás») of the
+         * rescued-by-description candidates whose sheet fetch reported a chapter
+         * count, measured by ChapterDifferencePolicy against the library copy's
+         * local count. Only delays > 0 are present; a candidate with an unknown
+         * count (or an unknown original count) is absent — not judged. Shown as
+         * a badge on the result card; it never discards or auto-picks anything.
+         */
+        val chaptersBehindByUrl: Map<String, Int> = emptyMap(),
     ) : SearchItemResult {
         val isEmpty: Boolean
             get() = result.isEmpty()
