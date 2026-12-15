@@ -55,9 +55,13 @@ class MigrationListScreen(private val mangaIds: Collection<Long>, private val ex
         // fork.84: if the row leaves «elige el destino» while its sheet is open
         // (a pick landed through another path, the row was removed), the open
         // sheet is stale — close it instead of showing a dead offer.
+        // fork.86 (Bloque B): a RESOLVED row (Success) is the other legitimate
+        // sheet host now — its on-demand offer lives over its pick; any other
+        // state (searching again, not found, error, row gone) still closes it.
         LaunchedEffect(optionsSheetFor, sheetSearchResult) {
             if (optionsSheetFor != null &&
-                sheetSearchResult !is MigratingManga.SearchResult.ChooseDestination
+                sheetSearchResult !is MigratingManga.SearchResult.ChooseDestination &&
+                sheetSearchResult !is MigratingManga.SearchResult.Success
             ) {
                 viewModel.closeOptionsSheet()
             }
@@ -105,7 +109,7 @@ class MigrationListScreen(private val mangaIds: Collection<Long>, private val ex
             onCopy = { viewModel.migrateNow(mangaId = it, replace = false) },
             onRetry = { viewModel.retrySearch(it) },
             onSearchByDescription = viewModel::searchByDescription,
-            onViewOptions = viewModel::openOptionsSheet,
+            onViewOptions = viewModel::viewOptions,
             onChooseOption = viewModel::chooseOption,
             openMigrationDialog = viewModel::showMigrateDialog,
         )
@@ -116,10 +120,17 @@ class MigrationListScreen(private val mangaIds: Collection<Long>, private val ex
         optionsSheetFor?.let { mangaId ->
             val options = sheetItem?.options?.collectAsState()?.value.orEmpty()
             if (options.isNotEmpty()) {
+                // fork.86 (Bloque B): on a resolved row the sheet marks the
+                // pick the row already holds, when the on-demand collection
+                // found it again (same source and URL). Null in «elige el
+                // destino», where nothing is picked yet.
+                val currentPick = sheetSearchResult as? MigratingManga.SearchResult.Success
                 MigrationOptionsSheet(
                     onDismissRequest = viewModel::closeOptionsSheet,
                     options = options,
                     autoPickUrl = viewModel.autoPickUrl(mangaId),
+                    currentPickSource = currentPick?.manga?.source,
+                    currentPickUrl = currentPick?.manga?.url,
                     onChoose = { optionUrl ->
                         viewModel.chooseOption(mangaId, optionUrl)
                         viewModel.closeOptionsSheet()

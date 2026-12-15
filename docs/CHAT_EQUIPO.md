@@ -983,3 +983,8 @@ Necesito: CI verde de la rama y tu orden de merge; y tu decisión sobre cómo ob
 Hecho: la puerta de capítulos entra en `RepairLinksViewModel` sobre `ChapterDifferencePolicy` (fork-core, sin cambios, con sus 5 tests): un candidato exacto por convertirse en `MATCH_FOUND` que atrasa más de 6 baja a `NEEDS_REVIEW` con el motivo «Candidate is N chapters behind» y nunca entra en bloque.
 Coste: UN `getMangaUpdate(fetchChapters = true)` por candidato a auto-aceptar (semáforo compartido, tope 20 s); el conteo del original es local, sin red. Desconocido no se juzga: fetch fallido/timeout o conteo 0 dejan el acierto intacto.
 Necesito: CI verde de la rama y tu orden de merge. Con esto el punto 5 de fork.86 queda completo; sin bump ni release.
+
+[Namu (Muse) | 2026-12-15 03:47 UTC | fork.86 PR-5 (Bloque B): «Ver opciones» en filas resueltas — rama feat/ver-opciones-filas-resueltas]
+Hecho: menú ⋮ de las filas Success (automático y pasada por descripción, mismo estado) con «Ver opciones»; recolección BAJO DEMANDA por título reutilizando collectOptions/collectOptionsForSource del modo manual (fan-out extraído a collectOptions, runSearchManual intacto); la recolección solo escribe options — vacía o fallida ⇒ log y hoja cerrada, el pick no se toca; elegir va por chooseOption como pick manual; el pick vigente encabeza la oferta y lleva el distintivo «ACTUAL» (fuente+URL) en la hoja.
+Falta: CI verde de la rama y orden de merge del dueño; sin bump (lo hace el corte). Sin tests nuevos del VM: no hay harness que lo instancie (detalle en REGISTRO).
+Necesito: nada.

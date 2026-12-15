@@ -601,7 +601,19 @@ private fun MigrationListItemAction(
                             onSkip()
                         },
                     )
+                    // fork.86 (Bloque B): a RESOLVED row offers «Ver opciones»
+                    // too — the sheet is collected on demand for this title
+                    // alone (see MigrationListViewModel.viewOptions); the
+                    // current pick survives an empty collection and an
+                    // unchosen sheet, and a choice lands as a manual pick.
                     if (result is MigratingManga.SearchResult.Success) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(MR.strings.migrationListScreen_viewOptionsActionLabel)) },
+                            onClick = {
+                                closeMenu()
+                                onViewOptions()
+                            },
+                        )
                         DropdownMenuItem(
                             text = { Text(stringResource(MR.strings.migrationListScreen_migrateNowActionLabel)) },
                             onClick = {

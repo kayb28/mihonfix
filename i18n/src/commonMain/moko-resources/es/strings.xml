@@ -931,6 +931,7 @@
     <string name="migrationListScreenTitle">Migración</string>
     <string name="migrationListScreen.matchWithoutChapterToast">No se ha encontrado ningún capítulo, por lo que no se puede utilizar para migrar</string>
     <string name="migrationListScreen.exactMatchBadge">EXACTO</string>
+    <string name="migrationListScreen.currentPickBadge">ACTUAL</string>
     <string name="migrationListScreen.singleResultBadge">ÚNICO RESULTADO</string>
     <string name="migrationListScreen.descriptionMatchBadge">Coincide por descripción</string>
     <string name="migrationListScreen.sheetBrokenBadge">La ficha no carga</string>
