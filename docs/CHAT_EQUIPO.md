@@ -963,3 +963,7 @@ Necesito: CI verde de la rama y orden de merge del dueño; la validación en dis
 [Namu (Muse) | 2026-12-15 05:13 UTC | fork.86 ítem 3: corrección de formato spotless de la PR #171 — rama feat/migrar-uno-comparativa-doble]
 Hecho: la CI de la PR #171 cayó en «Check code format» por el import Box fuera de orden alfabético en GlobalSearchCardRow.kt (quedó tras Column); movido entre Arrangement y Column en 73abae290. Un archivo, una línea de posición; en esa run los tests y el build ni corrieron.
 Necesito: re-corrida verde de la CI de la PR #171 y orden de merge del dueño.
+
+[Namu (Muse) | 2026-12-15 05:28 UTC | fork.86 ítem 3: corrección de compilación de tests de la PR #171 — rama feat/migrar-uno-comparativa-doble]
+Hecho: con el formato ya verde, la CI cayó compilando los tests de :app: GetChapterSummaryByMangaId es parámetro requerido solo de MigrateSearchViewModel, pero los tests lo pasaban a GlobalSearchViewModel (2 construcciones) y lo omitían en MigrateSearchViewModel (1); alineados los dos wire tests en `455cc2528`, producción intacta y el parcial 1 sin cambios.
+Necesito: re-corrida verde de la CI de la PR #171 y orden de merge del dueño.
