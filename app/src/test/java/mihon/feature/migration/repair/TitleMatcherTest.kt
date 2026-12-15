@@ -208,9 +208,11 @@ class TitleMatcherTest {
     }
 
     @Test
-    fun `conflicting author does not filter the candidate out of manual review`() {
-        // M3 contract, manual path: the author conflict sends the match to review, but the
-        // candidate stays in the result — the user decides, the candidate is not dropped.
+    fun `conflicting author no longer sends an exact match to review`() {
+        // fork.86: author is not a repair gate — most sources do not even publish one.
+        // A single exact-title candidate with a different URL auto-accepts even when
+        // both sides name different authors; the evidence exists, so this is a full
+        // AutoAccept, not the without-evidence variant.
         val candidate = smangaWithAuthor("Solo Leveling", "u-other", "Someone Else")
         val result = TitleMatcher.findMatchWithEvidence(
             "Solo Leveling",
@@ -219,8 +221,44 @@ class TitleMatcherTest {
             "Chugong",
             null,
         )
-        val review = result as NeedsReview
-        assertEquals(NeedsReview.Reason.AUTHOR_MISMATCH, review.reason)
-        assertTrue(review.candidates.isNotEmpty())
+        assertTrue(result is AutoAccept)
+        assertEquals("Solo Leveling", (result as AutoAccept).candidate.title)
+    }
+
+    @Test
+    fun `conflicting genres no longer send an exact match to review`() {
+        // fork.86: genre labels vary per source, so a genre conflict with data on both
+        // sides still auto-accepts a single exact-title candidate.
+        val candidate = SManga.create().apply {
+            title = "Solo Leveling"
+            url = "u-other"
+            genre = "Horror, Gore"
+        }
+        val result = TitleMatcher.findMatchWithEvidence(
+            "Solo Leveling",
+            "u-mine",
+            listOf(candidate),
+            null,
+            listOf("Action", "Fantasy"),
+        )
+        assertTrue(result is AutoAccept)
+    }
+
+    @Test
+    fun `conflicting author and genres together still auto-accept an exact match`() {
+        val candidate = SManga.create().apply {
+            title = "Solo Leveling"
+            url = "u-other"
+            author = "Someone Else"
+            genre = "Horror"
+        }
+        val result = TitleMatcher.findMatchWithEvidence(
+            "Solo Leveling",
+            "u-mine",
+            listOf(candidate),
+            "Chugong",
+            listOf("Action", "Fantasy"),
+        )
+        assertTrue(result is AutoAccept)
     }
 }
