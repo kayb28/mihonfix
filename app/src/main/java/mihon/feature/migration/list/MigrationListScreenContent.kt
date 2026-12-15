@@ -344,10 +344,11 @@ fun MigrationListItem(
 
 /**
  * One-line summary of why the candidate was accepted, under the chapter info: the matching
- * metadata signals ("Matches: Author, Status") or the "no data to validate" mark when the
- * title-only fallback let it through, plus the "N chapters behind" warning when the
- * chapter-count gate accepted a candidate short of the library copy's chapters. Rejected
- * candidates never reach the list.
+ * metadata signals ("Matches: Author, Status") or the "no data to validate" mark,
+ * plus the "N chapters behind" warning when the candidate trails the library copy's
+ * chapters. Since fork.86 the verdict is information only: it never rejects a
+ * candidate (the engine's title/description rating and the 6-chapter auto-pick
+ * rule are the criteria).
  */
 @Composable
 private fun MetadataVerdictLine(

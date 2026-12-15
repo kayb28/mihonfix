@@ -15,6 +15,7 @@ import eu.kanade.domain.manga.model.toSManga
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.getNameForMangaInfo
+import fork.core.migration.ChapterDifferencePolicy
 import fork.core.migration.ChapterPreferencePolicy
 import fork.core.migration.ManualSelectionPolicy
 import fork.core.migration.MigrationRunLogEntry
@@ -495,8 +496,8 @@ class MigrationListViewModel(
      * fork.79 (the commission of 2026-12-13): the manual mode's per-row flow.
      * Each resolved title collects its already-filtered matches as
      * [MigratingManga.options] — the P6 survivors of every source's pass, each
-     * gate-passed and sheet-fetched exactly like the ON-mode pick would be
-     * (identity + viability gates, ONE getMangaUpdate per option: cover, title,
+     * rated by the engine (title or description) and sheet-fetched exactly like
+     * the ON-mode pick would be (ONE getMangaUpdate per option: cover, title,
      * source and chapter total come from the sheet the pipeline already pays
      * for — no new request per option). The row does NOT auto-select: it lands
      * on [SearchResult.ChooseDestination] offering «Ver opciones», and the
@@ -563,14 +564,15 @@ class MigrationListViewModel(
 
     /**
      * One source's contribution to the manual offer: every P6-relevant survivor
-     * of the engine's pass, each run through the SAME gates the ON-mode pick
-     * runs (identity → viability → chapters) and the same ONE getMangaUpdate
-     * the pick pays — the option carries the sheet's cover, title, author and
-     * the chapter total from the fetched chapter list, so the owner chooses
-     * seeing what Mihon's library shows. Candidates the gates reject never
-     * reach the offer; a candidate whose sheet fails to load still reaches it
-     * with the fork.77 mark (offered, visible reason, not choosable until it
-     * loads).
+     * of the engine's pass and the same ONE getMangaUpdate the pick pays — the
+     * option carries the sheet's cover, title, author and the chapter total
+     * from the fetched chapter list, so the owner chooses seeing what Mihon's
+     * library shows. Since fork.86 NO candidate is discarded here by metadata
+     * or by chapters: the metadata verdict is computed only as information for
+     * the row's labels, and every option carries its chapter delay so the
+     * sheet shows it; a candidate whose sheet fails to load still reaches the
+     * offer with the fork.77 mark (offered, visible reason, not choosable
+     * until it loads).
      */
     private suspend fun collectOptionsForSource(
         manga: Manga,
@@ -615,7 +617,10 @@ class MigrationListViewModel(
             val sheetBroken = candidateUpdate == null
             val detailedManga = if (candidateUpdate != null) candidate.copyFrom(candidateUpdate.manga) else candidate
 
-            val titleLevel = MetadataMatcher.titleLevel(manga.title, detailedManga.title)
+            // fork.86: the metadata verdict is INFORMATION only — it feeds the
+            // row's match labels and never discards an option. Identity is what
+            // the engine already rated: qualified by title (the precision
+            // threshold) or matched by description.
             val metadataVerdict = MetadataMatcher.validate(
                 currentAuthor = manga.author,
                 currentStatus = manga.status.toInt(),
@@ -627,25 +632,16 @@ class MigrationListViewModel(
                 candidateGenres = detailedManga.genre,
                 descriptionThreshold = preferences.migrationMetadataDescriptionThreshold.get() / 100.0,
             )
-            val identified = MetadataMatcher.isSameWork(
-                metadataVerdict,
-                titleLevel,
-                fallbackToTitle = preferences.migrationMetadataFallbackToTitle.get(),
-            )
-            // The gates judge every option the way they judge the pick — with the
-            // description candidates' exemption kept (the evidence is the synopsis;
-            // they stay in the offer marked, the strict rule governs their choice).
-            if (!identified && !entry.scored.matchedByDescription) continue
 
             val candidateChapterCount = candidateUpdate?.chapters?.size ?: 0
-            val chapterVerdict = MetadataMatcher.validateChapters(
-                currentChapterCount = originalChapterCount,
-                candidateChapterCount = candidateChapterCount,
-            )
-            if (chapterVerdict is MetadataMatcher.ChapterVerdict.Rejected ||
-                chapterVerdict is MetadataMatcher.ChapterVerdict.NotViable
-            ) {
-                continue
+            // No chapter discard in the offer (fork.86): every candidate enters
+            // with its count, and its delay — when the count is known — rides
+            // along so the sheet can show «Va N caps atrás».
+            val chaptersBehind = if (candidateChapterCount > 0) {
+                ChapterDifferencePolicy.chaptersBehind(originalChapterCount, candidateChapterCount)
+                    .takeIf { it > 0 }
+            } else {
+                null
             }
 
             val localManga = networkToLocalManga(detailedManga)
@@ -655,10 +651,11 @@ class MigrationListViewModel(
                 exactUnverified = entry.scored.exactUnverified,
                 isSingleResult = entry.scored.isSingleResult,
                 metadataVerdict = metadataVerdict,
+                chaptersBehind = chaptersBehind,
                 matchedByDescription = entry.scored.matchedByDescription,
                 destinationSheetBroken = sheetBroken,
-                // fork.81 correction 1: the sheet was already downloaded for
-                // the gates — its chapter list is the total the row shows. 0
+                // fork.81 correction 1: the sheet was already downloaded —
+                // its chapter list is the total the row shows. 0
                 // only happens when the sheet is broken (already marked).
                 chaptersFromFetchedSheet = candidateChapterCount,
             )
@@ -721,7 +718,7 @@ class MigrationListViewModel(
     fun optionsFor(mangaId: Long): List<ManualSelectionPolicy.Option<SearchResult.Success>> =
         items.find { it.manga.id == mangaId }?.options?.value ?: emptyList()
 
-    /** The URL of the automatic pick of a manual-mode row, when it survived the gates (fork.79). */
+    /** The URL of the automatic pick of a manual-mode row, when one was picked (fork.79). */
     fun autoPickUrl(mangaId: Long): String? = null
 
     /**
@@ -789,8 +786,9 @@ class MigrationListViewModel(
         // (the pre-phase-2 flow fired two). Fetched only for the candidate this source's
         // query actually returned — never across all sources. Deep-search mode stays
         // untouched: it still fires its multi-query pass and only its final pick reaches
-        // this fetch and the gates below. A failure downgrades to "no chapters known, no
-        // details" — the viability gate skips and the identity gate lands on NoData.
+        // this fetch and the chapter rule below. A failure downgrades to "no chapters
+        // known, no details" — the chapter rule does not judge an unknown count and
+        // the metadata verdict lands on NoData (information for the row's labels).
         val candidateUpdate = try {
             source.getMangaUpdate(
                 manga = searchResult.manga.toSManga(),
@@ -819,13 +817,13 @@ class MigrationListViewModel(
             searchResult.manga
         }
 
-        // ---- GATE A: identity of the work ---------------------------------------------
-        // Does this candidate represent the SAME work as the library copy? Title levels
-        // (EXACT / ROMANIZED / FUZZY via MetadataMatcher.titleLevel) weigh how much metadata
-        // agreement is needed (isSameWork, pure and unit-tested); the metadata gate itself
-        // stays the 2-of-4 signal count with author as a signal (not a veto — phase 2).
-        // Chapter counts play NO role here: a stale mirror of the right work is the right work.
-        val titleLevel = MetadataMatcher.titleLevel(manga.title, detailedManga.title)
+        // ---- Identity (fork.86): rated by the engine, not gated here --------------
+        // The candidate already reached this point qualified by the engine: by
+        // title (the precision threshold, migrationSimilarityThreshold) or by
+        // description (matchedByDescription). The old metadata gate (author /
+        // status / genres / description signals weighed by isSameWork) no longer
+        // rejects anyone: MetadataMatcher.validate is still computed, but ONLY
+        // as information for the row's match labels.
         val metadataVerdict = MetadataMatcher.validate(
             currentAuthor = manga.author,
             currentStatus = manga.status.toInt(),
@@ -837,62 +835,25 @@ class MigrationListViewModel(
             candidateGenres = detailedManga.genre,
             descriptionThreshold = preferences.migrationMetadataDescriptionThreshold.get() / 100.0,
         )
-        val identified = MetadataMatcher.isSameWork(
-            metadataVerdict,
-            titleLevel,
-            fallbackToTitle = preferences.migrationMetadataFallbackToTitle.get(),
-        )
-        if (!identified && !searchResult.matchedByDescription) {
+
+        // ---- The ONE chapter rule (fork.86): at most 6 behind for the auto pick ---
+        // ChapterDifferencePolicy is the only chapter criterion: a candidate more
+        // than 6 chapters behind the library copy is not auto-picked (it stays
+        // available as a manual option in the manual pass, with its delay shown).
+        // An unknown or unreported count (0) is not judged — the pick stays
+        // allowed. chaptersBehind still feeds the «Va N caps atrás» label.
+        if (!ChapterDifferencePolicy.autoPickAllowed(originalChapterCount, candidateChapterCount)) {
             logcat(LogPriority.INFO) {
-                "Migration candidate from source ${source.id} rejected for manga ${manga.id}: " +
-                    "identity title=$titleLevel verdict=$metadataVerdict"
+                "Migration candidate from source ${source.id} not auto-picked for manga ${manga.id}: " +
+                    "chapter count $candidateChapterCount vs $originalChapterCount in library " +
+                    "(more than ${ChapterDifferencePolicy.MAX_PREFERRED_CHAPTERS_BEHIND} chapters behind)"
             }
             return null
         }
-        if (!identified) {
-            // Description picks keep the identity gate informational: the description is
-            // the evidence, the chapter gate below still enforces viability, and the pick
-            // never joins the bulk run — the user reviews it on the row.
-            logcat(LogPriority.INFO) {
-                "Migration candidate from source ${source.id} accepted by description for manga ${manga.id} " +
-                    "despite identity title=$titleLevel verdict=$metadataVerdict"
-            }
-        }
-
-        // ---- GATE B: viability for migration ------------------------------------------
-        // Same work identified — is this source actually USEFUL to keep reading? Chapter
-        // coverage is the criterion: under half the library's chapters is not worth
-        // migrating to (stale mirror or abandoned translation); ratio-passing candidates
-        // with a very large absolute delay (25+ chapters for full series, half the original
-        // for short ones) are NOT offered as destinations (NotViable — the work is the same,
-        // the mirror is months stale); within [0.5, 1.0] but more than 5 behind, the
-        // candidate is accepted AND flagged («Va N caps atrás»). A source that reports no
-        // chapters is not judged here (its viability is unknown, not rejected — the parser
-        // may simply fail to list them).
-        val chapterVerdict = MetadataMatcher.validateChapters(
-            currentChapterCount = originalChapterCount,
-            candidateChapterCount = candidateChapterCount,
-        )
-        val chaptersBehind = when (chapterVerdict) {
-            is MetadataMatcher.ChapterVerdict.Rejected -> {
-                logcat(LogPriority.INFO) {
-                    "Migration candidate from source ${source.id} rejected for manga ${manga.id}: " +
-                        "chapter count $candidateChapterCount vs $originalChapterCount in library"
-                }
-                return null
-            }
-            MetadataMatcher.ChapterVerdict.NotViable -> {
-                // Same work, useless source (phase 3): passing the ratio floor is not enough
-                // when the absolute delay is months of serialisation. Logged as viability, not
-                // identity — the source may be fine for other titles.
-                logcat(LogPriority.INFO) {
-                    "Migration candidate from source ${source.id} not viable for manga ${manga.id}: " +
-                        "chapter count $candidateChapterCount vs $originalChapterCount in library"
-                }
-                return null
-            }
-            is MetadataMatcher.ChapterVerdict.Accepted -> chapterVerdict.chaptersBehind
-            MetadataMatcher.ChapterVerdict.Skip -> 0
+        val chaptersBehind = if (candidateChapterCount > 0) {
+            ChapterDifferencePolicy.chaptersBehind(originalChapterCount, candidateChapterCount)
+        } else {
+            0
         }
 
         val localManga = networkToLocalManga(detailedManga)

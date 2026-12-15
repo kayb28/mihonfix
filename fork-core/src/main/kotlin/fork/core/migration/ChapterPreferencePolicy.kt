@@ -18,11 +18,12 @@ package fork.core.migration
  *    candidates, the exact-title match INCLUDED, BEFORE anything auto-selects.
  *    Until fork.76 the exact match sat above this tier and «more chapters» was
  *    decorative against it — the device case: an exact mirror 14 chapters behind
- *    beat a fuller one. Every candidate reaching this comparison already passed
- *    the identity and viability gates (same work, at least half the library's
- *    chapters), so among eligible candidates the more complete mirror IS the
- *    better destination; an unknown or zero count ranks here as 0 — below any
- *    counted candidate, never a discard;
+ *    beat a fuller one. Every candidate reaching this comparison was already
+ *    rated by the engine (title or description) and, for the automatic pick,
+ *    passed the single chapter rule of [ChapterDifferencePolicy] (at most 6
+ *    chapters behind, or an unjudged count), so among eligible candidates the
+ *    more complete mirror IS the better destination; an unknown or zero count
+ *    ranks here as 0 — below any counted candidate, never a discard;
  * 3. similarity;
  * 4. the furthest-ahead chapter number.
  *

@@ -89,9 +89,9 @@ class MigratingManga(
              */
             val metadataVerdict: MetadataMatcher.MetadataVerdict? = null,
             /**
-             * Chapters the candidate trails the library copy by, flagged by the chapter-count
-             * gate (candidate within 50%-100% of the original but more than 5 chapters behind).
-             * Null when there is no gap to flag; purely informational.
+             * Chapters the candidate trails the library copy by, per
+             * [fork.core.migration.ChapterDifferencePolicy] (fork.86). Null when
+             * there is no gap to flag or the count is unknown; purely informational.
              */
             val chaptersBehind: Int? = null,
             /**
