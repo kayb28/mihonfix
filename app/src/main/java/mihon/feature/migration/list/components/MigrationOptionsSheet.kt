@@ -129,6 +129,15 @@ private fun MigrationOptionRow(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            // fork.86: options are no longer discarded by chapters, so the delay
+            // must be visible here — the same «Va N caps atrás» label the row uses.
+            candidate.chaptersBehind?.let { chaptersBehind ->
+                Text(
+                    text = stringResource(MR.strings.migrationListScreen_chaptersBehindLabel, chaptersBehind),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             if (candidate.matchedByDescription) {
                 Text(
                     text = stringResource(MR.strings.migrationListScreen_descriptionMatchBadge),

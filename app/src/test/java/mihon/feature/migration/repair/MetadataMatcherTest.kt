@@ -352,72 +352,6 @@ class MetadataMatcherTest {
         )
     }
 
-    // ------------------------------------------------------------------
-    // Chapter-count gate, applied before the metadata gate. The named
-    // cases below come from the user's real migration test run.
-    // ------------------------------------------------------------------
-
-    /** The two-gate order [mihon.feature.migration.list.MigrationListViewModel] applies:
-     * chapters first, metadata second; the candidate must pass both. */
-    private fun acceptedByGates(
-        currentChapterCount: Int,
-        candidateChapterCount: Int,
-        metadataVerdict: MetadataMatcher.MetadataVerdict,
-    ): Boolean = when (MetadataMatcher.validateChapters(currentChapterCount, candidateChapterCount)) {
-        is MetadataMatcher.ChapterVerdict.Rejected -> false
-        else -> metadataVerdict is MetadataMatcher.MetadataVerdict.Accepted
-    }
-
-    @Test
-    fun `chapter gate skips when either side has no chapter count`() {
-        assertTrue(MetadataMatcher.validateChapters(0, 10) is MetadataMatcher.ChapterVerdict.Skip)
-        assertTrue(MetadataMatcher.validateChapters(10, 0) is MetadataMatcher.ChapterVerdict.Skip)
-        assertTrue(MetadataMatcher.validateChapters(0, 0) is MetadataMatcher.ChapterVerdict.Skip)
-    }
-
-    @Test
-    fun `chapter gate rejects candidates under half the library chapters`() {
-        assertTrue(
-            MetadataMatcher.validateChapters(66, 23) is MetadataMatcher.ChapterVerdict.Rejected,
-        ) // Cerberus / Tienda de conveniencia
-        assertTrue(
-            MetadataMatcher.validateChapters(143, 37) is MetadataMatcher.ChapterVerdict.Rejected,
-        ) // Atrapado en la torre
-        assertTrue(
-            MetadataMatcher.validateChapters(42, 3) is MetadataMatcher.ChapterVerdict.Rejected,
-        ) // Dios de la espada
-        assertTrue(MetadataMatcher.validateChapters(10, 4) is MetadataMatcher.ChapterVerdict.Rejected)
-    }
-
-    @Test
-    fun `chapter gate flags candidates more than five chapters behind`() {
-        // 90 of 100: dentro del rango 0.5-1.0 pero 10 caps atrás → acepta marcando.
-        val behind = MetadataMatcher.validateChapters(100, 90)
-        assertTrue(behind is MetadataMatcher.ChapterVerdict.Accepted)
-        assertEquals(10, (behind as MetadataMatcher.ChapterVerdict.Accepted).chaptersBehind)
-
-        // Exactly 5 behind: dentro de la tolerancia → acepta sin marca.
-        val fiveBehind = MetadataMatcher.validateChapters(100, 95)
-        assertTrue(fiveBehind is MetadataMatcher.ChapterVerdict.Accepted)
-        assertEquals(0, (fiveBehind as MetadataMatcher.ChapterVerdict.Accepted).chaptersBehind)
-    }
-
-    @Test
-    fun `chapter gate stays silent when candidate has more chapters`() {
-        val ahead = MetadataMatcher.validateChapters(100, 120)
-        assertTrue(ahead is MetadataMatcher.ChapterVerdict.Accepted)
-        assertEquals(0, (ahead as MetadataMatcher.ChapterVerdict.Accepted).chaptersBehind)
-    }
-
-    @Test
-    fun `chapter gate boundary at exactly half ratio is not viable for full series`() {
-        // 33 of 66: the fraction is exactly 0.5 (no < 0.5) so the ratio floor passes, but the
-        // 33-chapter absolute delay is past the phase-3 viability gap (25) → NotViable: the
-        // work is right, the mirror is too stale to offer as a migration destination.
-        val half = MetadataMatcher.validateChapters(66, 33)
-        assertTrue(half is MetadataMatcher.ChapterVerdict.NotViable)
-    }
-
     @Test
     fun `soldado esqueleto 395 vs 395 estado y generos is accepted`() {
         // Author absent on the candidate side → not evaluated; Estado+Géneros decide.
@@ -431,7 +365,7 @@ class MetadataMatcherTest {
             candidateDescription = null,
             candidateGenres = listOf("Acción", "Fantasía", "Aventura"),
         )
-        assertTrue(acceptedByGates(395, 395, verdict))
+        assertTrue(verdict is MetadataMatcher.MetadataVerdict.Accepted)
     }
 
     @Test
@@ -446,7 +380,7 @@ class MetadataMatcherTest {
             candidateDescription = null,
             candidateGenres = listOf("Acción", "Fantasía"),
         )
-        assertTrue(acceptedByGates(80, 80, verdict))
+        assertTrue(verdict is MetadataMatcher.MetadataVerdict.Accepted)
     }
 
     @Test
@@ -461,7 +395,7 @@ class MetadataMatcherTest {
             candidateDescription = null,
             candidateGenres = listOf("Artes Marciales", "Drama"),
         )
-        assertTrue(acceptedByGates(168, 168, verdict))
+        assertTrue(verdict is MetadataMatcher.MetadataVerdict.Accepted)
     }
 
     @Test
@@ -476,7 +410,7 @@ class MetadataMatcherTest {
             candidateDescription = "Un hombre que salva el mundo decide jubilarse y vivir tranquilo.",
             candidateGenres = null,
         )
-        assertTrue(acceptedByGates(110, 110, verdict))
+        assertTrue(verdict is MetadataMatcher.MetadataVerdict.Accepted)
     }
 
     @Test
@@ -491,7 +425,7 @@ class MetadataMatcherTest {
             candidateDescription = null,
             candidateGenres = listOf("Fantasía", "Acción"),
         )
-        assertTrue(acceptedByGates(211, 211, verdict))
+        assertTrue(verdict is MetadataMatcher.MetadataVerdict.Accepted)
     }
 
     @Test
@@ -506,67 +440,15 @@ class MetadataMatcherTest {
             candidateDescription = null,
             candidateGenres = listOf("Romance", "Drama", "Fantasía"),
         )
-        assertTrue(acceptedByGates(250, 250, verdict))
+        assertTrue(verdict is MetadataMatcher.MetadataVerdict.Accepted)
     }
-
-    @Test
-    fun `cerberus tienda de conveniencia 66 vs 23 con autor distinto is rejected`() {
-        // The chapter gate rejects on its own: 23/66 = 0.35 < 0.5. The metadata verdict for the
-        // same pair (status+genres agree) is asserted by the author-veto tests once the veto
-        // exists; here the chapter gate alone decides.
-        val verdict = MetadataMatcher.validate(
-            currentAuthor = "Kim Doe",
-            currentStatus = SManga.ONGOING,
-            currentDescription = null,
-            currentGenres = listOf("Comedy", "Slice of Life"),
-            candidateAuthor = "Otro Autor",
-            candidateStatus = SManga.ONGOING,
-            candidateDescription = null,
-            candidateGenres = listOf("Comedia", "Recuentos de la Vida"),
-        )
-        assertFalse(acceptedByGates(66, 23, verdict))
-    }
-
-    @Test
-    fun `atrapado en la torre 143 vs 37 is rejected`() {
-        val verdict = MetadataMatcher.validate(
-            currentAuthor = null,
-            currentStatus = SManga.ONGOING,
-            currentDescription = null,
-            currentGenres = listOf("Action", "Fantasy"),
-            candidateAuthor = null,
-            candidateStatus = SManga.ONGOING,
-            candidateDescription = null,
-            candidateGenres = listOf("Acción", "Fantasía"),
-        )
-        assertFalse(acceptedByGates(143, 37, verdict))
-    }
-
-    @Test
-    fun `dios de la espada 42 vs 3 is rejected`() {
-        val verdict = MetadataMatcher.validate(
-            currentAuthor = null,
-            currentStatus = SManga.ONGOING,
-            currentDescription = null,
-            currentGenres = listOf("Action", "Fantasy"),
-            candidateAuthor = null,
-            candidateStatus = SManga.ONGOING,
-            candidateDescription = null,
-            candidateGenres = listOf("Acción", "Fantasía"),
-        )
-        assertFalse(acceptedByGates(42, 3, verdict))
-    }
-
-    // ------------------------------------------------------------------
-    // Author as a signal, NOT a veto (fase 2): a spelling difference must
-    // not auto-reject. Match / real mismatch / uncertainty are distinct.
-    // ------------------------------------------------------------------
 
     @Test
     fun `author mismatch alone does not reject when status and genres match`() {
         // Caso real del usuario (Cerberus / Tienda de conveniencia) como par de metadatos:
-        // autor distinto PERO Estado+Géneros coinciden → 2 señales → la puerta de metadatos
-        // ACEPTA; el rechazo real de este caso viene de la puerta de capítulos (66 vs 23).
+        // autor distinto PERO Estado+Géneros coinciden → 2 señales → el veredicto de
+        // metadatos es Accepted (desde fork.86 el veredicto es información para las
+        // etiquetas y ya no rechaza a nadie en la lista de migración).
         val verdict = MetadataMatcher.validate(
             currentAuthor = "Kim Doe",
             currentStatus = SManga.ONGOING,
@@ -791,10 +673,9 @@ class MetadataMatcherTest {
 
     @Test
     fun `propuesta laboral 124 con candidata sin datos is rejected without title fallback`() {
-        // Caso real del usuario: la candidata no da ningún campo de metadatos (ni capítulos
-        // conocidos). La puerta de capítulos salta, el veredicto es NoData («Sin datos para
-        // validar») y, con el respaldo por título desactivado (default nuevo), no se acepta.
-        assertTrue(MetadataMatcher.validateChapters(124, 0) is MetadataMatcher.ChapterVerdict.Skip)
+        // Caso real del usuario: la candidata no da ningún campo de metadatos.
+        // El veredicto es NoData («Sin datos para validar») y, con el respaldo por
+        // título desactivado (default nuevo), no se acepta.
 
         val verdict = MetadataMatcher.validate(
             currentAuthor = "Kim Doe",
@@ -1285,76 +1166,6 @@ class MetadataMatcherTest {
                 fallbackToTitle = true,
             ),
         )
-    }
-
-    // ==================================================================
-    // FASE 3 §3 — política de viabilidad por capítulos: absoluto +
-    // proporcional + tamaño de la serie original.
-    // ==================================================================
-
-    @Test
-    fun `chapter policy very large delay on full series is not viable`() {
-        // Los dos falsos positivos reales, medidos en dispositivo:
-        // Regresor 211 vs 118: ratio 0.56 (pasa 0.5) pero 93 caps de retraso → NotViable.
-        assertTrue(MetadataMatcher.validateChapters(211, 118) is MetadataMatcher.ChapterVerdict.NotViable)
-        // Torre 143 vs 81: ratio 0.57, 62 caps de retraso → NotViable.
-        assertTrue(MetadataMatcher.validateChapters(143, 81) is MetadataMatcher.ChapterVerdict.NotViable)
-        // 100 vs 74: ratio 0.74, 26 atrás → NotViable (26 > 25).
-        assertTrue(MetadataMatcher.validateChapters(100, 74) is MetadataMatcher.ChapterVerdict.NotViable)
-    }
-
-    @Test
-    fun `chapter policy moderate delay stays accepted with warning`() {
-        // 100 vs 90: 10 atrás (5 < 10 ≤ 25) → aceptado marcado «Va 10 caps atrás».
-        val flagged = MetadataMatcher.validateChapters(100, 90)
-        assertTrue(flagged is MetadataMatcher.ChapterVerdict.Accepted)
-        assertEquals(10, (flagged as MetadataMatcher.ChapterVerdict.Accepted).chaptersBehind)
-        // 100 vs 75: exactamente 25 atrás (25 no es > 25) → sigue siendo viable marcado.
-        val boundary = MetadataMatcher.validateChapters(100, 75)
-        assertTrue(boundary is MetadataMatcher.ChapterVerdict.Accepted)
-        assertEquals(25, (boundary as MetadataMatcher.ChapterVerdict.Accepted).chaptersBehind)
-        // 100 vs 95: dentro de la tolerancia → aceptado silencioso.
-        val silent = MetadataMatcher.validateChapters(100, 95)
-        assertTrue(silent is MetadataMatcher.ChapterVerdict.Accepted)
-        assertEquals(0, (silent as MetadataMatcher.ChapterVerdict.Accepted).chaptersBehind)
-    }
-
-    @Test
-    fun `chapter policy short series scales the gap with the original`() {
-        // Serie corta: la ventana explícita resultó código muerto (con ratio ≥ 0.5, el
-        // retraso ya es ≤ mitad del original — escala sola); la política absoluta la cubre:
-        // 20 vs 9: ratio 0.45 < 0.5 → rechazo de ratio (intacto).
-        assertTrue(MetadataMatcher.validateChapters(20, 9) is MetadataMatcher.ChapterVerdict.Rejected)
-        // 20 vs 10: ratio 0.5 pasa, retraso 10 ≤ 25 → aceptado marcado (10 > 5).
-        val short = MetadataMatcher.validateChapters(20, 10)
-        assertTrue(short is MetadataMatcher.ChapterVerdict.Accepted)
-        assertEquals(10, (short as MetadataMatcher.ChapterVerdict.Accepted).chaptersBehind)
-        // 20 vs 14: retraso 6 → aceptado marcado.
-        val mid = MetadataMatcher.validateChapters(20, 14)
-        assertTrue(mid is MetadataMatcher.ChapterVerdict.Accepted)
-        assertEquals(6, (mid as MetadataMatcher.ChapterVerdict.Accepted).chaptersBehind)
-        // 20 vs 18: retraso 2 → aceptado silencioso (los aciertos con 1-2 caps de diferencia).
-        val healthy = MetadataMatcher.validateChapters(20, 18)
-        assertTrue(healthy is MetadataMatcher.ChapterVerdict.Accepted)
-        assertEquals(0, (healthy as MetadataMatcher.ChapterVerdict.Accepted).chaptersBehind)
-    }
-
-    @Test
-    fun `chapter policy candidate ahead or equal stays accepted`() {
-        assertTrue(MetadataMatcher.validateChapters(100, 120) is MetadataMatcher.ChapterVerdict.Accepted)
-        assertTrue(MetadataMatcher.validateChapters(100, 100) is MetadataMatcher.ChapterVerdict.Accepted)
-        // Ratio floor intacto para los rechazos originales:
-        assertTrue(MetadataMatcher.validateChapters(66, 23) is MetadataMatcher.ChapterVerdict.Rejected)
-        assertTrue(MetadataMatcher.validateChapters(143, 37) is MetadataMatcher.ChapterVerdict.Rejected)
-        assertTrue(MetadataMatcher.validateChapters(42, 3) is MetadataMatcher.ChapterVerdict.Rejected)
-    }
-
-    @Test
-    fun `falso positivo real Regresor vs El regreso de mi ex no es viable como destino`() {
-        // Aunque la identidad fallara por otro camino, la fuente con 93 caps de retraso no
-        // se ofrece como destino de migración (fase 3 §3): misma obra o no, 118/211 no es
-        // una alternativa equiparable a una fuente 1-2 caps atrás.
-        assertTrue(MetadataMatcher.validateChapters(211, 118) is MetadataMatcher.ChapterVerdict.NotViable)
     }
 
     @Test

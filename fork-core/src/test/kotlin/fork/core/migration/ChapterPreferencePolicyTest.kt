@@ -12,9 +12,10 @@ import org.junit.jupiter.api.Test
  * description tier never bends, and a missing count never breaks the pick — the
  * current order decides.
  *
- * Every candidate modelled here is already rated and eligible (identity + viability
- * gates passed upstream); the count arrives only for these survivors, never for a
- * whole catalogue.
+ * Every candidate modelled here is already rated and eligible (rated by the
+ * engine by title or description and, for the automatic pick, within the
+ * single chapter rule of [ChapterDifferencePolicy]); the count arrives only
+ * for these survivors, never for a whole catalogue.
  */
 class ChapterPreferencePolicyTest {
 

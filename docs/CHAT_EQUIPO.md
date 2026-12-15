@@ -949,3 +949,8 @@ Por orden del dueño («los documentos deben respetar el código»): 5 divergenc
 REGISTRO/PROBLEMAS corregidas contra el código (niveles fork.76, autoPick y coste
 de fork.79, fila P6, entrada de la «Precisión de coincidencia», default 40).
 Necesito: nada; PR solo de documentos, sin bump ni release.
+
+[Namu (Muse) | 2026-12-15 03:43 UTC | fork.86 PR-1: tres criterios en migrar varios — rama feat/tres-criterios-lista]
+Hecho: GATE A fuera como decisión en pick y opciones (validate solo informa las etiquetas; la identidad es la calificación del motor por título/descripción) + ChapterDifferencePolicy pura en fork-core (máx. 6 de atraso para el auto-pick; null/0 no se juzga) + opciones sin descarte por capítulos, con el atraso visible en la hoja («Va N caps atrás») + validateChapters/ChapterVerdict eliminados con sus tests.
+Falta: CI verde de la rama y orden de merge del dueño; sin bump (lo hace el corte).
+Necesito: nada.

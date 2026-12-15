@@ -45,15 +45,16 @@ data class ScoredManga(
      */
     val isSingleResult: Boolean = false,
     /**
-     * Outcome of the metadata validation applied after the pick (author/status/description/
-     * genres agreement with the source manga). Null when the pick was not validated — e.g. the
-     * link repair flow, which uses this class without the migration validation gate.
+     * Outcome of the metadata validation computed after the pick (author/status/description/
+     * genres agreement with the source manga). Information only since fork.86: it feeds the
+     * row's labels and never rejects. Null when it was not computed — e.g. the link repair
+     * flow, which uses this class without the migration validation.
      */
     val metadataVerdict: MetadataMatcher.MetadataVerdict? = null,
     /**
-     * How many chapters the candidate trails the library copy by, when the chapter-count gate
-     * accepted it past the tolerance (the list shows a warning line). Null when the counts were
-     * close, the candidate had more chapters, or no gate ran (manual picks, link repair).
+     * How many chapters the candidate trails the library copy by, per
+     * ChapterDifferencePolicy (the list shows it as a warning line). Null when there
+     * is no gap, the count is unknown, or no rule ran (manual picks, link repair).
      */
     val chaptersBehind: Int? = null,
     /**
