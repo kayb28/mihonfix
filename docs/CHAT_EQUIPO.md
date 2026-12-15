@@ -1002,3 +1002,7 @@ Necesito: nada; tren autorizado por el dueño.
 [Namu (Muse) | 2026-12-15 19:15 UTC | versión de prueba: mecanismo invertido en la pasada por descripción — rama feat/descripcion-auto-seleccion-prueba]
 Hecho: con el interruptor activo, la corrida busca primero solo por descripción, el selector auto-selecciona al ganador de cada fila (descriptionPassPick, entra en bloque como acierto por título, regla de 6 intacta) y el título sin pick cae a la búsqueda por título como rescate; la pasada por fila y el modo título no se tocan. Diseño del dueño (2026-12-15), no la regla estricta aceptada en resúmenes.
 Necesito: CI verde de la rama; SIN merge — el dueño corre su experimento de los 103 y decide si pasa a la próxima fork.
+
+[Namu (Muse) | 2026-12-15 23:52 UTC | versión de prueba, 2ª vuelta: filtro P6 en la pasada por descripción — rama feat/descripcion-auto-seleccion-prueba]
+Hecho: descriptionSearch corre ahora el filtro P6 antes de puntuar (filteredRankedCandidates, como la pasada por título): lo descartado no se puntúa ni se baja, y solo revive por el rescate del filtro (pickRescued, 0.9 × descripción). Commit 6a97c2953 sobre la PR #180. Primera vuelta en dispositivo: 7 títulos, ~20 min, 6/7 correctos.
+Necesito: CI verde de la rama; el dueño repite los mismos 7 con las +18 activas y compara tiempo y aciertos. SIN merge.

@@ -3699,3 +3699,12 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Sin bump de versionCode: build de prueba sobre fork.86 (86), instalable encima por firma estable. Sin merge a `main`: el experimento del dueño decide si el mecanismo pasa a la próxima fork.
 - Estado: pendiente CI de la rama y el experimento del dueño en dispositivo (misma lista de 103, conteo y confiabilidad lado a lado).
 - Firmado: Namu (Muse), a orden del dueño (2026-12-15).
+
+### Versión de prueba, segunda vuelta: filtro P6 dentro de la búsqueda por descripción — misma rama
+
+- Encargo del dueño (2026-12-15): otra versión de prueba con el filtro de irrelevantes cableado dentro de la búsqueda por descripción, limpiando ANTES de que el selector puntúe. Comparativa justa: NO desactivará las fuentes +18 — si con el filtro el tiempo baja, sin las +18 debería bajar aún más; pero primero el filtro tiene que estar cableado ahí.
+- Diagnóstico de la primera vuelta (dispositivo del dueño, 2026-12-15): muestra de 7 títulos, ~20 min, 6/7 picks correctos (el error, con las +18 activas). La pasada era la única sin filtro previo: hasta 6 consultas por fuente (5 del título + el ancla) y hasta 6 bajadas de ficha por fuente gastadas también en irrelevantes, porque nadie los descartaba antes de puntuar — a 211 fuentes, hasta ~1.266 consultas y ~1.266 fichas por título. Causa método, no imposibilidad técnica.
+- Cambio (`6a97c2953`, un commit de código): `descriptionSearch` pasa de `rankedCandidates` a `filteredRankedCandidates` — la misma vía que la pasada por título y la profunda. Lo que P6 descarta por título ya no lo puntúa ni lo baja el selector; un descartado solo revive por el rescate por descripción del propio filtro (el presupuesto compartido de fichas se gasta ahí) y entra por `pickRescued` con el mismo 0.9 × descripción que el puntaje en línea calculaba. Los supervivientes se puntúan con la descripción que trajo la respuesta: el selector ya no baja descripciones por su cuenta. Import de `SourceDescriptionFetcher` retirado del motor (quedó sin uso).
+- Sin bump de versionCode (build de prueba sobre fork.86) y sin merge: la PR #180 sigue siendo el vehículo del experimento.
+- Estado: pendiente CI de la rama y la revancha del dueño en dispositivo (los mismos 7 títulos, +18 activas: tiempo y aciertos contra la primera vuelta).
+- Firmado: Namu (Muse), a orden del dueño (2026-12-15).
