@@ -944,3 +944,8 @@ Release v0.21.3-fork.85 sobre el merge c53cee0b4; APK verificado por SHA-256
 contra el BUILD-INFO y entregado al dueño.
 Necesito: su validación en dispositivo, ítem por ítem, incluido el caso vivo
 «El Despertar de la Espada. Viento y Nubes» sin tocar el título.
+[Namu (Muse) | 2026-12-15 01:40 UTC | corrección documental post-auditoría]
+Por orden del dueño («los documentos deben respetar el código»): 5 divergencias
+REGISTRO/PROBLEMAS corregidas contra el código (niveles fork.76, autoPick y coste
+de fork.79, fila P6, entrada de la «Precisión de coincidencia», default 40).
+Necesito: nada; PR solo de documentos, sin bump ni release.
