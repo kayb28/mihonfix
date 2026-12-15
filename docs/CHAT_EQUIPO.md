@@ -939,3 +939,8 @@ Necesito: CI verde; el merge está autorizado por el tren del dueño.
 - runSearch y runSearchManual llevan searchAnswered: Error solo si fallaron fuentes y ninguna respondió; si alguna respondió sin hits, «No encontrado».
 - Motivo: con 200+ fuentes casi siempre falla alguna y «Error» tapaba al «no encontrado» real.
 - Necesito: nada; tren fork.85 autorizado por el dueño. Sigue el bump a versionCode 85 y la release.
+[Namu (Muse) | 2026-12-15 00:19 UTC | corte fork.85 — release publicada]
+Release v0.21.3-fork.85 sobre el merge c53cee0b4; APK verificado por SHA-256
+contra el BUILD-INFO y entregado al dueño.
+Necesito: su validación en dispositivo, ítem por ítem, incluido el caso vivo
+«El Despertar de la Espada. Viento y Nubes» sin tocar el título.
