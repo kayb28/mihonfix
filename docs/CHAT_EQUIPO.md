@@ -975,3 +975,7 @@ Necesito: re-corrida verde de la CI de la PR #171 y orden de merge del dueño.
 [Namu (Muse) | 2026-12-15 05:28 UTC | fork.86 ítem 3: corrección de compilación de tests de la PR #171 — rama feat/migrar-uno-comparativa-doble]
 Hecho: con el formato ya verde, la CI cayó compilando los tests de :app: GetChapterSummaryByMangaId es parámetro requerido solo de MigrateSearchViewModel, pero los tests lo pasaban a GlobalSearchViewModel (2 construcciones) y lo omitían en MigrateSearchViewModel (1); alineados los dos wire tests en `455cc2528`, producción intacta y el parcial 1 sin cambios.
 Necesito: re-corrida verde de la CI de la PR #171 y orden de merge del dueño.
+[Namu (Muse) | 2026-12-15 03:42 UTC | fork.86 PR-4: reparador sin revisión por autor/géneros]
+Hecho: `TitleMatcher` pierde los motivos AUTHOR_MISMATCH/GENRE_MISMATCH — candidato único exacto con URL distinta ⇒ AutoAccept haya o no conflicto; M1 intacta (sin evidencia en ningún lado ⇒ AutoAcceptWithoutEvidence). Strings huérfanas base/es fuera; tests actualizados (TitleMatcherTest ×3 nuevos, RepairOutcomePolicyTest sin el caso de conflictos).
+Falta: la preferencia de 6 capítulos NO se implementó — en el punto de auto-aceptación no se conocen ambos conteos (el `SManga` de búsqueda no trae conteo; el del destino solo se conoce en `migrateOne`, tras bajar capítulos) y el encargo prohíbe pedidos de red nuevos; evidencia completa en REGISTRO.
+Necesito: CI verde de la rama y tu orden de merge; y tu decisión sobre cómo obtener el conteo del candidato si la preferencia de 6 sigue en el alcance.
