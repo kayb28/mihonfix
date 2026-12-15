@@ -43,6 +43,12 @@ fun MigrationOptionsSheet(
     autoPickUrl: String?,
     onChoose: (String) -> Unit,
     onPreview: (Long) -> Unit,
+    // fork.86 (Bloque B): when the sheet is opened on demand over a RESOLVED
+    // row, the destination the row already holds — identified by source id
+    // and URL, so a same-URL ficha on another source is not mistaken for it.
+    // Null in «elige el destino», where nothing is picked yet.
+    currentPickSource: Long? = null,
+    currentPickUrl: String? = null,
 ) {
     AdaptiveSheet(onDismissRequest = onDismissRequest) {
         Column(
@@ -72,6 +78,9 @@ fun MigrationOptionsSheet(
                     MigrationOptionRow(
                         option = option,
                         isAutoPick = option.candidate.manga.url == autoPickUrl,
+                        isCurrentPick = currentPickUrl != null &&
+                            option.candidate.manga.url == currentPickUrl &&
+                            option.candidate.manga.source == currentPickSource,
                         onChoose = { onChoose(option.candidate.manga.url) },
                         onPreview = { onPreview(option.candidate.manga.id) },
                     )
@@ -85,6 +94,7 @@ fun MigrationOptionsSheet(
 private fun MigrationOptionRow(
     option: ManualSelectionPolicy.Option<MigratingManga.SearchResult.Success>,
     isAutoPick: Boolean,
+    isCurrentPick: Boolean = false,
     onChoose: () -> Unit,
     onPreview: () -> Unit,
 ) {
@@ -154,6 +164,13 @@ private fun MigrationOptionRow(
             }
         }
         BadgeGroup {
+            if (isCurrentPick) {
+                Badge(
+                    text = stringResource(MR.strings.migrationListScreen_currentPickBadge),
+                    color = MaterialTheme.colorScheme.primary,
+                    textColor = MaterialTheme.colorScheme.onPrimary,
+                )
+            }
             if (isAutoPick) {
                 Badge(
                     text = stringResource(MR.strings.migrationListScreen_exactMatchBadge),

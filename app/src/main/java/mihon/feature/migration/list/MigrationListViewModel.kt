@@ -53,6 +53,8 @@ import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 
 @AssistedInject
 class MigrationListViewModel(
@@ -80,6 +82,13 @@ class MigrationListViewModel(
      */
     val optionsSheetMangaId: StateFlow<Long?>
         field = MutableStateFlow<Long?>(null)
+
+    /**
+     * fork.86 (Bloque B): rows whose on-demand options collection is already
+     * running, so a second tap on «Ver opciones» does not pay the fan-out twice.
+     */
+    private val optionsCollectionsInFlight: MutableSet<Long> =
+        Collections.newSetFromMap(ConcurrentHashMap())
 
     fun openOptionsSheet(mangaId: Long) {
         optionsSheetMangaId.update { mangaId }
@@ -492,24 +501,24 @@ class MigrationListViewModel(
         }
     }
 
-    /**
-     * fork.79 (the commission of 2026-12-13): the manual mode's per-row flow.
-     * Each resolved title collects its already-filtered matches as
-     * [MigratingManga.options] — the P6 survivors of every source's pass, each
-     * rated by the engine (title or description) and sheet-fetched exactly like
-     * the ON-mode pick would be (ONE getMangaUpdate per option: cover, title,
-     * source and chapter total come from the sheet the pipeline already pays
-     * for — no new request per option). The row does NOT auto-select: it lands
-     * on [SearchResult.ChooseDestination] offering «Ver opciones», and the
-     * choice goes through [chooseOption] — which respects the strict rules the
-     * [ManualSelectionPolicy] pins (a broken-sheet destination cannot be
-     * chosen until its sheet loads; choosing a description option here IS the
-     * explicit per-row selection the strict rule demands).
-     */
-    private suspend fun runSearchManual(manga: MigratingManga, sources: List<Source>) {
-        if (!manga.migrationScope.isActive) return
-        val originalChapterCount = getChapterInfo(manga.manga.id).chapterCount
+    /** The outcome of one options collection: the offer plus how the sources behaved. */
+    private data class CollectedOptions(
+        val options: List<ManualSelectionPolicy.Option<SearchResult.Success>>,
+        val searchHadError: Boolean,
+        val searchAnswered: Boolean,
+    )
 
+    /**
+     * The options fan-out shared by the manual pass and the fork.86 on-demand
+     * collection: every source contributes its [collectOptionsForSource] offer
+     * under the same semaphore of 5; a source that throws is logged and
+     * remembered, never fatal to the others.
+     */
+    private suspend fun collectOptions(
+        manga: MigratingManga,
+        sources: List<Source>,
+        originalChapterCount: Int,
+    ): CollectedOptions {
         var searchHadError = false
         var searchAnswered = false
         val options = mutableListOf<ManualSelectionPolicy.Option<SearchResult.Success>>()
@@ -536,6 +545,31 @@ class MigrationListViewModel(
                 .awaitAll()
                 .forEach { options.addAll(it) }
         }
+        return CollectedOptions(options, searchHadError, searchAnswered)
+    }
+
+    /**
+     * fork.79 (the commission of 2026-12-13): the manual mode's per-row flow.
+     * Each resolved title collects its already-filtered matches as
+     * [MigratingManga.options] — the P6 survivors of every source's pass, each
+     * rated by the engine (title or description) and sheet-fetched exactly like
+     * the ON-mode pick would be (ONE getMangaUpdate per option: cover, title,
+     * source and chapter total come from the sheet the pipeline already pays
+     * for — no new request per option). The row does NOT auto-select: it lands
+     * on [SearchResult.ChooseDestination] offering «Ver opciones», and the
+     * choice goes through [chooseOption] — which respects the strict rules the
+     * [ManualSelectionPolicy] pins (a broken-sheet destination cannot be
+     * chosen until its sheet loads; choosing a description option here IS the
+     * explicit per-row selection the strict rule demands).
+     */
+    private suspend fun runSearchManual(manga: MigratingManga, sources: List<Source>) {
+        if (!manga.migrationScope.isActive) return
+        val originalChapterCount = getChapterInfo(manga.manga.id).chapterCount
+
+        val collected = collectOptions(manga, sources, originalChapterCount)
+        val options = collected.options
+        val searchHadError = collected.searchHadError
+        val searchAnswered = collected.searchAnswered
 
         // The auto-hide preferences keep their meaning: a row with zero options
         // is a clean miss (or an Error when the sources failed) like any other.
@@ -701,6 +735,79 @@ class MigrationListViewModel(
             )
             manga.options.value = emptyList()
             updateMigrationProgress()
+        }
+    }
+
+    /**
+     * fork.86 (Bloque B, the owner's order of 2026-12-14): «Ver opciones» on a
+     * row that already RESOLVED — the automatic pick and the description-only
+     * pass both land on [SearchResult.Success], and until now neither offered
+     * the sheet. The run itself collects nothing extra: the collection is ON
+     * DEMAND, only when the owner taps the action on that row, reusing the
+     * manual pass's own fan-out ([collectOptions]) for that single title.
+     *
+     * The hard design constraint: the collection writes ONLY the row's
+     * [MigratingManga.options] — it never touches the row's search result. If
+     * the collection comes back empty (no source answered with a candidate, or
+     * every source failed) the sheet simply does not open and the row keeps
+     * its current pick exactly as it was; the failure is logged, nothing else.
+     * Choosing an option goes through [chooseOption], the sheet's existing
+     * handler, so the choice lands as a manual pick like any other; closing
+     * the sheet without choosing leaves the pick untouched.
+     */
+    fun viewOptions(mangaId: Long) {
+        val manga = items.find { it.manga.id == mangaId } ?: return
+        val current = manga.searchResult.value
+        if (current !is SearchResult.Success) {
+            // «Elige el destino» (and any other state) keeps the fork.79/84
+            // behaviour: the offer is already collected, just open the sheet.
+            openOptionsSheet(mangaId)
+            return
+        }
+        if (manga.options.value.isNotEmpty()) {
+            // Already collected on demand earlier in this run: reopen as-is.
+            openOptionsSheet(mangaId)
+            return
+        }
+        if (!optionsCollectionsInFlight.add(mangaId)) return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val collected = collectOptions(
+                    manga = manga,
+                    sources = migrationSources(),
+                    originalChapterCount = getChapterInfo(mangaId).chapterCount,
+                )
+                if (collected.options.isEmpty()) {
+                    logcat(LogPriority.WARN) {
+                        "On-demand options for manga $mangaId came back empty; the current pick is kept"
+                    }
+                    return@launch
+                }
+                // The current pick heads the offer when the collection found
+                // it again, so the owner sees their destination first and the
+                // sheet marks it as the current one.
+                manga.options.value = ManualSelectionPolicy.offer(
+                    candidates = collected.options,
+                    url = { it.manga.url },
+                    autoPickUrl = current.manga.url,
+                )
+                // Open only if the row still holds the very pick the owner
+                // asked about — a pick that changed mid-collection (manual
+                // search override, a retry) makes this offer stale.
+                if (manga.searchResult.value == current) {
+                    openOptionsSheet(mangaId)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The collection itself failed outside a single source (source
+                // list, chapter summary): same rule — no sheet, pick untouched.
+                logcat(LogPriority.WARN, e) {
+                    "On-demand options collection failed for manga $mangaId; the current pick is kept"
+                }
+            } finally {
+                optionsCollectionsInFlight.remove(mangaId)
+            }
         }
     }
 
