@@ -158,9 +158,18 @@ class SourcePreferences(
      * fork.84 (the owner's order, 2026-12-14): the «Pasada solo por descripción»
      * switch. ON: the run skips the title pipeline and every title is searched
      * by description only — the per-row description pass applied to the whole
-     * run, for the titles the normal pass left out. Description matches keep
-     * the strict rule: they never join the bulk run; each lands marked on its
-     * row and migrates only by the owner's per-row action. Default OFF.
+     * run, for the titles the normal pass left out.
+     *
+     * Test build (owner's design correction, 2026-12-15): the mechanism is
+     * inverted — description as the primary criterion, title as the rescue.
+     * The selector scores the description matches and the winner of each row
+     * is auto-selected and joins the bulk run like a title pick (the chapter
+     * rule still gates it in the search pass; see `descriptionPassPick` on
+     * the row result). A title the description pass leaves without a pick
+     * (no synopsis on the library sheet, or no strong match) falls back to
+     * the normal title search, filter and selector included. The strict
+     * rule survives everywhere else: a description match from the title
+     * run's rescue or the per-row pass never auto-migrates. Default OFF.
      */
     val migrationDescriptionOnlyPass: Preference<Boolean> = preferenceStore.getBoolean(
         "migration_description_only_pass",

@@ -186,6 +186,7 @@ class MigrationListViewModel(
         chaptersBehind: Int? = null,
         matchedByDescription: Boolean = false,
         destinationSheetBroken: Boolean = false,
+        descriptionPassPick: Boolean = false,
         /**
          * fork.81 correction 1: the chapter total the offer already measured
          * from the fetched sheet (candidateUpdate.chapters). When null the
@@ -208,6 +209,7 @@ class MigrationListViewModel(
             chaptersBehind = chaptersBehind,
             matchedByDescription = matchedByDescription,
             destinationSheetBroken = destinationSheetBroken,
+            descriptionPassPick = descriptionPassPick,
         )
     }
 
@@ -245,11 +247,15 @@ class MigrationListViewModel(
                         // the exact current behaviour (trazabilidad fork.77 intacta).
                         // fork.84: the description-only pass overrides the
                         // dispatch — every title runs the description search
-                        // from the start, whichever selector mode is set. Its
-                        // matches land marked (matchedByDescription) and never
-                        // join the bulk run, as the per-row pass already does.
+                        // from the start, whichever selector mode is set.
+                        // Test build (owner's design, 2026-12-15): the
+                        // mechanism is inverted — description primary, title
+                        // as rescue (runSearchDescriptionFirst); its winner
+                        // is auto-selected and joins the bulk run like a
+                        // title pick. The per-row description pass keeps
+                        // the strict marked-only rule.
                         if (descriptionOnlyPass) {
-                            runSearch(manga, sources, byDescription = true)
+                            runSearchDescriptionFirst(manga, sources)
                         } else if (manualSelector) {
                             runSearchManual(manga, sources)
                         } else {
@@ -263,6 +269,25 @@ class MigrationListViewModel(
     }
 
     /**
+     * The inverted mechanism (owner's design, 2026-12-15): description as the
+     * primary criterion, title as the rescue — the mirror of the normal pass.
+     * The description-only pass runs first and its winner is auto-selected
+     * ([runSearch]'s autoSelectDescription). A title it leaves with NO pick —
+     * the library sheet has no synopsis, or no source's description matched
+     * strongly — falls back to the normal title search, with its relevance
+     * filter and selector, so the row is not left empty just because the
+     * description could not speak. A pass that ended in Error does NOT fall
+     * back: every source failed, and the title pass would hit the same wall.
+     */
+    private suspend fun runSearchDescriptionFirst(manga: MigratingManga, sources: List<Source>) {
+        runSearch(manga, sources, byDescription = true, autoSelectDescription = true)
+        if (manga.searchResult.value == SearchResult.NotFound) {
+            manga.searchResult.value = SearchResult.Searching
+            runSearch(manga, sources)
+        }
+    }
+
+    /**
      * Searches one manga across [sources] and reports the outcome on it. A source that throws
      * (network down, source error) is logged and remembered. The labels tell the truth
      * (fork.85): the item lands on [SearchResult.Error] — visible, with a retry — only when
@@ -272,7 +297,12 @@ class MigrationListViewModel(
      * "not found" at the owner's scale, where some source always fails. Reused by
      * [retrySearch] so a failed pass runs the exact same code as the initial one.
      */
-    private suspend fun runSearch(manga: MigratingManga, sources: List<Source>, byDescription: Boolean = false) {
+    private suspend fun runSearch(
+        manga: MigratingManga,
+        sources: List<Source>,
+        byDescription: Boolean = false,
+        autoSelectDescription: Boolean = false,
+    ) {
         if (manga.searchResult.value != SearchResult.Searching) return
         if (!manga.migrationScope.isActive) return
 
@@ -428,6 +458,7 @@ class MigrationListViewModel(
                     scored.chaptersBehind,
                     scored.matchedByDescription,
                     scored.destinationSheetBroken,
+                    descriptionPassPick = autoSelectDescription && scored.matchedByDescription,
                 )
             }
             searchHadError && !searchAnswered -> SearchResult.Error
@@ -1283,8 +1314,9 @@ class MigrationListViewModel(
             when (val result = entry.searchResult.value) {
                 SearchResult.NotFound, SearchResult.Error -> true
                 // A description match never joins the bulk run, so the dialog counts it as
-                // skipped (its row still offers «Migrar ahora»).
-                is SearchResult.Success -> result.matchedByDescription
+                // skipped (its row still offers «Migrar ahora»). A description-only pass
+                // winner (descriptionPassPick) does join, so it is not counted here.
+                is SearchResult.Success -> result.matchedByDescription && !result.descriptionPassPick
                 // fork.79: the manual mode's un-chosen row migrates nothing.
                 SearchResult.ChooseDestination -> true
                 SearchResult.Searching -> false

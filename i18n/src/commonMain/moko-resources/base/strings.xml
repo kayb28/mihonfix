@@ -1178,7 +1178,7 @@
     <string name="migrationConfigScreen.autoSelectorTitle">Automatic selector</string>
     <string name="migrationConfigScreen.autoSelectorSubtitle">On: searches, filters and picks the best match. Off: searches and filters the same way, but every resolved title offers «View options» and you choose by cover, source and chapter total.</string>
     <string name="migrationConfigScreen.descriptionOnlyPassTitle">Description-only pass</string>
-    <string name="migrationConfigScreen.descriptionOnlyPassSubtitle">On: this run skips the title search and matches by description only, for titles the normal pass left out. Matches are marked and never migrate in bulk: you migrate each one from its row.</string>
+    <string name="migrationConfigScreen.descriptionOnlyPassSubtitle">On: this run searches by description first and the selector auto-selects the best match per title; titles the description leaves unresolved fall back to the title search as a rescue.</string>
     <string name="migrationListScreen.viewOptionsActionLabel">View options</string>
     <string name="migrationListScreen.optionsSheetTitle">Choose the match</string>
     <string name="migrationListScreen.optionsSheetPreviewHint">Long-press an option to view its sheet before choosing.</string>

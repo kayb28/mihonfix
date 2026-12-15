@@ -978,7 +978,7 @@
     <string name="migrationConfigScreen.autoSelectorTitle">Selector automático</string>
     <string name="migrationConfigScreen.autoSelectorSubtitle">Encendido: busca, filtra y elige la mejor coincidencia. Apagado: busca y filtra igual, pero cada título resuelto ofrece «Ver opciones» y eliges tú viendo portada, fuente y total de capítulos.</string>
     <string name="migrationConfigScreen.descriptionOnlyPassTitle">Pasada solo por descripción</string>
-    <string name="migrationConfigScreen.descriptionOnlyPassSubtitle">Encendido: esta corrida salta la búsqueda por título y coincide solo por descripción, para los títulos que la pasada normal dejó fuera. Las coincidencias quedan marcadas y nunca migran en bloque: migras cada una desde su fila.</string>
+    <string name="migrationConfigScreen.descriptionOnlyPassSubtitle">Encendido: esta corrida busca primero solo por descripción y el selector selecciona automáticamente la mejor coincidencia de cada título; los títulos que la descripción no resuelve caen a la búsqueda por título como rescate.</string>
     <string name="migrationListScreen.viewOptionsActionLabel">Ver opciones</string>
     <string name="migrationListScreen.optionsSheetTitle">Elige la coincidencia</string>
     <string name="migrationListScreen.optionsSheetPreviewHint">Mantén pulsada una opción para ver su ficha antes de elegir.</string>

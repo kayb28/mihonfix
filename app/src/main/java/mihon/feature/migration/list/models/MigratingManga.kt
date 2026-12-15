@@ -106,6 +106,17 @@ class MigratingManga(
              */
             val matchedByDescription: Boolean = false,
             /**
+             * True when this description match is the winner of a description-only
+             * pass run (the «Pasada solo por descripción» switch ON): in that mode
+             * the description is the search criterion the owner chose for the whole
+             * run, so its winner is auto-selected and joins the bulk run like a
+             * title-mode pick (the chapter rule already gated it in the search
+             * pass). A description match from any other path — the title run's
+             * rescue, the per-row description pass — keeps the strict rule of
+             * [matchedByDescription] and this stays false.
+             */
+            val descriptionPassPick: Boolean = false,
+            /**
              * True when the destination sheet failed to load during the search pass
              * (getMangaUpdate threw): a 90-100% match with a broken sheet used to be
              * discovered only after migrating. The match stays on the row with its
@@ -126,19 +137,26 @@ class MigratingManga(
              * A description match is NEVER preselected — not even a hand pick from the
              * migration search (the P6 description rescue marks those matchedByDescription
              * with a null similarity, the same signature as any manual pick): the strict
-             * owner rule, it only migrates by explicit per-row selection.
+             * owner rule, it only migrates by explicit per-row selection. The single
+             * exception is [descriptionPassPick]: the winner of a description-only
+             * pass run, where the description was the run's chosen criterion.
              *
              * A broken-sheet destination is never preselected either, whatever the match
              * level: an unattended migration onto a sheet that does not load is exactly
              * the failure the fork.77 commission asked to prevent.
              */
             val isPreselected: Boolean
-                get() = !matchedByDescription && !destinationSheetBroken &&
-                    ((isExactTitle && !exactUnverified) || similarity == null)
+                get() = !destinationSheetBroken &&
+                    when {
+                        // The description-only pass exception: its winner was chosen
+                        // by the run's own criterion, so it preselects like a title pick.
+                        matchedByDescription -> descriptionPassPick
+                        else -> (isExactTitle && !exactUnverified) || similarity == null
+                    }
 
-            /** A description match or broken-sheet destination never joins the bulk run through the opt-in tick. */
+            /** A description match never joins through the opt-in tick — except a description-only pass winner. */
             val canJoinBulkByOptIn: Boolean
-                get() = !matchedByDescription && !destinationSheetBroken
+                get() = !destinationSheetBroken && (!matchedByDescription || descriptionPassPick)
 
             /**
              * Whether the bulk Migrate/Copy action processes this entry: preselected entries
