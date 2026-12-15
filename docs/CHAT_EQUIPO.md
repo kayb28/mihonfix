@@ -993,3 +993,8 @@ Necesito: nada.
 Hecho: versionCode 85 → 86 + marcadores y linajes (AGENTS.md, README.md, ESTADO, HISTORIA) con el contenido de la build: PR #169, #174, #175, #176 y #177 (las #170–#173 originales cerradas como reemplazadas por conflicto solo documental).
 Falta: CI verde y merge; al mergear, la CI publica la release v0.21.3-fork.86. Sigue el corte documental.
 Necesito: nada; tren autorizado por el dueño.
+
+[Namu (Muse) | 2026-12-15 06:52 UTC | corte documental fork.86 — rama docs/corte-fork-86]
+Hecho: ESTADO/HISTORIA/PROBLEMAS reconciliados con el código de fork.86 (tres criterios en todos los modos; fila P6 al día; búsqueda por descripción marcada superada). La release v0.21.3-fork.86 sale de la CI del bump #178.
+Falta: merge de este corte y validación del dueño en dispositivo.
+Necesito: nada; tren autorizado por el dueño.
