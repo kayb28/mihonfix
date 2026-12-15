@@ -954,3 +954,8 @@ Necesito: nada; PR solo de documentos, sin bump ni release.
 Hecho: GATE A fuera como decisión en pick y opciones (validate solo informa las etiquetas; la identidad es la calificación del motor por título/descripción) + ChapterDifferencePolicy pura en fork-core (máx. 6 de atraso para el auto-pick; null/0 no se juzga) + opciones sin descarte por capítulos, con el atraso visible en la hoja («Va N caps atrás») + validateChapters/ChapterVerdict eliminados con sus tests.
 Falta: CI verde de la rama y orden de merge del dueño; sin bump (lo hace el corte).
 Necesito: nada.
+
+[Namu (Muse) | 2026-12-15 03:47 UTC | fork.86 PR-5 (Bloque B): «Ver opciones» en filas resueltas — rama feat/ver-opciones-filas-resueltas]
+Hecho: menú ⋮ de las filas Success (automático y pasada por descripción, mismo estado) con «Ver opciones»; recolección BAJO DEMANDA por título reutilizando collectOptions/collectOptionsForSource del modo manual (fan-out extraído a collectOptions, runSearchManual intacto); la recolección solo escribe options — vacía o fallida ⇒ log y hoja cerrada, el pick no se toca; elegir va por chooseOption como pick manual; el pick vigente encabeza la oferta y lleva el distintivo «ACTUAL» (fuente+URL) en la hoja.
+Falta: CI verde de la rama y orden de merge del dueño; sin bump (lo hace el corte). Sin tests nuevos del VM: no hay harness que lo instancie (detalle en REGISTRO).
+Necesito: nada.

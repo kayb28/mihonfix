@@ -27,7 +27,10 @@ class MigratingManga(
      * The fork.79 manual offer of this row («Selector automático» OFF): the
      * already-filtered matches of the title's pass, each gate-passed and
      * sheet-fetched — the «Ver opciones» sheet reads them. Empty in the ON
-     * mode and before the manual pass resolves.
+     * mode and before the manual pass resolves — except on a RESOLVED row
+     * whose owner tapped «Ver opciones» (fork.86, Bloque B): the on-demand
+     * collection fills this same flow for that title alone, without touching
+     * the row's pick.
      */
     val options = MutableStateFlow<List<ManualSelectionPolicy.Option<SearchResult.Success>>>(emptyList())
 
