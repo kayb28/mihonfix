@@ -6,6 +6,7 @@ import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.MangasPage
+import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import eu.kanade.tachiyomi.ui.browse.migration.search.MigrateSearchViewModel
@@ -25,6 +26,8 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.InMemoryPreferenceStore
 import tachiyomi.data.source.SourceDescriptionFetcher
+import tachiyomi.domain.chapter.interactor.GetChapterSummaryByMangaId
+import tachiyomi.domain.chapter.model.ChapterSummary
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
@@ -66,6 +69,12 @@ class MigrateSearchFork86WireTest {
     /** Per-URL details the fake source's getMangaUpdate answers with. */
     private val details = mutableMapOf<String, String?>()
 
+    /** Per-URL chapter counts the fake source's getMangaUpdate answers with. */
+    private val chapterCounts = mutableMapOf<String, Int>()
+
+    /** The library copy's local chapter count (fork.86 partial 1); 0 = unknown. */
+    private var originalChapterCount = 0L
+
     @BeforeEach
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -80,6 +89,8 @@ class MigrateSearchFork86WireTest {
         Dispatchers.resetMain()
         seenQueries.clear()
         details.clear()
+        chapterCounts.clear()
+        originalChapterCount = 0L
         fetchCalls.set(0)
     }
 
@@ -116,9 +127,18 @@ class MigrateSearchFork86WireTest {
         coEvery { source.getMangaUpdate(any(), any(), any(), any()) } answers {
             fetchCalls.incrementAndGet()
             val url = firstArg<SManga>().url
+            // fork.86 partial 1: the sheet fetch asks for chapters too — the fake
+            // answers with chapterCounts[url] dummy chapters (none by default).
+            val chapters = List(chapterCounts[url] ?: 0) { index ->
+                SChapter.create().apply {
+                    this.url = "$url/capitulo/${index + 1}"
+                    name = "Capítulo ${index + 1}"
+                    chapter_number = (index + 1).toFloat()
+                }
+            }
             SMangaUpdate(
                 SManga.create().apply { description = details[url] },
-                emptyList(),
+                chapters,
             )
         }
         return source
@@ -154,6 +174,12 @@ class MigrateSearchFork86WireTest {
             sourceManager = sourceManagerOf(fakeSource(answer)),
             sourceHealthStore = SourceHealthStore(preferenceStore),
             descriptionFetcher = SourceDescriptionFetcher(),
+            getChapterSummaryByMangaId = mockk<GetChapterSummaryByMangaId>().also {
+                coEvery { it.await(any()) } returns ChapterSummary(
+                    chapterCount = originalChapterCount,
+                    latestChapterNumber = null,
+                )
+            },
         )
 
     /** The library work being migrated — what MigrateSearchViewModel puts in `from`. */
@@ -247,11 +273,73 @@ class MigrateSearchFork86WireTest {
             preferences = preferences,
             sourceHealthStore = SourceHealthStore(preferenceStore),
             descriptionFetcher = SourceDescriptionFetcher(),
+            getChapterSummaryByMangaId = mockk<GetChapterSummaryByMangaId>().also {
+                coEvery { it.await(any()) } returns ChapterSummary(
+                    chapterCount = originalChapterCount,
+                    latestChapterNumber = null,
+                )
+            },
         )
 
         val delivered = vm.awaitDelivered()
 
         delivered.result shouldBe emptyList()
         seenQueries shouldBe listOf("El Despertar de la Espada. Viento y Nubes")
+    }
+
+    // --------------------------- (d) fork.86 partial 1: chapter difference at presentation
+
+    @Test
+    fun `migration - a rescued candidate shows its chapter delay from the same sheet fetch`() =
+        runTest {
+            // The translated title is rescued by description; its sheet — the ONE
+            // fetch the rescue already paid (fetchCalls stays 1) — reports 90
+            // chapters against the library copy's local 100: the result carries
+            // «va 10 caps atrás» for its URL, computed by ChapterDifferencePolicy.
+            details["catalogo/2"] = titansDescription
+            chapterCounts["catalogo/2"] = 90
+            originalChapterCount = 100L
+            val catalogue = listOf(
+                entry(1, "Shingeki no Kyojin — Edición Fantrans"),
+                entry(2, "進撃の巨人"),
+            )
+            val original = libraryManga("Shingeki no Kyojin", titansDescription)
+
+            val delivered = migrateViewModel({ catalogue }, filterOn = false, original).awaitDelivered()
+
+            delivered.rescuedByDescription shouldBe setOf("catalogo/2")
+            delivered.chaptersBehindByUrl shouldBe mapOf("catalogo/2" to 10)
+            fetchCalls.get() shouldBe 1 // chapters rode the description fetch — no second request
+        }
+
+    @Test
+    fun `migration - an unknown candidate or original count is not judged by chapters`() =
+        runTest {
+            // Same rescue, but the sheet reports NO chapters (count unknown): the
+            // candidate still rescues and carries NO delay — unknown never judges.
+            details["catalogo/2"] = titansDescription
+            originalChapterCount = 100L
+            val catalogue = listOf(entry(2, "進撃の巨人"))
+            val original = libraryManga("Shingeki no Kyojin", titansDescription)
+
+            val delivered = migrateViewModel({ catalogue }, filterOn = false, original).awaitDelivered()
+
+            delivered.rescuedByDescription shouldBe setOf("catalogo/2")
+            delivered.chaptersBehindByUrl shouldBe emptyMap()
+        }
+
+    @Test
+    fun `migration - a rescued candidate not behind shows no delay`() = runTest {
+        // 120 chapters against the library's 100: chaptersBehind floors at 0 and
+        // only delays > 0 are presented.
+        details["catalogo/2"] = titansDescription
+        chapterCounts["catalogo/2"] = 120
+        originalChapterCount = 100L
+        val catalogue = listOf(entry(2, "進撃の巨人"))
+        val original = libraryManga("Shingeki no Kyojin", titansDescription)
+
+        val delivered = migrateViewModel({ catalogue }, filterOn = false, original).awaitDelivered()
+
+        delivered.chaptersBehindByUrl shouldBe emptyMap()
     }
 }
