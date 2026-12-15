@@ -3610,3 +3610,10 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Tests: `ChapterDifferencePolicyTest` (5, fork-core, el de la tanda) + `MigrateSearchFork86WireTest` crece con 3 tests de cable: (d) rescatado con ficha de 90 caps contra 100 locales del original → `chaptersBehindByUrl = {url: 10}` y el contador de fetches sigue en 1 (los capítulos viajaron en la bajada de la descripción, sin segundo pedido); (e) ficha sin capítulos → rescatado sin atraso (desconocido no se juzga); (f) candidato por delante (120 de 100) → sin atraso. `SearchDescriptionRescueWireTest` solo suma el argumento nuevo del constructor (resumen local en 0 = desconocido). Sin JDK en el sandbox: ningún test se corrió aquí; compilación, spotless y tests los decide la CI de la rama al abrir la PR.
 - Estado: pendiente CI de la rama y orden de merge del dueño. Sin bump de versionCode (lo hace el corte de la release).
 - Firmado: Namu (Muse), a orden del dueño (parcial 1 de fork.86, 2026-12-15).
+
+### Corrección de formato (spotless) para la CI de la PR #171 — misma rama `feat/migrar-uno-comparativa-doble`
+
+- La CI «Build & Test» de la PR #171 cayó en el paso «Check code format» (spotless/ktlint, run del 2026-12-15 04:56 UTC): en `app/src/main/java/eu/kanade/presentation/browse/components/GlobalSearchCardRow.kt` el import `androidx.compose.foundation.layout.Box` quedó DESPUÉS de `androidx.compose.foundation.layout.Column`, fuera de orden alfabético (venía del cable del badge «Va N caps atrás» del parcial 1). Los pasos de tests y de build no llegaron a correr en esa run.
+- Corrección (commit `73abae290`): el import `Box` se mueve a su posición alfabética, entre `Arrangement` y `Column`. Un archivo, una línea de posición; sin cambios de lógica, textos ni comportamiento.
+- Estado: pendiente la re-corrida de la CI de la PR #171 y la orden de merge del dueño. Sin bump de versionCode.
+- Firmado: Namu (Muse), a orden del dueño (2026-12-15).

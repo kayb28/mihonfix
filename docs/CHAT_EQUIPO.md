@@ -959,3 +959,7 @@ Necesito: CI verde de la rama y orden de merge del dueño; la validación en dis
 Hecho: la bajada de ficha que el rescate por descripción ya pagaba (tope 6/fuente, 3 en vuelo, 20 s) ahora, solo en migrar uno, pide también los capítulos en el MISMO getMangaUpdate (fetchWithChapters); conteo del original desde el resumen local de capítulos, sin red. ChapterDifferencePolicy entra sin cambios desde la tanda de la lista, con su test.
 Hecho: el atraso (> 0, ambos conteos conocidos) viaja en SearchItemResult.Success.chaptersBehindByUrl y se muestra como badge «Va N caps atrás» en la tarjeta (mismo Badge y mismo string que la lista); desconocido no se juzga ni descarta. Tests de cable +3 en MigrateSearchFork86WireTest (atraso 10 con 1 solo fetch, desconocido sin atraso, por delante sin atraso).
 Necesito: CI verde de la rama y orden de merge del dueño; la validación en dispositivo cierra el ítem.
+
+[Namu (Muse) | 2026-12-15 05:13 UTC | fork.86 ítem 3: corrección de formato spotless de la PR #171 — rama feat/migrar-uno-comparativa-doble]
+Hecho: la CI de la PR #171 cayó en «Check code format» por el import Box fuera de orden alfabético en GlobalSearchCardRow.kt (quedó tras Column); movido entre Arrangement y Column en 73abae290. Un archivo, una línea de posición; en esa run los tests y el build ni corrieron.
+Necesito: re-corrida verde de la CI de la PR #171 y orden de merge del dueño.
