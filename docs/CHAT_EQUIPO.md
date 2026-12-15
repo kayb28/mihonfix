@@ -953,4 +953,8 @@ Necesito: nada; PR solo de documentos, sin bump ni release.
 [Namu (Muse) | 2026-12-15 03:43 UTC | fork.86 PR-1: tres criterios en migrar varios — rama feat/tres-criterios-lista]
 Hecho: GATE A fuera como decisión en pick y opciones (validate solo informa las etiquetas; la identidad es la calificación del motor por título/descripción) + ChapterDifferencePolicy pura en fork-core (máx. 6 de atraso para el auto-pick; null/0 no se juzga) + opciones sin descarte por capítulos, con el atraso visible en la hoja («Va N caps atrás») + validateChapters/ChapterVerdict eliminados con sus tests.
 Falta: CI verde de la rama y orden de merge del dueño; sin bump (lo hace el corte).
+[Namu (Muse) | 2026-12-15 03:42 UTC | fork.86 ítem 4: rescate de consulta cruda en el motor de la lista]
+Hecho: regularSearch y regularSearchOptions comparten regularPool — limpia primero; solo si la fuente responde cero resultados crudos, segunda pasada con el título crudo por el mismo filtro/calificación.
+Tests: 4 nuevos en SmartSourceSearchEnginePrefilterTest (rescate, sin rescate con resultados, sin rescate tras fallo, rescate en opciones).
+Falta: CI de la rama y orden de merge del dueño; sin bump ni build en esta rama.
 Necesito: nada.
