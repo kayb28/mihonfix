@@ -15,6 +15,7 @@ import mihon.feature.migration.repair.TitleMatcher
 import tachiyomi.data.source.SourceDescriptionFetcher
 import tachiyomi.domain.manga.model.Manga
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -110,19 +111,63 @@ open class SmartSourceSearchEngine(
         originalDescription: String? = null,
         fetchDescription: (suspend (Source, String) -> String?)? = null,
     ): ScoredManga? {
-        val pool = filteredRankedCandidates(
-            searchAction = makeSearchAction(source),
-            queries = listOf(SearchQueryPolicy.clean(title)),
-            calculateDistance = { normalizedLevenshtein.similarity(title, it.title) },
-            description = { it.description },
-            originalDescription = originalDescription,
-            transliterate = Romanizer::romanize,
-            fetchDescription = fetchDescription?.let { fetch ->
-                { candidate: SManga -> fetch(source, candidate.url) }
-            },
-        )
+        val pool = regularPool(source, title, originalDescription, fetchDescription)
         return pickHybridBest(pool.entries, source.id, title, currentUrl, currentAuthor, currentGenres)
             ?: pickRescued(pool.rescued, source.id)
+    }
+
+    /**
+     * The regular pass with its raw-query rescue (fork.86): the first pass sends the
+     * CLEAN query ([SearchQueryPolicy.clean], fork.85) exactly as before. ONLY when
+     * the source ANSWERS that query with ZERO raw results — the count is taken at
+     * the search action, before the P6 filter and the rating — a second pass runs
+     * with the RAW title, and its pool is the result. A literal source whose index
+     * keeps the title's punctuation can miss the cleaned words entirely while the
+     * raw title hits verbatim; the rating still judges against the original title,
+     * unchanged, in both passes.
+     *
+     * The trigger is deliberately narrow, because this runs per source in the bulk
+     * pass: a source that answered with fichas the filter later drops does NOT pay
+     * the second request (it did not return zero), a source whose query FAILED
+     * does not either (the engine swallows the failure into an empty pool, but the
+     * counting action never marked it answered — failing is not returning zero),
+     * and when clean == raw (no punctuation to strip, or the punctuation-only
+     * fallback) the identical query is never resent. The two pools are never
+     * merged — the rescue pool REPLACES a first pool that had zero raw results
+     * behind it, hence empty — so no candidate URL can appear twice across passes.
+     */
+    private suspend fun regularPool(
+        source: Source,
+        title: String,
+        originalDescription: String?,
+        fetchDescription: (suspend (Source, String) -> String?)?,
+    ): RankedPool<SManga> {
+        suspend fun runPass(searchAction: SearchAction<SManga>, query: String): RankedPool<SManga> =
+            filteredRankedCandidates(
+                searchAction = searchAction,
+                queries = listOf(query),
+                calculateDistance = { normalizedLevenshtein.similarity(title, it.title) },
+                description = { it.description },
+                originalDescription = originalDescription,
+                transliterate = Romanizer::romanize,
+                fetchDescription = fetchDescription?.let { fetch ->
+                    { candidate: SManga -> fetch(source, candidate.url) }
+                },
+            )
+
+        val cleanQuery = SearchQueryPolicy.clean(title)
+        val answered = AtomicBoolean(false)
+        val rawResultCount = AtomicInteger(0)
+        val baseAction = makeSearchAction(source)
+        val countingAction: SearchAction<SManga> = { query ->
+            val results = baseAction(query)
+            rawResultCount.addAndGet(results.size)
+            answered.set(true)
+            results
+        }
+        val first = runPass(countingAction, cleanQuery)
+        if (cleanQuery == title || !answered.get() || rawResultCount.get() > 0) return first
+        return runPass(baseAction, title)
     }
 
     suspend fun deepSearch(
@@ -272,17 +317,7 @@ open class SmartSourceSearchEngine(
         originalDescription: String? = null,
         fetchDescription: (suspend (Source, String) -> String?)? = null,
     ): ManualSearchResult {
-        val pool = filteredRankedCandidates(
-            searchAction = makeSearchAction(source),
-            queries = listOf(SearchQueryPolicy.clean(title)),
-            calculateDistance = { normalizedLevenshtein.similarity(title, it.title) },
-            description = { it.description },
-            originalDescription = originalDescription,
-            transliterate = Romanizer::romanize,
-            fetchDescription = fetchDescription?.let { fetch ->
-                { candidate: SManga -> fetch(source, candidate.url) }
-            },
-        )
+        val pool = regularPool(source, title, originalDescription, fetchDescription)
         return manualFrom(
             entries = pool.entries,
             rescued = pool.rescued,

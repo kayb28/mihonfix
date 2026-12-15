@@ -12,6 +12,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -323,6 +324,124 @@ class SmartSourceSearchEnginePrefilterTest {
             emptyPool.entries shouldBe emptyList()
             emptyPool.rescued shouldBe emptyList()
         }
+
+    // --------------------------------------------------------------- scenario 5: raw-query rescue (fork.86)
+
+    /** The fork.85 case title: the clean query drops the period glued to «Espada». */
+    private val rawTitle = "El Despertar de la Espada. Viento y Nubes"
+    private val cleanTitle = "El Despertar de la Espada Viento y Nubes"
+
+    /** A mockk source answering per query string; every query it sees is recorded. */
+    private fun querySource(
+        queriesSeen: CopyOnWriteArrayList<String>,
+        handler: (String) -> List<SManga>,
+    ): Source {
+        val source = mockk<Source>()
+        every { source.id } returns 1L
+        every { source.name } returns "Fuente Traductora"
+        every { source.getFilterList() } returns FilterList()
+        coEvery { source.getSearchManga(any(), any(), any()) } answers {
+            val query = secondArg<String>()
+            queriesSeen += query
+            MangasPage(handler(query), false)
+        }
+        return source
+    }
+
+    @Test
+    fun `clean query answered with zero results - the raw title rescues the source`() = runTest {
+        val queriesSeen = CopyOnWriteArrayList<String>()
+        val source = querySource(queriesSeen) { query ->
+            when (query) {
+                cleanTitle -> emptyList()
+                rawTitle -> listOf(entry(1, rawTitle, titansDescription))
+                else -> emptyList()
+            }
+        }
+
+        val pick = engine().regularSearch(
+            source = source,
+            title = rawTitle,
+            currentUrl = "biblioteca/original",
+            currentAuthor = "Autor Original",
+            originalDescription = titansDescription,
+        )
+
+        // Clean first, raw only after the zero: exactly two requests, in that order.
+        queriesSeen shouldBe listOf(cleanTitle, rawTitle)
+        pick!!.manga.title shouldBe rawTitle
+        pick.isExactTitle shouldBe true
+    }
+
+    @Test
+    fun `clean query answered with results - the raw title is never sent`() = runTest {
+        val queriesSeen = CopyOnWriteArrayList<String>()
+        val source = querySource(queriesSeen) { query ->
+            when (query) {
+                cleanTitle -> listOf(entry(1, cleanTitle, titansDescription))
+                rawTitle -> listOf(entry(2, rawTitle, titansDescription))
+                else -> emptyList()
+            }
+        }
+
+        val pick = engine().regularSearch(
+            source = source,
+            title = rawTitle,
+            currentUrl = "biblioteca/original",
+            currentAuthor = "Autor Original",
+            originalDescription = titansDescription,
+        )
+
+        queriesSeen shouldBe listOf(cleanTitle)
+        pick!!.manga.title shouldBe cleanTitle
+    }
+
+    @Test
+    fun `a failed clean query is not a zero answer - the raw title is not sent either`() = runTest {
+        val queriesSeen = CopyOnWriteArrayList<String>()
+        val source = querySource(queriesSeen) { query ->
+            when (query) {
+                cleanTitle -> throw RuntimeException("source down")
+                else -> listOf(entry(1, rawTitle, titansDescription))
+            }
+        }
+
+        val pick = engine().regularSearch(
+            source = source,
+            title = rawTitle,
+            currentUrl = "biblioteca/original",
+            currentAuthor = "Autor Original",
+            originalDescription = titansDescription,
+        )
+
+        queriesSeen shouldBe listOf(cleanTitle)
+        pick shouldBe null
+    }
+
+    @Test
+    fun `the manual options pass rescues with the raw title on a zero answer too`() = runTest {
+        val queriesSeen = CopyOnWriteArrayList<String>()
+        val source = querySource(queriesSeen) { query ->
+            when (query) {
+                cleanTitle -> emptyList()
+                rawTitle -> listOf(entry(1, rawTitle, titansDescription))
+                else -> emptyList()
+            }
+        }
+
+        val result = engine().regularSearchOptions(
+            source = source,
+            title = rawTitle,
+            currentUrl = "biblioteca/original",
+            currentAuthor = "Autor Original",
+            originalDescription = titansDescription,
+        )
+
+        queriesSeen shouldBe listOf(cleanTitle, rawTitle)
+        result.options shouldHaveSize 1
+        result.options.single().scored.manga.title shouldBe rawTitle
+        result.autoPick!!.manga.title shouldBe rawTitle
+    }
 
     // --------------------------------------------------------------- harness
 

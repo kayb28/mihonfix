@@ -949,3 +949,9 @@ Por orden del dueño («los documentos deben respetar el código»): 5 divergenc
 REGISTRO/PROBLEMAS corregidas contra el código (niveles fork.76, autoPick y coste
 de fork.79, fila P6, entrada de la «Precisión de coincidencia», default 40).
 Necesito: nada; PR solo de documentos, sin bump ni release.
+
+[Namu (Muse) | 2026-12-15 03:42 UTC | fork.86 ítem 4: rescate de consulta cruda en el motor de la lista]
+Hecho: regularSearch y regularSearchOptions comparten regularPool — limpia primero; solo si la fuente responde cero resultados crudos, segunda pasada con el título crudo por el mismo filtro/calificación.
+Tests: 4 nuevos en SmartSourceSearchEnginePrefilterTest (rescate, sin rescate con resultados, sin rescate tras fallo, rescate en opciones).
+Falta: CI de la rama y orden de merge del dueño; sin bump ni build en esta rama.
+Necesito: nada.
