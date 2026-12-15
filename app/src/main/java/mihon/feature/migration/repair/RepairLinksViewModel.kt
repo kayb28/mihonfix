@@ -13,8 +13,10 @@ import eu.kanade.tachiyomi.data.library.UpdateError
 import eu.kanade.tachiyomi.data.library.UpdateErrorStore
 import eu.kanade.tachiyomi.data.search.SourceSearchIsolationPolicy
 import eu.kanade.tachiyomi.data.search.SourceSearchIsolationPolicy.SourceSearchOutcome
+import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.HttpSource
+import fork.core.migration.ChapterDifferencePolicy
 import fork.core.repair.RepairFailureReason
 import fork.core.repair.RepairFailureReasonPolicy
 import kotlinx.coroutines.CancellationException
@@ -142,6 +144,9 @@ private data class CrossSourceOutcome(
 
 /** Per-source search cap inside the secondary resolver so one hung source can't stall an item. */
 private const val CROSS_SOURCE_TIMEOUT_MS = 20_000L
+
+/** Cap for the chapter-count fetch of the fork.86 chapter gate — same per-source budget. */
+private const val CHAPTER_GATE_TIMEOUT_MS = 20_000L
 
 /**
  * Repair items grouped by their source, so the screen can show a header per source and the user
@@ -577,6 +582,55 @@ class RepairLinksViewModel(
     }
 
     /**
+     * The fork.86 chapter preference at the auto-acceptance point: how many chapters
+     * [candidate] trails the library copy by when that BLOCKS its auto-acceptance
+     * (more than [ChapterDifferencePolicy.MAX_PREFERRED_CHAPTERS_BEHIND] behind), or
+     * null when the pick may proceed. Every unknown is a null: the candidate's count
+     * comes from ONE chapter-list fetch on its own source — the only new request
+     * this preference pays, fired only once an exact candidate is about to be
+     * auto-accepted, never for candidates the passes already discarded — and a
+     * failed/timed-out fetch, an unreported count (0) or an unreadable library
+     * count all leave the pick untouched (the policy's not-judged semantics). The
+     * library count is the LOCAL chapter summary: no network.
+     */
+    private suspend fun chaptersBehindBlockingAutoAccept(
+        manga: Manga,
+        candidate: SManga,
+        source: Source,
+    ): Int? {
+        val candidateCount = searchSemaphore.withPermit {
+            withTimeoutOrNull(CHAPTER_GATE_TIMEOUT_MS) {
+                try {
+                    source.getMangaUpdate(
+                        candidate,
+                        emptyList(),
+                        fetchDetails = false,
+                        fetchChapters = true,
+                    ).chapters.size.takeIf { it > 0 }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    logcat(LogPriority.WARN, e) {
+                        "RepairLinks: chapter count for \"${candidate.title}\" " +
+                            "could not be fetched: ${e.message}"
+                    }
+                    null
+                }
+            }
+        }
+        val originalCount = try {
+            getChapterSummaryByMangaId.await(manga.id).chapterCount.toInt()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            0
+        }
+        if (ChapterDifferencePolicy.autoPickAllowed(originalCount, candidateCount)) return null
+        // Not allowed implies a known candidate count (null/0 are never judged).
+        return ChapterDifferencePolicy.chaptersBehind(originalCount, candidateCount!!)
+    }
+
+    /**
      * The two-pass search for one broken manga: the strict exact-title pass first, then the
      * deep-search fallback. A failing search is remembered per pass: when neither produced a
      * candidate but at least one errored (network down, source error), the item lands on
@@ -682,18 +736,41 @@ class RepairLinksViewModel(
             cross = crossResult,
         )
         return when (outcome.status) {
-            RepairOutcomePolicy.Status.MATCH_FOUND -> ProposedRepair(
-                currentManga = manga,
-                proposedManga = when (exactResult) {
+            RepairOutcomePolicy.Status.MATCH_FOUND -> {
+                val candidate = when (exactResult) {
                     is TitleMatcher.MatchResult.AutoAccept -> exactResult.candidate
                     // The deep pass found it; the policy contract guarantees an exact
                     // deep pick exists in this branch (MATCH_FOUND requires either an
                     // AutoAccept from the strict pass or an exact deep pick).
                     else -> deepPickManga
-                },
-                status = ProposedRepair.Status.MATCH_FOUND,
-                isExactMatch = true,
-            )
+                }
+                // Fork.86 chapter preference: an exact candidate more than 6 chapters
+                // behind the library copy is NOT auto-accepted — it goes to review
+                // with the delay as its visible reason, candidate attached, and never
+                // enters the bulk pass (which filters on MATCH_FOUND). Unknown counts
+                // never block (see chaptersBehindBlockingAutoAccept).
+                val behind = if (candidate != null && source != null) {
+                    chaptersBehindBlockingAutoAccept(manga, candidate, source)
+                } else {
+                    null
+                }
+                if (behind != null && candidate != null) {
+                    ProposedRepair(
+                        currentManga = manga,
+                        proposedManga = candidate,
+                        status = ProposedRepair.Status.NEEDS_REVIEW,
+                        isExactMatch = true,
+                        reason = "Candidate is $behind chapters behind",
+                    )
+                } else {
+                    ProposedRepair(
+                        currentManga = manga,
+                        proposedManga = candidate,
+                        status = ProposedRepair.Status.MATCH_FOUND,
+                        isExactMatch = true,
+                    )
+                }
+            }
             RepairOutcomePolicy.Status.CROSS_SOURCE_MATCH -> {
                 val first = crossCandidates.firstOrNull()
                 if (first != null) {
