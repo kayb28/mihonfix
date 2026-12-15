@@ -3176,7 +3176,7 @@ Encargo del usuario (2026-12-10): implementar el sync completo de versiones eval
 - Particiona UNA respuesta de búsqueda en **relevantes** (P6 los conserva por título), **rescatados** (P6 los descarta pero la descripción los salva — el score de par ≥ 0,6 que los salvó es su rating) y **descartados** (ni se califican ni generan pedidos). La relevancia la juzga la consulta CRUDA: los parámetros extra son facetas, no palabras del título, y no aprietan el quórum. Presupuestos INTACTOS: los decididos (sinopsis venía con la respuesta) pagan 0 fetch; los indecisos pagan fetch por el fetcher inyectado SOLO mientras dure el `AtomicInteger` compartido (`MAX_FETCHES_PER_PAGE = 6` por búsqueda de fuente); sin fetcher (el reparador) los indecisos quedan descartados y el filtro de título corre igual, gratis; sinopsis de biblioteca en blanco → el rescate retorna antes de disparar UN solo fetch.
 
 ### Cambio 2 (commit `29ad9f333`) — `ChapterPreferencePolicy` en fork-core (decisión pura, ADR-001)
-- El ganador entre candidatos YA calificados y elegibles (pasaron las puertas de identidad y viabilidad), tiers estrictos primero: **1)** un exacto jamás pierde (un remake con más capítulos no se lo roba); **2)** un título jamás pierde contra un rescate de descripción; **3)** con la opción, gana el conteo MÁS ALTO — desconocido o 0 rankea como 0 y NUNCA descarta; **4-5)** similitud y capítulo más avanzado: el orden de siempre, intacto, como fallback de empates y conteos ausentes.
+- El ganador entre candidatos YA calificados y elegibles (pasaron las puertas de identidad y viabilidad), con el orden REAL de la policy (corregido el 2026-12-14 contra el código — la lista original de esta entrada describía el diseño previo a fork.77): **1)** un acierto por título jamás pierde contra un rescate por descripción; **2)** con la opción «priorizar por capítulos» ON, gana el conteo MÁS ALTO entre TODOS los elegibles, la exacta incluida — desconocido o 0 rankea como 0 y NUNCA descarta; **3)** con la opción OFF, la exacta nunca pierde; **4)** similitud; **5)** capítulo más avanzado como desempate final.
 
 ### Cambio 3 (commit `5d34d63b3`) — el motor filtra ANTES de calificar
 - `BaseSmartSearchEngine.filteredRankedCandidates`: cada respuesta pasa por la política ANTES de calificar; solo los relevantes pagan rating con la comparación de siempre (mismo auto-accept de legado para single-result, mismo umbral de elegibilidad), en el momento en que ESA consulta contesta. `RankedPool` devuelve los supervivientes PARTIDOS: `entries` (calificados por título) y `rescued` (con el score de par como rating). `regularSearch`/`deepSearch` ganan `originalDescription` + `fetchDescription`; el presupuesto de fetches es COMPARTIDO por toda la búsqueda de la fuente (todas sus consultas). El pick cae al rescate SOLO cuando ningún superviviente de título existe y sale marcado con las señas de la regla estricta: `matchedByDescription`, `descriptionScore`, `0.9 × score`, jamás exact, jamás auto-preseleccionado, jamás en el lote.
@@ -3340,12 +3340,15 @@ release, reporte con bloque 📲 verificado.
 - `SmartSourceSearchEngine.regularSearchOptions`: la MISMA pasada (búsqueda → filtro
   P6 pre-rating con rescate → calificación) pero sin colapsar en un pick por fuente:
   devuelve TODOS los supervivientes P6 como `Option` + `autoPick` (lo que la app habría
-  elegido con el interruptor ON — la UI lo ofrece primero, jamás lo aplica en silencio).
+  elegido con el interruptor ON; en el código actual ninguna opción viene marcada ni se
+  ofrece primero — `autoPickUrl` siempre es null y la oferta se ordena exacta →
+  similitud; corregido el 2026-12-14 contra el código).
 - `MigrationListViewModel`: `runSearchManual`/`collectOptionsForSource` corren por
   candidata los MISMOS gates del pick (identidad → viabilidad → capítulos, con la
-  exención de las candidatas por descripción) y el MISMO `getMangaUpdate` ÚNICO por
-  opción — portada, título, fuente y total de capítulos salen de la ficha ya bajada:
-  cero pedidos nuevos por opción (la regla de coste del encargo). La fila aterriza en
+  exención de las candidatas por descripción) y un `getMangaUpdate` POR opción —
+  portada, título, fuente y total de capítulos salen de esa ficha: el coste real del
+  modo manual es una ficha por opción (corregido el 2026-12-14 contra el código; la
+  redacción original decía «cero pedidos nuevos por opción»). La fila aterriza en
   `SearchResult.ChooseDestination` (no auto-selecciona); `chooseOption` aterriza la
   elección como pick manual (`similarity == null`) — el plan de fork.77 la lista como
   «elección manual» antes de confirmar, y la corrida masiva la procesa como cualquier
@@ -3576,3 +3579,11 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Release `v0.21.3-fork.85` creada automáticamente por el job «Publish GitHub Release» del workflow Build APK sobre el merge del bump (build 2026-12-15 00:08 UTC), target `c53cee0b4`.
 - APK: `MihonFix-0.21.3-build-c53cee0-20261215-0008-arm64.apk`, 35.469.152 B, SHA-256 `b7620a11186ce11f196127d004ee1a250210de38d0671ac08621476e3f9da86e` (verificado por Namu sobre el archivo descargado: coincide con el BUILD-INFO de la release), versionCode 85, certificado `DE7889F3…` ESTABLE (instala encima).
 - Contenido: PR #162 (la puntuación del título sale de la consulta), #163 (una consulta fallida ya no descarta la fuente), #164 (timeout de fichas de descripción 6 s → 20 s), #165 («No encontrado» separado de «Error de búsqueda»). APK entregado al dueño; pendiente su validación en dispositivo, ítem por ítem, incluido el caso vivo «El Despertar de la Espada. Viento y Nubes», que debe aparecer solo sin tocar el título.
+
+### Corrección documental post-auditoría (2026-12-14) — los documentos respetan al código
+
+- Regla del dueño (2026-12-14): «los documentos deben respetar el código» — el código es la fuente de verdad del presente; donde un documento difiera, se corrige el documento. Nace de la auditoría de código línea por línea (fases: lista de migración, migrar uno, Explorar, reparador, visor/dual, biblioteca, descargas, fuentes), que encontró 5 divergencias entre REGISTRO/PROBLEMAS y el código vigente.
+- Corregido en esta misma PR: (1) la lista de niveles de la entrada de fork.76 (Cambio 2) reescrita con el orden real de `ChapterPreferencePolicy` tras fork.77; (2) la entrada de fork.79: ninguna opción del selector manual viene marcada ni «se ofrece primero» (`autoPickUrl` siempre null; la oferta se ordena exacta → similitud); (3) la misma entrada: el coste real del modo manual es un `getMangaUpdate` por opción, no «cero pedidos»; (4) PROBLEMAS, fila P6: el fix P6-bis consta como mergeado y el cable de `SearchViewModel` consta con su rescate por descripción actual (ya no «solo por título»).
+- (5) La **«Precisión de coincidencia»** queda introducida por su nombre con esta entrada: preferencia `migrationSimilarityThreshold` («Minimum similarity», `SourcePreferences`), porcentaje 0–100, **default 40** (el dueño la usa en 90). Es el piso de elegibilidad del pick automático de la lista de migración (entra al motor como `eligibleThreshold`) y del pase profundo del reparador de enlaces. NO gobierna el selector manual ni migrar uno, que no puntúan candidatos.
+- Pendiente conocido, fuera de esta PR (es comentario de código, no documento): el comentario de `MigrationListViewModel` (bloque del ganador entre fuentes) describe los niveles al revés que la policy; se corregirá con la próxima PR de código que toque el archivo.
+- Firmado: Namu (Muse), a orden del dueño (2026-12-14).
