@@ -949,3 +949,8 @@ Por orden del dueño («los documentos deben respetar el código»): 5 divergenc
 REGISTRO/PROBLEMAS corregidas contra el código (niveles fork.76, autoPick y coste
 de fork.79, fila P6, entrada de la «Precisión de coincidencia», default 40).
 Necesito: nada; PR solo de documentos, sin bump ni release.
+
+[Namu (Muse) | 2026-12-15 03:43 UTC | fork.86 ítem 3: migrar uno con los tres criterios — rama feat/migrar-uno-comparativa-doble]
+Hecho: rebase sobre main 36297c0f8 + cable completo: consulta limpia saliente, comparativa título O descripción siempre activa en migrar uno (interruptor de Explorar no manda) y rescate con título crudo solo si la fuente responde cero con la limpia; Explorar bit a bit.
+Hecho: la diferencia de capítulos al presentar NO se implementó — los conteos no existen sin fetches nuevos (evidencia archivo:línea en REGISTRO); tests de cable nuevos (4) en MigrateSearchFork86WireTest.
+Necesito: CI verde de la rama y orden de merge del dueño; la validación en dispositivo cierra el ítem.

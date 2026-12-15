@@ -131,6 +131,32 @@ abstract class SearchViewModel(
         state.update { it.copy(searchQuery = query) }
     }
 
+    /**
+     * The query the sources and the relevance criterion actually see. Identity by
+     * default — Explorar searches exactly what the user typed. The single-title
+     * migration overrides it so its query leaves cleaned, like the migration
+     * list's does (fork.86; the fork.85 policy, [fork.core.search.SearchQueryPolicy]).
+     */
+    protected open fun effectiveQuery(query: String): String = query
+
+    /**
+     * True when the relevance partition + description rescue of [search] must run
+     * even if the «Filtrar resultados irrelevantes» switch is off. False by
+     * default — Explorar obeys the switch. The single-title migration overrides
+     * it: its candidacy rule (title OR description) is not optional (fork.86).
+     */
+    protected open val alwaysApplyRelevanceCriterion: Boolean = false
+
+    /**
+     * A second-chance query for a source that answered [search] with ZERO results
+     * for the outgoing query, or null when there is none. Null by default — Explorar
+     * runs exactly one pass per source. The single-title migration overrides it
+     * with the RAW title (fork.86): a source that answers the cleaned query with
+     * nothing gets one retry spelled as the library spells it, and the retry's
+     * answer rides the same relevance + description criterion below.
+     */
+    protected open fun rawQueryFallback(query: String): String? = null
+
     fun setSourceFilter(filter: SourceFilter) {
         state.update { it.copy(sourceFilter = filter) }
         search()
@@ -145,6 +171,8 @@ abstract class SearchViewModel(
         val sourceFilter = state.value.sourceFilter
 
         if (query.isNullOrBlank()) return
+
+        val outgoingQuery = effectiveQuery(query)
 
         val sameQuery = this.lastQuery == query
         if (sameQuery && this.lastSourceFilter == sourceFilter) return
@@ -178,14 +206,32 @@ abstract class SearchViewModel(
                     }
 
                     try {
-                        val page = withContext(coroutineDispatcher) {
-                            source.getSearchManga(1, query, source.getFilterList())
+                        var sourceQuery = outgoingQuery
+                        var page = withContext(coroutineDispatcher) {
+                            source.getSearchManga(1, sourceQuery, source.getFilterList())
                         }
 
-                        val searchResults = source.applyEnabledContentFilters(
+                        var searchResults = source.applyEnabledContentFilters(
                             page.mangas,
                             preferences.enabledContentFilterIds(source.id),
                         )
+
+                        // fork.86 raw fallback (single-title migration only — the hook
+                        // is null on Explorar, which stays bit a bit): a source that
+                        // answered the outgoing query with ZERO results gets ONE retry
+                        // with the raw query, and that answer replaces the empty one
+                        // before the criterion below judges it like any other answer.
+                        val rawFallback = rawQueryFallback(query)
+                        if (searchResults.isEmpty() && rawFallback != null && rawFallback != sourceQuery) {
+                            sourceQuery = rawFallback
+                            page = withContext(coroutineDispatcher) {
+                                source.getSearchManga(1, sourceQuery, source.getFilterList())
+                            }
+                            searchResults = source.applyEnabledContentFilters(
+                                page.mangas,
+                                preferences.enabledContentFilterIds(source.id),
+                            )
+                        }
 
                         // P6: the global and migration searches call source.getSearchManga
                         // DIRECTLY (the line above) and never ride SourceSearchPagingSource's
@@ -206,7 +252,7 @@ abstract class SearchViewModel(
                         // SourcePagingSource: fetches only for dropped candidates with an
                         // unknown description (the undecided), capped per source by
                         // SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE (page 1 is all this wire
-                        // loads), 3 in flight globally, 6 s each, LRU-cached — no unlimited
+                        // loads), 3 in flight globally, 20 s each, LRU-cached — no unlimited
                         // fan-out. The CRITERION is whichever screen rides this wire (the
                         // owner's correction): MIGRATION (an original Manga in the state)
                         // compares DESCRIPTION WITH DESCRIPTION — the library work's synopsis
@@ -220,19 +266,30 @@ abstract class SearchViewModel(
                         // TITLE_OR_DESCRIPTION rescue Explorar runs) — and only when the
                         // Ajustes mode allows the description criterion at all: «solo título»
                         // keeps P6 exactly, not one fetch. Every rescue logs its own INFO
-                        // «SearchFilter:» line. The toggle OFF keeps the pre-rescue behaviour
-                        // bit a bit, fetches included.
+                        // «SearchFilter:» line. On Explorar the toggle OFF keeps the pre-rescue
+                        // behaviour bit a bit, fetches included; the single-title migration
+                        // (alwaysApplyRelevanceCriterion, fork.86) runs the partition + rescue
+                        // regardless of the toggle — its candidacy rule is title OR description.
                         val rescuedByDescription: Set<String>
-                        val relevantResults = if (preferences.filterIrrelevantSearchResults.get()) {
+                        val relevantResults = if (
+                            preferences.filterIrrelevantSearchResults.get() || alwaysApplyRelevanceCriterion
+                        ) {
                             val (kept, dropped) = searchResults.partition {
-                                SearchRelevancePolicy.isRelevant(query, it.title)
+                                SearchRelevancePolicy.isRelevant(sourceQuery, it.title)
                             }
                             val original = state.value.from
-                            val rescued = rescueDroppedByDescription(source, query, searchResults, dropped, original)
+                            val rescued = rescueDroppedByDescription(
+                                source,
+                                sourceQuery,
+                                searchResults,
+                                dropped,
+                                original,
+                            )
                             rescuedByDescription = rescued.map { it.url }.toSet()
                             dropped.filter { it.url !in rescuedByDescription }.forEach {
                                 logcat(LogPriority.INFO) {
-                                    "SearchFilter: ${source.name} descartó «${it.title}» (sin tokens de «$query»)"
+                                    "SearchFilter: ${source.name} descartó «${it.title}» " +
+                                        "(sin tokens de «$sourceQuery»)"
                                 }
                             }
                             rescued.forEach {
@@ -242,7 +299,7 @@ abstract class SearchViewModel(
                                             "(la descripción coincide con la del original «${original.title}»)"
                                     } else {
                                         "SearchFilter: ${source.name} rescató «${it.title}» " +
-                                            "(descripción coincide con «$query»)"
+                                            "(descripción coincide con «$sourceQuery»)"
                                     }
                                 }
                             }
@@ -408,7 +465,7 @@ abstract class SearchViewModel(
     /**
      * The undecided candidates' descriptions, within the per-source budget Explorar's
      * postFilter spends per page ([SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE]) — the
-     * fetcher throttles (3 concurrent) and times out (6 s) each one; over-cap candidates
+     * fetcher throttles (3 concurrent) and times out (20 s) each one; over-cap candidates
      * stay dropped.
      */
     private suspend fun fetchUndecidedDescriptions(
