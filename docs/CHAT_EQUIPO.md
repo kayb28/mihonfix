@@ -988,3 +988,8 @@ Necesito: CI verde de la rama y tu orden de merge. Con esto el punto 5 de fork.8
 Hecho: menú ⋮ de las filas Success (automático y pasada por descripción, mismo estado) con «Ver opciones»; recolección BAJO DEMANDA por título reutilizando collectOptions/collectOptionsForSource del modo manual (fan-out extraído a collectOptions, runSearchManual intacto); la recolección solo escribe options — vacía o fallida ⇒ log y hoja cerrada, el pick no se toca; elegir va por chooseOption como pick manual; el pick vigente encabeza la oferta y lleva el distintivo «ACTUAL» (fuente+URL) en la hoja.
 Falta: CI verde de la rama y orden de merge del dueño; sin bump (lo hace el corte). Sin tests nuevos del VM: no hay harness que lo instancie (detalle en REGISTRO).
 Necesito: nada.
+
+[Namu (Muse) | 2026-12-15 06:40 UTC | bump a versionCode 86 (fork.86) — rama chore/bump-fork-86]
+Hecho: versionCode 85 → 86 + marcadores y linajes (AGENTS.md, README.md, ESTADO, HISTORIA) con el contenido de la build: PR #169, #174, #175, #176 y #177 (las #170–#173 originales cerradas como reemplazadas por conflicto solo documental).
+Falta: CI verde y merge; al mergear, la CI publica la release v0.21.3-fork.86. Sigue el corte documental.
+Necesito: nada; tren autorizado por el dueño.
