@@ -157,6 +157,10 @@ Merge a `main` como merge commit (estilo `ca86c55`); rama intacta. Hallazgos med
 - **Upstream 20 commits adelante** — revisar al llegar v0.21.4.
 - El changelog/REGISTRO son la memoria viva: cualquier cambio nuevo empieza por una entrada ahí.
 
+## fork.86 — la migración se queda con tres criterios (2026-12-15)
+
+El dueño simplificó la migración a lo que de verdad se puede comprobar entre fuentes: **título, descripción y diferencia de capítulos de máximo 6** respecto al original. Los metadatos (autor, estado, géneros) casi nunca están o no son fiables, así que las puertas que decidían con ellos explotaron: en la lista de migración la identidad es la calificación del motor (título con la precisión elegida, o descripción) y la regla de capítulos vive en una policy pura (`ChapterDifferencePolicy`, fork-core) compartida por la lista, migrar uno y el reparador. La consulta de la lista corre en dos pasadas (limpia; cruda solo como rescate si la fuente devuelve cero), migrar uno adoptó la comparativa doble con la diferencia visible al presentar, el reparador dejó de mandar a revisión por autor/géneros y aplica la misma preferencia de 6 al auto-aceptar, y las filas ya resueltas ganaron «Ver opciones» con recolección bajo demanda que nunca pisa el pick vigente. PR: #169, #174, #175, #176, #177 (las originales #170–#173 se cerraron como reemplazadas por conflicto solo documental) y bump #178.
+
 ## Cómo retomar el trabajo (para cualquier agente o persona futura)
 
 1. Lee este documento → `docs/REGISTRO.md` (desde arriba) → `docs/TRASPASO.md` para detalles técnicos.

@@ -1,7 +1,9 @@
 # ESTADO.md — estado del repositorio
 
-## Estado vigente (actualizado 2026-12-11 UTC)
+## Estado vigente (actualizado 2026-12-15 UTC)
 
+> Actualización 2026-12-15 (fork.86, versionCode 86): la migración quedó reducida a los tres criterios del dueño — título, descripción y diferencia de capítulos de máximo 6 — en todos los modos. Mergeadas: PR #169 (tres criterios en migrar varios; las puertas de metadatos ya no deciden), #174 (rescate con el título crudo si una fuente devuelve cero), #175 (migrar uno con comparativa doble y diferencia al presentar), #176 (reparador sin revisión por autor/géneros, con preferencia de 6) y #177 («Ver opciones» en filas resueltas); las #170/#171/#172/#173 originales se cerraron sin mergear y se re-aplicaron reconciliadas como #174–#177 (conflicto solo en REGISTRO/CHAT). Bump PR #178 (merge `bee4c4499`); la CI publica la release `v0.21.3-fork.86` sobre ese merge. Pendiente: validación del dueño en dispositivo.
+>
 > Actualización 2026-12-11 (merge PR #120 — P6-bis «búsqueda»: filtro de relevancia en la global y la migración, re-aplicación -r2 de la #115, #115 cerrada como reemplazada — y bump 72 → 73 para cortar la release `v0.21.3-fork.73`). Verificado contra **clon de
 > `origin`** (`git log`, `app/build.gradle.kts`) y contra la **API de GitHub**
 > (autenticada) el 2026-12-11: `/pulls?state=open` e `/issues?state=open`.

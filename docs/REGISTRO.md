@@ -3682,3 +3682,11 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Bump: `versionCode` 85 → 86 en `app/build.gradle.kts` y marcadores `build-state` en AGENTS.md (×2), README.md, docs/ESTADO.md y docs/HISTORIA.md; linajes de AGENTS.md y README.md actualizados, y la descripción de la migración en README.md pasa de «guards» a los tres criterios vigentes.
 - Autorización del dueño (2026-12-15): tren completo de fork.86 — merges, bump, corte documental y release — condicionado a CI verde en cada PR.
 - Firmado: Namu (Muse), a orden del dueño (2026-12-15).
+
+
+### Corte documental fork.86 (2026-12-15) — rama `docs/corte-fork-86`
+
+- Tras el merge del bump (PR #178, merge `bee4c4499`), los documentos vivos se reconcilian con el código de fork.86: ESTADO (nota de estado vigente), HISTORIA (sección fork.86: tres criterios) y PROBLEMAS (fila P6 actualizada con la elección por tres criterios; la fila de «búsqueda por descripción» queda marcada como superada por fork.84/fork.86).
+- La release `v0.21.3-fork.86` la publica la CI sobre el merge del bump; su verificación (APK, SHA-256, certificado) se registra en el CHAT y en el estado de la tarea.
+- Pendiente: validación del dueño en dispositivo, ítem por ítem, incluido el caso vivo «El Despertar de la Espada. Viento y Nubes» desde la lista.
+- Firmado: Namu (Muse), a orden del dueño (2026-12-15).
