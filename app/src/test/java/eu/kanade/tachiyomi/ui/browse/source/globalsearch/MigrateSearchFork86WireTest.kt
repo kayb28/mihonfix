@@ -273,12 +273,6 @@ class MigrateSearchFork86WireTest {
             preferences = preferences,
             sourceHealthStore = SourceHealthStore(preferenceStore),
             descriptionFetcher = SourceDescriptionFetcher(),
-            getChapterSummaryByMangaId = mockk<GetChapterSummaryByMangaId>().also {
-                coEvery { it.await(any()) } returns ChapterSummary(
-                    chapterCount = originalChapterCount,
-                    latestChapterNumber = null,
-                )
-            },
         )
 
         val delivered = vm.awaitDelivered()
