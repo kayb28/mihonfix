@@ -998,3 +998,7 @@ Necesito: nada; tren autorizado por el dueño.
 Hecho: ESTADO/HISTORIA/PROBLEMAS reconciliados con el código de fork.86 (tres criterios en todos los modos; fila P6 al día; búsqueda por descripción marcada superada). La release v0.21.3-fork.86 sale de la CI del bump #178.
 Falta: merge de este corte y validación del dueño en dispositivo.
 Necesito: nada; tren autorizado por el dueño.
+
+[Namu (Muse) | 2026-12-15 19:15 UTC | versión de prueba: mecanismo invertido en la pasada por descripción — rama feat/descripcion-auto-seleccion-prueba]
+Hecho: con el interruptor activo, la corrida busca primero solo por descripción, el selector auto-selecciona al ganador de cada fila (descriptionPassPick, entra en bloque como acierto por título, regla de 6 intacta) y el título sin pick cae a la búsqueda por título como rescate; la pasada por fila y el modo título no se tocan. Diseño del dueño (2026-12-15), no la regla estricta aceptada en resúmenes.
+Necesito: CI verde de la rama; SIN merge — el dueño corre su experimento de los 103 y decide si pasa a la próxima fork.
