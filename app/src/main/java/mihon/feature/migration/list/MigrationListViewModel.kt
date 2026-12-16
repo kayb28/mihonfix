@@ -880,11 +880,6 @@ class MigrationListViewModel(
     fun autoPickUrl(mangaId: Long): String? = null
 
     /**
-     * Search errors propagate on purpose: the callers mark the failing source, so a network
-     * outage lands on [SearchResult.Error] (retryable) instead of silently reading as a clean
-     * "no match". Only a match that turns out to be the manga itself returns null.
-     */
-    /**
      * Test build (owner's package, 2026-12-15): the two phases of the
      * description-first pass — see the call site in [runSearch]. Phase 1
      * collects every source's engine pick WITHOUT resolving it (no
@@ -964,6 +959,11 @@ class MigrationListViewModel(
         return brokenFallback
     }
 
+    /**
+     * Search errors propagate on purpose: the callers mark the failing source, so a network
+     * outage lands on [SearchResult.Error] (retryable) instead of silently reading as a clean
+     * "no match". Only a match that turns out to be the manga itself returns null.
+     */
     private suspend fun searchSource(
         manga: Manga,
         source: Source,
