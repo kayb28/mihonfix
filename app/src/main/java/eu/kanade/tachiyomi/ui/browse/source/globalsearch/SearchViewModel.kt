@@ -272,7 +272,6 @@ abstract class SearchViewModel(
         }
     }
 
-
     /**
      * One source's full search: the outgoing query, the raw-query fallback, the
      * relevance criterion with its description rescue and the description-first
