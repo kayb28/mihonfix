@@ -1083,3 +1083,8 @@ Necesito: nada.
 Hecho: los fallos del bypass de Cloudflare ganan un segundo reintento en la pasada tranquila (política + tests); el usuario ordenó el merge completo de la #181 y la #182 con todo lo nuevo.
 Falta: CI verde de este head, merge de ambas PR, bump a fork.87 y release.
 Necesito: nada.
+
+[Namu (Muse) | 2026-12-16 21:52 UTC | fork.87 — merge completo y bump]
+Hecho: por orden del usuario, la #181 (merge 7f7c6c81e) y la #182 (merge f10c7a5a7) están en main, y el bump a versionCode 87 va en la PR de esta rama con el checker de consistencia en verde.
+Falta: mergear el bump y verificar la release v0.21.3-fork.87; las pruebas restantes las hace el usuario sobre la release.
+Necesito: nada.

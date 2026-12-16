@@ -1,8 +1,10 @@
 # ESTADO.md — estado del repositorio
 
-## Estado vigente (actualizado 2026-12-15 UTC)
+## Estado vigente (actualizado 2026-12-16 UTC)
 
-> Actualización 2026-12-15 (fork.86, versionCode 86): la migración quedó reducida a los tres criterios del dueño — título, descripción y diferencia de capítulos de máximo 6 — en todos los modos. Mergeadas: PR #169 (tres criterios en migrar varios; las puertas de metadatos ya no deciden), #174 (rescate con el título crudo si una fuente devuelve cero), #175 (migrar uno con comparativa doble y diferencia al presentar), #176 (reparador sin revisión por autor/géneros, con preferencia de 6) y #177 («Ver opciones» en filas resueltas); las #170/#171/#172/#173 originales se cerraron sin mergear y se re-aplicaron reconciliadas como #174–#177 (conflicto solo en REGISTRO/CHAT). Bump PR #178 (merge `bee4c4499`); la CI publica la release `v0.21.3-fork.86` sobre ese merge. Pendiente: validación del dueño en dispositivo.
+> Actualización 2026-12-16 (fork.87, versionCode 87): mergeadas la PR #181 (merge `7f7c6c81e` — afinado de migrar uno: la descripción lidera y se fusiona con el título, piso de anclas con nombres, «Va N caps atrás» por último capítulo, migrar uno respetando el interruptor del filtro, «Ver opciones» fuera de las filas resueltas y el arreglo del fetcher de fichas) y la PR #182 (merge `f10c7a5a7` — probador de estatus de fuentes con registro compartible y «Aplicar resultados» en los dos sentidos, respaldo WebView ampliado con 401, desafío servido con 200 y detección por firma y por silueta, y segunda pasada tranquila con intento extra para los fallos de Cloudflare), por orden del dueño del 2026-12-16, que hará las pruebas restantes sobre esta release. Este bump corta la release `v0.21.3-fork.87` sobre su merge.
+>
+> Actualización 2026-12-15 (fork.86): la migración quedó reducida a los tres criterios del dueño — título, descripción y diferencia de capítulos de máximo 6 — en todos los modos. Mergeadas: PR #169 (tres criterios en migrar varios; las puertas de metadatos ya no deciden), #174 (rescate con el título crudo si una fuente devuelve cero), #175 (migrar uno con comparativa doble y diferencia al presentar), #176 (reparador sin revisión por autor/géneros, con preferencia de 6) y #177 («Ver opciones» en filas resueltas); las #170/#171/#172/#173 originales se cerraron sin mergear y se re-aplicaron reconciliadas como #174–#177 (conflicto solo en REGISTRO/CHAT). Bump PR #178 (merge `bee4c4499`); la CI publica la release `v0.21.3-fork.86` sobre ese merge. Pendiente: validación del dueño en dispositivo.
 >
 > Actualización 2026-12-11 (merge PR #120 — P6-bis «búsqueda»: filtro de relevancia en la global y la migración, re-aplicación -r2 de la #115, #115 cerrada como reemplazada — y bump 72 → 73 para cortar la release `v0.21.3-fork.73`). Verificado contra **clon de
 > `origin`** (`git log`, `app/build.gradle.kts`) y contra la **API de GitHub**
@@ -291,7 +293,7 @@ tabla abajo). Es el estado rojo esperado antes de los commits verdes.
 | W4 distinct hosts do not share the cooldown | 189 | esperaba `true` para otro host con código 500 | W4 |
 | W5 the aggregator summarizes attempts per host | 205 | esperaba informe de 2 hosts — baseline: informe vacío (tracker no-op) | W5 |
 
-<!-- build-state: versionCode=86 versionName=0.21.3 applicationId=app.mihonfix -->
+<!-- build-state: versionCode=87 versionName=0.21.3 applicationId=app.mihonfix -->
 
 <!-- open-issues: 19 -->
 <!-- limpieza docs fase 3 (2026-12-09): 28 = 26 + 1 (fila «Descargas de capítulos lentas en HQ», Estado «Abierta» → «Abierto»: PARADA R8, abierta de verdad) + 1 (fila «Fallo E», Estado «Corregido en código» → «Abierto»: corregido en código, pendiente de validación en dispositivo). El checker solo cuenta los Estados que empiezan por «Abierto» (Regla 4), por eso el marcador subcontaba. -->
