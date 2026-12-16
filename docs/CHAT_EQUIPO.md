@@ -1013,3 +1013,8 @@ Necesito: nada.
 Hecho: sexto rojo (2 tests de 563) diagnosticado contra el código: el cálculo del último capítulo leía el título `lateinit` de la ficha y una fuente sin título en el detalle perdía la ficha entera (fix `2357a8a92`), y un test esperaba el orden previo a la Pieza B (re-especificado en `6a9ae6a66`).
 Falta: CI verde de la rama y la build instalable; el merge y la validación en dispositivo quedan del dueño.
 Necesito: nada.
+
+[Namu (Muse) | 2026-12-16 16:51 UTC | probador de estatus de fuentes]
+Hecho: v1 del probador (idea del usuario del 2026-12-13, orden de hoy): prueba cada fuente por la puerta de búsqueda (3 intentos contados) y la directa, y clasifica sana / tras reintentos / error falso por puerta / caída, con el error de cada puerta; política pura en fork-core + pantalla con entrada en Ajustes → Explorar. Rama feat/probador-fuentes desde el head de la #181.
+Falta: CI verde, la build instalable y la validación en dispositivo del usuario; el merge queda a su orden.
+Necesito: nada.
