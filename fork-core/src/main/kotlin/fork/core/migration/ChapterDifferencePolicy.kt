@@ -1,5 +1,7 @@
 package fork.core.migration
 
+import kotlin.math.ceil
+
 /**
  * The ONE chapter rule of the bulk migration (fork.86, the owner's order of
  * 2026-12-15: three criteria only — title, description and a chapter
@@ -34,5 +36,35 @@ object ChapterDifferencePolicy {
     fun autoPickAllowed(originalChapterCount: Int, candidateChapterCount: Int?): Boolean {
         if (candidateChapterCount == null || candidateChapterCount == 0) return true
         return chaptersBehind(originalChapterCount, candidateChapterCount) <= MAX_PREFERRED_CHAPTERS_BEHIND
+    }
+
+    /**
+     * The same rule measured on LATEST chapter numbers instead of totals —
+     * test build (owner's package, 2026-12-15), scoped ONLY to the
+     * description-first pass of the bulk migration: the latest chapter is the
+     * truer «how far behind is this mirror» signal (extras and specials
+     * inflate a total without delaying the story), and judging it spares the
+     * pass the winners' full chapter lists. The count functions above stay
+     * the rule everywhere else (title pass, single migration, repairer); this
+     * one extends to them only if the device test shows the time dropping.
+     *
+     * An unknown latest on either side (null — the source did not report
+     * usable numbering) is NOT judged, exactly like an unknown count.
+     */
+    fun autoPickAllowedByLatest(originalLatestChapter: Double?, candidateLatestChapter: Double?): Boolean {
+        if (originalLatestChapter == null || candidateLatestChapter == null) return true
+        return originalLatestChapter - candidateLatestChapter <= MAX_PREFERRED_CHAPTERS_BEHIND
+    }
+
+    /**
+     * Whole chapters the candidate's latest trails the library copy's latest
+     * by, for the «Va N caps atrás» label: any real gap rounds UP (a mirror
+     * half a chapter behind is behind), never negative, 0 when either side
+     * is unknown (not judged).
+     */
+    fun chaptersBehindByLatest(originalLatestChapter: Double?, candidateLatestChapter: Double?): Int {
+        if (originalLatestChapter == null || candidateLatestChapter == null) return 0
+        val gap = originalLatestChapter - candidateLatestChapter
+        return if (gap > 0) ceil(gap).toInt() else 0
     }
 }
