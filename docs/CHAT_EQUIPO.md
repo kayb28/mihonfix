@@ -1023,3 +1023,8 @@ Necesito: nada.
 Hecho: a pedido del usuario, el probador suma «Compartir registro»: informe en texto plano (SourceProbeReport puro en fork-core, +3 tests) con conteos, estado por fuente y el error de cada puerta, entregado por la hoja de compartir del sistema.
 Falta: lo mismo que la entrada anterior — CI verde, build y validación del usuario.
 Necesito: nada.
+
+[Namu (Muse) | 2026-12-16 17:19 UTC | probador — rojo de CI por marcador docs]
+Hecho: ambos workflows caían en «Docs consistency check»: el marcador open-issues de docs/ESTADO.md quedó en 18 tras sumar la fila nueva de PROBLEMAS.md (19 «Abierto»). Corregido en `78b01251b` (18 → 19); el chequeo pasa en local con 0 errores.
+Falta: CI verde del head nuevo, la build instalable y la validación en dispositivo del usuario; el merge queda a su orden.
+Necesito: nada.
