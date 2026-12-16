@@ -1048,3 +1048,8 @@ Necesito: nada.
 Hecho: con el fix de hilo, la segunda corrida del usuario da el panorama real: 299 OK, 1 tras reintentos, 3 errores falsos y 27 caídas clasificadas por causa (detalle en REGISTRO). El fix quedó verificado en dispositivo (0 NetworkOnMainThreadException).
 Falta: la decisión del usuario sobre qué sigue (lista de muertas para desactivar, adaptación por WebView de las bloqueadas) y su orden de merge.
 Necesito: esa decisión.
+
+[Namu (Muse) | 2026-12-16 18:40 UTC | probador bidireccional + motor secundario ampliado]
+Hecho: por orden del usuario, la pantalla del probador suma «Aplicar resultados» en los dos sentidos (prueba también las desactivadas; CAÍDA desactiva, OK reactiva, error falso no se toca; política pura con tests) y el respaldo por WebView ahora ataca dos problemas medidos por el probador: desafíos antibot servidos con 200 (firmas Cloudflare, espía acotado del cuerpo) y no desperdicia intentos en dominios sin DNS.
+Falta: CI verde, build y la validación del usuario; y su decisión sobre el 401 (ver REGISTRO).
+Necesito: esa decisión cuando pruebe.
