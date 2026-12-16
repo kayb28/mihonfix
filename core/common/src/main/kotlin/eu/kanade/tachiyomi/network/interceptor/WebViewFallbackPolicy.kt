@@ -98,13 +98,41 @@ class WebViewFallbackPolicy(
 
     /**
      * Whether the head of a response body is an anti-bot challenge page rather than
-     * content. The markers are Cloudflare-family challenge signatures (the platform
-     * script, the challenge host, the Turnstile widget, the challenge options object) —
-     * deliberately narrow: ordinary HTML a scraper extension legitimately parses matches
-     * none of them, so a miss costs nothing and a hit is near-certain.
+     * content. Two layers, both deliberately narrow — the secondary engine is a
+     * scalpel: a miss costs nothing and a false hit costs one cooled-down attempt.
+     *
+     * Layer 1, signatures: the markers of the anti-bot systems sources actually run
+     * (Cloudflare family, DDoS-Guard, Sucuri, Incapsula/Imperva) plus the stock
+     * phrases of their interstitials («Just a moment», «Checking your browser»,
+     * «Verifying you are human»). Ordinary HTML a scraper extension legitimately
+     * parses matches none of them.
+     *
+     * Layer 2, the silhouette (2026-12-16, the owner's adaptive-engine call):
+     * SapphireScan, Novato Scans and QToon kept receiving HTML walls from systems
+     * the signature list does not know, so an unknown vendor is caught by SHAPE
+     * instead of by name — a page whose head carries a script, at least one
+     * verification/redirect hint, and almost no visible text is a wall whatever
+     * served it; real content in its first 16 KB always carries more text than
+     * [MAX_CHALLENGE_VISIBLE_TEXT] characters.
      */
     fun isChallengePage(bodyPrefix: String): Boolean =
-        CHALLENGE_MARKERS.any { bodyPrefix.contains(it, ignoreCase = true) }
+        CHALLENGE_MARKERS.any { bodyPrefix.contains(it, ignoreCase = true) } || isChallengeShaped(bodyPrefix)
+
+    /** Layer 2 of [isChallengePage]: the generic silhouette of a challenge interstitial. */
+    private fun isChallengeShaped(bodyPrefix: String): Boolean {
+        if (!bodyPrefix.contains("<script", ignoreCase = true)) return false
+        if (CHALLENGE_HINTS.none { bodyPrefix.contains(it, ignoreCase = true) }) return false
+        return visibleText(bodyPrefix).length < MAX_CHALLENGE_VISIBLE_TEXT
+    }
+
+    /** The body's human-visible text: script/style blocks and tags stripped, whitespace collapsed. */
+    private fun visibleText(bodyPrefix: String): String =
+        bodyPrefix
+            .replace(SCRIPT_BLOCK, " ")
+            .replace(STYLE_BLOCK, " ")
+            .replace(TAG, " ")
+            .replace(WHITESPACE_RUN, " ")
+            .trim()
 
     companion object {
         // W1 was every 4xx/5xx; P1-5 (T-10.10) narrows it to DETERMINISTIC codes — ones a
@@ -121,13 +149,45 @@ class WebViewFallbackPolicy(
         val SUPPORTED_METHODS = setOf("GET", "POST")
         const val DEFAULT_COOLDOWN_MS = 10L * 60_000L
 
-        /** Anti-bot challenge signatures for [isChallengePage]; see its KDoc. */
+        /** Anti-bot challenge signatures for [isChallengePage] layer 1; see its KDoc. */
         private val CHALLENGE_MARKERS = listOf(
             "cdn-cgi/challenge-platform",
             "challenges.cloudflare.com",
             "cf-turnstile",
             "_cf_chl_opt",
+            "ddos-guard",
+            "sucuri",
+            "incapsula",
+            "imperva",
+            "just a moment",
+            "checking your browser",
+            "verifying you are human",
         )
+
+        /**
+         * Layer-2 hints for [isChallengePage]: words a challenge interstitial carries
+         * and a content page's head rarely does. Never sufficient on their own — the
+         * silhouette also demands a script and almost no visible text.
+         */
+        private val CHALLENGE_HINTS = listOf(
+            "challenge",
+            "captcha",
+            "verifying",
+            "verificando",
+            "comprobando",
+            "please wait",
+            "un momento",
+            "refresh",
+            "redirect",
+        )
+
+        /** A challenge interstitial shows a sentence or two; content shows far more. */
+        private const val MAX_CHALLENGE_VISIBLE_TEXT = 200
+
+        private val SCRIPT_BLOCK = Regex("(?is)<script.*?</script>")
+        private val STYLE_BLOCK = Regex("(?is)<style.*?</style>")
+        private val TAG = Regex("<[^>]*>")
+        private val WHITESPACE_RUN = Regex("\\s+")
 
         /** P1-6 (T-10.11): every per-host map is LRU-bounded to this many entries. */
         const val MAX_HOST_ENTRIES = 128
