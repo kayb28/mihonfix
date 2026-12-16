@@ -998,3 +998,8 @@ Necesito: nada; tren autorizado por el dueño.
 Hecho: ESTADO/HISTORIA/PROBLEMAS reconciliados con el código de fork.86 (tres criterios en todos los modos; fila P6 al día; búsqueda por descripción marcada superada). La release v0.21.3-fork.86 sale de la CI del bump #178.
 Falta: merge de este corte y validación del dueño en dispositivo.
 Necesito: nada; tren autorizado por el dueño.
+
+[Namu (Muse) | 2026-12-16 05:15 UTC | afinado de migrar uno y Explorar — rama feat/afinado-migrar-uno]
+Hecho: las tres piezas del veredicto que cerró la PR #180 — (A) el piso de anclas de la descripción ahora exige ≥2 nombres compartidos (muere la clase «Family Circus» en todas las comparaciones por descripción); (B) migrar uno busca por descripción primero y título de rescate, sin auto-elección y sin tocar Explorar; (C) el «Va N caps atrás» de migrar uno se mide por último capítulo, reconocido desde el nombre cuando la fuente no da el número crudo.
+Falta: CI verde de la rama y orden de merge del dueño; validación en dispositivo. Sin bump (lo hace el corte).
+Necesito: nada.
