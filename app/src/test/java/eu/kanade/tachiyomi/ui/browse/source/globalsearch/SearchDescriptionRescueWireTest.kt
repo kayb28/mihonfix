@@ -372,7 +372,11 @@ class SearchDescriptionRescueWireTest {
             // matchesDescription(title-as-query) could never have rescued it (the synopsis
             // carries neither «shingeki» nor «kyojin»). The Ajustes mode stays in its
             // default «solo título» ON PURPOSE: the migration pair rule is not the browse
-            // mode's business.
+            // mode's business. ORDER (afinado, 2026-12-16): in «migrar uno» the
+            // description speaks FIRST, so the description-strong candidate LEADS the
+            // merged results and the title hit follows — this test predates Pieza B
+            // and expected the old rescue order (title first); the sixth CI check
+            // caught the stale expectation, not a lost rescue.
             details["catalogo/2"] = titansDescription
             val catalogue = listOf(
                 entry(1, "Shingeki no Kyojin — Edición Fantrans"), // title hit: untouched, unmarked
@@ -384,8 +388,8 @@ class SearchDescriptionRescueWireTest {
             val delivered = migrateViewModel(catalogue, filterOn = true, original).awaitDelivered()
 
             delivered.result.map { it.title } shouldBe listOf(
-                "Shingeki no Kyojin — Edición Fantrans",
                 "進撃の巨人",
+                "Shingeki no Kyojin — Edición Fantrans",
             )
             delivered.rescuedByDescription shouldBe setOf("catalogo/2")
             fetchCalls.get() shouldBe 1 // only the undecided «進撃の巨人» paid a fetch

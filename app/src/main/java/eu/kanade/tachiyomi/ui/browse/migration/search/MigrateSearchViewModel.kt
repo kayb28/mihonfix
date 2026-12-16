@@ -59,18 +59,28 @@ class MigrateSearchViewModel(
     // whole sources. Any query typed on this screen is cleaned on its way out too.
     override fun effectiveQuery(query: String): String = SearchQueryPolicy.clean(query)
 
-    // fork.86: the candidacy rule of single-title migration (title OR description)
-    // is not optional — the partition + description rescue of SearchViewModel.search()
-    // run even with the «Filtrar resultados irrelevantes» switch OFF. The switch
-    // keeps governing Explorar only.
-    override val alwaysApplyRelevanceCriterion: Boolean = true
+    // fork.86 forced the relevance criterion on here (alwaysApplyRelevanceCriterion):
+    // the partition + description rescue ran even with the «Filtrar resultados
+    // irrelevantes» switch OFF. The owner's spec (2026-12-16) reverses that: the
+    // filter applies to all three searches, baked into the migration LIST's
+    // pipeline, but single-title migration RESPECTS the switch like Explorar
+    // does — so the base class's false stands and the switch alone decides
+    // whether SearchViewModel.search() partitions. The candidacy rule when it
+    // does is unchanged: title OR description.
 
     // fork.86 partial 1: the description rescue's sheet fetch also brings the
     // candidate's chapter list — the SAME bounded request (cap 6/source, 3 in
     // flight, 20 s), never a fetch per raw result and never a second request.
     override val fetchRescueChapterCounts: Boolean = true
 
+    // Afinado (2026-12-16), Pieza B: single-title migration searches by
+    // description first, title as rescue — the owner's original design for
+    // migrar uno, kept after the PR #180 experiment closed the bulk-list lane.
+    override val descriptionFirstMigration: Boolean = true
+
     private var cachedLibraryChapterCount: Int? = null
+    private var cachedLibraryLatestChapter: Double? = null
+    private var librarySummaryRead = false
 
     /**
      * fork.86 partial 1: the original's chapter count from the LOCAL chapter
@@ -80,12 +90,27 @@ class MigrateSearchViewModel(
      * an unknown original count judges no candidate by chapters.
      */
     override suspend fun libraryChapterCount(original: Manga): Int? {
-        cachedLibraryChapterCount?.let { return it }
-        val count = runCatching { getChapterSummaryByMangaId.await(original.id).chapterCount.toInt() }
-            .getOrNull()
-            ?.takeIf { it > 0 }
-        if (count != null) cachedLibraryChapterCount = count
-        return count
+        readLibrarySummary(original)
+        return cachedLibraryChapterCount
+    }
+
+    /**
+     * Afinado (2026-12-16): the original's LATEST chapter number from the SAME
+     * local summary read as the count — no extra query. Unknown (null) when the
+     * summary carries none; an unknown original latest judges no candidate by
+     * latest chapter (the badge falls back to the count).
+     */
+    override suspend fun libraryLatestChapter(original: Manga): Double? {
+        readLibrarySummary(original)
+        return cachedLibraryLatestChapter
+    }
+
+    private suspend fun readLibrarySummary(original: Manga) {
+        if (librarySummaryRead) return
+        val summary = runCatching { getChapterSummaryByMangaId.await(original.id) }.getOrNull() ?: return
+        librarySummaryRead = true
+        cachedLibraryChapterCount = summary.chapterCount.toInt().takeIf { it > 0 }
+        cachedLibraryLatestChapter = summary.latestChapterNumber?.takeIf { it >= 0 }
     }
 
     /**

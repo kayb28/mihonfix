@@ -39,9 +39,12 @@ import java.util.concurrent.atomic.AtomicInteger
  * fork.86 wire tests — single-title migration («migrar uno») searches with the same
  * three criteria as the migration list, behind hooks Explorar does not activate:
  *
- *  (a) The relevance partition + description rescue run in migration EVEN with the
- *      «Filtrar resultados irrelevantes» switch OFF (alwaysApplyRelevanceCriterion):
- *      the candidacy rule is title OR description, never the browse switch.
+ *  (a) The relevance partition + description rescue run in migration when the
+ *      «Filtrar resultados irrelevantes» switch is ON, and the raw page rides
+ *      through when it is OFF — migrar uno respects the switch (owner's spec,
+ *      2026-12-16; fork.86 forced the criterion on). Either way the afinado's
+ *      description-first pass leads and marks its own candidates, and the
+ *      candidacy rule when the filter runs is title OR description.
  *  (b) The outgoing query leaves CLEANED (effectiveQuery = SearchQueryPolicy.clean):
  *      the library title «El Despertar de la Espada. Viento y Nubes» reaches the
  *      source as «El Despertar de la Espada Viento y Nubes», in ONE pass when the
@@ -192,15 +195,44 @@ class MigrateSearchFork86WireTest {
             s.items.isNotEmpty() && s.items.values.none { it is SearchItemResult.Loading }
         }.items.values.single() as SearchItemResult.Success
 
-    // ------------------------------------- (a) criterion ON with the browse switch OFF
+    // ------------------------------------- (a) the criterion rides the browse switch
 
     @Test
-    fun `migration - switch OFF still applies title OR description - the rescue runs and the noise drops`() =
+    fun `migration - switch OFF rides everything through - description still leads and marks its own`() =
         runTest {
-            // The owner's rule for «migrar uno»: candidacy is title OR description and
-            // does NOT ride the Explorar switch. With the switch OFF the translated
-            // title is still rescued by its description and the irrelevant one — whose
-            // decided description is a different work's — still drops.
+            // The owner's spec (2026-12-16): the irrelevance filter applies to all
+            // three searches, and «migrar uno» RESPECTS the switch — fork.86 forced
+            // the criterion on here, this test used to assert exactly that. With the
+            // switch OFF nothing is partitioned or rescued: the whole page rides
+            // through. The afinado's description-first pass is the search ORDER,
+            // not the filter: its strong candidate still leads the results and
+            // carries the description mark.
+            details["catalogo/2"] = titansDescription
+            val catalogue = listOf(
+                entry(1, "Shingeki no Kyojin — Edición Fantrans"), // title hit
+                entry(2, "進撃の巨人"), // translated title → description↔description finds it
+                entry(3, "Slam Dunk", description = basketballDescription), // noise: rides with the switch OFF
+            )
+            val original = libraryManga("Shingeki no Kyojin", titansDescription)
+
+            val delivered = migrateViewModel({ catalogue }, filterOn = false, original).awaitDelivered()
+
+            delivered.result.map { it.title } shouldBe listOf(
+                "進撃の巨人",
+                "Shingeki no Kyojin — Edición Fantrans",
+                "Slam Dunk",
+            )
+            delivered.rescuedByDescription shouldBe setOf("catalogo/2")
+            fetchCalls.get() shouldBe 1 // only the undecided translated title paid a fetch
+        }
+
+    @Test
+    fun `migration - switch ON applies title OR description - description leads and the noise drops`() =
+        runTest {
+            // Same catalogue with the switch ON: the partition + rescue run, the
+            // irrelevant one — whose decided description is a different work's —
+            // drops, and the description-strong candidate leads the merged results
+            // (the title hit the description could not judge is never lost).
             details["catalogo/2"] = titansDescription
             val catalogue = listOf(
                 entry(1, "Shingeki no Kyojin — Edición Fantrans"), // title hit
@@ -209,14 +241,14 @@ class MigrateSearchFork86WireTest {
             )
             val original = libraryManga("Shingeki no Kyojin", titansDescription)
 
-            val delivered = migrateViewModel({ catalogue }, filterOn = false, original).awaitDelivered()
+            val delivered = migrateViewModel({ catalogue }, filterOn = true, original).awaitDelivered()
 
             delivered.result.map { it.title } shouldBe listOf(
-                "Shingeki no Kyojin — Edición Fantrans",
                 "進撃の巨人",
+                "Shingeki no Kyojin — Edición Fantrans",
             )
             delivered.rescuedByDescription shouldBe setOf("catalogo/2")
-            fetchCalls.get() shouldBe 1 // only the undecided translated title paid a fetch
+            fetchCalls.get() shouldBe 1 // the rescue judges from the description-first fetch — no second one
         }
 
     // ------------------------------------- (b) the outgoing query leaves cleaned, one pass
