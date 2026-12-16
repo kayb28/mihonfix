@@ -7,12 +7,14 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
+import eu.kanade.domain.source.interactor.ToggleSource
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.online.HttpSource
 import fork.core.repair.RepairFailureKind
 import fork.core.repair.RepairFailureReason
 import fork.core.repair.RepairFailureReasonPolicy
+import fork.core.sources.SourceProbeApplyPolicy
 import fork.core.sources.SourceProbePolicy
 import fork.core.sources.SourceProbeReport
 import fork.core.sources.SourceProbeReportRow
@@ -44,6 +46,7 @@ data class SourceProbeRow(
     val lang: String,
     val verdict: SourceProbeVerdict,
     val elapsedMs: Long,
+    val disabled: Boolean,
 )
 
 data class SourceProbeState(
@@ -51,6 +54,8 @@ data class SourceProbeState(
     val running: Boolean = false,
     val done: Int = 0,
     val total: Int = 0,
+    /** (disabledNow, enabledNow) of the last «apply results», null until applied. */
+    val appliedSummary: Pair<Int, Int>? = null,
 )
 
 @Inject
@@ -58,13 +63,9 @@ data class SourceProbeState(
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 class SourceProbeViewModel(
     private val sourceManager: SourceManager,
-    sourcePreferences: SourcePreferences,
+    private val sourcePreferences: SourcePreferences,
+    private val toggleSource: ToggleSource,
 ) : ViewModel() {
-
-    // The same set the global search works with: languages the user reads, sources
-    // they didn't hide — the probe judges the doors those searches actually use.
-    private val enabledLanguages = sourcePreferences.enabledLanguages.get()
-    private val disabledSources = sourcePreferences.disabledSources.get()
 
     private val _state = MutableStateFlow(SourceProbeState())
     val state: StateFlow<SourceProbeState> = _state.asStateFlow()
@@ -74,11 +75,17 @@ class SourceProbeViewModel(
     fun runProbe() {
         if (_state.value.running) return
         probeJob = viewModelScope.launch {
+            // The probe's set is the global search's set (the languages the user reads),
+            // PLUS the disabled sources: a run must be able to find one that came back
+            // to life so «apply results» can re-enable it (the owner's two-way workflow).
+            // Both preference sets are read fresh on every run.
+            val enabledLanguages = sourcePreferences.enabledLanguages.get()
+            val disabled = sourcePreferences.disabledSources.get()
             val sources = sourceManager.getOnlineSources().filter {
-                it.lang in enabledLanguages && "${it.id}" !in disabledSources
+                it.lang in enabledLanguages
             }
             _state.update {
-                it.copy(rows = emptyList(), running = true, done = 0, total = sources.size)
+                it.copy(rows = emptyList(), running = true, done = 0, total = sources.size, appliedSummary = null)
             }
             try {
                 supervisorScope {
@@ -90,7 +97,9 @@ class SourceProbeViewModel(
                         // proved it: 106 of its 120 «caídas» were that exception on BOTH
                         // doors — the probe measuring itself, not the sources.
                         async(Dispatchers.IO) {
-                            semaphore.withPermit { probeSource(source) }
+                            semaphore.withPermit {
+                                probeSource(source, isDisabled = source.id.toString() in disabled)
+                            }
                         }
                     }.awaitAll()
                 }
@@ -104,6 +113,34 @@ class SourceProbeViewModel(
         probeJob?.cancel()
     }
 
+    /**
+     * The two-way sync the owner asked for: DOWN sources get disabled (they stop taxing
+     * every search) and disabled sources that answer again get re-enabled; false errors
+     * keep their state ([SourceProbeApplyPolicy] owns the rules). Writes go through the
+     * same [ToggleSource] interactor as the sources filter screen.
+     */
+    fun applyResults() {
+        val state = _state.value
+        if (state.running || state.rows.isEmpty()) return
+        val currentDisabled = sourcePreferences.disabledSources.get()
+        val change = SourceProbeApplyPolicy.apply(
+            currentDisabled = currentDisabled,
+            results = state.rows.associate { it.sourceId.toString() to it.verdict.status },
+        )
+        val toDisable = (change.newDisabled - currentDisabled).mapNotNull { it.toLongOrNull() }
+        val toEnable = (currentDisabled - change.newDisabled).mapNotNull { it.toLongOrNull() }
+        if (toDisable.isNotEmpty()) toggleSource.await(toDisable, enable = false)
+        if (toEnable.isNotEmpty()) toggleSource.await(toEnable, enable = true)
+        _state.update {
+            it.copy(
+                rows = it.rows.map { row ->
+                    row.copy(disabled = row.sourceId.toString() in change.newDisabled)
+                },
+                appliedSummary = change.disabledNow to change.enabledNow,
+            )
+        }
+    }
+
     /** The shareable plain-text report of the current rows, for the screen's share button. */
     fun buildReport(): String {
         val generatedAt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date())
@@ -115,12 +152,13 @@ class SourceProbeViewModel(
                     lang = it.lang,
                     verdict = it.verdict,
                     elapsedMs = it.elapsedMs,
+                    disabled = it.disabled,
                 )
             },
         )
     }
 
-    private suspend fun probeSource(source: HttpSource) {
+    private suspend fun probeSource(source: HttpSource, isDisabled: Boolean) {
         val started = System.nanoTime()
         var searchOk = false
         var searchAttempts = 0
@@ -155,6 +193,7 @@ class SourceProbeViewModel(
             lang = source.lang,
             verdict = verdict,
             elapsedMs = (System.nanoTime() - started) / 1_000_000,
+            disabled = isDisabled,
         )
         _state.update { state ->
             state.copy(

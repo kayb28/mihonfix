@@ -148,6 +148,23 @@ private fun ProbeHeader(state: SourceProbeState, viewModel: SourceProbeViewModel
                     ) {
                         Text(text = stringResource(MR.strings.source_probe_share))
                     }
+                    OutlinedButton(
+                        onClick = viewModel::applyResults,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(text = stringResource(MR.strings.source_probe_apply))
+                    }
+                    state.appliedSummary?.let { (disabledNow, enabledNow) ->
+                        Text(
+                            text = stringResource(
+                                MR.strings.source_probe_applied,
+                                disabledNow,
+                                enabledNow,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
                 }
             }
         }
@@ -184,6 +201,13 @@ private fun ProbeRowCard(row: SourceProbeRow) {
                     else -> MaterialTheme.colorScheme.primary
                 },
             )
+            if (row.disabled) {
+                Text(
+                    text = stringResource(MR.strings.source_probe_disabled),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
             if (verdict.searchAttempts > 1) {
                 Text(
                     text = "${stringResource(MR.strings.source_probe_attempts)}: ${verdict.searchAttempts}",
