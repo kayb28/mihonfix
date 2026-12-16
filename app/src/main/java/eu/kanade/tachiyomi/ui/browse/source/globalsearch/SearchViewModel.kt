@@ -248,13 +248,16 @@ abstract class SearchViewModel(
                 async { source to searchOneSource(source, outgoingQuery, query, force = false) }
             }.awaitAll()
 
-            // Segunda pasada tranquila: the sources the mass pass drowned get ONE
-            // calm retry, a few at a time, now that nothing else competes. The gate
-            // is SearchRescuePolicy — only crowd failures qualify. A rescued source
-            // flips from Error to its results; one that fails again keeps an Error
-            // with the fresh failure.
-            val rescueCandidates = firstPass.filter { (_, error) ->
-                error != null && SearchRescuePolicy.isRescuable(error::class.java.name, error.message)
+            // Segunda pasada tranquila: the sources the mass pass drowned get calm
+            // retries, a few at a time, now that nothing else competes. The gate
+            // and the budget are SearchRescuePolicy — only crowd failures qualify,
+            // and Cloudflare-bypass failures earn one extra attempt. A rescued
+            // source flips from Error to its results; one that keeps failing keeps
+            // an Error with the fresh failure.
+            val rescueCandidates = firstPass.mapNotNull { (source, error) ->
+                error?.let { source to it }
+            }.filter { (_, error) ->
+                SearchRescuePolicy.isRescuable(error::class.java.name, error.message)
             }
             if (rescueCandidates.isNotEmpty()) {
                 logcat(LogPriority.INFO) {
@@ -262,10 +265,20 @@ abstract class SearchViewModel(
                         "tras la pasada masiva"
                 }
                 val rescueSemaphore = Semaphore(rescueParallelism)
-                rescueCandidates.map { (source, _) ->
+                rescueCandidates.map { (source, firstError) ->
                     async {
                         rescueSemaphore.withPermit {
-                            searchOneSource(source, outgoingQuery, query, force = true)
+                            var attemptsLeft = SearchRescuePolicy.maxRescueAttempts(
+                                firstError::class.java.name,
+                                firstError.message,
+                            )
+                            while (attemptsLeft > 0) {
+                                attemptsLeft--
+                                val failure = searchOneSource(source, outgoingQuery, query, force = true) ?: break
+                                if (!SearchRescuePolicy.isRescuable(failure::class.java.name, failure.message)) {
+                                    break
+                                }
+                            }
                         }
                     }
                 }.awaitAll()

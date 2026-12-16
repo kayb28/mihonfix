@@ -26,6 +26,23 @@ class SearchRescuePolicyTest {
     }
 
     @Test
+    fun `srp_3 cloudflare failures earn one extra attempt, the rest earn one`() {
+        SearchRescuePolicy.maxRescueAttempts(
+            "eu.kanade.tachiyomi.network.interceptor.CloudflareBypassException",
+            null,
+        ) shouldBe 2
+        SearchRescuePolicy.maxRescueAttempts("java.io.IOException", "Fallo al evitar Cloudflare") shouldBe 2
+        SearchRescuePolicy.maxRescueAttempts("java.io.IOException", "Failed to bypass Cloudflare") shouldBe 2
+        SearchRescuePolicy.maxRescueAttempts("java.net.SocketTimeoutException", "timeout") shouldBe 1
+        SearchRescuePolicy.maxRescueAttempts(
+            "java.io.IOException",
+            "Timed out waiting for WebView after 20s",
+        ) shouldBe 1
+        SearchRescuePolicy.maxRescueAttempts("eu.kanade.tachiyomi.network.HttpException", "HTTP error 404") shouldBe 0
+        SearchRescuePolicy.maxRescueAttempts("java.net.UnknownHostException", "Unable to resolve host") shouldBe 0
+    }
+
+    @Test
     fun `srp_2 failures that repeat in calm conditions are not rescuable`() {
         SearchRescuePolicy.isRescuable("eu.kanade.tachiyomi.network.HttpException", "HTTP error 404") shouldBe false
         SearchRescuePolicy.isRescuable("eu.kanade.tachiyomi.network.HttpException", "HTTP error 503") shouldBe false
