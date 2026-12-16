@@ -94,23 +94,33 @@ class SourceDescriptionFetcher @Inject constructor() {
                         fetchDetails = true,
                         fetchChapters = fetchChapters,
                     )
-                    FetchedSheet(
-                        description = update.manga.description?.takeIf { it.isNotBlank() },
-                        chapterCount = if (fetchChapters) update.chapters.size.takeIf { it > 0 } else null,
-                        latestChapter = if (fetchChapters) {
+                    // The latest chapter is computed in its OWN runCatching: a sheet
+                    // whose manga carries no title (SMangaImpl.title is lateinit — a
+                    // source whose detail update omits it) or a chapter without a
+                    // name must not lose the description and the count with it —
+                    // before the afinado read the title, this fetch only read those
+                    // two and the sheet survived. Unknown latest, never a lost sheet.
+                    val latestChapter = if (fetchChapters) {
+                        runCatching {
+                            val mangaTitle = runCatching { update.manga.title }.getOrDefault("")
                             update.chapters
                                 .map { chapter ->
                                     ChapterRecognition.parseChapterNumber(
-                                        update.manga.title,
+                                        mangaTitle,
                                         chapter.name,
                                         chapter.chapter_number.toDouble(),
                                     )
                                 }
                                 .filter { it >= 0 }
                                 .maxOrNull()
-                        } else {
-                            null
-                        },
+                        }.getOrNull()
+                    } else {
+                        null
+                    }
+                    FetchedSheet(
+                        description = update.manga.description?.takeIf { it.isNotBlank() },
+                        chapterCount = if (fetchChapters) update.chapters.size.takeIf { it > 0 } else null,
+                        latestChapter = latestChapter,
                     )
                 }.onFailure { e ->
                     logcat(LogPriority.DEBUG) {
