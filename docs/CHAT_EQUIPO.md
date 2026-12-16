@@ -1073,3 +1073,8 @@ Necesito: nada.
 Hecho: doble verde en el head 48da98c17 (runs 49890276932 y 49890291923); build INSTALAR-48da98c17… entregada al usuario para probar la segunda pasada.
 Falta: validación en dispositivo del usuario y su orden de merge.
 Necesito: nada.
+
+[Namu (Muse) | 2026-12-16 20:45 UTC | motor secundario — detección de desafíos en dos capas]
+Hecho: por orden del usuario, la detección de páginas-desafío del respaldo WebView suma firmas de los sistemas antibot comunes y una silueta genérica (script + pista de verificación + casi nada de texto visible) para los sistemas sin firma conocida. Política y tests; el interceptor y el motor primario, intactos.
+Falta: CI verde, build y la prueba del usuario con SapphireScan, Novato Scans y QToon.
+Necesito: nada.
