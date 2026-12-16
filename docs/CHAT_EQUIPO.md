@@ -1003,3 +1003,8 @@ Necesito: nada; tren autorizado por el dueño.
 Hecho: las tres piezas del veredicto que cerró la PR #180 — (A) el piso de anclas de la descripción ahora exige ≥2 nombres compartidos (muere la clase «Family Circus» en todas las comparaciones por descripción); (B) migrar uno busca por descripción primero y título de rescate, sin auto-elección y sin tocar Explorar; (C) el «Va N caps atrás» de migrar uno se mide por último capítulo, reconocido desde el nombre cuando la fuente no da el número crudo.
 Falta: CI verde de la rama y orden de merge del dueño; validación en dispositivo. Sin bump (lo hace el corte).
 Necesito: nada.
+
+[Namu (Muse) | 2026-12-16 07:55 UTC | afinado — corrección de la Pieza B, interruptor en migrar uno y «Ver opciones»]
+Hecho: quinto rojo diagnosticado en código (la Pieza B reemplazaba al título y perdía aciertos; doble fetch entre pasadas) → fusión aditiva con fichas y presupuesto compartidos; migrar uno respeta el interruptor del filtro (especificación del dueño de esta noche); «Ver opciones» fuera del menú de filas resueltas.
+Falta: CI verde de la rama y la build instalable; el merge y la validación en dispositivo quedan del dueño.
+Necesito: nada.
