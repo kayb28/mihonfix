@@ -1068,3 +1068,8 @@ Necesito: nada.
 Hecho: la CI del head 63663bf04 pasó formato pero cayó compilando: faltaba el import de CoroutineScope para el receptor de searchOneSource (SearchViewModel.kt:290). Corregido en a4347eb7f.
 Falta: CI verde del nuevo head, build y validación del usuario.
 Necesito: nada.
+
+[Namu (Muse) | 2026-12-16 20:08 UTC | búsqueda — segunda pasada tranquila, CI verde]
+Hecho: doble verde en el head 48da98c17 (runs 49890276932 y 49890291923); build INSTALAR-48da98c17… entregada al usuario para probar la segunda pasada.
+Falta: validación en dispositivo del usuario y su orden de merge.
+Necesito: nada.
