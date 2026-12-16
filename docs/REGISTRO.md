@@ -3701,3 +3701,4 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Estado: pendiente CI de la rama y orden de merge del dueño.
 - Firmado: Namu (Muse), a orden del dueño (2026-12-16).
 - Corrección tras el primer rojo de CI (runs 49721516768 y 49721684815, Spotless en ambos): la inserción de `searchByDescriptionFirst` dejó el KDoc de `rescueDroppedByDescription` huérfano en el cuerpo de la clase (`SearchViewModel.kt:408`); reubicado sobre su función en `644c0c23f` — el contenido del archivo quedó idéntico, solo cambió el orden (verificado por diff ordenado). Sin error de compilación en la corrida.
+- Segunda corrección de formato (runs 49725363998 y 49725369795): la inserción de `chapterDelaysForFetched` había dejado huérfano también el KDoc de `rescueDroppedInGlobalSearch` (`SearchViewModel.kt:600`) — el mismo patrón, en la otra inserción de la Pieza B. Reubicado en `b850e963e`; auditoría de KDoc dobles sobre todos los .kt de la rama: ninguno más.
