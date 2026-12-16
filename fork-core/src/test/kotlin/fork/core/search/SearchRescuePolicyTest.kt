@@ -1,0 +1,43 @@
+package fork.core.search
+
+import io.kotest.matchers.shouldBe
+import org.junit.jupiter.api.Test
+
+/**
+ * Tests of the calm second pass's gate: only crowd failures (anti-bot solver, waits
+ * and timeouts under the mass search's load) earn the retry — a failure that would
+ * repeat identically in calm conditions never does.
+ */
+class SearchRescuePolicyTest {
+
+    @Test
+    fun `srp_1 the crowd failures are rescuable`() {
+        SearchRescuePolicy.isRescuable(
+            "eu.kanade.tachiyomi.network.interceptor.CloudflareBypassException",
+            null,
+        ) shouldBe true
+        SearchRescuePolicy.isRescuable("java.net.SocketTimeoutException", "timeout") shouldBe true
+        SearchRescuePolicy.isRescuable("java.io.IOException", "Fallo al evitar Cloudflare") shouldBe true
+        SearchRescuePolicy.isRescuable("java.io.IOException", "Failed to bypass Cloudflare") shouldBe true
+        SearchRescuePolicy.isRescuable(
+            "java.io.IOException",
+            "Timed out waiting for WebView after 20s",
+        ) shouldBe true
+    }
+
+    @Test
+    fun `srp_2 failures that repeat in calm conditions are not rescuable`() {
+        SearchRescuePolicy.isRescuable("eu.kanade.tachiyomi.network.HttpException", "HTTP error 404") shouldBe false
+        SearchRescuePolicy.isRescuable("eu.kanade.tachiyomi.network.HttpException", "HTTP error 503") shouldBe false
+        SearchRescuePolicy.isRescuable(
+            "java.net.UnknownHostException",
+            "Unable to resolve host \"dead.example\"",
+        ) shouldBe false
+        SearchRescuePolicy.isRescuable(
+            "kotlinx.serialization.json.JsonDecodingException",
+            "Unexpected JSON token at offset 0",
+        ) shouldBe false
+        SearchRescuePolicy.isRescuable("java.lang.NullPointerException", null) shouldBe false
+        SearchRescuePolicy.isRescuable("java.io.IOException", "Open webview to refresh token") shouldBe false
+    }
+}
