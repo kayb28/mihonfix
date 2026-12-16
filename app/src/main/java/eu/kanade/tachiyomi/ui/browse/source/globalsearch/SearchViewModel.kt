@@ -442,7 +442,7 @@ abstract class SearchViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                logcat(LogPriority.WARN, e) {
+                logcat(LogPriority.WARN, throwable = e) {
                     "SearchFilter: ${source.name} falló la consulta por ancla «$anchor» — sigue la de título"
                 }
                 null
