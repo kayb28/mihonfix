@@ -60,6 +60,7 @@
     <string name="source_probe_search_path">Búsqueda</string>
     <string name="source_probe_direct_path">Directa</string>
     <string name="source_probe_attempts">Intentos</string>
+    <string name="source_probe_share">Compartir registro</string>
     <string name="repair_links_failure_sources">Fuente(s): %1$s</string>
     <string name="repair_links_action_report_error">Reportar error</string>
     <string name="repair_links_report_chooser_title">Reportar error del reparador</string>
