@@ -19,6 +19,7 @@ import fork.core.sources.SourceProbeReportRow
 import fork.core.sources.SourceProbeStatus
 import fork.core.sources.SourceProbeVerdict
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -83,7 +84,12 @@ class SourceProbeViewModel(
                 supervisorScope {
                     val semaphore = Semaphore(MAX_PARALLEL_SOURCES)
                     sources.map { source ->
-                        async {
+                        // Off the main thread: several extensions fetch with a blocking
+                        // call, and Android kills those with NetworkOnMainThreadException
+                        // when they run on the UI thread. The first device run (2026-12-16)
+                        // proved it: 106 of its 120 «caídas» were that exception on BOTH
+                        // doors — the probe measuring itself, not the sources.
+                        async(Dispatchers.IO) {
                             semaphore.withPermit { probeSource(source) }
                         }
                     }.awaitAll()
