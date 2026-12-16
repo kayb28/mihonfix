@@ -14,6 +14,8 @@ import fork.core.repair.RepairFailureKind
 import fork.core.repair.RepairFailureReason
 import fork.core.repair.RepairFailureReasonPolicy
 import fork.core.sources.SourceProbePolicy
+import fork.core.sources.SourceProbeReport
+import fork.core.sources.SourceProbeReportRow
 import fork.core.sources.SourceProbeStatus
 import fork.core.sources.SourceProbeVerdict
 import kotlinx.coroutines.CancellationException
@@ -30,6 +32,9 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import tachiyomi.domain.source.service.SourceManager
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** One probed source: its identity plus the policy's verdict and the time the probe took. */
 data class SourceProbeRow(
@@ -91,6 +96,22 @@ class SourceProbeViewModel(
 
     fun stopProbe() {
         probeJob?.cancel()
+    }
+
+    /** The shareable plain-text report of the current rows, for the screen's share button. */
+    fun buildReport(): String {
+        val generatedAt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date())
+        return SourceProbeReport.format(
+            generatedAt = generatedAt,
+            rows = _state.value.rows.map {
+                SourceProbeReportRow(
+                    name = it.name,
+                    lang = it.lang,
+                    verdict = it.verdict,
+                    elapsedMs = it.elapsedMs,
+                )
+            },
+        )
     }
 
     private suspend fun probeSource(source: HttpSource) {

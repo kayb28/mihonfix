@@ -1,5 +1,7 @@
 package mihon.feature.sourceprobe
 
+import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -70,6 +73,7 @@ class SourceProbeScreen : Screen() {
 
 @Composable
 private fun ProbeHeader(state: SourceProbeState, viewModel: SourceProbeViewModel) {
+    val context = LocalContext.current
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -129,6 +133,20 @@ private fun ProbeHeader(state: SourceProbeState, viewModel: SourceProbeViewModel
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(text = stringResource(MR.strings.source_probe_run))
+                }
+                if (state.rows.isNotEmpty()) {
+                    OutlinedButton(
+                        onClick = {
+                            shareProbeReport(
+                                context = context,
+                                report = viewModel.buildReport(),
+                                chooserTitle = stringResource(MR.strings.source_probe_share),
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(text = stringResource(MR.strings.source_probe_share))
+                    }
                 }
             }
         }
@@ -194,6 +212,19 @@ private fun ProbeRowCard(row: SourceProbeRow) {
             }
         }
     }
+}
+
+/**
+ * Hands the plain-text probe report to the system share sheet ([Intent.createChooser]).
+ * The app sends NOTHING itself — the user picks the channel (or none).
+ */
+private fun shareProbeReport(context: Context, report: String, chooserTitle: String) {
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, "MihonFix — probador de estatus de fuentes")
+        putExtra(Intent.EXTRA_TEXT, report)
+    }
+    runCatching { context.startActivity(Intent.createChooser(send, chooserTitle)) }
 }
 
 private fun statusLabel(status: SourceProbeStatus) = when (status) {
