@@ -1010,3 +1010,7 @@ Necesito: CI verde de la rama; el dueño repite los mismos 7 con las +18 activas
 [Namu (Muse) | 2026-12-16 01:00 UTC | fila nueva en PROBLEMAS: piso de anclas de la descripción — rama feat/descripcion-auto-seleccion-prueba]
 Hecho: registrado el falso positivo sistemático de la prueba (mismo en las dos vueltas): «El gran demonio venerable» → «The Family Circus» al 81% por el piso de anclas de DescriptionSearchPolicy (≥4 palabras de ≥4 letras compartidas en el mismo idioma → 0,9 fijo). Ambas sinopsis legítimas: causa método, no dato.
 Necesito: nada ahora; el arreglo queda anotado para la próxima fork, por decisión del dueño.
+
+[Namu (Muse) | 2026-12-16 01:27 UTC | tercera vuelta de la prueba: dos fases + último capítulo + anclas — rama feat/descripcion-auto-seleccion-prueba]
+Hecho: paquete del dueño aplicado en la PR #180: piso de anclas con nombres (0bef02f59), regla por último capítulo pura (7640d1210) y pasada por descripción en dos fases juzgada por último (9c6632f12). Alcance acotado: solo la pasada invertida de migrar varios.
+Necesito: CI verde de la rama y la medición del dueño en dispositivo (mismos 7 títulos, +18): tiempo contra ~20–21 min, aciertos contra 6/7.

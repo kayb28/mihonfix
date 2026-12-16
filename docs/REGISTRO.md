@@ -3714,3 +3714,12 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Diagnóstico cerrado en dispositivo (2026-12-15): el único pick equivocado de las dos vueltas de la prueba del mecanismo invertido — el mismo en ambas — fue «El gran demonio venerable ha regresado» → «The Family Circus» al 81%, por el piso de anclas de `DescriptionSearchPolicy` (≥4 tokens de ≥4 letras compartidos → 0,9 fijo, aunque la similitud total sea baja). Detalle y cierre en la fila nueva de `docs/PROBLEMAS.md`.
 - Decisión del dueño (2026-12-15): se anota para la próxima fork, sin tocarlo en la rama de prueba.
 - Firmado: Namu (Muse), a orden del dueño (2026-12-15).
+
+### Tercera vuelta de la prueba: dos fases + último capítulo + piso de anclas (paquete del dueño)
+
+- Orden del dueño (2026-12-15 22:20 −03): armar la próxima versión de prueba con el paquete completo — mecanismo invertido (ya en la rama) + corrección del piso de anclas + dos fases + regla por último capítulo acotada a la pasada por descripción de migrar varios.
+- `0bef02f59` — piso de anclas: el 0,9 fijo de `DescriptionSearchPolicy` exige ahora ≥4 anclas Y ≥2 anclas de nombre (mayúscula lejos del inicio de frase en ambos textos, o bigramas kanji). El par del falso positivo comparte 0 nombres y ya no pisa; el par entre idiomas con nombres sigue pisando. Tests nuevos en `DescriptionSearchPolicyTest` (el caso real + el par entre idiomas).
+- `7640d1210` — `ChapterDifferencePolicy` gana la variante por último capítulo (`autoPickAllowedByLatest`, `chaptersBehindByLatest`), pura y testeada; sin cableado en ese commit. Lo desconocido no se juzga, como con el conteo.
+- `9c6632f12` — cableado en `MigrationListViewModel`: fase 1 sin `getMangaUpdate` por fuente (`deferResolution` en `searchSource`); fase 2 (`resolveDescriptionWinner`) rankea por título exacto y puntaje y resuelve solo al mejor con la cola pesada extraída a `resolveSourcePick`, juzgado por último capítulo; rechazo → siguiente del ranking; ficha rota → respaldo manual si nada más resuelve. La pasada por título, migrar uno y el reparador no cambian.
+- Estado: pendiente de CI de la rama y de la medición del dueño en dispositivo (mismos 7 títulos, +18 activas): tiempo contra ~20–21 min y aciertos contra 6/7 de las vueltas 1–2. Sin merge (PR #180 sigue abierta como vehículo de prueba).
+- Firmado: Namu (Muse), a orden del dueño (2026-12-15).
