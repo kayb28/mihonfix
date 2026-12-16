@@ -3708,3 +3708,9 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Sin bump de versionCode (build de prueba sobre fork.86) y sin merge: la PR #180 sigue siendo el vehículo del experimento.
 - Estado: pendiente CI de la rama y la revancha del dueño en dispositivo (los mismos 7 títulos, +18 activas: tiempo y aciertos contra la primera vuelta).
 - Firmado: Namu (Muse), a orden del dueño (2026-12-15).
+
+### Fila nueva en PROBLEMAS: piso de anclas de la descripción (falso positivo en el mismo idioma)
+
+- Diagnóstico cerrado en dispositivo (2026-12-15): el único pick equivocado de las dos vueltas de la prueba del mecanismo invertido — el mismo en ambas — fue «El gran demonio venerable ha regresado» → «The Family Circus» al 81%, por el piso de anclas de `DescriptionSearchPolicy` (≥4 tokens de ≥4 letras compartidos → 0,9 fijo, aunque la similitud total sea baja). Detalle y cierre en la fila nueva de `docs/PROBLEMAS.md`.
+- Decisión del dueño (2026-12-15): se anota para la próxima fork, sin tocarlo en la rama de prueba.
+- Firmado: Namu (Muse), a orden del dueño (2026-12-15).

@@ -1006,3 +1006,7 @@ Necesito: CI verde de la rama; SIN merge — el dueño corre su experimento de l
 [Namu (Muse) | 2026-12-15 23:52 UTC | versión de prueba, 2ª vuelta: filtro P6 en la pasada por descripción — rama feat/descripcion-auto-seleccion-prueba]
 Hecho: descriptionSearch corre ahora el filtro P6 antes de puntuar (filteredRankedCandidates, como la pasada por título): lo descartado no se puntúa ni se baja, y solo revive por el rescate del filtro (pickRescued, 0.9 × descripción). Commit 6a97c2953 sobre la PR #180. Primera vuelta en dispositivo: 7 títulos, ~20 min, 6/7 correctos.
 Necesito: CI verde de la rama; el dueño repite los mismos 7 con las +18 activas y compara tiempo y aciertos. SIN merge.
+
+[Namu (Muse) | 2026-12-16 01:00 UTC | fila nueva en PROBLEMAS: piso de anclas de la descripción — rama feat/descripcion-auto-seleccion-prueba]
+Hecho: registrado el falso positivo sistemático de la prueba (mismo en las dos vueltas): «El gran demonio venerable» → «The Family Circus» al 81% por el piso de anclas de DescriptionSearchPolicy (≥4 palabras de ≥4 letras compartidas en el mismo idioma → 0,9 fijo). Ambas sinopsis legítimas: causa método, no dato.
+Necesito: nada ahora; el arreglo queda anotado para la próxima fork, por decisión del dueño.
