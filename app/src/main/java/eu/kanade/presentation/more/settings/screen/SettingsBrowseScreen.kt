@@ -15,6 +15,7 @@ import eu.kanade.tachiyomi.util.system.AuthenticatorUtil.authenticate
 import fork.core.search.DescriptionSearchPolicy.DescriptionSearchMode
 import mihon.app.di.appGraph
 import mihon.domain.extension.model.ContentWarning
+import mihon.feature.sourceprobe.SourceProbeScreen
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
@@ -65,6 +66,18 @@ object SettingsBrowseScreen : SearchableSettings {
                             ),
                         ),
                         title = stringResource(MR.strings.pref_search_description_mode),
+                    ),
+                    // Probador de estatus de fuentes (owner's idea 2026-12-13, built
+                    // 2026-12-16): probes every source through the search door and the
+                    // direct door and lists each source's error, so false errors (dead
+                    // from search, alive when opened directly) stop looking like
+                    // dead sources.
+                    Preference.PreferenceItem.TextPreference(
+                        title = stringResource(MR.strings.source_probe_title),
+                        subtitle = stringResource(MR.strings.source_probe_pref_subtitle),
+                        onClick = {
+                            navigator.push(SourceProbeScreen())
+                        },
                     ),
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(MR.strings.extensionStores),
