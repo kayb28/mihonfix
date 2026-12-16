@@ -135,12 +135,13 @@ private fun ProbeHeader(state: SourceProbeState, viewModel: SourceProbeViewModel
                     Text(text = stringResource(MR.strings.source_probe_run))
                 }
                 if (state.rows.isNotEmpty()) {
+                    val shareTitle = stringResource(MR.strings.source_probe_share)
                     OutlinedButton(
                         onClick = {
                             shareProbeReport(
                                 context = context,
                                 report = viewModel.buildReport(),
-                                chooserTitle = stringResource(MR.strings.source_probe_share),
+                                chooserTitle = shareTitle,
                             )
                         },
                         modifier = Modifier.fillMaxWidth(),
