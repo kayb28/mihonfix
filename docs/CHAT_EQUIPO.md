@@ -1063,3 +1063,8 @@ Necesito: nada.
 Hecho: por orden del usuario, la búsqueda suma una segunda pasada tranquila: las fuentes caídas por fallos de oleada (Cloudflare, timeouts, espera de WebView — política pura SearchRescuePolicy con tests) se reintentan de a 2 cuando la oleada termina. El cuerpo por fuente se extrajo sin cambios de comportamiento a searchOneSource.
 Falta: CI verde, build y la validación del usuario buscando los títulos de sus capturas.
 Necesito: nada.
+
+[Namu (Muse) | 2026-12-16 19:53 UTC | búsqueda — segunda pasada tranquila, rojo de compilación]
+Hecho: la CI del head 63663bf04 pasó formato pero cayó compilando: faltaba el import de CoroutineScope para el receptor de searchOneSource (SearchViewModel.kt:290). Corregido en a4347eb7f.
+Falta: CI verde del nuevo head, build y validación del usuario.
+Necesito: nada.
