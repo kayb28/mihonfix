@@ -30,6 +30,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
+import logcat.asLog
 import logcat.logcat
 import mihon.domain.manga.model.toDomainManga
 import mihon.feature.migration.repair.Romanizer
@@ -442,8 +443,9 @@ abstract class SearchViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                logcat(LogPriority.WARN, throwable = e) {
-                    "SearchFilter: ${source.name} falló la consulta por ancla «$anchor» — sigue la de título"
+                logcat(LogPriority.WARN) {
+                    "SearchFilter: ${source.name} falló la consulta por ancla «$anchor» — " +
+                        "sigue la de título\n${e.asLog()}"
                 }
                 null
             }
