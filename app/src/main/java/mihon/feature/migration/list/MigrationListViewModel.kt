@@ -1171,7 +1171,6 @@ class MigrationListViewModel(
         return scored to getChapterInfo(localManga.id)
     }
 
-
     private suspend fun updateMigrationProgress() {
         state.update { state ->
             val currentItems = state.items
