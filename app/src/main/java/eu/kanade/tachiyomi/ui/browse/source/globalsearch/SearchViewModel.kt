@@ -406,41 +406,6 @@ abstract class SearchViewModel(
     )
 
     /**
-     * P6-rescate (descripción): the description chance of the candidates P6 dropped — the
-     * ONLY ones judged or fetched here; a title hit pays nothing. The criterion is the
-     * caller's context (the owner's correction — before it, the migration search scored the
-     * query against the candidate's description like global search does, with no original
-     * work to anchor it):
-     *
-     * - MIGRATION ([original] != null, the library work this search migrates): description
-     *   WITH description — [DescriptionSearchPolicy.isDescriptionStrong] scores the original
-     *   work's synopsis against the candidate's (normalized-Levenshtein similarity or
-     *   shared distinctive anchors, romanized first: the SAME pair rule the migration
-     *   engine's «Buscar por descripción» uses). The query never decides here, so even a
-     *   translated title with no token in common rescues; a library entry with a BLANK
-     *   description can never score (the policy floors blank pairs at 0.0), so the whole
-     *   rescue skips BEFORE a single fetch fires. The Ajustes mode does not gate this
-     *   branch: the migration pair rule, like the migration engine's own description
-     *   search, is not the browse mode's business.
-     *
-     * - GLOBAL SEARCH ([original] == null, no work to migrate): the QUERY against the
-     *   description — [DescriptionSearchPolicy.matchesDescription], the exact
-     *   TITLE_OR_DESCRIPTION rescue Explorar runs. Page-boilerplate tokens
-     *   ([DescriptionSearchPolicy.commonTokens]) never rescue (same as Explorar), a query
-     *   with under two significant tokens can never decide by description (the policy's own
-     *   rule) — the whole rescue is skipped, NOT ONE request fires — and the Ajustes mode
-     *   must allow the description criterion at all: TITLE ([DescriptionSearchMode.TITLE],
-     *   the default) keeps P6 exactly, no rescue and no fetch.
-     *
-     * Both contexts share the fetch budget: decided candidates (the description came with
-     * the search result) cost no request; the undecided (blank description) get a detail
-     * fetch through the shared SourceDescriptionFetcher, capped at
-     * [SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE] per source — the same budget
-     * SourcePagingSource.postFilter spends per page, and this wire only ever loads page 1.
-     * A fetch failure, a timeout or a source without detail support yields null —
-     * Undecided, never a match — and the candidate stays dropped, exactly as in Explorar.
-     */
-    /**
      * Afinado (2026-12-16), Pieza B — «descripción primero, título de rescate» for
      * the single-title migration (the owner's original design, kept for migrar
      * uno after the PR #180 experiment): judge EVERY candidate this source
@@ -535,6 +500,41 @@ abstract class SearchViewModel(
         val chaptersBehindByUrl: Map<String, Int> = emptyMap(),
     )
 
+    /**
+     * P6-rescate (descripción): the description chance of the candidates P6 dropped — the
+     * ONLY ones judged or fetched here; a title hit pays nothing. The criterion is the
+     * caller's context (the owner's correction — before it, the migration search scored the
+     * query against the candidate's description like global search does, with no original
+     * work to anchor it):
+     *
+     * - MIGRATION ([original] != null, the library work this search migrates): description
+     *   WITH description — [DescriptionSearchPolicy.isDescriptionStrong] scores the original
+     *   work's synopsis against the candidate's (normalized-Levenshtein similarity or
+     *   shared distinctive anchors, romanized first: the SAME pair rule the migration
+     *   engine's «Buscar por descripción» uses). The query never decides here, so even a
+     *   translated title with no token in common rescues; a library entry with a BLANK
+     *   description can never score (the policy floors blank pairs at 0.0), so the whole
+     *   rescue skips BEFORE a single fetch fires. The Ajustes mode does not gate this
+     *   branch: the migration pair rule, like the migration engine's own description
+     *   search, is not the browse mode's business.
+     *
+     * - GLOBAL SEARCH ([original] == null, no work to migrate): the QUERY against the
+     *   description — [DescriptionSearchPolicy.matchesDescription], the exact
+     *   TITLE_OR_DESCRIPTION rescue Explorar runs. Page-boilerplate tokens
+     *   ([DescriptionSearchPolicy.commonTokens]) never rescue (same as Explorar), a query
+     *   with under two significant tokens can never decide by description (the policy's own
+     *   rule) — the whole rescue is skipped, NOT ONE request fires — and the Ajustes mode
+     *   must allow the description criterion at all: TITLE ([DescriptionSearchMode.TITLE],
+     *   the default) keeps P6 exactly, no rescue and no fetch.
+     *
+     * Both contexts share the fetch budget: decided candidates (the description came with
+     * the search result) cost no request; the undecided (blank description) get a detail
+     * fetch through the shared SourceDescriptionFetcher, capped at
+     * [SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE] per source — the same budget
+     * SourcePagingSource.postFilter spends per page, and this wire only ever loads page 1.
+     * A fetch failure, a timeout or a source without detail support yields null —
+     * Undecided, never a match — and the candidate stays dropped, exactly as in Explorar.
+     */
     private suspend fun rescueDroppedByDescription(
         source: Source,
         query: String,
