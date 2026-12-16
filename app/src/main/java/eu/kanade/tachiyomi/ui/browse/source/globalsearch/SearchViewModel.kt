@@ -598,13 +598,6 @@ abstract class SearchViewModel(
     }
 
     /**
-     * Global-search branch: the query against the candidate's description, the exact
-     * TITLE_OR_DESCRIPTION rescue Explorar runs — only when the Ajustes mode allows the
-     * description criterion at all (TITLE keeps P6 exactly, no rescue and not one fetch) and
-     * only for a query with at least two significant tokens (the policy's own one-word
-     * rule). Page-boilerplate tokens never rescue ([DescriptionSearchPolicy.commonTokens]).
-     */
-    /**
      * The chapter delay («Va N caps atrás») of fetched candidates, from the SAME
      * sheet fetch that judged their descriptions — never a second request. The
      * original's figures are the LOCAL library ones (libraryChapterCount /
@@ -681,6 +674,13 @@ abstract class SearchViewModel(
         return chaptersBehindByUrl
     }
 
+    /**
+     * Global-search branch: the query against the candidate's description, the exact
+     * TITLE_OR_DESCRIPTION rescue Explorar runs — only when the Ajustes mode allows the
+     * description criterion at all (TITLE keeps P6 exactly, no rescue and not one fetch) and
+     * only for a query with at least two significant tokens (the policy's own one-word
+     * rule). Page-boilerplate tokens never rescue ([DescriptionSearchPolicy.commonTokens]).
+     */
     private suspend fun rescueDroppedInGlobalSearch(
         source: Source,
         query: String,
