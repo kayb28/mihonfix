@@ -15,6 +15,7 @@ import fork.core.migration.ChapterDifferencePolicy
 import fork.core.search.DescriptionSearchPolicy
 import fork.core.search.DescriptionSearchPolicy.DescriptionSearchMode
 import fork.core.search.SearchRelevancePolicy
+import fork.core.search.SearchRescuePolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -28,6 +29,8 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import logcat.asLog
@@ -66,6 +69,9 @@ abstract class SearchViewModel(
     }
 
     private val coroutineDispatcher = Dispatchers.IO.limitedParallelism(5)
+
+    /** Segunda pasada tranquila: how many drowned sources retry at once — few, on purpose. */
+    private val rescueParallelism = 2
     private var searchJob: Job? = null
 
     private val enabledLanguages = sourcePreferences.enabledLanguages.get()
@@ -237,171 +243,215 @@ abstract class SearchViewModel(
                 )
             }
 
-            sources.map { source ->
-                async {
-                    if (state.value.items[source] !is SearchItemResult.Loading) {
-                        return@async
+            val firstPass = sources.map { source ->
+                async { source to searchOneSource(source, outgoingQuery, query, force = false) }
+            }.awaitAll()
+
+            // Segunda pasada tranquila: the sources the mass pass drowned get ONE
+            // calm retry, a few at a time, now that nothing else competes. The gate
+            // is SearchRescuePolicy — only crowd failures qualify. A rescued source
+            // flips from Error to its results; one that fails again keeps an Error
+            // with the fresh failure.
+            val rescueCandidates = firstPass.filter { (_, error) ->
+                error != null && SearchRescuePolicy.isRescuable(error::class.java.name, error.message)
+            }
+            if (rescueCandidates.isNotEmpty()) {
+                logcat(LogPriority.INFO) {
+                    "SearchRescue: ${rescueCandidates.size} fuente(s) reintentadas en calma " +
+                        "tras la pasada masiva"
+                }
+                val rescueSemaphore = Semaphore(rescueParallelism)
+                rescueCandidates.map { (source, _) ->
+                    async {
+                        rescueSemaphore.withPermit {
+                            searchOneSource(source, outgoingQuery, query, force = true)
+                        }
                     }
+                }.awaitAll()
+            }
+        }
+    }
 
-                    try {
-                        var sourceQuery = outgoingQuery
-                        var page = withContext(coroutineDispatcher) {
-                            source.getSearchManga(1, sourceQuery, source.getFilterList())
-                        }
 
-                        var searchResults = source.applyEnabledContentFilters(
-                            page.mangas,
-                            preferences.enabledContentFilterIds(source.id),
-                        )
+    /**
+     * One source's full search: the outgoing query, the raw-query fallback, the
+     * relevance criterion with its description rescue and the description-first
+     * pass — everything search() runs per source. Returns the failure that left
+     * the source in Error, or null when it resolved (or was already resolved and
+     * [force] did not ask to redo it).
+     *
+     * Segunda pasada tranquila (owner's order, 2026-12-16): search() runs this once
+     * per source in the mass first pass and then ONE more time, a few at a time,
+     * for the sources whose failure [SearchRescuePolicy] calls a crowd failure —
+     * the source probe proved those sources answer when called calmly; inside the
+     * mass search they drown (anti-bot solver saturated, waits expiring, requests
+     * starving). [force] reruns a source whose item is not Loading (it holds the
+     * first pass's Error).
+     */
+    private suspend fun CoroutineScope.searchOneSource(
+        source: Source,
+        outgoingQuery: String,
+        rawQuery: String,
+        force: Boolean,
+    ): Throwable? {
+        if (!force && state.value.items[source] !is SearchItemResult.Loading) return null
+        try {
+            var sourceQuery = outgoingQuery
+            var page = withContext(coroutineDispatcher) {
+                source.getSearchManga(1, sourceQuery, source.getFilterList())
+            }
 
-                        // fork.86 raw fallback (single-title migration only — the hook
-                        // is null on Explorar, which stays bit a bit): a source that
-                        // answered the outgoing query with ZERO results gets ONE retry
-                        // with the raw query, and that answer replaces the empty one
-                        // before the criterion below judges it like any other answer.
-                        val rawFallback = rawQueryFallback(query)
-                        if (searchResults.isEmpty() && rawFallback != null && rawFallback != sourceQuery) {
-                            sourceQuery = rawFallback
-                            page = withContext(coroutineDispatcher) {
-                                source.getSearchManga(1, sourceQuery, source.getFilterList())
-                            }
-                            searchResults = source.applyEnabledContentFilters(
-                                page.mangas,
-                                preferences.enabledContentFilterIds(source.id),
-                            )
-                        }
+            var searchResults = source.applyEnabledContentFilters(
+                page.mangas,
+                preferences.enabledContentFilterIds(source.id),
+            )
 
-                        // P6: the global and migration searches call source.getSearchManga
-                        // DIRECTLY (the line above) and never ride SourceSearchPagingSource's
-                        // postFilter, so the «Filtrar resultados irrelevantes» switch changed
-                        // nothing on them — a source answering a query with its WHOLE catalogue
-                        // got through untouched (same results with the switch on and off). Same
-                        // wire as postFilter: title-only criterion (fork.core.search.SearchRelevancePolicy
-                        // — tolerant: stopwords never decide, accents and thousand dots normalize,
-                        // a query with no significant tokens never filters) and the same INFO
-                        // «SearchFilter:» audit log per discard. One wire covers both screens —
-                        // GlobalSearchViewModel and MigrateSearchViewModel inherit this search().
-                        // The link repair and migration engines keep their DIRECT getSearchManga
-                        // with their own candidate scoring (SmartSourceSearchEngine,
-                        // RepairLinksViewModel — INTOCABLE, R10).
-                        //
-                        // P6-rescate (descripción): a result the title filter DROPPED gets one
-                        // description chance before it goes, through the SAME machinery as
-                        // SourcePagingSource: fetches only for dropped candidates with an
-                        // unknown description (the undecided), capped per source by
-                        // SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE (page 1 is all this wire
-                        // loads), 3 in flight globally, 20 s each, LRU-cached — no unlimited
-                        // fan-out. The CRITERION is whichever screen rides this wire (the
-                        // owner's correction): MIGRATION (an original Manga in the state)
-                        // compares DESCRIPTION WITH DESCRIPTION — the library work's synopsis
-                        // against the candidate's (DescriptionSearchPolicy.isDescriptionStrong,
-                        // the MetadataMatcher-calibrated pair rule the migration engine's
-                        // «Buscar por descripción» uses, romanized first) — the title is the
-                        // weakest cross-source signal, so a candidate whose title shares NO
-                        // token with the original's still rescues when the synopsis carries the
-                        // work's own words. GLOBAL SEARCH (no original work to migrate) compares
-                        // the QUERY with the description (matchesDescription, the
-                        // TITLE_OR_DESCRIPTION rescue Explorar runs) — and only when the
-                        // Ajustes mode allows the description criterion at all: «solo título»
-                        // keeps P6 exactly, not one fetch. Every rescue logs its own INFO
-                        // «SearchFilter:» line. On Explorar the toggle OFF keeps the pre-rescue
-                        // behaviour bit a bit, fetches included. The single-title migration
-                        // respects the toggle too since the afinado (owner's spec,
-                        // 2026-12-16 — fork.86 forced the criterion on there): switch OFF
-                        // lets the raw page ride through, description-first marks aside.
-                        var rescuedByDescription: Set<String> = emptySet()
-                        var chaptersBehindByUrl: Map<String, Int> = emptyMap()
-                        // Afinado (2026-12-16), Pieza B: on the single-title migration
-                        // the description speaks first — its strong candidates lead
-                        // the merged results below and carry the description mark;
-                        // the title flow still runs and its results follow (title OR
-                        // description, the fork's candidacy rule). When the original
-                        // has no description this pass does not exist at all.
-                        val descriptionFirst = if (descriptionFirstMigration) {
-                            state.value.from?.let {
-                                searchByDescriptionFirst(source, sourceQuery, searchResults, it)
-                            }
+            // fork.86 raw fallback (single-title migration only — the hook
+            // is null on Explorar, which stays bit a bit): a source that
+            // answered the outgoing query with ZERO results gets ONE retry
+            // with the raw query, and that answer replaces the empty one
+            // before the criterion below judges it like any other answer.
+            val rawFallback = rawQueryFallback(rawQuery)
+            if (searchResults.isEmpty() && rawFallback != null && rawFallback != sourceQuery) {
+                sourceQuery = rawFallback
+                page = withContext(coroutineDispatcher) {
+                    source.getSearchManga(1, sourceQuery, source.getFilterList())
+                }
+                searchResults = source.applyEnabledContentFilters(
+                    page.mangas,
+                    preferences.enabledContentFilterIds(source.id),
+                )
+            }
+
+            // P6: the global and migration searches call source.getSearchManga
+            // DIRECTLY (the line above) and never ride SourceSearchPagingSource's
+            // postFilter, so the «Filtrar resultados irrelevantes» switch changed
+            // nothing on them — a source answering a query with its WHOLE catalogue
+            // got through untouched (same results with the switch on and off). Same
+            // wire as postFilter: title-only criterion (fork.core.search.SearchRelevancePolicy
+            // — tolerant: stopwords never decide, accents and thousand dots normalize,
+            // a query with no significant tokens never filters) and the same INFO
+            // «SearchFilter:» audit log per discard. One wire covers both screens —
+            // GlobalSearchViewModel and MigrateSearchViewModel inherit this search().
+            // The link repair and migration engines keep their DIRECT getSearchManga
+            // with their own candidate scoring (SmartSourceSearchEngine,
+            // RepairLinksViewModel — INTOCABLE, R10).
+            //
+            // P6-rescate (descripción): a result the title filter DROPPED gets one
+            // description chance before it goes, through the SAME machinery as
+            // SourcePagingSource: fetches only for dropped candidates with an
+            // unknown description (the undecided), capped per source by
+            // SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE (page 1 is all this wire
+            // loads), 3 in flight globally, 20 s each, LRU-cached — no unlimited
+            // fan-out. The CRITERION is whichever screen rides this wire (the
+            // owner's correction): MIGRATION (an original Manga in the state)
+            // compares DESCRIPTION WITH DESCRIPTION — the library work's synopsis
+            // against the candidate's (DescriptionSearchPolicy.isDescriptionStrong,
+            // the MetadataMatcher-calibrated pair rule the migration engine's
+            // «Buscar por descripción» uses, romanized first) — the title is the
+            // weakest cross-source signal, so a candidate whose title shares NO
+            // token with the original's still rescues when the synopsis carries the
+            // work's own words. GLOBAL SEARCH (no original work to migrate) compares
+            // the QUERY with the description (matchesDescription, the
+            // TITLE_OR_DESCRIPTION rescue Explorar runs) — and only when the
+            // Ajustes mode allows the description criterion at all: «solo título»
+            // keeps P6 exactly, not one fetch. Every rescue logs its own INFO
+            // «SearchFilter:» line. On Explorar the toggle OFF keeps the pre-rescue
+            // behaviour bit a bit, fetches included. The single-title migration
+            // respects the toggle too since the afinado (owner's spec,
+            // 2026-12-16 — fork.86 forced the criterion on there): switch OFF
+            // lets the raw page ride through, description-first marks aside.
+            var rescuedByDescription: Set<String> = emptySet()
+            var chaptersBehindByUrl: Map<String, Int> = emptyMap()
+            // Afinado (2026-12-16), Pieza B: on the single-title migration
+            // the description speaks first — its strong candidates lead
+            // the merged results below and carry the description mark;
+            // the title flow still runs and its results follow (title OR
+            // description, the fork's candidacy rule). When the original
+            // has no description this pass does not exist at all.
+            val descriptionFirst = if (descriptionFirstMigration) {
+                state.value.from?.let {
+                    searchByDescriptionFirst(source, sourceQuery, searchResults, it)
+                }
+            } else {
+                null
+            }
+            val titleFlowResults = if (
+                preferences.filterIrrelevantSearchResults.get() || alwaysApplyRelevanceCriterion
+            ) {
+                val (kept, dropped) = searchResults.partition {
+                    SearchRelevancePolicy.isRelevant(sourceQuery, it.title)
+                }
+                val original = state.value.from
+                val rescueOutcome = rescueDroppedByDescription(
+                    source,
+                    sourceQuery,
+                    searchResults,
+                    dropped,
+                    original,
+                    descriptionFirst?.fetchedByUrl.orEmpty(),
+                )
+                val rescued = rescueOutcome.rescued
+                chaptersBehindByUrl = rescueOutcome.chaptersBehindByUrl
+                rescuedByDescription = rescued.map { it.url }.toSet()
+                dropped.filter { it.url !in rescuedByDescription }.forEach {
+                    logcat(LogPriority.INFO) {
+                        "SearchFilter: ${source.name} descartó «${it.title}» " +
+                            "(sin tokens de «$sourceQuery»)"
+                    }
+                }
+                rescued.forEach {
+                    logcat(LogPriority.INFO) {
+                        if (original != null) {
+                            "SearchFilter: ${source.name} rescató «${it.title}» " +
+                                "(la descripción coincide con la del original «${original.title}»)"
                         } else {
-                            null
-                        }
-                        val titleFlowResults = if (
-                            preferences.filterIrrelevantSearchResults.get() || alwaysApplyRelevanceCriterion
-                        ) {
-                            val (kept, dropped) = searchResults.partition {
-                                SearchRelevancePolicy.isRelevant(sourceQuery, it.title)
-                            }
-                            val original = state.value.from
-                            val rescueOutcome = rescueDroppedByDescription(
-                                source,
-                                sourceQuery,
-                                searchResults,
-                                dropped,
-                                original,
-                                descriptionFirst?.fetchedByUrl.orEmpty(),
-                            )
-                            val rescued = rescueOutcome.rescued
-                            chaptersBehindByUrl = rescueOutcome.chaptersBehindByUrl
-                            rescuedByDescription = rescued.map { it.url }.toSet()
-                            dropped.filter { it.url !in rescuedByDescription }.forEach {
-                                logcat(LogPriority.INFO) {
-                                    "SearchFilter: ${source.name} descartó «${it.title}» " +
-                                        "(sin tokens de «$sourceQuery»)"
-                                }
-                            }
-                            rescued.forEach {
-                                logcat(LogPriority.INFO) {
-                                    if (original != null) {
-                                        "SearchFilter: ${source.name} rescató «${it.title}» " +
-                                            "(la descripción coincide con la del original «${original.title}»)"
-                                    } else {
-                                        "SearchFilter: ${source.name} rescató «${it.title}» " +
-                                            "(descripción coincide con «$sourceQuery»)"
-                                    }
-                                }
-                            }
-                            kept + rescued
-                        } else {
-                            rescuedByDescription = emptySet()
-                            searchResults
-                        }
-                        val relevantResults = if (descriptionFirst != null &&
-                            descriptionFirst.candidates.isNotEmpty()
-                        ) {
-                            // The description-strong candidates lead; the title flow's
-                            // own results follow, deduplicated — a title hit the
-                            // description could not judge (its sheet carries no
-                            // synopsis) is never lost for having no description.
-                            rescuedByDescription =
-                                rescuedByDescription + descriptionFirst.candidates.map { it.url }
-                            chaptersBehindByUrl =
-                                chaptersBehindByUrl + descriptionFirst.chaptersBehindByUrl
-                            (descriptionFirst.candidates + titleFlowResults).distinctBy { it.url }
-                        } else {
-                            titleFlowResults
-                        }
-
-                        val titles = relevantResults
-                            .map { it.toDomainManga(source.id) }
-                            .distinctBy { it.url }
-                            .let { networkToLocalManga(it) }
-                        sourceHealthStore.recordSuccess(source.id)
-
-                        if (isActive) {
-                            updateItem(
-                                source,
-                                SearchItemResult.Success(titles, rescuedByDescription, chaptersBehindByUrl),
-                            )
-                        }
-                    } catch (e: Exception) {
-                        if (e !is CancellationException) sourceHealthStore.recordFailure(source.id, e)
-                        if (isActive) {
-                            updateItem(source, SearchItemResult.Error(e))
+                            "SearchFilter: ${source.name} rescató «${it.title}» " +
+                                "(descripción coincide con «$sourceQuery»)"
                         }
                     }
                 }
+                kept + rescued
+            } else {
+                rescuedByDescription = emptySet()
+                searchResults
             }
-                .awaitAll()
+            val relevantResults = if (descriptionFirst != null &&
+                descriptionFirst.candidates.isNotEmpty()
+            ) {
+                // The description-strong candidates lead; the title flow's
+                // own results follow, deduplicated — a title hit the
+                // description could not judge (its sheet carries no
+                // synopsis) is never lost for having no description.
+                rescuedByDescription =
+                    rescuedByDescription + descriptionFirst.candidates.map { it.url }
+                chaptersBehindByUrl =
+                    chaptersBehindByUrl + descriptionFirst.chaptersBehindByUrl
+                (descriptionFirst.candidates + titleFlowResults).distinctBy { it.url }
+            } else {
+                titleFlowResults
+            }
+
+            val titles = relevantResults
+                .map { it.toDomainManga(source.id) }
+                .distinctBy { it.url }
+                .let { networkToLocalManga(it) }
+            sourceHealthStore.recordSuccess(source.id)
+
+            if (isActive) {
+                updateItem(
+                    source,
+                    SearchItemResult.Success(titles, rescuedByDescription, chaptersBehindByUrl),
+                )
+            }
+        } catch (e: Exception) {
+            if (e !is CancellationException) sourceHealthStore.recordFailure(source.id, e)
+            if (isActive) {
+                updateItem(source, SearchItemResult.Error(e))
+            }
+            return e
         }
+        return null
     }
 
     private fun updateItems(items: Map<Source, SearchItemResult>) {
