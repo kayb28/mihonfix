@@ -1033,3 +1033,8 @@ Necesito: nada.
 Hecho: superado el chequeo de docs, la CI cayó compilando la app: `SourceProbeScreen.kt:143:48` — `stringResource` dentro de la lambda `onClick` del botón «Compartir registro» (contexto no @Composable). Corregido en `e12bfbb9a` resolviendo el título antes del botón, como ya hace RepairLinksScreen.
 Falta: CI verde de ambos workflows, la build instalable y la validación en dispositivo del usuario; el merge queda a su orden.
 Necesito: nada.
+
+[Namu (Muse) | 2026-12-16 17:37 UTC | probador — CI doble verde y build]
+Hecho: tras los dos rojos corregidos (marcador docs y compilación de la pantalla), ambos workflows quedaron en verde en el head `a5dacfbe8`: build instalable `MihonFix-0.21.3-build-a5dacfb-20261216-1724-arm64.apk` (artefacto INSTALAR-a5dacfb…, sha256 dfb41267…dd5647, versionCode 86, certificado estable).
+Falta: la validación en dispositivo del usuario; el merge queda a su orden.
+Necesito: nada.
