@@ -1078,3 +1078,8 @@ Necesito: nada.
 Hecho: por orden del usuario, la detección de páginas-desafío del respaldo WebView suma firmas de los sistemas antibot comunes y una silueta genérica (script + pista de verificación + casi nada de texto visible) para los sistemas sin firma conocida. Política y tests; el interceptor y el motor primario, intactos.
 Falta: CI verde, build y la prueba del usuario con SapphireScan, Novato Scans y QToon.
 Necesito: nada.
+
+[Namu (Muse) | 2026-12-16 21:25 UTC | motor — intento extra Cloudflare + merge ordenado]
+Hecho: los fallos del bypass de Cloudflare ganan un segundo reintento en la pasada tranquila (política + tests); el usuario ordenó el merge completo de la #181 y la #182 con todo lo nuevo.
+Falta: CI verde de este head, merge de ambas PR, bump a fork.87 y release.
+Necesito: nada.
