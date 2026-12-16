@@ -1018,3 +1018,8 @@ Necesito: nada.
 Hecho: v1 del probador (idea del usuario del 2026-12-13, orden de hoy): prueba cada fuente por la puerta de búsqueda (3 intentos contados) y la directa, y clasifica sana / tras reintentos / error falso por puerta / caída, con el error de cada puerta; política pura en fork-core + pantalla con entrada en Ajustes → Explorar. Rama feat/probador-fuentes desde el head de la #181.
 Falta: CI verde, la build instalable y la validación en dispositivo del usuario; el merge queda a su orden.
 Necesito: nada.
+
+[Namu (Muse) | 2026-12-16 17:02 UTC | probador — botón compartir registro]
+Hecho: a pedido del usuario, el probador suma «Compartir registro»: informe en texto plano (SourceProbeReport puro en fork-core, +3 tests) con conteos, estado por fuente y el error de cada puerta, entregado por la hoja de compartir del sistema.
+Falta: lo mismo que la entrada anterior — CI verde, build y validación del usuario.
+Necesito: nada.
