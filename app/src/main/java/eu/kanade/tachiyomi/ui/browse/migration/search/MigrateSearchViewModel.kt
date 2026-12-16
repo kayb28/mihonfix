@@ -70,6 +70,11 @@ class MigrateSearchViewModel(
     // flight, 20 s), never a fetch per raw result and never a second request.
     override val fetchRescueChapterCounts: Boolean = true
 
+    // Afinado (2026-12-16), Pieza B: single-title migration searches by
+    // description first, title as rescue — the owner's original design for
+    // migrar uno, kept after the PR #180 experiment closed the bulk-list lane.
+    override val descriptionFirstMigration: Boolean = true
+
     private var cachedLibraryChapterCount: Int? = null
     private var cachedLibraryLatestChapter: Double? = null
     private var librarySummaryRead = false

@@ -149,6 +149,14 @@ abstract class SearchViewModel(
     protected open val alwaysApplyRelevanceCriterion: Boolean = false
 
     /**
+     * Afinado (2026-12-16), Pieza B: true only on the single-title migration —
+     * its search judges candidates by description FIRST and lets the title flow
+     * run only as the rescue (see searchByDescriptionFirst). False by default:
+     * Explorar keeps its title search bit a bit, its description rescue included.
+     */
+    protected open val descriptionFirstMigration: Boolean = false
+
+    /**
      * A second-chance query for a source that answered [search] with ZERO results
      * for the outgoing query, or null when there is none. Null by default — Explorar
      * runs exactly one pass per source. The single-title migration overrides it
@@ -301,7 +309,24 @@ abstract class SearchViewModel(
                         // regardless of the toggle — its candidacy rule is title OR description.
                         val rescuedByDescription: Set<String>
                         var chaptersBehindByUrl: Map<String, Int> = emptyMap()
-                        val relevantResults = if (
+                        // Afinado (2026-12-16), Pieza B: on the single-title migration
+                        // the description speaks first — when it finds the work in
+                        // this source, those candidates ARE the source's results and
+                        // the title flow below does not run for it; when it finds
+                        // nothing (or the original has no description), the title
+                        // flow runs exactly as before: the title rescue.
+                        val descriptionFirst = if (descriptionFirstMigration) {
+                            state.value.from?.let {
+                                searchByDescriptionFirst(source, sourceQuery, searchResults, it)
+                            }
+                        } else {
+                            null
+                        }
+                        val relevantResults = if (descriptionFirst != null) {
+                            rescuedByDescription = descriptionFirst.candidates.map { it.url }.toSet()
+                            chaptersBehindByUrl = descriptionFirst.chaptersBehindByUrl
+                            descriptionFirst.candidates
+                        } else if (
                             preferences.filterIrrelevantSearchResults.get() || alwaysApplyRelevanceCriterion
                         ) {
                             val (kept, dropped) = searchResults.partition {
@@ -415,6 +440,101 @@ abstract class SearchViewModel(
      * A fetch failure, a timeout or a source without detail support yields null —
      * Undecided, never a match — and the candidate stays dropped, exactly as in Explorar.
      */
+    /**
+     * Afinado (2026-12-16), Pieza B — «descripción primero, título de rescate» for
+     * the single-title migration (the owner's original design, kept for migrar
+     * uno after the PR #180 experiment): judge EVERY candidate this source
+     * returned by DESCRIPTION — the library work's synopsis against the
+     * candidate's, [DescriptionSearchPolicy.isDescriptionStrong] — before the
+     * title criterion gets a say. The pool is the title query's page plus ONE
+     * anchor query (the description's longest anchor, the same extra query the
+     * migration list's description search spends), so a copy whose title shares
+     * nothing with the original's can still surface. Candidates whose
+     * description did not come with the result ride the shared fetcher within
+     * its per-source cap — the same budget the description rescue spends today.
+     *
+     * Non-null when at least one candidate is description-strong: those are the
+     * source's results and the title flow does not run for this source. Null
+     * when the original carries no description or nothing is strong — the
+     * caller runs the title flow exactly as before (the title rescue). Nothing
+     * is auto-picked here: migrar uno stays a manual choice, the winning
+     * candidates are simply what the row shows, marked as description matches.
+     */
+    private suspend fun searchByDescriptionFirst(
+        source: Source,
+        titleQuery: String,
+        titlePage: List<SManga>,
+        original: Manga,
+    ): DescriptionFirstOutcome? {
+        val originalDescription = original.description?.takeIf { it.isNotBlank() } ?: return null
+        var pool = titlePage
+        val anchor = DescriptionSearchPolicy.longestAnchor(originalDescription, Romanizer::romanize)
+        if (anchor != null && anchor != titleQuery) {
+            val anchorPage = try {
+                withContext(coroutineDispatcher) {
+                    source.getSearchManga(1, anchor, source.getFilterList())
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.WARN, e) {
+                    "SearchFilter: ${source.name} falló la consulta por ancla «$anchor» — sigue la de título"
+                }
+                null
+            }
+            if (anchorPage != null) {
+                pool = (
+                    pool + source.applyEnabledContentFilters(
+                        anchorPage.mangas,
+                        preferences.enabledContentFilterIds(source.id),
+                    )
+                    ).distinctBy { it.url }
+            }
+        }
+        val strong = mutableListOf<SManga>()
+        val undecided = mutableListOf<SManga>()
+        for (manga in pool) {
+            val description = manga.description
+            if (description.isNullOrBlank()) {
+                undecided += manga
+            } else if (DescriptionSearchPolicy.isDescriptionStrong(
+                    originalDescription,
+                    description,
+                    Romanizer::romanize,
+                )
+            ) {
+                strong += manga
+            }
+        }
+        var chaptersBehindByUrl: Map<String, Int> = emptyMap()
+        if (undecided.isNotEmpty()) {
+            val fetchedStrong = mutableListOf<FetchedUndecided>()
+            for (fetched in fetchUndecidedDescriptions(source, undecided)) {
+                val description = fetched.description
+                if (description != null &&
+                    DescriptionSearchPolicy.isDescriptionStrong(originalDescription, description, Romanizer::romanize)
+                ) {
+                    fetchedStrong += fetched
+                }
+            }
+            strong += fetchedStrong.map { it.manga }
+            chaptersBehindByUrl = chapterDelaysForFetched(source, original, fetchedStrong)
+        }
+        if (strong.isEmpty()) return null
+        val candidates = strong.distinctBy { it.url }
+        logcat(LogPriority.INFO) {
+            "SearchFilter: ${source.name} descripción primero: ${candidates.size} candidato(s) " +
+                "para «${original.title}»"
+        }
+        return DescriptionFirstOutcome(candidates, chaptersBehindByUrl)
+    }
+
+    /** Pieza B outcome: the description-strong candidates and their chapter delays. */
+    private data class DescriptionFirstOutcome(
+        val candidates: List<SManga>,
+        val chaptersBehindByUrl: Map<String, Int> = emptyMap(),
+    )
+
     private suspend fun rescueDroppedByDescription(
         source: Source,
         query: String,
@@ -462,80 +582,19 @@ abstract class SearchViewModel(
         // fork.86 partial 1: the chapter delay of a rescued candidate, from the SAME
         // sheet fetch that judged its description (fetchRescueChapterCounts — the
         // single-title migration only; Explorar never reaches this branch). The
-        // original's count is the LOCAL library count (libraryChapterCount, no
-        // network). ChapterDifferencePolicy is the only rule: a candidate whose
-        // count is unknown (the fetch reported none) or an original whose local
-        // count is unknown is NOT judged — no delay is shown and nothing is
-        // discarded; in «migrar uno» the owner picks by hand anyway, so the delay
-        // is a visible preference (the card badge), never a gate.
-        val chaptersBehindByUrl = mutableMapOf<String, Int>()
-        var originalCount: Int? = null
-        var originalCountRead = false
-        var originalLatest: Double? = null
-        var originalLatestRead = false
+        // delay itself is computed by chapterDelaysForFetched, the one badge rule
+        // every migration description path shares.
+        val fetchedRescued = mutableListOf<FetchedUndecided>()
         for (fetched in fetchUndecidedDescriptions(source, undecided)) {
             val description = fetched.description
             if (description != null &&
                 DescriptionSearchPolicy.isDescriptionStrong(originalDescription, description, Romanizer::romanize)
             ) {
                 rescued += fetched.manga
-                // Afinado (2026-12-16): judge the delay by LATEST chapter when both
-                // latests are known — the fetcher recognizes the candidate's from
-                // its chapter names when the source reports no raw number — and by
-                // count only when a latest is unknown (the pre-afinado figure).
-                val candidateLatest = fetched.latestChapter
-                if (candidateLatest != null && !originalLatestRead) {
-                    originalLatest = libraryLatestChapter(original)
-                    originalLatestRead = true
-                }
-                val knownOriginalLatest = originalLatest
-                if (candidateLatest != null && knownOriginalLatest != null) {
-                    val behind = ChapterDifferencePolicy.chaptersBehindByLatest(
-                        knownOriginalLatest,
-                        candidateLatest,
-                    )
-                    if (behind > 0) {
-                        chaptersBehindByUrl[fetched.manga.url] = behind
-                        val withinPreference = ChapterDifferencePolicy.autoPickAllowedByLatest(
-                            knownOriginalLatest,
-                            candidateLatest,
-                        )
-                        logcat(LogPriority.INFO) {
-                            "SearchFilter: ${source.name} «${fetched.manga.title}» va $behind caps " +
-                                "atrás del original (último $candidateLatest de $knownOriginalLatest); " +
-                                "preferencia de ${ChapterDifferencePolicy.MAX_PREFERRED_CHAPTERS_BEHIND}: " +
-                                if (withinPreference) "dentro" else "fuera"
-                        }
-                    }
-                    continue
-                }
-                val candidateCount = fetched.chapterCount
-                if (candidateCount != null) {
-                    if (!originalCountRead) {
-                        originalCount = libraryChapterCount(original)
-                        originalCountRead = true
-                    }
-                    val knownOriginal = originalCount
-                    if (knownOriginal != null) {
-                        val behind = ChapterDifferencePolicy.chaptersBehind(knownOriginal, candidateCount)
-                        if (behind > 0) {
-                            chaptersBehindByUrl[fetched.manga.url] = behind
-                            val withinPreference = ChapterDifferencePolicy.autoPickAllowed(
-                                knownOriginal,
-                                candidateCount,
-                            )
-                            logcat(LogPriority.INFO) {
-                                "SearchFilter: ${source.name} «${fetched.manga.title}» va $behind caps " +
-                                    "atrás del original ($candidateCount de $knownOriginal); " +
-                                    "preferencia de ${ChapterDifferencePolicy.MAX_PREFERRED_CHAPTERS_BEHIND}: " +
-                                    if (withinPreference) "dentro" else "fuera"
-                            }
-                        }
-                    }
-                }
+                fetchedRescued += fetched
             }
         }
-        return RescueOutcome(rescued, chaptersBehindByUrl)
+        return RescueOutcome(rescued, chapterDelaysForFetched(source, original, fetchedRescued))
     }
 
     /**
@@ -545,6 +604,83 @@ abstract class SearchViewModel(
      * only for a query with at least two significant tokens (the policy's own one-word
      * rule). Page-boilerplate tokens never rescue ([DescriptionSearchPolicy.commonTokens]).
      */
+    /**
+     * The chapter delay («Va N caps atrás») of fetched candidates, from the SAME
+     * sheet fetch that judged their descriptions — never a second request. The
+     * original's figures are the LOCAL library ones (libraryChapterCount /
+     * libraryLatestChapter, no network). ChapterDifferencePolicy is the only
+     * rule, measured by LATEST chapter when both latests are known (afinado,
+     * 2026-12-16) and by count otherwise: a candidate whose figure is unknown
+     * (the fetch reported none) or an original whose local figure is unknown is
+     * NOT judged — no delay is shown and nothing is discarded; in «migrar uno»
+     * the owner picks by hand anyway, so the delay is a visible preference
+     * (the card badge), never a gate.
+     */
+    private suspend fun chapterDelaysForFetched(
+        source: Source,
+        original: Manga,
+        fetchedCandidates: List<FetchedUndecided>,
+    ): Map<String, Int> {
+        val chaptersBehindByUrl = mutableMapOf<String, Int>()
+        var originalCount: Int? = null
+        var originalCountRead = false
+        var originalLatest: Double? = null
+        var originalLatestRead = false
+        for (fetched in fetchedCandidates) {
+            val candidateLatest = fetched.latestChapter
+            if (candidateLatest != null && !originalLatestRead) {
+                originalLatest = libraryLatestChapter(original)
+                originalLatestRead = true
+            }
+            val knownOriginalLatest = originalLatest
+            if (candidateLatest != null && knownOriginalLatest != null) {
+                val behind = ChapterDifferencePolicy.chaptersBehindByLatest(
+                    knownOriginalLatest,
+                    candidateLatest,
+                )
+                if (behind > 0) {
+                    chaptersBehindByUrl[fetched.manga.url] = behind
+                    val withinPreference = ChapterDifferencePolicy.autoPickAllowedByLatest(
+                        knownOriginalLatest,
+                        candidateLatest,
+                    )
+                    logcat(LogPriority.INFO) {
+                        "SearchFilter: ${source.name} «${fetched.manga.title}» va $behind caps " +
+                            "atrás del original (último $candidateLatest de $knownOriginalLatest); " +
+                            "preferencia de ${ChapterDifferencePolicy.MAX_PREFERRED_CHAPTERS_BEHIND}: " +
+                            if (withinPreference) "dentro" else "fuera"
+                    }
+                }
+                continue
+            }
+            val candidateCount = fetched.chapterCount
+            if (candidateCount != null) {
+                if (!originalCountRead) {
+                    originalCount = libraryChapterCount(original)
+                    originalCountRead = true
+                }
+                val knownOriginal = originalCount
+                if (knownOriginal != null) {
+                    val behind = ChapterDifferencePolicy.chaptersBehind(knownOriginal, candidateCount)
+                    if (behind > 0) {
+                        chaptersBehindByUrl[fetched.manga.url] = behind
+                        val withinPreference = ChapterDifferencePolicy.autoPickAllowed(
+                            knownOriginal,
+                            candidateCount,
+                        )
+                        logcat(LogPriority.INFO) {
+                            "SearchFilter: ${source.name} «${fetched.manga.title}» va $behind caps " +
+                                "atrás del original ($candidateCount de $knownOriginal); " +
+                                "preferencia de ${ChapterDifferencePolicy.MAX_PREFERRED_CHAPTERS_BEHIND}: " +
+                                if (withinPreference) "dentro" else "fuera"
+                        }
+                    }
+                }
+            }
+        }
+        return chaptersBehindByUrl
+    }
+
     private suspend fun rescueDroppedInGlobalSearch(
         source: Source,
         query: String,
