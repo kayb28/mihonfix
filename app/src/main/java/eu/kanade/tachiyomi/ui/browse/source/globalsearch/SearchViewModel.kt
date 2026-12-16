@@ -305,17 +305,18 @@ abstract class SearchViewModel(
                         // Ajustes mode allows the description criterion at all: «solo título»
                         // keeps P6 exactly, not one fetch. Every rescue logs its own INFO
                         // «SearchFilter:» line. On Explorar the toggle OFF keeps the pre-rescue
-                        // behaviour bit a bit, fetches included; the single-title migration
-                        // (alwaysApplyRelevanceCriterion, fork.86) runs the partition + rescue
-                        // regardless of the toggle — its candidacy rule is title OR description.
-                        val rescuedByDescription: Set<String>
+                        // behaviour bit a bit, fetches included. The single-title migration
+                        // respects the toggle too since the afinado (owner's spec,
+                        // 2026-12-16 — fork.86 forced the criterion on there): switch OFF
+                        // lets the raw page ride through, description-first marks aside.
+                        var rescuedByDescription: Set<String> = emptySet()
                         var chaptersBehindByUrl: Map<String, Int> = emptyMap()
                         // Afinado (2026-12-16), Pieza B: on the single-title migration
-                        // the description speaks first — when it finds the work in
-                        // this source, those candidates ARE the source's results and
-                        // the title flow below does not run for it; when it finds
-                        // nothing (or the original has no description), the title
-                        // flow runs exactly as before: the title rescue.
+                        // the description speaks first — its strong candidates lead
+                        // the merged results below and carry the description mark;
+                        // the title flow still runs and its results follow (title OR
+                        // description, the fork's candidacy rule). When the original
+                        // has no description this pass does not exist at all.
                         val descriptionFirst = if (descriptionFirstMigration) {
                             state.value.from?.let {
                                 searchByDescriptionFirst(source, sourceQuery, searchResults, it)
@@ -323,11 +324,7 @@ abstract class SearchViewModel(
                         } else {
                             null
                         }
-                        val relevantResults = if (descriptionFirst != null) {
-                            rescuedByDescription = descriptionFirst.candidates.map { it.url }.toSet()
-                            chaptersBehindByUrl = descriptionFirst.chaptersBehindByUrl
-                            descriptionFirst.candidates
-                        } else if (
+                        val titleFlowResults = if (
                             preferences.filterIrrelevantSearchResults.get() || alwaysApplyRelevanceCriterion
                         ) {
                             val (kept, dropped) = searchResults.partition {
@@ -340,6 +337,7 @@ abstract class SearchViewModel(
                                 searchResults,
                                 dropped,
                                 original,
+                                descriptionFirst?.fetchedByUrl.orEmpty(),
                             )
                             val rescued = rescueOutcome.rescued
                             chaptersBehindByUrl = rescueOutcome.chaptersBehindByUrl
@@ -365,6 +363,21 @@ abstract class SearchViewModel(
                         } else {
                             rescuedByDescription = emptySet()
                             searchResults
+                        }
+                        val relevantResults = if (descriptionFirst != null &&
+                            descriptionFirst.candidates.isNotEmpty()
+                        ) {
+                            // The description-strong candidates lead; the title flow's
+                            // own results follow, deduplicated — a title hit the
+                            // description could not judge (its sheet carries no
+                            // synopsis) is never lost for having no description.
+                            rescuedByDescription =
+                                rescuedByDescription + descriptionFirst.candidates.map { it.url }
+                            chaptersBehindByUrl =
+                                chaptersBehindByUrl + descriptionFirst.chaptersBehindByUrl
+                            (descriptionFirst.candidates + titleFlowResults).distinctBy { it.url }
+                        } else {
+                            titleFlowResults
                         }
 
                         val titles = relevantResults
@@ -417,14 +430,20 @@ abstract class SearchViewModel(
      * migration list's description search spends), so a copy whose title shares
      * nothing with the original's can still surface. Candidates whose
      * description did not come with the result ride the shared fetcher within
-     * its per-source cap — the same budget the description rescue spends today.
+     * its per-source cap — except the ones the title already matches, which pay
+     * no fetch (the fork's standing rule, the same one the rescue follows).
      *
-     * Non-null when at least one candidate is description-strong: those are the
-     * source's results and the title flow does not run for this source. Null
-     * when the original carries no description or nothing is strong — the
-     * caller runs the title flow exactly as before (the title rescue). Nothing
-     * is auto-picked here: migrar uno stays a manual choice, the winning
-     * candidates are simply what the row shows, marked as description matches.
+     * The outcome's candidates LEAD the source's results in the caller, which
+     * still runs the title flow and merges: the candidacy stays title OR
+     * description (the fork's rule), the description simply speaks first and
+     * marks its own. (As first built, a non-empty outcome REPLACED the title
+     * flow; the fork.86 wire tests caught the title hits that reading lost and
+     * the owner reaffirmed the OR the same night, 2026-12-16.) The outcome
+     * also carries every sheet this pass fetched, so the title flow's rescue
+     * judges from them instead of paying the same fetches twice — together
+     * both passes spend at most the shared per-source cap. Null only when the
+     * original carries no description. Nothing is auto-picked here: migrar uno
+     * stays a manual choice.
      */
     private suspend fun searchByDescriptionFirst(
         source: Source,
@@ -463,7 +482,13 @@ abstract class SearchViewModel(
         for (manga in pool) {
             val description = manga.description
             if (description.isNullOrBlank()) {
-                undecided += manga
+                // A candidate the TITLE already matches pays no fetch (the fork's
+                // standing rule — the title rescue never fetched title hits
+                // either): the title flow keeps it on the title's own say-so and
+                // the description simply has no say on it.
+                if (!SearchRelevancePolicy.isRelevant(titleQuery, manga.title)) {
+                    undecided += manga
+                }
             } else if (DescriptionSearchPolicy.isDescriptionStrong(
                     originalDescription,
                     description,
@@ -474,9 +499,12 @@ abstract class SearchViewModel(
             }
         }
         var chaptersBehindByUrl: Map<String, Int> = emptyMap()
+        var fetchedByUrl: Map<String, FetchedUndecided> = emptyMap()
         if (undecided.isNotEmpty()) {
             val fetchedStrong = mutableListOf<FetchedUndecided>()
-            for (fetched in fetchUndecidedDescriptions(source, undecided)) {
+            val fetchedAll = fetchUndecidedDescriptions(source, undecided)
+            fetchedByUrl = fetchedAll.associateBy { it.manga.url }
+            for (fetched in fetchedAll) {
                 val description = fetched.description
                 if (description != null &&
                     DescriptionSearchPolicy.isDescriptionStrong(originalDescription, description, Romanizer::romanize)
@@ -487,19 +515,21 @@ abstract class SearchViewModel(
             strong += fetchedStrong.map { it.manga }
             chaptersBehindByUrl = chapterDelaysForFetched(source, original, fetchedStrong)
         }
-        if (strong.isEmpty()) return null
         val candidates = strong.distinctBy { it.url }
-        logcat(LogPriority.INFO) {
-            "SearchFilter: ${source.name} descripción primero: ${candidates.size} candidato(s) " +
-                "para «${original.title}»"
+        if (candidates.isNotEmpty()) {
+            logcat(LogPriority.INFO) {
+                "SearchFilter: ${source.name} descripción primero: ${candidates.size} candidato(s) " +
+                    "para «${original.title}»"
+            }
         }
-        return DescriptionFirstOutcome(candidates, chaptersBehindByUrl)
+        return DescriptionFirstOutcome(candidates, chaptersBehindByUrl, fetchedByUrl)
     }
 
-    /** Pieza B outcome: the description-strong candidates and their chapter delays. */
+    /** Pieza B outcome: the description-strong candidates, their chapter delays and every sheet this pass fetched. */
     private data class DescriptionFirstOutcome(
         val candidates: List<SManga>,
         val chaptersBehindByUrl: Map<String, Int> = emptyMap(),
+        val fetchedByUrl: Map<String, FetchedUndecided> = emptyMap(),
     )
 
     /**
@@ -543,10 +573,11 @@ abstract class SearchViewModel(
         page: List<SManga>,
         dropped: List<SManga>,
         original: Manga?,
+        prefetched: Map<String, FetchedUndecided> = emptyMap(),
     ): RescueOutcome {
         if (dropped.isEmpty()) return RescueOutcome(emptyList())
         return if (original != null) {
-            rescueDroppedInMigration(source, dropped, original)
+            rescueDroppedInMigration(source, dropped, original, prefetched)
         } else {
             RescueOutcome(rescueDroppedInGlobalSearch(source, query, page, dropped))
         }
@@ -564,6 +595,7 @@ abstract class SearchViewModel(
         source: Source,
         dropped: List<SManga>,
         original: Manga,
+        prefetched: Map<String, FetchedUndecided> = emptyMap(),
     ): RescueOutcome {
         val originalDescription = original.description?.takeIf { it.isNotBlank() } ?: return RescueOutcome(emptyList())
         val rescued = mutableListOf<SManga>()
@@ -587,7 +619,28 @@ abstract class SearchViewModel(
         // delay itself is computed by chapterDelaysForFetched, the one badge rule
         // every migration description path shares.
         val fetchedRescued = mutableListOf<FetchedUndecided>()
-        for (fetched in fetchUndecidedDescriptions(source, undecided)) {
+        // Sheets the description-first pass already fetched ride along: judged
+        // here without a second request, and they count against the SAME
+        // per-source budget — this rescue only spends what is left of it.
+        val toFetch = mutableListOf<SManga>()
+        for (manga in undecided) {
+            val known = prefetched[manga.url]
+            if (known == null) {
+                toFetch += manga
+            } else if (known.description != null &&
+                DescriptionSearchPolicy.isDescriptionStrong(
+                    originalDescription,
+                    known.description,
+                    Romanizer::romanize,
+                )
+            ) {
+                rescued += known.manga
+                fetchedRescued += known
+            }
+        }
+        val remainingBudget =
+            (SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE - prefetched.size).coerceAtLeast(0)
+        for (fetched in fetchUndecidedDescriptions(source, toFetch.take(remainingBudget))) {
             val description = fetched.description
             if (description != null &&
                 DescriptionSearchPolicy.isDescriptionStrong(originalDescription, description, Romanizer::romanize)
