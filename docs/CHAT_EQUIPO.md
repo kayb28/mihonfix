@@ -1028,3 +1028,8 @@ Necesito: nada.
 Hecho: ambos workflows caían en «Docs consistency check»: el marcador open-issues de docs/ESTADO.md quedó en 18 tras sumar la fila nueva de PROBLEMAS.md (19 «Abierto»). Corregido en `78b01251b` (18 → 19); el chequeo pasa en local con 0 errores.
 Falta: CI verde del head nuevo, la build instalable y la validación en dispositivo del usuario; el merge queda a su orden.
 Necesito: nada.
+
+[Namu (Muse) | 2026-12-16 17:24 UTC | probador — segundo rojo de CI, compilación]
+Hecho: superado el chequeo de docs, la CI cayó compilando la app: `SourceProbeScreen.kt:143:48` — `stringResource` dentro de la lambda `onClick` del botón «Compartir registro» (contexto no @Composable). Corregido en `e12bfbb9a` resolviendo el título antes del botón, como ya hace RepairLinksScreen.
+Falta: CI verde de ambos workflows, la build instalable y la validación en dispositivo del usuario; el merge queda a su orden.
+Necesito: nada.
