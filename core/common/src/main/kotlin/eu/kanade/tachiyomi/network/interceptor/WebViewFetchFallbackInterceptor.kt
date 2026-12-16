@@ -127,6 +127,26 @@ class WebViewFetchFallbackInterceptor(
         if (!preferences.webviewFallbackEnabled.get()) return false
         syncCooldown()
         val request = response.request
+        if (response.isSuccessful) {
+            // A success code can still be a wall: anti-bot challenges are served as 200
+            // and the extension then dies parsing HTML where it expected data (the source
+            // probe's «false errors»). Peek at the body's head — bounded, the body is NOT
+            // consumed — and let the policy decide on the challenge signatures. Ordinary
+            // HTML and every non-HTML success pass through untouched.
+            if (request.method !in WebViewFallbackPolicy.SUPPORTED_METHODS) return false
+            val contentType = response.header("Content-Type").orEmpty()
+            if (!contentType.contains("text/html", ignoreCase = true)) return false
+            val prefix = runCatching { response.peekBody(CHALLENGE_PEEK_BYTES).string() }
+                .getOrDefault("")
+            if (!policy.isChallengePage(prefix)) return false
+            return policy.shouldAttempt(
+                host = request.url.host,
+                method = request.method,
+                statusCode = response.code,
+                challengePage = true,
+                hasConnectivity = ::hasConnectivity,
+            )
+        }
         return policy.shouldAttempt(
             host = request.url.host,
             method = request.method,
@@ -782,6 +802,10 @@ class WebViewFetchFallbackInterceptor(
 
 private const val BRIDGE_NAME = "mihonfix"
 private const val FALLBACK_HEADER = "X-MihonFix-Webview-Fallback"
+
+// How much of a successful response's body the challenge-page check may peek at:
+// challenge signatures live in the page head, far below this bound.
+private const val CHALLENGE_PEEK_BYTES = 16_384L
 internal const val MAX_RESPONSE_BYTES = 25L * 1024 * 1024
 private const val MAX_REQUEST_BODY_BYTES = 2L * 1024 * 1024
 

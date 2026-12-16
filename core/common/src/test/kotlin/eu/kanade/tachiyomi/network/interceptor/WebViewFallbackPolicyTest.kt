@@ -6,6 +6,7 @@ import io.kotest.matchers.types.shouldBeInstanceOf
 import org.junit.jupiter.api.Test
 import java.io.IOException
 import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 
 /**
  * Behavior tests for the WebView fallback decision layer (PROMPT 7, behaviors W1-W5).
@@ -54,9 +55,16 @@ class WebViewFallbackPolicyTest {
     fun `T-10-10 non-deterministic 4xx codes do NOT trigger the fallback`() {
         val c = ControlledClock()
         val p = policy(c)
-        for (code in listOf(400, 401, 416, 418)) {
+        for (code in listOf(400, 416, 418)) {
             p.shouldAttempt("host.example", "GET", statusCode = code) shouldBe false
         }
+    }
+
+    @Test
+    fun `401 triggers the fallback since the owner's 2026-12-16 decision (Gistamis House)`() {
+        val c = ControlledClock()
+        val p = policy(c)
+        p.shouldAttempt("host.example", "GET", statusCode = 401) shouldBe true
     }
 
     @Test
@@ -88,6 +96,84 @@ class WebViewFallbackPolicyTest {
 
     // endregion
 
+    // region Challenge pages served with a success code (probe «false errors», 2026-12-16)
+
+    @Test
+    fun `a challenge page on a 200 triggers the fallback, a plain 200 does not`() {
+        val c = ControlledClock()
+        val p = policy(c)
+        p.shouldAttempt("host.example", "GET", statusCode = 200, challengePage = true) shouldBe true
+        p.shouldAttempt("host.example", "GET", statusCode = 200, challengePage = false) shouldBe false
+        p.shouldAttempt("host.example", "GET", statusCode = 200) shouldBe false
+    }
+
+    @Test
+    fun `challenge detection matches cloudflare signatures and ignores ordinary html`() {
+        val p = policy(ControlledClock())
+        p.isChallengePage("<script src=\"/cdn-cgi/challenge-platform/h/b/orchestrate.js\">") shouldBe true
+        p.isChallengePage("<div class=\"cf-turnstile\" data-sitekey=\"x\"></div>") shouldBe true
+        p.isChallengePage("<script>window._cf_chl_opt = { cType: 'managed' };</script>") shouldBe true
+        p.isChallengePage("<html><head><title>One Piece — Chapter 1</title></head>") shouldBe false
+        p.isChallengePage("{\"data\": [{\"id\": 1, \"title\": \"One Piece\"}]}") shouldBe false
+        p.isChallengePage("") shouldBe false
+    }
+
+    @Test
+    fun `challenge detection catches the other anti-bot systems by signature`() {
+        val p = policy(ControlledClock())
+        p.isChallengePage("<script src=\"https://check.ddos-guard.net/check.js\"></script>") shouldBe true
+        p.isChallengePage("<script src=\"/cdn-cgi/apps/head/sucuri-cloud.js\"></script>") shouldBe true
+        p.isChallengePage("<script src=\"/_Incapsula_Resource?SWJIYLWA=abc\"></script>") shouldBe true
+        p.isChallengePage("<html><head><title>Just a moment...</title></head>") shouldBe true
+        p.isChallengePage("<html><title>Checking your browser before accessing the site</title>") shouldBe true
+    }
+
+    @Test
+    fun `challenge detection catches an unknown vendor by silhouette`() {
+        val p = policy(ControlledClock())
+        // An interstitial from a system the signature list does not know: a script,
+        // a verification hint and one sentence of visible text.
+        p.isChallengePage(
+            "<html><head><title>Un momento</title><script src=\"/verify/check.js\"></script></head>" +
+                "<body><p>Verificando tu navegador antes de continuar</p></body></html>",
+        ) shouldBe true
+        p.isChallengePage(
+            "<html><head><script>location.reload()</script></head>" +
+                "<body><p>Please wait while we verify your request</p></body></html>",
+        ) shouldBe true
+    }
+
+    @Test
+    fun `challenge detection leaves real content pages alone`() {
+        val p = policy(ControlledClock())
+        // A chapter list: scripts in the head, but hundreds of characters of real text.
+        p.isChallengePage(
+            "<html><head><title>One Piece — Manga</title><script src=\"/assets/app.js\"></script></head>" +
+                "<body><nav>Inicio Biblioteca Buscar</nav><h1>One Piece</h1>" +
+                "<ul><li>Capítulo 1100 — El amanecer</li><li>Capítulo 1099 — La voluntad heredada</li>" +
+                "<li>Capítulo 1098 — El nacimiento de Bonney</li><li>Capítulo 1097 — Ginny</li></ul>" +
+                "<p>Sinopsis: Monkey D. Luffy quiere convertirse en el Rey de los Piratas.</p></body></html>",
+        ) shouldBe false
+        // An app shell (script bundle, almost no text) carries no verification hint:
+        // the silhouette must not fire on it.
+        p.isChallengePage(
+            "<html><head><title>LectorWeb</title>" +
+                "<script type=\"module\" src=\"/assets/index-a1b2.js\"></script></head>" +
+                "<body><div id=\"root\"></div></body></html>",
+        ) shouldBe false
+        // A long article that merely TALKS about captchas: hint word and script
+        // present, but far more visible text than any interstitial carries.
+        p.isChallengePage(
+            "<html><head><script src=\"/assets/analytics.js\"></script></head><body>" +
+                "<h1>Cómo funciona un captcha</h1><p>Un captcha es una prueba diseñada para " +
+                "distinguir a los humanos de los programas automáticos. Este artículo explica " +
+                "su historia, sus variantes modernas y por qué algunos sitios lo muestran " +
+                "antes de dejarte leer el contenido que viniste a buscar hoy.</p></body></html>",
+        ) shouldBe false
+    }
+
+    // endregion
+
     // region W2 — the exception branch triggers; failures propagate
 
     @Test
@@ -95,6 +181,17 @@ class WebViewFallbackPolicyTest {
         val c = ControlledClock()
         val p = policy(c)
         p.shouldAttempt("host.example", "GET", cause = IOException("connection reset")) shouldBe true
+    }
+
+    @Test
+    fun `W2 a name that does not resolve never triggers the fallback`() {
+        val c = ControlledClock()
+        val p = policy(c)
+        p.shouldAttempt(
+            "host.example",
+            "GET",
+            cause = UnknownHostException("Unable to resolve host \"dead.example\""),
+        ) shouldBe false
     }
 
     @Test

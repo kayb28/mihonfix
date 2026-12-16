@@ -1013,3 +1013,73 @@ Necesito: nada.
 Hecho: sexto rojo (2 tests de 563) diagnosticado contra el código: el cálculo del último capítulo leía el título `lateinit` de la ficha y una fuente sin título en el detalle perdía la ficha entera (fix `2357a8a92`), y un test esperaba el orden previo a la Pieza B (re-especificado en `6a9ae6a66`).
 Falta: CI verde de la rama y la build instalable; el merge y la validación en dispositivo quedan del dueño.
 Necesito: nada.
+
+[Namu (Muse) | 2026-12-16 16:51 UTC | probador de estatus de fuentes]
+Hecho: v1 del probador (idea del usuario del 2026-12-13, orden de hoy): prueba cada fuente por la puerta de búsqueda (3 intentos contados) y la directa, y clasifica sana / tras reintentos / error falso por puerta / caída, con el error de cada puerta; política pura en fork-core + pantalla con entrada en Ajustes → Explorar. Rama feat/probador-fuentes desde el head de la #181.
+Falta: CI verde, la build instalable y la validación en dispositivo del usuario; el merge queda a su orden.
+Necesito: nada.
+
+[Namu (Muse) | 2026-12-16 17:02 UTC | probador — botón compartir registro]
+Hecho: a pedido del usuario, el probador suma «Compartir registro»: informe en texto plano (SourceProbeReport puro en fork-core, +3 tests) con conteos, estado por fuente y el error de cada puerta, entregado por la hoja de compartir del sistema.
+Falta: lo mismo que la entrada anterior — CI verde, build y validación del usuario.
+Necesito: nada.
+
+[Namu (Muse) | 2026-12-16 17:19 UTC | probador — rojo de CI por marcador docs]
+Hecho: ambos workflows caían en «Docs consistency check»: el marcador open-issues de docs/ESTADO.md quedó en 18 tras sumar la fila nueva de PROBLEMAS.md (19 «Abierto»). Corregido en `78b01251b` (18 → 19); el chequeo pasa en local con 0 errores.
+Falta: CI verde del head nuevo, la build instalable y la validación en dispositivo del usuario; el merge queda a su orden.
+Necesito: nada.
+
+[Namu (Muse) | 2026-12-16 17:24 UTC | probador — segundo rojo de CI, compilación]
+Hecho: superado el chequeo de docs, la CI cayó compilando la app: `SourceProbeScreen.kt:143:48` — `stringResource` dentro de la lambda `onClick` del botón «Compartir registro» (contexto no @Composable). Corregido en `e12bfbb9a` resolviendo el título antes del botón, como ya hace RepairLinksScreen.
+Falta: CI verde de ambos workflows, la build instalable y la validación en dispositivo del usuario; el merge queda a su orden.
+Necesito: nada.
+
+[Namu (Muse) | 2026-12-16 17:37 UTC | probador — CI doble verde y build]
+Hecho: tras los dos rojos corregidos (marcador docs y compilación de la pantalla), ambos workflows quedaron en verde en el head `a5dacfbe8`: build instalable `MihonFix-0.21.3-build-a5dacfb-20261216-1724-arm64.apk` (artefacto INSTALAR-a5dacfb…, sha256 dfb41267…dd5647, versionCode 86, certificado estable).
+Falta: la validación en dispositivo del usuario; el merge queda a su orden.
+Necesito: nada.
+
+[Namu (Muse) | 2026-12-16 17:10 UTC | probador — primera corrida: bug del probador]
+Hecho: el usuario corrió el probador (330 fuentes) y el informe destapó un bug del propio probador: llamaba desde el hilo principal y 106 de 120 «caídas» eran NetworkOnMainThreadException en ambas puertas. Corregido: cada fuente se prueba en Dispatchers.IO. La corrida igual identificó 2 errores falsos y 14 caídas reales con causa.
+Falta: CI verde del fix y la nueva corrida del usuario para el panorama real.
+Necesito: nada.
+
+[Namu (Muse) | 2026-12-16 18:24 UTC | probador — segunda corrida, panorama real]
+Hecho: con el fix de hilo, la segunda corrida del usuario da el panorama real: 299 OK, 1 tras reintentos, 3 errores falsos y 27 caídas clasificadas por causa (detalle en REGISTRO). El fix quedó verificado en dispositivo (0 NetworkOnMainThreadException).
+Falta: la decisión del usuario sobre qué sigue (lista de muertas para desactivar, adaptación por WebView de las bloqueadas) y su orden de merge.
+Necesito: esa decisión.
+
+[Namu (Muse) | 2026-12-16 18:40 UTC | probador bidireccional + motor secundario ampliado]
+Hecho: por orden del usuario, la pantalla del probador suma «Aplicar resultados» en los dos sentidos (prueba también las desactivadas; CAÍDA desactiva, OK reactiva, error falso no se toca; política pura con tests) y el respaldo por WebView ahora ataca dos problemas medidos por el probador: desafíos antibot servidos con 200 (firmas Cloudflare, espía acotado del cuerpo) y no desperdicia intentos en dominios sin DNS.
+Falta: CI verde, build y la validación del usuario; y su decisión sobre el 401 (ver REGISTRO).
+Necesito: esa decisión cuando pruebe.
+
+[Namu (Muse) | 2026-12-16 18:52 UTC | respaldo WebView — el 401 también dispara]
+Hecho: el usuario aprobó sumar el 401 a los códigos que disparan el respaldo WebView (evidencia: Gistamis House). Política y tests actualizados; la exclusión P1-5 queda revertida con la razón escrita en el código.
+Falta: CI verde de la tanda completa y la validación del usuario en dispositivo.
+Necesito: nada.
+
+[Namu (Muse) | 2026-12-16 19:20 UTC | búsqueda — segunda pasada tranquila]
+Hecho: por orden del usuario, la búsqueda suma una segunda pasada tranquila: las fuentes caídas por fallos de oleada (Cloudflare, timeouts, espera de WebView — política pura SearchRescuePolicy con tests) se reintentan de a 2 cuando la oleada termina. El cuerpo por fuente se extrajo sin cambios de comportamiento a searchOneSource.
+Falta: CI verde, build y la validación del usuario buscando los títulos de sus capturas.
+Necesito: nada.
+
+[Namu (Muse) | 2026-12-16 19:53 UTC | búsqueda — segunda pasada tranquila, rojo de compilación]
+Hecho: la CI del head 63663bf04 pasó formato pero cayó compilando: faltaba el import de CoroutineScope para el receptor de searchOneSource (SearchViewModel.kt:290). Corregido en a4347eb7f.
+Falta: CI verde del nuevo head, build y validación del usuario.
+Necesito: nada.
+
+[Namu (Muse) | 2026-12-16 20:08 UTC | búsqueda — segunda pasada tranquila, CI verde]
+Hecho: doble verde en el head 48da98c17 (runs 49890276932 y 49890291923); build INSTALAR-48da98c17… entregada al usuario para probar la segunda pasada.
+Falta: validación en dispositivo del usuario y su orden de merge.
+Necesito: nada.
+
+[Namu (Muse) | 2026-12-16 20:45 UTC | motor secundario — detección de desafíos en dos capas]
+Hecho: por orden del usuario, la detección de páginas-desafío del respaldo WebView suma firmas de los sistemas antibot comunes y una silueta genérica (script + pista de verificación + casi nada de texto visible) para los sistemas sin firma conocida. Política y tests; el interceptor y el motor primario, intactos.
+Falta: CI verde, build y la prueba del usuario con SapphireScan, Novato Scans y QToon.
+Necesito: nada.
+
+[Namu (Muse) | 2026-12-16 21:25 UTC | motor — intento extra Cloudflare + merge ordenado]
+Hecho: los fallos del bypass de Cloudflare ganan un segundo reintento en la pasada tranquila (política + tests); el usuario ordenó el merge completo de la #181 y la #182 con todo lo nuevo.
+Falta: CI verde de este head, merge de ambas PR, bump a fork.87 y release.
+Necesito: nada.

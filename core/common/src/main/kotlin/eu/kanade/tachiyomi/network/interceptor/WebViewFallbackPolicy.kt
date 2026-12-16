@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.network.interceptor
 
 import java.io.IOException
+import java.net.UnknownHostException
 
 /**
  * Pure (Android-free) decision layer of the WebView fetch fallback, extracted verbatim from
@@ -10,8 +11,9 @@ import java.io.IOException
  *
  * Behavior preserved at extraction time (the audited state, PROMPT 7 baseline):
  *  - fallback triggered by the deterministic HTTP-code whitelist (P1-5/T-10.10:
- *    {403,404,405,406,409,410,425,429} + 5xx — 404/410 stay in per D-A: soft-404 walls
- *    serve a page to browsers, so a WebView can clear them) + method whitelist GET/POST
+ *    {401,403,404,405,406,409,410,425,429} + 5xx — 404/410 stay in per D-A: soft-404
+ *    walls serve a page to browsers, so a WebView can clear them; 401 joined on
+ *    2026-12-16 by the owner's decision, see FALLBACK_CODES) + method whitelist GET/POST
  *  - network exceptions never trigger the fallback (they propagate in the interceptor)
  *  - one WebView attempt per request (structural, in the interceptor), per-host lock,
  *    2-minute warm pool (interceptor-side), 10-minute per-host cooldown after a failure
@@ -49,14 +51,25 @@ class WebViewFallbackPolicy(
         method: String,
         statusCode: Int? = null,
         cause: Throwable? = null,
+        challengePage: Boolean = false,
         hasConnectivity: () -> Boolean = { true },
     ): Boolean {
         if (method !in SUPPORTED_METHODS) return false
+        // A name that does not resolve cannot be rescued by a browser: the WebView
+        // resolves through the same system DNS. The probe found 6 dead domains
+        // (2026-12-16); attempting them anyway only burns the attempt's time and holds
+        // the per-host lock during mass searches.
+        if (cause is UnknownHostException) return false
         // W2: a network failure (IOException and its subtypes) is as much a "first try
         // failed" as an HTTP error code — it gets the WebView second try too. Anything that
         // is not an HTTP error and not a network exception (2xx/3xx codes, non-I/O bugs)
-        // never triggers.
-        val failure = (statusCode != null && statusCode in FALLBACK_CODES) || cause is IOException
+        // never triggers — with ONE exception: an anti-bot challenge page served with a
+        // success code ([challengePage]). The status says 200 but the body is a wall, and
+        // the caller above (the extension) dies parsing HTML where it expected data —
+        // the source probe's «false errors» (SapphireScan, Novato Scans, 2026-12-16).
+        val failure = (statusCode != null && statusCode in FALLBACK_CODES) ||
+            cause is IOException ||
+            challengePage
         if (!failure) return false
         // W3 (technical exemption, user-vetoable until the merge gate): with no connectivity
         // at all (airplane mode / no network) a WebView cannot load anything either, so the
@@ -83,16 +96,98 @@ class WebViewFallbackPolicy(
     /** W5: aggregated per-host view of "fallback used / result", newest state last. */
     fun usageReport(): List<HostFallbackSummary> = tracker.summary()
 
+    /**
+     * Whether the head of a response body is an anti-bot challenge page rather than
+     * content. Two layers, both deliberately narrow — the secondary engine is a
+     * scalpel: a miss costs nothing and a false hit costs one cooled-down attempt.
+     *
+     * Layer 1, signatures: the markers of the anti-bot systems sources actually run
+     * (Cloudflare family, DDoS-Guard, Sucuri, Incapsula/Imperva) plus the stock
+     * phrases of their interstitials («Just a moment», «Checking your browser»,
+     * «Verifying you are human»). Ordinary HTML a scraper extension legitimately
+     * parses matches none of them.
+     *
+     * Layer 2, the silhouette (2026-12-16, the owner's adaptive-engine call):
+     * SapphireScan, Novato Scans and QToon kept receiving HTML walls from systems
+     * the signature list does not know, so an unknown vendor is caught by SHAPE
+     * instead of by name — a page whose head carries a script, at least one
+     * verification/redirect hint, and almost no visible text is a wall whatever
+     * served it; real content in its first 16 KB always carries more text than
+     * [MAX_CHALLENGE_VISIBLE_TEXT] characters.
+     */
+    fun isChallengePage(bodyPrefix: String): Boolean =
+        CHALLENGE_MARKERS.any { bodyPrefix.contains(it, ignoreCase = true) } || isChallengeShaped(bodyPrefix)
+
+    /** Layer 2 of [isChallengePage]: the generic silhouette of a challenge interstitial. */
+    private fun isChallengeShaped(bodyPrefix: String): Boolean {
+        if (!bodyPrefix.contains("<script", ignoreCase = true)) return false
+        if (CHALLENGE_HINTS.none { bodyPrefix.contains(it, ignoreCase = true) }) return false
+        return visibleText(bodyPrefix).length < MAX_CHALLENGE_VISIBLE_TEXT
+    }
+
+    /** The body's human-visible text: script/style blocks and tags stripped, whitespace collapsed. */
+    private fun visibleText(bodyPrefix: String): String =
+        bodyPrefix
+            .replace(SCRIPT_BLOCK, " ")
+            .replace(STYLE_BLOCK, " ")
+            .replace(TAG, " ")
+            .replace(WHITESPACE_RUN, " ")
+            .trim()
+
     companion object {
         // W1 was every 4xx/5xx; P1-5 (T-10.10) narrows it to DETERMINISTIC codes — ones a
         // WebView can actually fix (challenge/WAF walls, bot checks, throttling). A WebView
-        // cannot repair 400 (bad request), 401 (auth) or 416 (range). D-A (auditoría
-        // pre-merge PR #23): 404/410 STAY in the set — soft-404 walls serve a PAGE to
-        // browsers, so the WebView can clear them; the link repairer's 3-streak only owns
-        // genuinely gone links.
-        val FALLBACK_CODES: Set<Int> = setOf(403, 404, 405, 406, 409, 410, 425, 429) + (500..599).toSet()
+        // cannot repair 400 (bad request) or 416 (range). D-A (auditoría pre-merge PR #23):
+        // 404/410 STAY in the set — soft-404 walls serve a PAGE to browsers, so the WebView
+        // can clear them; the link repairer's 3-streak only owns genuinely gone links.
+        // 401 JOINS the set by the owner's decision (2026-12-16), reversing the P1-5
+        // exclusion on probe evidence: Gistamis House answers 401 ONLY on the search door
+        // while its direct door works without any login — a door-specific 401 where the
+        // browser context (cookies/session) can hold what the API door lacks. A genuinely
+        // auth-walled endpoint pays one cooled-down attempt and nothing more.
+        val FALLBACK_CODES: Set<Int> = setOf(401, 403, 404, 405, 406, 409, 410, 425, 429) + (500..599).toSet()
         val SUPPORTED_METHODS = setOf("GET", "POST")
         const val DEFAULT_COOLDOWN_MS = 10L * 60_000L
+
+        /** Anti-bot challenge signatures for [isChallengePage] layer 1; see its KDoc. */
+        private val CHALLENGE_MARKERS = listOf(
+            "cdn-cgi/challenge-platform",
+            "challenges.cloudflare.com",
+            "cf-turnstile",
+            "_cf_chl_opt",
+            "ddos-guard",
+            "sucuri",
+            "incapsula",
+            "imperva",
+            "just a moment",
+            "checking your browser",
+            "verifying you are human",
+        )
+
+        /**
+         * Layer-2 hints for [isChallengePage]: words a challenge interstitial carries
+         * and a content page's head rarely does. Never sufficient on their own — the
+         * silhouette also demands a script and almost no visible text.
+         */
+        private val CHALLENGE_HINTS = listOf(
+            "challenge",
+            "captcha",
+            "verifying",
+            "verificando",
+            "comprobando",
+            "please wait",
+            "un momento",
+            "refresh",
+            "redirect",
+        )
+
+        /** A challenge interstitial shows a sentence or two; content shows far more. */
+        private const val MAX_CHALLENGE_VISIBLE_TEXT = 200
+
+        private val SCRIPT_BLOCK = Regex("(?is)<script.*?</script>")
+        private val STYLE_BLOCK = Regex("(?is)<style.*?</style>")
+        private val TAG = Regex("<[^>]*>")
+        private val WHITESPACE_RUN = Regex("\\s+")
 
         /** P1-6 (T-10.11): every per-host map is LRU-bounded to this many entries. */
         const val MAX_HOST_ENTRIES = 128
