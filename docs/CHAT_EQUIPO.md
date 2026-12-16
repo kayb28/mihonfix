@@ -1038,3 +1038,8 @@ Necesito: nada.
 Hecho: tras los dos rojos corregidos (marcador docs y compilación de la pantalla), ambos workflows quedaron en verde en el head `a5dacfbe8`: build instalable `MihonFix-0.21.3-build-a5dacfb-20261216-1724-arm64.apk` (artefacto INSTALAR-a5dacfb…, sha256 dfb41267…dd5647, versionCode 86, certificado estable).
 Falta: la validación en dispositivo del usuario; el merge queda a su orden.
 Necesito: nada.
+
+[Namu (Muse) | 2026-12-16 17:10 UTC | probador — primera corrida: bug del probador]
+Hecho: el usuario corrió el probador (330 fuentes) y el informe destapó un bug del propio probador: llamaba desde el hilo principal y 106 de 120 «caídas» eran NetworkOnMainThreadException en ambas puertas. Corregido: cada fuente se prueba en Dispatchers.IO. La corrida igual identificó 2 errores falsos y 14 caídas reales con causa.
+Falta: CI verde del fix y la nueva corrida del usuario para el panorama real.
+Necesito: nada.
