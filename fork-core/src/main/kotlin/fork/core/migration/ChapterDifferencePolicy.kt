@@ -39,14 +39,15 @@ object ChapterDifferencePolicy {
     }
 
     /**
-     * The same rule measured on LATEST chapter numbers instead of totals —
-     * test build (owner's package, 2026-12-15), scoped ONLY to the
-     * description-first pass of the bulk migration: the latest chapter is the
-     * truer «how far behind is this mirror» signal (extras and specials
-     * inflate a total without delaying the story), and judging it spares the
-     * pass the winners' full chapter lists. The count functions above stay
-     * the rule everywhere else (title pass, single migration, repairer); this
-     * one extends to them only if the device test shows the time dropping.
+     * The same rule measured on LATEST chapter numbers instead of totals: the
+     * latest chapter is the truer «how far behind is this mirror» signal
+     * (extras, specials, decimals and re-uploads inflate a total without
+     * delaying the story). Born in the PR #180 test build for the bulk list's
+     * description pass (2026-12-15); the experiment's verdict kept the bulk
+     * list on the count rule and moved this measure to the single-title
+     * migration's delay badge (afinado, 2026-12-16), where it applies whenever
+     * both latests are known and the count remains the fallback. The count
+     * functions above stay the rule everywhere else.
      *
      * An unknown latest on either side (null — the source did not report
      * usable numbering) is NOT judged, exactly like an unknown count.

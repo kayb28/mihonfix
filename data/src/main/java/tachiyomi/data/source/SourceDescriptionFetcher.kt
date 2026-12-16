@@ -10,6 +10,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
 import logcat.logcat
+import tachiyomi.domain.chapter.service.ChapterRecognition
 
 /**
  * Description fetcher (description search): one candidate's description — the one the
@@ -60,13 +61,26 @@ class SourceDescriptionFetcher @Inject constructor() {
         if (description != null) {
             synchronized(cache) { cache[source.id to url] = description }
         }
-        return FetchedSheet(description = description, chapterCount = sheet.chapterCount)
+        return FetchedSheet(
+            description = description,
+            chapterCount = sheet.chapterCount,
+            latestChapter = sheet.latestChapter,
+        )
     }
 
-    /** A sheet fetched by [fetchWithChapters]: its description and chapter count, either nullable. */
+    /**
+     * A sheet fetched by [fetchWithChapters]: its description, chapter count and
+     * latest chapter number, each nullable (unknown, never judged by the caller).
+     * The latest is RECOGNIZED from the chapter names when the source leaves the
+     * raw number unset — the same recognition the app applies when it stores the
+     * chapters ([ChapterRecognition.parseChapterNumber] per chapter; the list
+     * context of the full sync is not available here, and for a maximum it does
+     * not need it).
+     */
     data class FetchedSheet(
         val description: String?,
         val chapterCount: Int?,
+        val latestChapter: Double? = null,
     )
 
     private suspend fun fetchSheet(source: Source, url: String, fetchChapters: Boolean): FetchedSheet? =
@@ -83,6 +97,20 @@ class SourceDescriptionFetcher @Inject constructor() {
                     FetchedSheet(
                         description = update.manga.description?.takeIf { it.isNotBlank() },
                         chapterCount = if (fetchChapters) update.chapters.size.takeIf { it > 0 } else null,
+                        latestChapter = if (fetchChapters) {
+                            update.chapters
+                                .map { chapter ->
+                                    ChapterRecognition.parseChapterNumber(
+                                        update.manga.title,
+                                        chapter.name,
+                                        chapter.chapter_number.toDouble(),
+                                    )
+                                }
+                                .filter { it >= 0 }
+                                .maxOrNull()
+                        } else {
+                            null
+                        },
                     )
                 }.onFailure { e ->
                     logcat(LogPriority.DEBUG) {

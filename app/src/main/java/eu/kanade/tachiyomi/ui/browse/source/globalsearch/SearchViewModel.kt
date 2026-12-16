@@ -175,6 +175,17 @@ abstract class SearchViewModel(
      */
     protected open suspend fun libraryChapterCount(original: Manga): Int? = null
 
+    /**
+     * The library copy's LATEST chapter number for [original], read locally (no
+     * network), or null when it cannot be known locally. Null by default — only
+     * the single-title migration overrides it. The afinado of 2026-12-16 (the
+     * PR #180 experiment's lesson): the latest chapter is the truer delay signal
+     * — totals inflate with extras, decimals and re-uploads — so the migration
+     * rescue's «Va N caps atrás» badge prefers it whenever both sides are known
+     * and falls back to the count only when a latest is unknown.
+     */
+    protected open suspend fun libraryLatestChapter(original: Manga): Double? = null
+
     fun setSourceFilter(filter: SourceFilter) {
         state.update { it.copy(sourceFilter = filter) }
         search()
@@ -460,12 +471,44 @@ abstract class SearchViewModel(
         val chaptersBehindByUrl = mutableMapOf<String, Int>()
         var originalCount: Int? = null
         var originalCountRead = false
+        var originalLatest: Double? = null
+        var originalLatestRead = false
         for (fetched in fetchUndecidedDescriptions(source, undecided)) {
             val description = fetched.description
             if (description != null &&
                 DescriptionSearchPolicy.isDescriptionStrong(originalDescription, description, Romanizer::romanize)
             ) {
                 rescued += fetched.manga
+                // Afinado (2026-12-16): judge the delay by LATEST chapter when both
+                // latests are known — the fetcher recognizes the candidate's from
+                // its chapter names when the source reports no raw number — and by
+                // count only when a latest is unknown (the pre-afinado figure).
+                val candidateLatest = fetched.latestChapter
+                if (candidateLatest != null && !originalLatestRead) {
+                    originalLatest = libraryLatestChapter(original)
+                    originalLatestRead = true
+                }
+                val knownOriginalLatest = originalLatest
+                if (candidateLatest != null && knownOriginalLatest != null) {
+                    val behind = ChapterDifferencePolicy.chaptersBehindByLatest(
+                        knownOriginalLatest,
+                        candidateLatest,
+                    )
+                    if (behind > 0) {
+                        chaptersBehindByUrl[fetched.manga.url] = behind
+                        val withinPreference = ChapterDifferencePolicy.autoPickAllowedByLatest(
+                            knownOriginalLatest,
+                            candidateLatest,
+                        )
+                        logcat(LogPriority.INFO) {
+                            "SearchFilter: ${source.name} «${fetched.manga.title}» va $behind caps " +
+                                "atrás del original (último $candidateLatest de $knownOriginalLatest); " +
+                                "preferencia de ${ChapterDifferencePolicy.MAX_PREFERRED_CHAPTERS_BEHIND}: " +
+                                if (withinPreference) "dentro" else "fuera"
+                        }
+                    }
+                    continue
+                }
                 val candidateCount = fetched.chapterCount
                 if (candidateCount != null) {
                     if (!originalCountRead) {
@@ -535,6 +578,7 @@ abstract class SearchViewModel(
         val manga: SManga,
         val description: String?,
         val chapterCount: Int? = null,
+        val latestChapter: Double? = null,
     )
 
     /**
@@ -554,7 +598,7 @@ abstract class SearchViewModel(
                         // fork.86 partial 1: the same ONE fetch, with chapters — no
                         // second request per candidate, same cap/gate/timeout.
                         val sheet = descriptionFetcher.fetchWithChapters(source, manga.url, manga.description)
-                        FetchedUndecided(manga, sheet?.description, sheet?.chapterCount)
+                        FetchedUndecided(manga, sheet?.description, sheet?.chapterCount, sheet?.latestChapter)
                     } else {
                         FetchedUndecided(
                             manga,

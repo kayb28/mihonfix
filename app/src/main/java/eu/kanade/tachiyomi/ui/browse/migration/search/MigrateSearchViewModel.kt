@@ -71,6 +71,8 @@ class MigrateSearchViewModel(
     override val fetchRescueChapterCounts: Boolean = true
 
     private var cachedLibraryChapterCount: Int? = null
+    private var cachedLibraryLatestChapter: Double? = null
+    private var librarySummaryRead = false
 
     /**
      * fork.86 partial 1: the original's chapter count from the LOCAL chapter
@@ -80,12 +82,27 @@ class MigrateSearchViewModel(
      * an unknown original count judges no candidate by chapters.
      */
     override suspend fun libraryChapterCount(original: Manga): Int? {
-        cachedLibraryChapterCount?.let { return it }
-        val count = runCatching { getChapterSummaryByMangaId.await(original.id).chapterCount.toInt() }
-            .getOrNull()
-            ?.takeIf { it > 0 }
-        if (count != null) cachedLibraryChapterCount = count
-        return count
+        readLibrarySummary(original)
+        return cachedLibraryChapterCount
+    }
+
+    /**
+     * Afinado (2026-12-16): the original's LATEST chapter number from the SAME
+     * local summary read as the count — no extra query. Unknown (null) when the
+     * summary carries none; an unknown original latest judges no candidate by
+     * latest chapter (the badge falls back to the count).
+     */
+    override suspend fun libraryLatestChapter(original: Manga): Double? {
+        readLibrarySummary(original)
+        return cachedLibraryLatestChapter
+    }
+
+    private suspend fun readLibrarySummary(original: Manga) {
+        if (librarySummaryRead) return
+        val summary = runCatching { getChapterSummaryByMangaId.await(original.id) }.getOrNull() ?: return
+        librarySummaryRead = true
+        cachedLibraryChapterCount = summary.chapterCount.toInt().takeIf { it > 0 }
+        cachedLibraryLatestChapter = summary.latestChapterNumber?.takeIf { it >= 0 }
     }
 
     /**
