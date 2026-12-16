@@ -186,6 +186,7 @@ class MigrationListViewModel(
         chaptersBehind: Int? = null,
         matchedByDescription: Boolean = false,
         destinationSheetBroken: Boolean = false,
+        descriptionPassPick: Boolean = false,
         /**
          * fork.81 correction 1: the chapter total the offer already measured
          * from the fetched sheet (candidateUpdate.chapters). When null the
@@ -208,6 +209,7 @@ class MigrationListViewModel(
             chaptersBehind = chaptersBehind,
             matchedByDescription = matchedByDescription,
             destinationSheetBroken = destinationSheetBroken,
+            descriptionPassPick = descriptionPassPick,
         )
     }
 
@@ -245,11 +247,15 @@ class MigrationListViewModel(
                         // the exact current behaviour (trazabilidad fork.77 intacta).
                         // fork.84: the description-only pass overrides the
                         // dispatch — every title runs the description search
-                        // from the start, whichever selector mode is set. Its
-                        // matches land marked (matchedByDescription) and never
-                        // join the bulk run, as the per-row pass already does.
+                        // from the start, whichever selector mode is set.
+                        // Test build (owner's design, 2026-12-15): the
+                        // mechanism is inverted — description primary, title
+                        // as rescue (runSearchDescriptionFirst); its winner
+                        // is auto-selected and joins the bulk run like a
+                        // title pick. The per-row description pass keeps
+                        // the strict marked-only rule.
                         if (descriptionOnlyPass) {
-                            runSearch(manga, sources, byDescription = true)
+                            runSearchDescriptionFirst(manga, sources)
                         } else if (manualSelector) {
                             runSearchManual(manga, sources)
                         } else {
@@ -263,6 +269,25 @@ class MigrationListViewModel(
     }
 
     /**
+     * The inverted mechanism (owner's design, 2026-12-15): description as the
+     * primary criterion, title as the rescue — the mirror of the normal pass.
+     * The description-only pass runs first and its winner is auto-selected
+     * ([runSearch]'s autoSelectDescription). A title it leaves with NO pick —
+     * the library sheet has no synopsis, or no source's description matched
+     * strongly — falls back to the normal title search, with its relevance
+     * filter and selector, so the row is not left empty just because the
+     * description could not speak. A pass that ended in Error does NOT fall
+     * back: every source failed, and the title pass would hit the same wall.
+     */
+    private suspend fun runSearchDescriptionFirst(manga: MigratingManga, sources: List<Source>) {
+        runSearch(manga, sources, byDescription = true, autoSelectDescription = true)
+        if (manga.searchResult.value == SearchResult.NotFound) {
+            manga.searchResult.value = SearchResult.Searching
+            runSearch(manga, sources)
+        }
+    }
+
+    /**
      * Searches one manga across [sources] and reports the outcome on it. A source that throws
      * (network down, source error) is logged and remembered. The labels tell the truth
      * (fork.85): the item lands on [SearchResult.Error] — visible, with a retry — only when
@@ -272,7 +297,12 @@ class MigrationListViewModel(
      * "not found" at the owner's scale, where some source always fails. Reused by
      * [retrySearch] so a failed pass runs the exact same code as the initial one.
      */
-    private suspend fun runSearch(manga: MigratingManga, sources: List<Source>, byDescription: Boolean = false) {
+    private suspend fun runSearch(
+        manga: MigratingManga,
+        sources: List<Source>,
+        byDescription: Boolean = false,
+        autoSelectDescription: Boolean = false,
+    ) {
         if (manga.searchResult.value != SearchResult.Searching) return
         if (!manga.migrationScope.isActive) return
 
@@ -289,120 +319,140 @@ class MigrationListViewModel(
         var searchHadError = false
         var searchAnswered = false
         val result = try {
-            manga.migrationScope.async {
-                if (prioritizeByChapters) {
-                    val sourceSemaphore = Semaphore(5)
-                    sources.map { source ->
-                        async innerAsync@{
-                            sourceSemaphore.withPermit {
-                                try {
-                                    searchSource(
-                                        manga.manga,
-                                        source,
-                                        deepSearchMode,
-                                        originalChapterCount,
-                                        byDescription,
-                                    ).also { searchAnswered = true }
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    logcat(LogPriority.WARN, e) {
-                                        "Source ${source.id} search failed for ${manga.manga.id}"
+            if (byDescription) {
+                // Test build (owner's package, 2026-12-15): the description-first
+                // pass runs in TWO PHASES (resolveDescriptionWinner): every
+                // source's pick is collected LIGHT — no winner sheet, no chapter
+                // list — the picks are ranked by their engine score, and only
+                // the best-ranked candidate pays the full resolution, judged by
+                // LATEST chapter; a candidate that fails that rule falls to the
+                // next in the ranking. Chapters no longer rank the candidates in
+                // this pass (the known cost of the design); the title passes
+                // below keep the collect-and-compare flow untouched.
+                resolveDescriptionWinner(
+                    manga = manga,
+                    sources = sources,
+                    deepSearchMode = deepSearchMode,
+                    originalChapterCount = originalChapterCount,
+                    onAnswered = { searchAnswered = true },
+                    onError = { searchHadError = true },
+                )
+            } else {
+                manga.migrationScope.async {
+                    if (prioritizeByChapters) {
+                        val sourceSemaphore = Semaphore(5)
+                        sources.map { source ->
+                            async innerAsync@{
+                                sourceSemaphore.withPermit {
+                                    try {
+                                        searchSource(
+                                            manga.manga,
+                                            source,
+                                            deepSearchMode,
+                                            originalChapterCount,
+                                            byDescription,
+                                        ).also { searchAnswered = true }
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        logcat(LogPriority.WARN, e) {
+                                            "Source ${source.id} search failed for ${manga.manga.id}"
+                                        }
+                                        searchHadError = true
+                                        null
                                     }
-                                    searchHadError = true
-                                    null
                                 }
                             }
                         }
-                    }
-                        .mapNotNull { it.await() }
-                        // The winner among the already-rated, eligible candidates —
-                        // ChapterPreferencePolicy (pure, ADR-001), tiers strictest first:
-                        // 1. an exact-title match never loses (a remake with more chapters
-                        // does not steal it); 2. a title match never loses to a description
-                        // rescue (it saves an empty pass, it does not compete); 3. with the
-                        // option ON the most complete mirror wins — an unknown or zero count
-                        // ranks as 0 and NEVER discards: a candidate whose chapter fetch
-                        // failed used to be dropped here, now it falls to the current order
-                        // below; 4-5. similarity and the furthest-ahead chapter — the order
-                        // the migration always used, intact, as the fallback for ties and
-                        // missing counts.
-                        .let { candidates ->
-                            ChapterPreferencePolicy.collectWinner(
-                                candidates = candidates,
-                                isExactTitle = { it.first.isExactTitle },
-                                matchedByDescription = { it.first.matchedByDescription },
-                                chapterCount = { it.second.chapterCount },
-                                similarity = { it.first.similarity },
-                                latestChapter = { it.second.latestChapter },
-                                preferMostChapters = true,
-                            )
-                        }
-                } else {
-                    // fork.77, the order of criteria the owner set (2026-12-12): the
-                    // criteria the user chose run over ALL the eligible candidates —
-                    // the exact match included — BEFORE anything auto-selects.
-                    // fork.84 (the owner's order, 2026-12-14): this branch used to
-                    // walk the sources ONE BY ONE, cutting the pass short only on
-                    // an exact-title hit; without one, a title paid the full
-                    // serial round of every source while the manual mode and the
-                    // chapters branch already flew 5 at a time on the same
-                    // search. It now collects every source's pick in parallel,
-                    // like the branch above. The exact match stays protected by
-                    // ChapterPreferencePolicy itself (its first tier: an exact
-                    // match never loses), not by the early exit — the declared
-                    // cost is the requests that exit used to save, and the
-                    // semaphore keeps the per-source pressure at the level the
-                    // other passes already apply.
-                    val sourceSemaphore = Semaphore(5)
-                    val hits = sources.map { source ->
-                        async {
-                            sourceSemaphore.withPermit {
-                                try {
-                                    searchSource(
-                                        manga.manga,
-                                        source,
-                                        deepSearchMode,
-                                        originalChapterCount,
-                                        byDescription,
-                                    ).also { searchAnswered = true }
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    logcat(LogPriority.WARN, e) {
-                                        "Source ${source.id} search failed for ${manga.manga.id}"
+                            .mapNotNull { it.await() }
+                            // The winner among the already-rated, eligible candidates —
+                            // ChapterPreferencePolicy (pure, ADR-001), tiers strictest first:
+                            // 1. an exact-title match never loses (a remake with more chapters
+                            // does not steal it); 2. a title match never loses to a description
+                            // rescue (it saves an empty pass, it does not compete); 3. with the
+                            // option ON the most complete mirror wins — an unknown or zero count
+                            // ranks as 0 and NEVER discards: a candidate whose chapter fetch
+                            // failed used to be dropped here, now it falls to the current order
+                            // below; 4-5. similarity and the furthest-ahead chapter — the order
+                            // the migration always used, intact, as the fallback for ties and
+                            // missing counts.
+                            .let { candidates ->
+                                ChapterPreferencePolicy.collectWinner(
+                                    candidates = candidates,
+                                    isExactTitle = { it.first.isExactTitle },
+                                    matchedByDescription = { it.first.matchedByDescription },
+                                    chapterCount = { it.second.chapterCount },
+                                    similarity = { it.first.similarity },
+                                    latestChapter = { it.second.latestChapter },
+                                    preferMostChapters = true,
+                                )
+                            }
+                    } else {
+                        // fork.77, the order of criteria the owner set (2026-12-12): the
+                        // criteria the user chose run over ALL the eligible candidates —
+                        // the exact match included — BEFORE anything auto-selects.
+                        // fork.84 (the owner's order, 2026-12-14): this branch used to
+                        // walk the sources ONE BY ONE, cutting the pass short only on
+                        // an exact-title hit; without one, a title paid the full
+                        // serial round of every source while the manual mode and the
+                        // chapters branch already flew 5 at a time on the same
+                        // search. It now collects every source's pick in parallel,
+                        // like the branch above. The exact match stays protected by
+                        // ChapterPreferencePolicy itself (its first tier: an exact
+                        // match never loses), not by the early exit — the declared
+                        // cost is the requests that exit used to save, and the
+                        // semaphore keeps the per-source pressure at the level the
+                        // other passes already apply.
+                        val sourceSemaphore = Semaphore(5)
+                        val hits = sources.map { source ->
+                            async {
+                                sourceSemaphore.withPermit {
+                                    try {
+                                        searchSource(
+                                            manga.manga,
+                                            source,
+                                            deepSearchMode,
+                                            originalChapterCount,
+                                            byDescription,
+                                        ).also { searchAnswered = true }
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        logcat(LogPriority.WARN, e) {
+                                            "Source ${source.id} search failed for ${manga.manga.id}"
+                                        }
+                                        searchHadError = true
+                                        null
                                     }
-                                    searchHadError = true
-                                    null
                                 }
                             }
                         }
+                            .map { it.await() }
+                        // Awaiting in list order preserves the source order, so the
+                        // rescued pick below is the same one the serial pass kept:
+                        // a description-rescued pick never displaces a title match
+                        // (the strict rule) — it rides separately and is only
+                        // returned when no source produced a title match at all. It
+                        // lands on the row MARKED (matchedByDescription) and never
+                        // joins the bulk run.
+                        val titleHits = hits.filterNotNull().filter { !it.first.matchedByDescription }
+                        val rescuedHit = hits.filterNotNull().firstOrNull { it.first.matchedByDescription }
+                        ChapterPreferencePolicy.collectWinner(
+                            candidates = titleHits,
+                            isExactTitle = { it.first.isExactTitle },
+                            matchedByDescription = { it.first.matchedByDescription },
+                            chapterCount = { it.second.chapterCount },
+                            similarity = { it.first.similarity },
+                            latestChapter = { it.second.latestChapter },
+                            // This way runs when the chapter criterion is OFF: the
+                            // policy then falls back to the pre-fork.77 order, where
+                            // the exact match never loses.
+                            preferMostChapters = false,
+                        ) ?: rescuedHit
                     }
-                        .map { it.await() }
-                    // Awaiting in list order preserves the source order, so the
-                    // rescued pick below is the same one the serial pass kept:
-                    // a description-rescued pick never displaces a title match
-                    // (the strict rule) — it rides separately and is only
-                    // returned when no source produced a title match at all. It
-                    // lands on the row MARKED (matchedByDescription) and never
-                    // joins the bulk run.
-                    val titleHits = hits.filterNotNull().filter { !it.first.matchedByDescription }
-                    val rescuedHit = hits.filterNotNull().firstOrNull { it.first.matchedByDescription }
-                    ChapterPreferencePolicy.collectWinner(
-                        candidates = titleHits,
-                        isExactTitle = { it.first.isExactTitle },
-                        matchedByDescription = { it.first.matchedByDescription },
-                        chapterCount = { it.second.chapterCount },
-                        similarity = { it.first.similarity },
-                        latestChapter = { it.second.latestChapter },
-                        // This way runs when the chapter criterion is OFF: the
-                        // policy then falls back to the pre-fork.77 order, where
-                        // the exact match never loses.
-                        preferMostChapters = false,
-                    ) ?: rescuedHit
                 }
+                    .await()
             }
-                .await()
         } catch (_: CancellationException) {
             return
         }
@@ -428,6 +478,7 @@ class MigrationListViewModel(
                     scored.chaptersBehind,
                     scored.matchedByDescription,
                     scored.destinationSheetBroken,
+                    descriptionPassPick = autoSelectDescription && scored.matchedByDescription,
                 )
             }
             searchHadError && !searchAnswered -> SearchResult.Error
@@ -829,6 +880,86 @@ class MigrationListViewModel(
     fun autoPickUrl(mangaId: Long): String? = null
 
     /**
+     * Test build (owner's package, 2026-12-15): the two phases of the
+     * description-first pass — see the call site in [runSearch]. Phase 1
+     * collects every source's engine pick WITHOUT resolving it (no
+     * getMangaUpdate, no chapter rule): the pass's old shape paid one full
+     * sheet per source (~211 per title) to compare chapter counts and threw
+     * ~210 away. Phase 2 ranks the picks (an exact title first, then the
+     * engine score) and resolves ONLY the best-ranked one — full sheet,
+     * metadata labels, local persistence — judged by the LATEST-chapter
+     * variant of the rule of 6; a pick the rule rejects falls to the next in
+     * the ranking. A pick whose sheet does not load never wins while a
+     * loadable one remains: the first broken pick is kept as the fallback,
+     * so the row still shows it (marked, manual-only) when nothing else
+     * resolves — the fork.77 semantics, lifted from per-source to the walk.
+     * Null when no source produced a pick or every pick failed the rule:
+     * the row lands on NotFound and the inverted mechanism falls back to
+     * the title pass, exactly as when every pick failed the count rule.
+     */
+    private suspend fun resolveDescriptionWinner(
+        manga: MigratingManga,
+        sources: List<Source>,
+        deepSearchMode: Boolean,
+        originalChapterCount: Int,
+        onAnswered: () -> Unit,
+        onError: () -> Unit,
+    ): Pair<ScoredManga, ChapterInfo>? {
+        val phase1 = manga.migrationScope.async {
+            val sourceSemaphore = Semaphore(5)
+            sources.map { source ->
+                async {
+                    sourceSemaphore.withPermit {
+                        try {
+                            val pick = searchSource(
+                                manga.manga,
+                                source,
+                                deepSearchMode,
+                                originalChapterCount,
+                                byDescription = true,
+                                deferResolution = true,
+                            )?.first
+                            onAnswered()
+                            pick?.let { source to it }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            logcat(LogPriority.WARN, e) {
+                                "Source ${source.id} search failed for ${manga.manga.id}"
+                            }
+                            onError()
+                            null
+                        }
+                    }
+                }
+            }
+                .mapNotNull { it.await() }
+        }.await()
+
+        val ranked = phase1.sortedWith(
+            compareByDescending<Pair<Source, ScoredManga>> { it.second.isExactTitle }
+                .thenByDescending { it.second.similarity },
+        )
+        var brokenFallback: Pair<ScoredManga, ChapterInfo>? = null
+        for ((source, pick) in ranked) {
+            val resolved = resolveSourcePick(
+                manga = manga.manga,
+                source = source,
+                searchResult = pick,
+                originalChapterCount = originalChapterCount,
+                originalLatestChapter = manga.latestChapter,
+                judgeByLatest = true,
+            ) ?: continue
+            if (resolved.first.destinationSheetBroken) {
+                if (brokenFallback == null) brokenFallback = resolved
+                continue
+            }
+            return resolved
+        }
+        return brokenFallback
+    }
+
+    /**
      * Search errors propagate on purpose: the callers mark the failing source, so a network
      * outage lands on [SearchResult.Error] (retryable) instead of silently reading as a clean
      * "no match". Only a match that turns out to be the manga itself returns null.
@@ -839,6 +970,7 @@ class MigrationListViewModel(
         deepSearchMode: Boolean,
         originalChapterCount: Int,
         byDescription: Boolean = false,
+        deferResolution: Boolean = false,
     ): Pair<ScoredManga, ChapterInfo>? {
         // The exact-match pass (hybrid pick) must only reject same-URL candidates on the manga's
         // own source. On other sources the pass still runs — an identical normalized title is an
@@ -889,6 +1021,38 @@ class MigrationListViewModel(
         }
         if (searchResult == null || (searchResult.manga.url == manga.url && source.id == manga.source)) return null
 
+        // Test build (owner's package, 2026-12-15): the description-first pass
+        // defers this pick's resolution to its phase 2 (resolveDescriptionWinner),
+        // which pays the heavy tail only for the best-ranked candidate.
+        if (deferResolution) return searchResult to ChapterInfo(latestChapter = null, chapterCount = 0)
+        return resolveSourcePick(
+            manga = manga,
+            source = source,
+            searchResult = searchResult,
+            originalChapterCount = originalChapterCount,
+            originalLatestChapter = null,
+            judgeByLatest = false,
+        )
+    }
+
+    /**
+     * The heavy tail of a source's pick, shared by every pass: ONE
+     * getMangaUpdate (details AND the chapter list in a single request), the
+     * metadata verdict for the row's labels, the chapter rule, and the local
+     * persistence the migration later consumes. Null when the chapter rule
+     * rejects the pick as an AUTO pick (it stays reachable by hand in the
+     * manual pass). [judgeByLatest] swaps the rule's figure from the chapter
+     * count to the latest chapter number — only the description-first pass
+     * of the bulk list passes true (test build, owner's package, 2026-12-15).
+     */
+    private suspend fun resolveSourcePick(
+        manga: Manga,
+        source: Source,
+        searchResult: ScoredManga,
+        originalChapterCount: Int,
+        originalLatestChapter: Double?,
+        judgeByLatest: Boolean,
+    ): Pair<ScoredManga, ChapterInfo>? {
         // ONE getMangaUpdate per pick: details AND the chapter list in a single request
         // (the pre-phase-2 flow fired two). Fetched only for the candidate this source's
         // query actually returned — never across all sources. Deep-search mode stays
@@ -943,13 +1107,30 @@ class MigrationListViewModel(
             descriptionThreshold = preferences.migrationMetadataDescriptionThreshold.get() / 100.0,
         )
 
-        // ---- The ONE chapter rule (fork.86): at most 6 behind for the auto pick ---
+        // ---- The chapter rule: at most 6 behind for the auto pick --------------
         // ChapterDifferencePolicy is the only chapter criterion: a candidate more
         // than 6 chapters behind the library copy is not auto-picked (it stays
         // available as a manual option in the manual pass, with its delay shown).
-        // An unknown or unreported count (0) is not judged — the pick stays
+        // An unknown or unreported figure is not judged — the pick stays
         // allowed. chaptersBehind still feeds the «Va N caps atrás» label.
-        if (!ChapterDifferencePolicy.autoPickAllowed(originalChapterCount, candidateChapterCount)) {
+        // Test build (owner's package, 2026-12-15): with [judgeByLatest] the
+        // figure is the LATEST chapter number instead of the count — scoped to
+        // the description-first pass of the bulk list; every other caller
+        // keeps the count.
+        val candidateLatestChapter = candidateUpdate?.chapters
+            ?.mapNotNull { chapter -> chapter.chapter_number.takeIf { it >= 0 } }
+            ?.maxOrNull()
+            ?.toDouble()
+        if (judgeByLatest) {
+            if (!ChapterDifferencePolicy.autoPickAllowedByLatest(originalLatestChapter, candidateLatestChapter)) {
+                logcat(LogPriority.INFO) {
+                    "Migration candidate from source ${source.id} not auto-picked for manga ${manga.id}: " +
+                        "latest chapter $candidateLatestChapter vs $originalLatestChapter in library " +
+                        "(more than ${ChapterDifferencePolicy.MAX_PREFERRED_CHAPTERS_BEHIND} chapters behind)"
+                }
+                return null
+            }
+        } else if (!ChapterDifferencePolicy.autoPickAllowed(originalChapterCount, candidateChapterCount)) {
             logcat(LogPriority.INFO) {
                 "Migration candidate from source ${source.id} not auto-picked for manga ${manga.id}: " +
                     "chapter count $candidateChapterCount vs $originalChapterCount in library " +
@@ -957,7 +1138,9 @@ class MigrationListViewModel(
             }
             return null
         }
-        val chaptersBehind = if (candidateChapterCount > 0) {
+        val chaptersBehind = if (judgeByLatest) {
+            ChapterDifferencePolicy.chaptersBehindByLatest(originalLatestChapter, candidateLatestChapter)
+        } else if (candidateChapterCount > 0) {
             ChapterDifferencePolicy.chaptersBehind(originalChapterCount, candidateChapterCount)
         } else {
             0
@@ -1283,8 +1466,9 @@ class MigrationListViewModel(
             when (val result = entry.searchResult.value) {
                 SearchResult.NotFound, SearchResult.Error -> true
                 // A description match never joins the bulk run, so the dialog counts it as
-                // skipped (its row still offers «Migrar ahora»).
-                is SearchResult.Success -> result.matchedByDescription
+                // skipped (its row still offers «Migrar ahora»). A description-only pass
+                // winner (descriptionPassPick) does join, so it is not counted here.
+                is SearchResult.Success -> result.matchedByDescription && !result.descriptionPassPick
                 // fork.79: the manual mode's un-chosen row migrates nothing.
                 SearchResult.ChooseDestination -> true
                 SearchResult.Searching -> false

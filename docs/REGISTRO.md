@@ -3690,3 +3690,51 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - La release `v0.21.3-fork.86` la publica la CI sobre el merge del bump; su verificación (APK, SHA-256, certificado) se registra en el CHAT y en el estado de la tarea.
 - Pendiente: validación del dueño en dispositivo, ítem por ítem, incluido el caso vivo «El Despertar de la Espada. Viento y Nubes» desde la lista.
 - Firmado: Namu (Muse), a orden del dueño (2026-12-15).
+
+### Versión de prueba: mecanismo invertido en la pasada por descripción — rama `feat/descripcion-auto-seleccion-prueba`
+
+- Encargo del dueño (2026-12-15): una versión para probar migrar varios con el selector automático activo y búsqueda solo por descripción, para responder sus dos preguntas — qué tipo de búsqueda arroja más resultados y cuál arroja resultados más confiables — contra la corrida por título de 103 títulos del mismo día (que coronó falsos positivos por palabra genérica compartida: «Máscara Humana» → «PMD: La Conexión Humana», «Mi Doctrina Invencible» → un hentai de Luscious, entre otros leídos en sus capturas).
+- Corrección de diseño del dueño (2026-12-15): la regla estricta «lo que coincide solo por descripción nunca migra automático» fue aceptada por él en resúmenes, no construida por él. Su diseño: la búsqueda por descripción es una alternativa en pie de igualdad a «título + descripción como rescate», y el mecanismo queda INVERTIDO — descripción como criterio básico y título como rescate, porque sin descripción en la ficha original la búsqueda por descripción no devuelve nada.
+- Cambio (`18feb640c`, un commit de código): con el interruptor «Pasada solo por descripción» activo, la corrida busca primero solo por descripción y el ganador de cada fila queda auto-seleccionado (marca nueva `descriptionPassPick` en `SearchResult.Success`: `isPreselected`/`canJoinBulkByOptIn` lo tratan como un acierto por título, salvo ficha rota) y entra en la migración en bloque; la regla de 6 capítulos ya se aplicaba a estos picks en `searchSource` (`ChapterDifferencePolicy.autoPickAllowed`) y no cambia. Un título que la pasada por descripción deja en `NotFound` cae a la búsqueda por título normal como rescate (`runSearchDescriptionFirst`), con su filtro de irrelevantes y su selector; un `Error` no cae (fallaron todas las fuentes). La pasada por descripción por fila y el rescate por descripción del modo título conservan la regla estricta. Subtítulo del interruptor actualizado en base/es y KDoc de `SourcePreferences` al nuevo comportamiento.
+- Sin bump de versionCode: build de prueba sobre fork.86 (86), instalable encima por firma estable. Sin merge a `main`: el experimento del dueño decide si el mecanismo pasa a la próxima fork.
+- Estado: pendiente CI de la rama y el experimento del dueño en dispositivo (misma lista de 103, conteo y confiabilidad lado a lado).
+- Firmado: Namu (Muse), a orden del dueño (2026-12-15).
+
+### Versión de prueba, segunda vuelta: filtro P6 dentro de la búsqueda por descripción — misma rama
+
+- Encargo del dueño (2026-12-15): otra versión de prueba con el filtro de irrelevantes cableado dentro de la búsqueda por descripción, limpiando ANTES de que el selector puntúe. Comparativa justa: NO desactivará las fuentes +18 — si con el filtro el tiempo baja, sin las +18 debería bajar aún más; pero primero el filtro tiene que estar cableado ahí.
+- Diagnóstico de la primera vuelta (dispositivo del dueño, 2026-12-15): muestra de 7 títulos, ~20 min, 6/7 picks correctos (el error, con las +18 activas). La pasada era la única sin filtro previo: hasta 6 consultas por fuente (5 del título + el ancla) y hasta 6 bajadas de ficha por fuente gastadas también en irrelevantes, porque nadie los descartaba antes de puntuar — a 211 fuentes, hasta ~1.266 consultas y ~1.266 fichas por título. Causa método, no imposibilidad técnica.
+- Cambio (`6a97c2953`, un commit de código): `descriptionSearch` pasa de `rankedCandidates` a `filteredRankedCandidates` — la misma vía que la pasada por título y la profunda. Lo que P6 descarta por título ya no lo puntúa ni lo baja el selector; un descartado solo revive por el rescate por descripción del propio filtro (el presupuesto compartido de fichas se gasta ahí) y entra por `pickRescued` con el mismo 0.9 × descripción que el puntaje en línea calculaba. Los supervivientes se puntúan con la descripción que trajo la respuesta: el selector ya no baja descripciones por su cuenta. Import de `SourceDescriptionFetcher` retirado del motor (quedó sin uso).
+- Sin bump de versionCode (build de prueba sobre fork.86) y sin merge: la PR #180 sigue siendo el vehículo del experimento.
+- Estado: pendiente CI de la rama y la revancha del dueño en dispositivo (los mismos 7 títulos, +18 activas: tiempo y aciertos contra la primera vuelta).
+- Firmado: Namu (Muse), a orden del dueño (2026-12-15).
+
+### Fila nueva en PROBLEMAS: piso de anclas de la descripción (falso positivo en el mismo idioma)
+
+- Diagnóstico cerrado en dispositivo (2026-12-15): el único pick equivocado de las dos vueltas de la prueba del mecanismo invertido — el mismo en ambas — fue «El gran demonio venerable ha regresado» → «The Family Circus» al 81%, por el piso de anclas de `DescriptionSearchPolicy` (≥4 tokens de ≥4 letras compartidos → 0,9 fijo, aunque la similitud total sea baja). Detalle y cierre en la fila nueva de `docs/PROBLEMAS.md`.
+- Decisión del dueño (2026-12-15): se anota para la próxima fork, sin tocarlo en la rama de prueba.
+- Firmado: Namu (Muse), a orden del dueño (2026-12-15).
+
+### Tercera vuelta de la prueba: dos fases + último capítulo + piso de anclas (paquete del dueño)
+
+- Orden del dueño (2026-12-15 22:20 −03): armar la próxima versión de prueba con el paquete completo — mecanismo invertido (ya en la rama) + corrección del piso de anclas + dos fases + regla por último capítulo acotada a la pasada por descripción de migrar varios.
+- `0bef02f59` — piso de anclas: el 0,9 fijo de `DescriptionSearchPolicy` exige ahora ≥4 anclas Y ≥2 anclas de nombre (mayúscula lejos del inicio de frase en ambos textos, o bigramas kanji). El par del falso positivo comparte 0 nombres y ya no pisa; el par entre idiomas con nombres sigue pisando. Tests nuevos en `DescriptionSearchPolicyTest` (el caso real + el par entre idiomas).
+- `7640d1210` — `ChapterDifferencePolicy` gana la variante por último capítulo (`autoPickAllowedByLatest`, `chaptersBehindByLatest`), pura y testeada; sin cableado en ese commit. Lo desconocido no se juzga, como con el conteo.
+- `9c6632f12` — cableado en `MigrationListViewModel`: fase 1 sin `getMangaUpdate` por fuente (`deferResolution` en `searchSource`); fase 2 (`resolveDescriptionWinner`) rankea por título exacto y puntaje y resuelve solo al mejor con la cola pesada extraída a `resolveSourcePick`, juzgado por último capítulo; rechazo → siguiente del ranking; ficha rota → respaldo manual si nada más resuelve. La pasada por título, migrar uno y el reparador no cambian.
+- Estado: pendiente de CI de la rama y de la medición del dueño en dispositivo (mismos 7 títulos, +18 activas): tiempo contra ~20–21 min y aciertos contra 6/7 de las vueltas 1–2. Sin merge (PR #180 sigue abierta como vehículo de prueba).
+- Firmado: Namu (Muse), a orden del dueño (2026-12-15).
+- Corrección de formato (2026-12-16 02:01 UTC): la CI del head `3a0ac9d2d` cayó en «Spotless check» — el KDoc de `searchSource` había quedado separado de su función al insertar `resolveDescriptionWinner`. Reubicado junto a su declaración, sin cambio de código; la CI corre de nuevo sobre el nuevo head.
+- Segunda corrección de formato (2026-12-16 02:32 UTC): la CI del head `284ed71f8` (run 49697873860) cayó de nuevo en «Spotless check» por UNA línea en blanco sobrante tras `resolveSourcePick` (única violación real, verificada en el log del run; un informe intermedio habló de 16 archivos ajenos — era una lectura errónea del log, el diff entre el último head verde y este toca solo 8 archivos del encargo). Eliminada; la CI corre sobre el nuevo head.
+
+### Tercera vuelta — arreglo de compilación (SChapter)
+
+- La corrida del head `27a8581af` cayó en `:app:compileDebugKotlin` por
+  una sola línea: el último capítulo del candidato se leía con
+  `chapterNumber` (propiedad del Chapter de dominio) sobre la lista de
+  `SMangaUpdate`, cuyos elementos son `SChapter` (`chapter_number`,
+  Float). Errores exactos extraídos del log de la corrida 49702437502
+  con el buscador del visor (5 errores, todos en la misma línea); dos
+  lecturas libres previas del mismo log trajeron símbolos inexistentes
+  y quedan corregidas por esta extracción.
+- Arreglo en `e68ae42d9`: `chapter_number` y conversión a `Double`
+  para la regla por último capítulo. Sin cambios de comportamiento.

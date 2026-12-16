@@ -12,7 +12,6 @@ import mihon.domain.manga.model.toDomainManga
 import mihon.feature.migration.repair.MetadataMatcher
 import mihon.feature.migration.repair.Romanizer
 import mihon.feature.migration.repair.TitleMatcher
-import tachiyomi.data.source.SourceDescriptionFetcher
 import tachiyomi.domain.manga.model.Manga
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -221,10 +220,16 @@ open class SmartSourceSearchEngine(
      * title only helps discover candidates. Title queries (deep) find candidates whose
      * titles share words with the library title; one extra query — the longest distinctive
      * anchor of the description (a proper name) — finds works whose title shares nothing
-     * at all. Each candidate scores max(title, 0.9 × description) plus 0.05 when both
-     * agree, so a strong description rescues what the title would drop. The detail fetch
-     * runs only for undecided candidates (title below threshold), bounded per source by
-     * the shared budget — candidates whose description came with the search pay nothing.
+     * at all. Each surviving candidate scores max(title, 0.9 × description) plus 0.05 when
+     * both agree, so a strong description rescues what the title would drop.
+     *
+     * Test build (owner's design, 2026-12-15): the P6 pre-rating filter now runs FIRST
+     * here too, exactly as in the title pass ([filteredRankedCandidates]) — what it drops
+     * by title is never scored and never fetched by the selector; a dropped candidate is
+     * only revived by the filter's own description rescue, which spends the shared fetch
+     * budget, and joins through [pickRescued] with the same 0.9 × description score the
+     * inline scoring used to compute. Survivors are scored with the description they
+     * brought in the response — the selector no longer fetches descriptions on its own.
      * The pick carries [ScoredManga.matchedByDescription] so the UI can mark it and the
      * bulk run can exclude it; an exact-title win is still a title pick.
      */
@@ -246,32 +251,36 @@ open class SmartSourceSearchEngine(
         // it. Only written when a description was actually available — a null never
         // overwrites a fetched score for the same candidate from another query.
         val descriptionScores = ConcurrentHashMap<String, Double>()
-        val fetchBudget = AtomicInteger(SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE)
-        val entries = rankedCandidates(makeSearchAction(source), queries) { candidate ->
-            val cleanedMangaTitle = cleanDeepSearchTitle(getTitle(candidate))
-            val romanizedMangaTitle = cleanDeepSearchTitle(Romanizer.romanize(getTitle(candidate)))
-            val titleSim = maxOf(
-                normalizedLevenshtein.similarity(cleanedTitle, cleanedMangaTitle),
-                normalizedLevenshtein.similarity(cleanedTitle, romanizedMangaTitle),
-            )
-            val candidateDescription = candidate.description?.takeIf { it.isNotBlank() }
-                ?: if (titleSim < eligibleThreshold && fetchBudget.getAndDecrement() > 0) {
-                    fetchDescription?.invoke(source, candidate.url)?.takeIf { it.isNotBlank() }
-                } else {
-                    null
-                }
-            val descScore = DescriptionSearchPolicy.descriptionScore(
-                description,
-                candidateDescription,
-                Romanizer::romanize,
-            )
-            if (candidateDescription != null) descriptionScores[candidate.url] = descScore
-            val both = titleSim >= eligibleThreshold &&
-                descScore >= DescriptionSearchPolicy.DESCRIPTION_SIMILARITY_THRESHOLD
-            maxOf(titleSim, 0.9 * descScore) + if (both) 0.05 else 0.0
-        }
+        val pool = filteredRankedCandidates(
+            searchAction = makeSearchAction(source),
+            queries = queries,
+            calculateDistance = { candidate ->
+                val cleanedMangaTitle = cleanDeepSearchTitle(getTitle(candidate))
+                val romanizedMangaTitle = cleanDeepSearchTitle(Romanizer.romanize(getTitle(candidate)))
+                val titleSim = maxOf(
+                    normalizedLevenshtein.similarity(cleanedTitle, cleanedMangaTitle),
+                    normalizedLevenshtein.similarity(cleanedTitle, romanizedMangaTitle),
+                )
+                val candidateDescription = candidate.description?.takeIf { it.isNotBlank() }
+                val descScore = DescriptionSearchPolicy.descriptionScore(
+                    description,
+                    candidateDescription,
+                    Romanizer::romanize,
+                )
+                if (candidateDescription != null) descriptionScores[candidate.url] = descScore
+                val both = titleSim >= eligibleThreshold &&
+                    descScore >= DescriptionSearchPolicy.DESCRIPTION_SIMILARITY_THRESHOLD
+                maxOf(titleSim, 0.9 * descScore) + if (both) 0.05 else 0.0
+            },
+            description = { it.description },
+            originalDescription = description,
+            transliterate = Romanizer::romanize,
+            fetchDescription = fetchDescription?.let { fetch ->
+                { candidate: SManga -> fetch(source, candidate.url) }
+            },
+        )
         return pickHybridBest(
-            entries,
+            pool.entries,
             source.id,
             title,
             currentUrl,
@@ -279,7 +288,7 @@ open class SmartSourceSearchEngine(
             currentGenres,
             descriptionScores = descriptionScores,
             fromDescriptionSearch = true,
-        )
+        ) ?: pickRescued(pool.rescued, source.id)
     }
 
     /**

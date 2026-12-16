@@ -998,3 +998,19 @@ Necesito: nada; tren autorizado por el dueño.
 Hecho: ESTADO/HISTORIA/PROBLEMAS reconciliados con el código de fork.86 (tres criterios en todos los modos; fila P6 al día; búsqueda por descripción marcada superada). La release v0.21.3-fork.86 sale de la CI del bump #178.
 Falta: merge de este corte y validación del dueño en dispositivo.
 Necesito: nada; tren autorizado por el dueño.
+
+[Namu (Muse) | 2026-12-15 19:15 UTC | versión de prueba: mecanismo invertido en la pasada por descripción — rama feat/descripcion-auto-seleccion-prueba]
+Hecho: con el interruptor activo, la corrida busca primero solo por descripción, el selector auto-selecciona al ganador de cada fila (descriptionPassPick, entra en bloque como acierto por título, regla de 6 intacta) y el título sin pick cae a la búsqueda por título como rescate; la pasada por fila y el modo título no se tocan. Diseño del dueño (2026-12-15), no la regla estricta aceptada en resúmenes.
+Necesito: CI verde de la rama; SIN merge — el dueño corre su experimento de los 103 y decide si pasa a la próxima fork.
+
+[Namu (Muse) | 2026-12-15 23:52 UTC | versión de prueba, 2ª vuelta: filtro P6 en la pasada por descripción — rama feat/descripcion-auto-seleccion-prueba]
+Hecho: descriptionSearch corre ahora el filtro P6 antes de puntuar (filteredRankedCandidates, como la pasada por título): lo descartado no se puntúa ni se baja, y solo revive por el rescate del filtro (pickRescued, 0.9 × descripción). Commit 6a97c2953 sobre la PR #180. Primera vuelta en dispositivo: 7 títulos, ~20 min, 6/7 correctos.
+Necesito: CI verde de la rama; el dueño repite los mismos 7 con las +18 activas y compara tiempo y aciertos. SIN merge.
+
+[Namu (Muse) | 2026-12-16 01:00 UTC | fila nueva en PROBLEMAS: piso de anclas de la descripción — rama feat/descripcion-auto-seleccion-prueba]
+Hecho: registrado el falso positivo sistemático de la prueba (mismo en las dos vueltas): «El gran demonio venerable» → «The Family Circus» al 81% por el piso de anclas de DescriptionSearchPolicy (≥4 palabras de ≥4 letras compartidas en el mismo idioma → 0,9 fijo). Ambas sinopsis legítimas: causa método, no dato.
+Necesito: nada ahora; el arreglo queda anotado para la próxima fork, por decisión del dueño.
+
+[Namu (Muse) | 2026-12-16 01:27 UTC | tercera vuelta de la prueba: dos fases + último capítulo + anclas — rama feat/descripcion-auto-seleccion-prueba]
+Hecho: paquete del dueño aplicado en la PR #180: piso de anclas con nombres (0bef02f59), regla por último capítulo pura (7640d1210) y pasada por descripción en dos fases juzgada por último (9c6632f12). Alcance acotado: solo la pasada invertida de migrar varios.
+Necesito: CI verde de la rama y la medición del dueño en dispositivo (mismos 7 títulos, +18): tiempo contra ~20–21 min, aciertos contra 6/7.

@@ -276,4 +276,45 @@ class DescriptionSearchPolicyTest {
         DescriptionSearchPolicy.sharedAnchors(source, candidate) shouldBeGreaterThanOrEqualTo 4
         DescriptionSearchPolicy.isDescriptionStrong(source, candidate) shouldBe true
     }
+
+    // ----------------- the 2026-12-15 device case: the anchor floor needs names
+
+    @Test
+    fun `two unrelated long Spanish synopses sharing ordinary words but no names do not floor`() {
+        // The device case of 2026-12-15 (the inverted-mechanism test, both
+        // rounds): «El gran demonio venerable ha regresado» was auto-picked as
+        // «The Family Circus» at 81 % because the two long Spanish synopses
+        // share 4 ordinary anchors (familiar, murio, trabajo, anos) and the
+        // floor crowned them. They share NO proper name — Zhang Yi and the
+        // Antiguo Continente Inmortal on one side, Bil Keane and Jeff on the
+        // other — so the floor must not fire: the pair is not strong.
+        val source = "Zhang Yi fue un adolescente trágico: tuvo que vender su " +
+            "propiedad familiar y su padre murio de cancer, con exceso de " +
+            "trabajo hasta la muerte. Años despues transmigro al Antiguo " +
+            "Continente Inmortal y se convirtio en un dios demonio temido."
+        val candidate = "La tira refleja los momentos calidos de una familia: " +
+            "Bil Keane se baso en el circo familiar de su propia familia y en " +
+            "sus hijos verdaderos. Jeff trabajo durante años con su padre " +
+            "hasta que este murio, y la familia siguio dibujando la tira."
+        DescriptionSearchPolicy.sharedAnchors(source, candidate) shouldBeGreaterThanOrEqualTo 4
+        DescriptionSearchPolicy.sharedNameAnchors(source, candidate) shouldBeLessThan 2
+        DescriptionSearchPolicy.isDescriptionStrong(source, candidate) shouldBe false
+        DescriptionSearchPolicy.descriptionScore(source, candidate) shouldBeLessThan 0.6
+    }
+
+    @Test
+    fun `a cross-language pair sharing proper names still floors`() {
+        // The floor's reason to exist: the same work described in another
+        // language, where the wording shares almost nothing but the names
+        // (Zhang Yi, Velmor, Ashmaka) survive verbatim, capitalized in both.
+        val source = "El joven Zhang Yi llego a Velmor y desperto al guardian " +
+            "del sello de Ashmaka durante la noche eterna del reino caido."
+        val candidate = "The young Zhang Yi arrived in Velmor and woke the " +
+            "guardian of the Ashmaka seal during the eternal night of the " +
+            "fallen kingdom."
+        DescriptionSearchPolicy.sharedAnchors(source, candidate) shouldBeGreaterThanOrEqualTo 4
+        DescriptionSearchPolicy.sharedNameAnchors(source, candidate) shouldBeGreaterThanOrEqualTo 2
+        DescriptionSearchPolicy.isDescriptionStrong(source, candidate) shouldBe true
+        DescriptionSearchPolicy.descriptionScore(source, candidate) shouldBeGreaterThanOrEqualTo 0.6
+    }
 }
