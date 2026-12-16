@@ -22,7 +22,17 @@ import com.aallam.similarity.NormalizedLevenshtein
  * ([descriptionScore]) is the [MetadataMatcher]-calibrated rule: normalized-Levenshtein
  * similarity ≥ [DESCRIPTION_SIMILARITY_THRESHOLD] or at least
  * [DESCRIPTION_ANCHORS_THRESHOLD] shared distinctive anchors (proper names, places,
- * powers — the words that survive a language change).
+ * powers — the words that survive a language change). The anchor floor only
+ * applies when the shared anchors include at least
+ * [DESCRIPTION_NAME_ANCHORS_THRESHOLD] NAME anchors — shared anchors that are
+ * written capitalized mid-text in BOTH descriptions (proper names, places,
+ * powers) or shared kanji bigrams. Test build (owner's order, 2026-12-15):
+ * the floor used to fire on any 4 shared long words, so two long synopses in
+ * the SAME language sharing ordinary vocabulary («familiar», «murió»,
+ * «trabajo», «años» — the device case «El gran demonio venerable ha
+ * regresado» → «The Family Circus», 81 %) crowned an unrelated work. A pair
+ * with no shared name has not proven it is the same work, however many
+ * ordinary words it shares.
  */
 object DescriptionSearchPolicy {
 
@@ -40,6 +50,12 @@ object DescriptionSearchPolicy {
 
     /** …or when it shares at least this many distinctive anchors. */
     const val DESCRIPTION_ANCHORS_THRESHOLD = 4
+
+    /**
+     * …of which at least this many must be NAME anchors (capitalized mid-text
+     * in both descriptions, or kanji bigrams) for the anchor floor to apply.
+     */
+    const val DESCRIPTION_NAME_ANCHORS_THRESHOLD = 2
 
     /** Shorter descriptions carry too little signal to decide anything. */
     const val MIN_DESCRIPTION_LENGTH = 40
@@ -105,23 +121,33 @@ object DescriptionSearchPolicy {
     /**
      * Migration pair score (0..1) between the library work's description and a
      * candidate's. The Levenshtein similarity, floored at 0.9 when the pair shares
-     * enough distinctive anchors even though the wording differs. A blank side
-     * scores 0.0. [transliterate] romanizes before normalizing (the app passes
-     * Romanizer.romanize so a Korean description matches its Latin transcription).
+     * enough distinctive anchors even though the wording differs — at least
+     * [DESCRIPTION_ANCHORS_THRESHOLD] anchors, of which at least
+     * [DESCRIPTION_NAME_ANCHORS_THRESHOLD] must be NAME anchors (see the class
+     * doc: ordinary shared vocabulary alone never floors the score). A blank
+     * side scores 0.0. [transliterate] romanizes before normalizing (the app
+     * passes Romanizer.romanize so a Korean description matches its Latin
+     * transcription).
      */
     fun descriptionScore(
         sourceDescription: String?,
         candidateDescription: String?,
         transliterate: (String) -> String = { it },
     ): Double {
-        val left = sourceDescription?.takeIf { it.isNotBlank() }?.let { transliterate(it).normalize() }
-            ?: return 0.0
-        val right = candidateDescription?.takeIf { it.isNotBlank() }?.let { transliterate(it).normalize() }
-            ?: return 0.0
+        val rawLeft = sourceDescription?.takeIf { it.isNotBlank() }?.let(transliterate) ?: return 0.0
+        val rawRight = candidateDescription?.takeIf { it.isNotBlank() }?.let(transliterate) ?: return 0.0
+        val left = rawLeft.normalize()
+        val right = rawRight.normalize()
         if (left.length < MIN_DESCRIPTION_LENGTH || right.length < MIN_DESCRIPTION_LENGTH) return 0.0
         val similarity = NormalizedLevenshtein().similarity(left, right)
         if (similarity >= DESCRIPTION_SIMILARITY_THRESHOLD) return similarity
-        return if (sharedAnchors(left, right) >= DESCRIPTION_ANCHORS_THRESHOLD) 0.9 else similarity
+        return if (sharedAnchors(left, right) >= DESCRIPTION_ANCHORS_THRESHOLD &&
+            sharedNameAnchors(rawLeft, rawRight) >= DESCRIPTION_NAME_ANCHORS_THRESHOLD
+        ) {
+            0.9
+        } else {
+            similarity
+        }
     }
 
     /** True when [descriptionScore] reaches [DESCRIPTION_SIMILARITY_THRESHOLD]. */
@@ -182,6 +208,54 @@ object DescriptionSearchPolicy {
     private fun sharedAnchors(normalizedLeft: String, normalizedRight: String): Int =
         (anchorTokens(normalizedLeft) intersect anchorTokens(normalizedRight)).size
 
+    /** Distinctive NAME anchors shared by the two descriptions (0 when either side is blank). */
+    fun sharedNameAnchors(
+        sourceDescription: String?,
+        candidateDescription: String?,
+        transliterate: (String) -> String = { it },
+    ): Int {
+        val left = sourceDescription?.takeIf { it.isNotBlank() }?.let(transliterate) ?: return 0
+        val right = candidateDescription?.takeIf { it.isNotBlank() }?.let(transliterate) ?: return 0
+        return sharedNameAnchors(left, right)
+    }
+
+    private fun sharedNameAnchors(rawLeft: String, rawRight: String): Int =
+        (nameAnchors(rawLeft) intersect nameAnchors(rawRight)).size
+
+    /**
+     * NAME anchors of one description, read from its RAW (transliterated, not yet
+     * normalized) text: normalized tokens of at least 4 letters, outside the genre
+     * boilerplate, that the text itself writes capitalized AWAY from a sentence
+     * start — how a synopsis writes a proper name, a place or a power in any of
+     * the fork's languages. Sentence-initial capitals are just grammar, so the
+     * first token of the text and any token right after `. ! ? …` or a line
+     * break never count. Kanji bigrams of the normalized text count too: in CJK
+     * text without spaces they are the name fragments (see [anchorTokens]).
+     */
+    private fun nameAnchors(raw: String): Set<String> {
+        val tokens = mutableSetOf<String>()
+        var previousEnd = 0
+        var isFirst = true
+        for (match in LETTER_RUN.findAll(raw)) {
+            val gap = raw.substring(previousEnd, match.range.first)
+            val sentenceInitial = isFirst || gap.any { it in SENTENCE_ENDINGS || it == '\n' }
+            isFirst = false
+            previousEnd = match.range.last + 1
+            if (sentenceInitial) continue
+            val run = match.value
+            if (!run.first().isUpperCase()) continue
+            val token = run.normalize().stripKoreanParticle()
+            if (token.length >= 4 && token !in GENERIC_WORDS) tokens += token
+        }
+        val normalized = raw.normalize()
+        if (normalized.any { it.isKanji() }) {
+            for (token in normalized.split(' ')) {
+                token.windowed(2).filter { bigram -> bigram.any { it.isKanji() } }.forEach { tokens += it }
+            }
+        }
+        return tokens
+    }
+
     /**
      * Distinctive anchors: normalized tokens of at least 4 letters, outside the genre
      * boilerplate, with trailing Korean particles stripped. CJK text without spaces
@@ -202,6 +276,12 @@ object DescriptionSearchPolicy {
     }
 
     private fun Char.isKanji(): Boolean = this in '\u4E00'..'\u9FFF'
+
+    /** Letter runs of a raw description — the units capitalization is read from. */
+    private val LETTER_RUN = Regex("\\p{L}+")
+
+    /** Characters after which a capital is grammar (sentence start), not a name. */
+    private const val SENTENCE_ENDINGS = ".!?…"
 
     private fun String.stripKoreanParticle(): String {
         for (particle in KOREAN_PARTICLES) {
