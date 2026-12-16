@@ -49,4 +49,41 @@ class ChapterDifferencePolicyTest {
         ChapterDifferencePolicy.autoPickAllowed(100, 120) shouldBe true
         ChapterDifferencePolicy.autoPickAllowed(20, 21) shouldBe true
     }
+
+    // ------------- the latest-chapter variant (test build, description pass only)
+
+    @Test
+    fun `latest-chapter rule allows up to six behind and any advance`() {
+        ChapterDifferencePolicy.autoPickAllowedByLatest(100.0, 100.0) shouldBe true
+        ChapterDifferencePolicy.autoPickAllowedByLatest(100.0, 94.0) shouldBe true
+        ChapterDifferencePolicy.autoPickAllowedByLatest(100.0, 120.0) shouldBe true
+        ChapterDifferencePolicy.autoPickAllowedByLatest(91.0, 86.5) shouldBe true
+    }
+
+    @Test
+    fun `latest-chapter rule rejects more than six behind`() {
+        ChapterDifferencePolicy.autoPickAllowedByLatest(100.0, 93.9) shouldBe false
+        ChapterDifferencePolicy.autoPickAllowedByLatest(100.0, 93.0) shouldBe false
+        // The 2026-12-15 device figure: a strip-numbered candidate whose
+        // «latest» reads 0.43 against the library's 30 — the count (44) let
+        // it through as «ahead»; the latest judges it far behind.
+        ChapterDifferencePolicy.autoPickAllowedByLatest(30.0, 0.43) shouldBe false
+    }
+
+    @Test
+    fun `an unknown latest on either side is not judged`() {
+        ChapterDifferencePolicy.autoPickAllowedByLatest(null, 50.0) shouldBe true
+        ChapterDifferencePolicy.autoPickAllowedByLatest(100.0, null) shouldBe true
+        ChapterDifferencePolicy.autoPickAllowedByLatest(null, null) shouldBe true
+    }
+
+    @Test
+    fun `chaptersBehindByLatest rounds any real gap up and never goes negative`() {
+        ChapterDifferencePolicy.chaptersBehindByLatest(100.0, 94.5) shouldBe 6
+        ChapterDifferencePolicy.chaptersBehindByLatest(100.0, 99.9) shouldBe 1
+        ChapterDifferencePolicy.chaptersBehindByLatest(100.0, 100.0) shouldBe 0
+        ChapterDifferencePolicy.chaptersBehindByLatest(100.0, 130.0) shouldBe 0
+        ChapterDifferencePolicy.chaptersBehindByLatest(null, 50.0) shouldBe 0
+        ChapterDifferencePolicy.chaptersBehindByLatest(100.0, null) shouldBe 0
+    }
 }
