@@ -59,11 +59,14 @@ class MigrateSearchViewModel(
     // whole sources. Any query typed on this screen is cleaned on its way out too.
     override fun effectiveQuery(query: String): String = SearchQueryPolicy.clean(query)
 
-    // fork.86: the candidacy rule of single-title migration (title OR description)
-    // is not optional — the partition + description rescue of SearchViewModel.search()
-    // run even with the «Filtrar resultados irrelevantes» switch OFF. The switch
-    // keeps governing Explorar only.
-    override val alwaysApplyRelevanceCriterion: Boolean = true
+    // fork.86 forced the relevance criterion on here (alwaysApplyRelevanceCriterion):
+    // the partition + description rescue ran even with the «Filtrar resultados
+    // irrelevantes» switch OFF. The owner's spec (2026-12-16) reverses that: the
+    // filter applies to all three searches, baked into the migration LIST's
+    // pipeline, but single-title migration RESPECTS the switch like Explorar
+    // does — so the base class's false stands and the switch alone decides
+    // whether SearchViewModel.search() partitions. The candidacy rule when it
+    // does is unchanged: title OR description.
 
     // fork.86 partial 1: the description rescue's sheet fetch also brings the
     // candidate's chapter list — the SAME bounded request (cap 6/source, 3 in
