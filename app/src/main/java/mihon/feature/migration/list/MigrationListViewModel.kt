@@ -1118,8 +1118,9 @@ class MigrationListViewModel(
         // the description-first pass of the bulk list; every other caller
         // keeps the count.
         val candidateLatestChapter = candidateUpdate?.chapters
-            ?.mapNotNull { chapter -> chapter.chapterNumber.takeIf { it >= 0 } }
+            ?.mapNotNull { chapter -> chapter.chapter_number.takeIf { it >= 0 } }
             ?.maxOrNull()
+            ?.toDouble()
         if (judgeByLatest) {
             if (!ChapterDifferencePolicy.autoPickAllowedByLatest(originalLatestChapter, candidateLatestChapter)) {
                 logcat(LogPriority.INFO) {
