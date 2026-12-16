@@ -17,6 +17,7 @@ import fork.core.search.DescriptionSearchPolicy.DescriptionSearchMode
 import fork.core.search.SearchRelevancePolicy
 import fork.core.search.SearchRescuePolicy
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
