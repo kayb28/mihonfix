@@ -100,7 +100,10 @@
     <string name="source_probe_pref_subtitle">Identify the error each source presents</string>
     <string name="source_probe_run">Test sources</string>
     <string name="source_probe_stop">Stop</string>
-    <string name="source_probe_empty">Runs a minimal search on every source and contrasts it with opening the source directly, to identify the error each source presents on each door.</string>
+    <string name="source_probe_empty">Runs a minimal search on every source and contrasts it with opening the source directly, to identify the error each source presents on each door. Disabled sources are tested too, so one that came back to life can be re-enabled.</string>
+    <string name="source_probe_apply">Apply results</string>
+    <string name="source_probe_applied">Disabled %1$d · re-enabled %2$d</string>
+    <string name="source_probe_disabled">Disabled</string>
     <string name="source_probe_status_ok">OK</string>
     <string name="source_probe_status_ok_retries">OK after retries</string>
     <string name="source_probe_status_false_error">False error</string>

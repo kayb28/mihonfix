@@ -52,7 +52,10 @@
     <string name="source_probe_pref_subtitle">Identifica el error que presenta cada fuente</string>
     <string name="source_probe_run">Probar fuentes</string>
     <string name="source_probe_stop">Detener</string>
-    <string name="source_probe_empty">Corre una búsqueda mínima en cada fuente y la contrasta con abrir la fuente directo, para identificar el error que cada fuente presenta en cada puerta.</string>
+    <string name="source_probe_empty">Corre una búsqueda mínima en cada fuente y la contrasta con abrir la fuente directo, para identificar el error que cada fuente presenta en cada puerta. Las fuentes desactivadas también se prueban, para que una que volvió a la vida pueda reactivarse.</string>
+    <string name="source_probe_apply">Aplicar resultados</string>
+    <string name="source_probe_applied">Desactivadas %1$d · reactivadas %2$d</string>
+    <string name="source_probe_disabled">Desactivada</string>
     <string name="source_probe_status_ok">OK</string>
     <string name="source_probe_status_ok_retries">OK tras reintentos</string>
     <string name="source_probe_status_false_error">Error falso</string>
