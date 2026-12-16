@@ -1058,3 +1058,8 @@ Necesito: esa decisión cuando pruebe.
 Hecho: el usuario aprobó sumar el 401 a los códigos que disparan el respaldo WebView (evidencia: Gistamis House). Política y tests actualizados; la exclusión P1-5 queda revertida con la razón escrita en el código.
 Falta: CI verde de la tanda completa y la validación del usuario en dispositivo.
 Necesito: nada.
+
+[Namu (Muse) | 2026-12-16 19:20 UTC | búsqueda — segunda pasada tranquila]
+Hecho: por orden del usuario, la búsqueda suma una segunda pasada tranquila: las fuentes caídas por fallos de oleada (Cloudflare, timeouts, espera de WebView — política pura SearchRescuePolicy con tests) se reintentan de a 2 cuando la oleada termina. El cuerpo por fuente se extrajo sin cambios de comportamiento a searchOneSource.
+Falta: CI verde, build y la validación del usuario buscando los títulos de sus capturas.
+Necesito: nada.
