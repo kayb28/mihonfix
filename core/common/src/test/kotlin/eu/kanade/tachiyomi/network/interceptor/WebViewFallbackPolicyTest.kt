@@ -55,9 +55,16 @@ class WebViewFallbackPolicyTest {
     fun `T-10-10 non-deterministic 4xx codes do NOT trigger the fallback`() {
         val c = ControlledClock()
         val p = policy(c)
-        for (code in listOf(400, 401, 416, 418)) {
+        for (code in listOf(400, 416, 418)) {
             p.shouldAttempt("host.example", "GET", statusCode = code) shouldBe false
         }
+    }
+
+    @Test
+    fun `401 triggers the fallback since the owner's 2026-12-16 decision (Gistamis House)`() {
+        val c = ControlledClock()
+        val p = policy(c)
+        p.shouldAttempt("host.example", "GET", statusCode = 401) shouldBe true
     }
 
     @Test

@@ -11,8 +11,9 @@ import java.net.UnknownHostException
  *
  * Behavior preserved at extraction time (the audited state, PROMPT 7 baseline):
  *  - fallback triggered by the deterministic HTTP-code whitelist (P1-5/T-10.10:
- *    {403,404,405,406,409,410,425,429} + 5xx — 404/410 stay in per D-A: soft-404 walls
- *    serve a page to browsers, so a WebView can clear them) + method whitelist GET/POST
+ *    {401,403,404,405,406,409,410,425,429} + 5xx — 404/410 stay in per D-A: soft-404
+ *    walls serve a page to browsers, so a WebView can clear them; 401 joined on
+ *    2026-12-16 by the owner's decision, see FALLBACK_CODES) + method whitelist GET/POST
  *  - network exceptions never trigger the fallback (they propagate in the interceptor)
  *  - one WebView attempt per request (structural, in the interceptor), per-host lock,
  *    2-minute warm pool (interceptor-side), 10-minute per-host cooldown after a failure
@@ -108,11 +109,15 @@ class WebViewFallbackPolicy(
     companion object {
         // W1 was every 4xx/5xx; P1-5 (T-10.10) narrows it to DETERMINISTIC codes — ones a
         // WebView can actually fix (challenge/WAF walls, bot checks, throttling). A WebView
-        // cannot repair 400 (bad request), 401 (auth) or 416 (range). D-A (auditoría
-        // pre-merge PR #23): 404/410 STAY in the set — soft-404 walls serve a PAGE to
-        // browsers, so the WebView can clear them; the link repairer's 3-streak only owns
-        // genuinely gone links.
-        val FALLBACK_CODES: Set<Int> = setOf(403, 404, 405, 406, 409, 410, 425, 429) + (500..599).toSet()
+        // cannot repair 400 (bad request) or 416 (range). D-A (auditoría pre-merge PR #23):
+        // 404/410 STAY in the set — soft-404 walls serve a PAGE to browsers, so the WebView
+        // can clear them; the link repairer's 3-streak only owns genuinely gone links.
+        // 401 JOINS the set by the owner's decision (2026-12-16), reversing the P1-5
+        // exclusion on probe evidence: Gistamis House answers 401 ONLY on the search door
+        // while its direct door works without any login — a door-specific 401 where the
+        // browser context (cookies/session) can hold what the API door lacks. A genuinely
+        // auth-walled endpoint pays one cooled-down attempt and nothing more.
+        val FALLBACK_CODES: Set<Int> = setOf(401, 403, 404, 405, 406, 409, 410, 425, 429) + (500..599).toSet()
         val SUPPORTED_METHODS = setOf("GET", "POST")
         const val DEFAULT_COOLDOWN_MS = 10L * 60_000L
 
