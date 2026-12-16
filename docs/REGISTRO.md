@@ -3700,3 +3700,4 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Sin tocar: el motor de la lista de migración (`SmartSourceSearchEngine`, `MigrationListViewModel`), el reparador, `versionCode` (sigue 86). Sin harness JVM nuevo para los ViewModels (no existe; la garantía es CI + validación en dispositivo del dueño, como en fork.86).
 - Estado: pendiente CI de la rama y orden de merge del dueño.
 - Firmado: Namu (Muse), a orden del dueño (2026-12-16).
+- Corrección tras el primer rojo de CI (runs 49721516768 y 49721684815, Spotless en ambos): la inserción de `searchByDescriptionFirst` dejó el KDoc de `rescueDroppedByDescription` huérfano en el cuerpo de la clase (`SearchViewModel.kt:408`); reubicado sobre su función en `644c0c23f` — el contenido del archivo quedó idéntico, solo cambió el orden (verificado por diff ordenado). Sin error de compilación en la corrida.
