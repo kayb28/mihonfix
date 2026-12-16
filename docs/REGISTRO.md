@@ -3725,3 +3725,16 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Firmado: Namu (Muse), a orden del dueño (2026-12-15).
 - Corrección de formato (2026-12-16 02:01 UTC): la CI del head `3a0ac9d2d` cayó en «Spotless check» — el KDoc de `searchSource` había quedado separado de su función al insertar `resolveDescriptionWinner`. Reubicado junto a su declaración, sin cambio de código; la CI corre de nuevo sobre el nuevo head.
 - Segunda corrección de formato (2026-12-16 02:32 UTC): la CI del head `284ed71f8` (run 49697873860) cayó de nuevo en «Spotless check» por UNA línea en blanco sobrante tras `resolveSourcePick` (única violación real, verificada en el log del run; un informe intermedio habló de 16 archivos ajenos — era una lectura errónea del log, el diff entre el último head verde y este toca solo 8 archivos del encargo). Eliminada; la CI corre sobre el nuevo head.
+
+### Tercera vuelta — arreglo de compilación (SChapter)
+
+- La corrida del head `27a8581af` cayó en `:app:compileDebugKotlin` por
+  una sola línea: el último capítulo del candidato se leía con
+  `chapterNumber` (propiedad del Chapter de dominio) sobre la lista de
+  `SMangaUpdate`, cuyos elementos son `SChapter` (`chapter_number`,
+  Float). Errores exactos extraídos del log de la corrida 49702437502
+  con el buscador del visor (5 errores, todos en la misma línea); dos
+  lecturas libres previas del mismo log trajeron símbolos inexistentes
+  y quedan corregidas por esta extracción.
+- Arreglo en `e68ae42d9`: `chapter_number` y conversión a `Double`
+  para la regla por último capítulo. Sin cambios de comportamiento.
