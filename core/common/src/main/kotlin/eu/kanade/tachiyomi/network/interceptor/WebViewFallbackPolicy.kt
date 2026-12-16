@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.network.interceptor
 
 import java.io.IOException
+import java.net.UnknownHostException
 
 /**
  * Pure (Android-free) decision layer of the WebView fetch fallback, extracted verbatim from
@@ -49,14 +50,25 @@ class WebViewFallbackPolicy(
         method: String,
         statusCode: Int? = null,
         cause: Throwable? = null,
+        challengePage: Boolean = false,
         hasConnectivity: () -> Boolean = { true },
     ): Boolean {
         if (method !in SUPPORTED_METHODS) return false
+        // A name that does not resolve cannot be rescued by a browser: the WebView
+        // resolves through the same system DNS. The probe found 6 dead domains
+        // (2026-12-16); attempting them anyway only burns the attempt's time and holds
+        // the per-host lock during mass searches.
+        if (cause is UnknownHostException) return false
         // W2: a network failure (IOException and its subtypes) is as much a "first try
         // failed" as an HTTP error code — it gets the WebView second try too. Anything that
         // is not an HTTP error and not a network exception (2xx/3xx codes, non-I/O bugs)
-        // never triggers.
-        val failure = (statusCode != null && statusCode in FALLBACK_CODES) || cause is IOException
+        // never triggers — with ONE exception: an anti-bot challenge page served with a
+        // success code ([challengePage]). The status says 200 but the body is a wall, and
+        // the caller above (the extension) dies parsing HTML where it expected data —
+        // the source probe's «false errors» (SapphireScan, Novato Scans, 2026-12-16).
+        val failure = (statusCode != null && statusCode in FALLBACK_CODES) ||
+            cause is IOException ||
+            challengePage
         if (!failure) return false
         // W3 (technical exemption, user-vetoable until the merge gate): with no connectivity
         // at all (airplane mode / no network) a WebView cannot load anything either, so the
@@ -83,6 +95,16 @@ class WebViewFallbackPolicy(
     /** W5: aggregated per-host view of "fallback used / result", newest state last. */
     fun usageReport(): List<HostFallbackSummary> = tracker.summary()
 
+    /**
+     * Whether the head of a response body is an anti-bot challenge page rather than
+     * content. The markers are Cloudflare-family challenge signatures (the platform
+     * script, the challenge host, the Turnstile widget, the challenge options object) —
+     * deliberately narrow: ordinary HTML a scraper extension legitimately parses matches
+     * none of them, so a miss costs nothing and a hit is near-certain.
+     */
+    fun isChallengePage(bodyPrefix: String): Boolean =
+        CHALLENGE_MARKERS.any { bodyPrefix.contains(it, ignoreCase = true) }
+
     companion object {
         // W1 was every 4xx/5xx; P1-5 (T-10.10) narrows it to DETERMINISTIC codes — ones a
         // WebView can actually fix (challenge/WAF walls, bot checks, throttling). A WebView
@@ -93,6 +115,14 @@ class WebViewFallbackPolicy(
         val FALLBACK_CODES: Set<Int> = setOf(403, 404, 405, 406, 409, 410, 425, 429) + (500..599).toSet()
         val SUPPORTED_METHODS = setOf("GET", "POST")
         const val DEFAULT_COOLDOWN_MS = 10L * 60_000L
+
+        /** Anti-bot challenge signatures for [isChallengePage]; see its KDoc. */
+        private val CHALLENGE_MARKERS = listOf(
+            "cdn-cgi/challenge-platform",
+            "challenges.cloudflare.com",
+            "cf-turnstile",
+            "_cf_chl_opt",
+        )
 
         /** P1-6 (T-10.11): every per-host map is LRU-bounded to this many entries. */
         const val MAX_HOST_ENTRIES = 128

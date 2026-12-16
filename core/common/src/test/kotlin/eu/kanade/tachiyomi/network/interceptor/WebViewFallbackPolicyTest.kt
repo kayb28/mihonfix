@@ -6,6 +6,7 @@ import io.kotest.matchers.types.shouldBeInstanceOf
 import org.junit.jupiter.api.Test
 import java.io.IOException
 import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 
 /**
  * Behavior tests for the WebView fallback decision layer (PROMPT 7, behaviors W1-W5).
@@ -88,6 +89,30 @@ class WebViewFallbackPolicyTest {
 
     // endregion
 
+    // region Challenge pages served with a success code (probe «false errors», 2026-12-16)
+
+    @Test
+    fun `a challenge page on a 200 triggers the fallback, a plain 200 does not`() {
+        val c = ControlledClock()
+        val p = policy(c)
+        p.shouldAttempt("host.example", "GET", statusCode = 200, challengePage = true) shouldBe true
+        p.shouldAttempt("host.example", "GET", statusCode = 200, challengePage = false) shouldBe false
+        p.shouldAttempt("host.example", "GET", statusCode = 200) shouldBe false
+    }
+
+    @Test
+    fun `challenge detection matches cloudflare signatures and ignores ordinary html`() {
+        val p = policy(ControlledClock())
+        p.isChallengePage("<script src=\"/cdn-cgi/challenge-platform/h/b/orchestrate.js\">") shouldBe true
+        p.isChallengePage("<div class=\"cf-turnstile\" data-sitekey=\"x\"></div>") shouldBe true
+        p.isChallengePage("<script>window._cf_chl_opt = { cType: 'managed' };</script>") shouldBe true
+        p.isChallengePage("<html><head><title>One Piece — Chapter 1</title></head>") shouldBe false
+        p.isChallengePage("{\"data\": [{\"id\": 1, \"title\": \"One Piece\"}]}") shouldBe false
+        p.isChallengePage("") shouldBe false
+    }
+
+    // endregion
+
     // region W2 — the exception branch triggers; failures propagate
 
     @Test
@@ -95,6 +120,17 @@ class WebViewFallbackPolicyTest {
         val c = ControlledClock()
         val p = policy(c)
         p.shouldAttempt("host.example", "GET", cause = IOException("connection reset")) shouldBe true
+    }
+
+    @Test
+    fun `W2 a name that does not resolve never triggers the fallback`() {
+        val c = ControlledClock()
+        val p = policy(c)
+        p.shouldAttempt(
+            "host.example",
+            "GET",
+            cause = UnknownHostException("Unable to resolve host \"dead.example\""),
+        ) shouldBe false
     }
 
     @Test
