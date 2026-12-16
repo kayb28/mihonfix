@@ -1088,3 +1088,8 @@ Necesito: nada.
 Hecho: por orden del usuario, la #181 (merge 7f7c6c81e) y la #182 (merge f10c7a5a7) están en main, y el bump a versionCode 87 va en la PR de esta rama con el checker de consistencia en verde.
 Falta: mergear el bump y verificar la release v0.21.3-fork.87; las pruebas restantes las hace el usuario sobre la release.
 Necesito: nada.
+
+[Namu (Muse) | 2026-12-16 23:25 UTC | fork.87 — primera validación del usuario]
+Hecho: probador + «Aplicar resultados» funcionaron (42–43 desactivadas, cero fuentes en error); interruptor de migrar uno confirmado; control de falsos positivos limpio; descripción marca pero no ordena primero (la lista es alfabética por fuente).
+Falta: distintivo «Va N caps atrás» y «Ver opciones» de migrar varios (más pruebas del usuario); afinar el detector contra dominios tomados, frente nuevo que el usuario anotó para después.
+Necesito: nada.
