@@ -1008,3 +1008,8 @@ Necesito: nada.
 Hecho: quinto rojo diagnosticado en código (la Pieza B reemplazaba al título y perdía aciertos; doble fetch entre pasadas) → fusión aditiva con fichas y presupuesto compartidos; migrar uno respeta el interruptor del filtro (especificación del dueño de esta noche); «Ver opciones» fuera del menú de filas resueltas.
 Falta: CI verde de la rama y la build instalable; el merge y la validación en dispositivo quedan del dueño.
 Necesito: nada.
+
+[Namu (Muse) | 2026-12-16 08:29 UTC | afinado — sexto rojo de CI y corrección]
+Hecho: sexto rojo (2 tests de 563) diagnosticado contra el código: el cálculo del último capítulo leía el título `lateinit` de la ficha y una fuente sin título en el detalle perdía la ficha entera (fix `2357a8a92`), y un test esperaba el orden previo a la Pieza B (re-especificado en `6a9ae6a66`).
+Falta: CI verde de la rama y la build instalable; el merge y la validación en dispositivo quedan del dueño.
+Necesito: nada.
