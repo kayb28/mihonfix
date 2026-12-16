@@ -601,19 +601,14 @@ private fun MigrationListItemAction(
                             onSkip()
                         },
                     )
-                    // fork.86 (Bloque B): a RESOLVED row offers «Ver opciones»
-                    // too — the sheet is collected on demand for this title
-                    // alone (see MigrationListViewModel.viewOptions); the
-                    // current pick survives an empty collection and an
-                    // unchosen sheet, and a choice lands as a manual pick.
+                    // fork.86 (Bloque B) offered «Ver opciones» on a RESOLVED
+                    // row too; the owner tested it and rejected it («una opción
+                    // vacía, solo estética», 2026-12-15) — removed 2026-12-16:
+                    // the sheet now belongs only to the manual mode
+                    // (ChooseDestination, auto-selector off), where choosing
+                    // is the whole point. A resolved row keeps «Migrar ahora»
+                    // and «Copiar ahora» below.
                     if (result is MigratingManga.SearchResult.Success) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(MR.strings.migrationListScreen_viewOptionsActionLabel)) },
-                            onClick = {
-                                closeMenu()
-                                onViewOptions()
-                            },
-                        )
                         DropdownMenuItem(
                             text = { Text(stringResource(MR.strings.migrationListScreen_migrateNowActionLabel)) },
                             onClick = {
