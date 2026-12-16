@@ -8,6 +8,7 @@ data class SourceProbeReportRow(
     val lang: String,
     val verdict: SourceProbeVerdict,
     val elapsedMs: Long,
+    val disabled: Boolean = false,
 )
 
 /**
@@ -32,7 +33,8 @@ object SourceProbeReport {
         appendLine("Caídas: $down · Errores falsos: $falseError · OK tras reintentos: $retries · OK: $ok")
         appendLine()
         for (row in rows) {
-            appendLine("${row.name} (${row.lang}) — ${statusLabel(row)}")
+            val disabledMark = if (row.disabled) " · desactivada" else ""
+            appendLine("${row.name} (${row.lang}) — ${statusLabel(row)}$disabledMark")
             row.verdict.searchFailure?.let { failure ->
                 appendLine("  Búsqueda: ${kindLabel(failure.kind)} — ${failure.technicalMessage}")
             }
