@@ -1043,3 +1043,8 @@ Necesito: nada.
 Hecho: el usuario corrió el probador (330 fuentes) y el informe destapó un bug del propio probador: llamaba desde el hilo principal y 106 de 120 «caídas» eran NetworkOnMainThreadException en ambas puertas. Corregido: cada fuente se prueba en Dispatchers.IO. La corrida igual identificó 2 errores falsos y 14 caídas reales con causa.
 Falta: CI verde del fix y la nueva corrida del usuario para el panorama real.
 Necesito: nada.
+
+[Namu (Muse) | 2026-12-16 18:24 UTC | probador — segunda corrida, panorama real]
+Hecho: con el fix de hilo, la segunda corrida del usuario da el panorama real: 299 OK, 1 tras reintentos, 3 errores falsos y 27 caídas clasificadas por causa (detalle en REGISTRO). El fix quedó verificado en dispositivo (0 NetworkOnMainThreadException).
+Falta: la decisión del usuario sobre qué sigue (lista de muertas para desactivar, adaptación por WebView de las bloqueadas) y su orden de merge.
+Necesito: esa decisión.
