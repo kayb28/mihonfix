@@ -1053,3 +1053,8 @@ Necesito: esa decisión.
 Hecho: por orden del usuario, la pantalla del probador suma «Aplicar resultados» en los dos sentidos (prueba también las desactivadas; CAÍDA desactiva, OK reactiva, error falso no se toca; política pura con tests) y el respaldo por WebView ahora ataca dos problemas medidos por el probador: desafíos antibot servidos con 200 (firmas Cloudflare, espía acotado del cuerpo) y no desperdicia intentos en dominios sin DNS.
 Falta: CI verde, build y la validación del usuario; y su decisión sobre el 401 (ver REGISTRO).
 Necesito: esa decisión cuando pruebe.
+
+[Namu (Muse) | 2026-12-16 18:52 UTC | respaldo WebView — el 401 también dispara]
+Hecho: el usuario aprobó sumar el 401 a los códigos que disparan el respaldo WebView (evidencia: Gistamis House). Política y tests actualizados; la exclusión P1-5 queda revertida con la razón escrita en el código.
+Falta: CI verde de la tanda completa y la validación del usuario en dispositivo.
+Necesito: nada.
