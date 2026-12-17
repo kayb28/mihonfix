@@ -7,7 +7,10 @@ name: Breaker (emulator)
 # los registros quedan como artefacto descargable de la corrida.
 # Propuesto en docs/PROPUESTAS-FORK88.md §7/§8 y autorizado por el dueño el
 # 2026-12-16 («mientras sea un proceso seguro, puedes hacerlo»).
-# Corre en macos-14 porque la release es arm64 y los runners Linux son x86_64.
+# Corre en Linux (ubuntu-latest) con emulador x86_64 y el APK x86_64 de la
+# misma release: macos-14 ya no existe en GitHub y macos-15 no expone el
+# hipervisor (HVF) que el emulador ARM necesita — corridas 49937927483 y
+# 49946047569, ambas muertas por infraestructura sin ejecutar la app.
 
 on:
   workflow_dispatch:
@@ -22,21 +25,27 @@ permissions:
 
 jobs:
   monkey:
-    runs-on: macos-15
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - name: Download latest release APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download --repo "$GITHUB_REPOSITORY" --pattern "*arm64.apk" --dir apk
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern "*x86_64.apk" --dir apk
           ls -la apk
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
 
       - name: Install and stress on the emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
-          arch: arm64-v8a
+          arch: x86_64
           target: default
           profile: pixel_6
           script: |

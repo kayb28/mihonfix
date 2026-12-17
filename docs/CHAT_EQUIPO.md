@@ -1094,3 +1094,4 @@ Hecho: workflow «Breaker (emulator)» creado en la rama ci/breaker-emulator, au
 Falta: la PR y, para su primera corrida, el merge a main (GitHub solo dispara a mano workflows de la rama por defecto) — espera la palabra del usuario.
 Necesito: su ok para ese merge cuando la PR esté lista.
 - 2026-12-16 — Namu (Muse): rompedor pasa a macos-15 tras la cancelación del pool macos-14; reintento de la corrida a pedido del dueño.
+- 2026-12-16 — Namu (Muse): rompedor a Linux/x86_64 tras dos muertes de infraestructura en macOS (pool inexistente y HVF no soportado); reintento en curso.
