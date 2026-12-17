@@ -3738,3 +3738,9 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 
 - La primera corrida (run 49937927483) se canceló a los 3 s: «The configuration 'macos-14-arm64-us-default' is not supported» — el pool macos-14 ARM ya no existe; sin emulador ni eventos, sin veredicto sobre la app.
 - Fix de una línea en `.github/workflows/breaker.yml`: `runs-on: macos-15` (máquina ARM vigente, soporta el emulador). Orden del dueño: probar la otra opción disponible y reintentar.
+
+### 2026-12-16 — Rompedor: a Linux con emulador x86_64 (PR por abrir)
+
+- Segunda corrida (49946047569, macos-15): failure de infraestructura — «HVF error: HV_UNSUPPORTED», el emulador ARM nunca arrancó (timeout de 600 s); sin instalación ni monkey, sin veredicto sobre la app.
+- La release ya publica el APK x86_64 (`mihon-x86_64-<tag>.apk`): el rompedor pasa a `ubuntu-latest` + KVM + emulador x86_64 API 34 y descarga ese asset. Mismo código, distinto empaque nativo — alcance declarado al dueño.
+- Orden del dueño: «Pasá el rompedor a Linux (emulador x86_64) y reintentá».
