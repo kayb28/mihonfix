@@ -3748,3 +3748,9 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Ken reporta que «Aplicar resultados» desactivó «Manga Oni» estando la fuente sana (tiene títulos ahí; la reactivó a mano) y otra fuente («Manhua Shot», nombre aproximado) en la misma situación.
 - Causa visible: fuentes que responden error por exceso de consultas — una dice literalmente «cuota excedida» — con la página sana; y fuentes que fallan una corrida y pasan la siguiente. Veredicto de Ken: «no sé qué tan confiable es el detector de fuentes caídas».
 - Correcciones candidatas (sin construir; a decisión del dueño): veredicto «limitada» para 429/cuota que «Aplicar» nunca toque, y exigir dos corridas consecutivas en caída antes de desactivar por «Aplicar».
+
+### 2026-12-16 — Migración de los 9 de Kumanga: 3 de 9 correctos
+
+- Fuente Kumanga caída; migración en lote de 9 títulos sobre fork.87. El selector escogió 3 correctos (Dictadura entre ellos, con sus capítulos) y 6 equivocados: títulos distintos que comparten palabras clave del título.
+- Atribución del dueño: «la precisión baja muchísimo cuando no se usa el criterio por descripción» — en migrar varios manda el título y la descripción solo rescata. Contraste: el experimento de la PR #180 (descripción liderando) dio 7/7 en su tercera vuelta y se descartó por tiempo/batería, no por precisión.
+- Muestra combinada de la noche en migrar varios: 4 aciertos de 12 selecciones (1/3 con dos inválidos + 3/9 con seis picks equivocados).
