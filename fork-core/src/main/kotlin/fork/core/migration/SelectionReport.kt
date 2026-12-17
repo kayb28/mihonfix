@@ -90,7 +90,7 @@ object SelectionReport {
         }
         appendLine()
         appendLine(
-            "«Resultado único»: la fuente devolvió un solo resultado y se aceptó SIN comparar el título; su similitud 1.00 es de oficio, no una medición.",
+            "«Resultado único»: la fuente devolvió un solo resultado; su similitud es la comparación real de su título, como la de cualquier otro candidato.",
         )
         appendLine(
             "Solo llegan a esta mesa los candidatos que pasaron el filtro de irrelevantes y la regla de 6 capítulos; lo descartado antes no aparece.",
@@ -126,7 +126,7 @@ object SelectionReport {
 
     private fun SelectionCandidate.matchKind(): String = when {
         matchedByDescription -> "por descripción"
-        isSingleResult -> "resultado único (sin comparar título)"
+        isSingleResult -> "resultado único"
         isExactTitle -> "título exacto"
         else -> "título parcial"
     }
