@@ -22,7 +22,7 @@ permissions:
 
 jobs:
   monkey:
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       - name: Download latest release APK
