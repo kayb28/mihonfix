@@ -3742,3 +3742,9 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Velocidad: aumentó. Precisión: bajó — migró 3 títulos, el pipeline encontró 1 y dio 2 como inválidos; la búsqueda manual de esos 2 mostró un montón de candidatos.
 - Patrón según Ken: «o encuentra el resultado correcto o de plano no lo encuentra». Sin diagnóstico: faltan los títulos concretos para contrastar contra los criterios del pipeline.
 - El botón experimental de modo en migrar uno NO está construido: quedó acordado el diseño del experimento, pendiente de su orden (PROPUESTAS-FORK88 §1).
+
+### 2026-12-16 — Confiabilidad del probador: dos falsas caídas por límite de consultas
+
+- Ken reporta que «Aplicar resultados» desactivó «Manga Oni» estando la fuente sana (tiene títulos ahí; la reactivó a mano) y otra fuente («Manhua Shot», nombre aproximado) en la misma situación.
+- Causa visible: fuentes que responden error por exceso de consultas — una dice literalmente «cuota excedida» — con la página sana; y fuentes que fallan una corrida y pasan la siguiente. Veredicto de Ken: «no sé qué tan confiable es el detector de fuentes caídas».
+- Correcciones candidatas (sin construir; a decisión del dueño): veredicto «limitada» para 429/cuota que «Aplicar» nunca toque, y exigir dos corridas consecutivas en caída antes de desactivar por «Aplicar».
