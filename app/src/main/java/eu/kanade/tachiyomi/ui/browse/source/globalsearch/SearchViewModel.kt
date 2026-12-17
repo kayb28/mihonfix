@@ -286,6 +286,42 @@ abstract class SearchViewModel(
         }
     }
 
+    private var visitedSourceId: Long? = null
+
+    /**
+     * Notes that the user opened [sourceId]'s own screen from this list. That
+     * screen is a separate world (its own BrowseSourceViewModel): a retry the
+     * user runs in there never reaches this list, which keeps the first pass's
+     * Error forever. The visit is remembered here so the return can heal it.
+     */
+    fun noteSourceVisit(sourceId: Long) {
+        visitedSourceId = sourceId
+    }
+
+    /**
+     * Re-runs the visited source through the full per-source pipeline and
+     * merges the fresh result into the list — but only when the source is
+     * still unresolved (an Error, or a Success with no titles): a source that
+     * already delivered candidates is never re-queried, so returning from a
+     * healthy source costs no request. Called by the screen when it becomes
+     * the top of the stack again after a visit.
+     */
+    fun refreshVisitedSource() {
+        val sourceId = visitedSourceId ?: return
+        visitedSourceId = null
+        val query = state.value.searchQuery
+        if (query.isNullOrBlank()) return
+        val source = state.value.items.keys.firstOrNull { it.id == sourceId } ?: return
+        val current = state.value.items[source]
+        val unresolved = current is SearchItemResult.Error ||
+            (current as? SearchItemResult.Success)?.isEmpty == true
+        if (!unresolved) return
+        viewModelScope.launch(Dispatchers.IO) {
+            updateItem(source, SearchItemResult.Loading)
+            searchOneSource(source, effectiveQuery(query), query, force = true)
+        }
+    }
+
     /**
      * One source's full search: the outgoing query, the raw-query fallback, the
      * relevance criterion with its description rescue and the description-first
