@@ -3744,3 +3744,8 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Segunda corrida (49946047569, macos-15): failure de infraestructura — «HVF error: HV_UNSUPPORTED», el emulador ARM nunca arrancó (timeout de 600 s); sin instalación ni monkey, sin veredicto sobre la app.
 - La release ya publica el APK x86_64 (`mihon-x86_64-<tag>.apk`): el rompedor pasa a `ubuntu-latest` + KVM + emulador x86_64 API 34 y descarga ese asset. Mismo código, distinto empaque nativo — alcance declarado al dueño.
 - Orden del dueño: «Pasá el rompedor a Linux (emulador x86_64) y reintentá».
+
+### 2026-12-16 — Rompedor v4: compila su propio APK x86_64 de depuración
+
+- Tercera corrida (49953356053, Linux): failure en 11 s — el paso de descarga pidió `*x86_64.apk` y la release fork.87 solo publica el APK arm64. Error de Namu: supuso los assets desde `release.yml` sin verificar los de la release real.
+- Orden del dueño: que el rompedor compile su propio APK. El workflow ahora: checkout + JDK 21 + KVM + `:app:assembleDebug` e instala el split x86_64 (paquete `app.mihonfix.debug`) en el emulador. Sin secretos. Alcance: código de main bajo tortura, no el binario de la release.
