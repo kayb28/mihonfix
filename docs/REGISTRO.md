@@ -3754,3 +3754,9 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Problema (fila en PROBLEMAS, reportado por el dueño): el reintento dentro de la pantalla propia de la fuente no volvía a la lista; la fuente quedaba en Error aunque del otro lado hubiera candidatos.
 - Arreglo: `SearchViewModel.noteSourceVisit` + `refreshVisitedSource` — al volver a la lista, la fuente visitada se re-consulta por el pipeline completo (`searchOneSource` con force) solo si sigue sin resolver (Error o Success vacío), y el resultado se fusiona con `updateItem`. Cableado en `MigrateSearchScreen` (nota al tocar la fuente + refresco al recuperar la cima de la pila). La búsqueda global no se tocó.
 - Formato: ktlint 1.8.0 en verde sobre los 2 archivos (gate de memoria: 409 MB disponibles, vía fallback; Gradle local no corre en esta VM — el fallback no compila, decide la CI).
+
+### 2026-12-17 — Registro de selección: que el selector diga en qué basó su puntuación
+
+- Encargo del dueño (2026-12-16 23:34 −03) tras la evidencia de las capturas: el selector debe explicar sus calificaciones. Diseño: registro compartible al final de la corrida con TODOS los candidatos juzgados y sus marcas (no solo el ganador), sin tocar ningún puntaje.
+- Rama `feat/registro-seleccion` DESDE `feat/reintento-fusiona-lista` (orden del dueño: la build nueva suma el arreglo del reintento de la PR #187, que no instaló todavía). Commits: policy pura `SelectionReport` en fork-core + tests; captura en `MigrationListViewModel.runSearch` (ambas ramas) y botón «Share selection log» en la lista.
+- Fila nueva en PROBLEMAS: «El selector automático de migrar varios corona obras distintas con el título correcto elegible en la lista» (Abierto) — este registro es el instrumento para identificar la señal responsable.
