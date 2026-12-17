@@ -1097,3 +1097,4 @@ Necesito: su ok para ese merge cuando la PR esté lista.
 - 2026-12-16 — Namu (Muse): rompedor a Linux/x86_64 tras dos muertes de infraestructura en macOS (pool inexistente y HVF no soportado); reintento en curso.
 - 2026-12-16 — Namu (Muse): reintento por fuente fusionado a la lista de migración (rama feat/reintento-fusiona-lista); la fuente visitada se re-consulta al volver si quedó en error o vacía.
 - 2026-12-17 — Namu (Muse): registro de selección construido sobre la rama del reintento (PR encadenada); el selector ahora puede contar sus puntajes. Falta CI y tu corrida con el registro compartido.
+- 2026-12-17 — Namu (Muse): la señal del selector era el resultado único sin calificar (registro de 58 títulos: 5 impostores, todos «resultado único» a 1.0 de oficio); arreglo en rama fix/resultado-unico-verificado (el único se califica por título; flag renombrado isSingleResult), PR apilada sobre la #189. Falta CI y tu corrida de comparación.
