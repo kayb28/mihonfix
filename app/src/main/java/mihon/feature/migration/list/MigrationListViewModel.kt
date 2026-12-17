@@ -19,6 +19,9 @@ import fork.core.migration.ChapterDifferencePolicy
 import fork.core.migration.ChapterPreferencePolicy
 import fork.core.migration.ManualSelectionPolicy
 import fork.core.migration.MigrationRunLogEntry
+import fork.core.migration.SelectionCandidate
+import fork.core.migration.SelectionEntry
+import fork.core.migration.SelectionReport
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -89,6 +92,22 @@ class MigrationListViewModel(
      */
     private val optionsCollectionsInFlight: MutableSet<Long> =
         Collections.newSetFromMap(ConcurrentHashMap())
+
+    /**
+     * The selection report's raw material (the owner's commission of
+     * 2026-12-16): per title, the candidates the winner comparison judged in
+     * its last pass and the marks it used, so the selector can say what it
+     * based each score on. Recording only — nothing here feeds a decision.
+     * Titles search in parallel, so the map is concurrent; a re-run of a row
+     * replaces its entry.
+     */
+    private val selectionEntries = ConcurrentHashMap<Long, SelectionEntry>()
+
+    @Volatile
+    private var selectionPrioritizeByChapters: Boolean = false
+
+    @Volatile
+    private var selectionDeepSearchMode: Boolean = false
 
     fun openOptionsSheet(mangaId: Long) {
         optionsSheetMangaId.update { mangaId }
@@ -288,6 +307,11 @@ class MigrationListViewModel(
 
         var searchHadError = false
         var searchAnswered = false
+        // The candidates the winner comparison actually judged, kept for the
+        // selection report (the owner's commission of 2026-12-16: the selector
+        // must say what it based each score on). Filled by whichever branch
+        // runs; the winner is one of them (or the rescued hit beside them).
+        var judged: List<Pair<ScoredManga, ChapterInfo>> = emptyList()
         val result = try {
             manga.migrationScope.async {
                 if (prioritizeByChapters) {
@@ -316,6 +340,7 @@ class MigrationListViewModel(
                         }
                     }
                         .mapNotNull { it.await() }
+                        .also { judged = it }
                         // The winner among the already-rated, eligible candidates —
                         // ChapterPreferencePolicy (pure, ADR-001), tiers strictest first:
                         // 1. an exact-title match never loses (a remake with more chapters
@@ -388,6 +413,11 @@ class MigrationListViewModel(
                     // joins the bulk run.
                     val titleHits = hits.filterNotNull().filter { !it.first.matchedByDescription }
                     val rescuedHit = hits.filterNotNull().firstOrNull { it.first.matchedByDescription }
+                    // The report's table for this branch: the title hits the
+                    // comparison judged, plus the rescued hit it could fall
+                    // back to (disjoint by construction — the rescue is the
+                    // first description hit, the title hits exclude them).
+                    judged = titleHits + listOfNotNull(rescuedHit)
                     ChapterPreferencePolicy.collectWinner(
                         candidates = titleHits,
                         isExactTitle = { it.first.isExactTitle },
@@ -406,6 +436,17 @@ class MigrationListViewModel(
         } catch (_: CancellationException) {
             return
         }
+
+        recordSelection(
+            manga,
+            sources,
+            originalChapterCount,
+            judged,
+            result,
+            prioritizeByChapters,
+            deepSearchMode,
+            byDescription,
+        )
 
         if (result != null && result.first.manga.thumbnailUrl == null) {
             try {
@@ -448,6 +489,58 @@ class MigrationListViewModel(
 
         updateMigrationProgress()
     }
+
+    /**
+     * Records one title's judged table for the selection report: the
+     * candidates the winner comparison saw, with the marks it used, and which
+     * of them it crowned ([winner] is one of [judged] by reference, or null
+     * when the pass produced no pick). The preferences that governed the pass
+     * ride along at run level — a crowning is only explainable against the
+     * rules that were active when it happened.
+     */
+    private fun recordSelection(
+        manga: MigratingManga,
+        sources: List<Source>,
+        originalChapterCount: Int,
+        judged: List<Pair<ScoredManga, ChapterInfo>>,
+        winner: Pair<ScoredManga, ChapterInfo>?,
+        prioritizeByChapters: Boolean,
+        deepSearchMode: Boolean,
+        byDescription: Boolean,
+    ) {
+        selectionPrioritizeByChapters = prioritizeByChapters
+        selectionDeepSearchMode = deepSearchMode
+        val sourceNames = sources.associate { it.id to it.name }
+        selectionEntries[manga.manga.id] = SelectionEntry(
+            originalTitle = manga.manga.title,
+            originSource = manga.source,
+            originalChapterCount = originalChapterCount,
+            byDescription = byDescription,
+            candidates = judged.map { (scored, info) ->
+                SelectionCandidate(
+                    sourceName = sourceNames[scored.manga.source] ?: scored.manga.source.toString(),
+                    title = scored.manga.title,
+                    similarity = scored.similarity,
+                    isExactTitle = scored.isExactTitle,
+                    isSingleResult = scored.isSingleResult,
+                    exactUnverified = scored.exactUnverified,
+                    matchedByDescription = scored.matchedByDescription,
+                    destinationSheetBroken = scored.destinationSheetBroken,
+                    chapterCount = info.chapterCount,
+                    latestChapter = info.latestChapter,
+                    chaptersBehind = scored.chaptersBehind,
+                    isWinner = winner != null && scored === winner.first,
+                )
+            },
+        )
+    }
+
+    /** The shareable selection report of the passes recorded so far. */
+    fun buildSelectionReport(): String = SelectionReport.render(
+        entries = selectionEntries.values.toList(),
+        prioritizeByChapters = selectionPrioritizeByChapters,
+        deepSearchMode = selectionDeepSearchMode,
+    )
 
     /**
      * Re-runs the search of an item whose previous pass ended in
@@ -996,6 +1089,7 @@ class MigrationListViewModel(
                 finishedCount = currentItems.count { it.searchResult.value != SearchResult.Searching },
                 migrationComplete = currentItems.all { it.searchResult.value != SearchResult.Searching } &&
                     currentItems.any { it.searchResult.value is SearchResult.Success },
+                selectionReportReady = selectionEntries.isNotEmpty(),
             )
         }
         if (items.isEmpty()) {
@@ -1379,6 +1473,8 @@ class MigrationListViewModel(
          * confirmation dialog opens; updated as the run advances.
          */
         val runLog: List<MigrationRunLogEntry> = listOf(),
+        /** True once any title's pass has been recorded for the selection report. */
+        val selectionReportReady: Boolean = false,
         val dialog: Dialog? = null,
     ) {
         val mangaIds: List<Long> = items.map { it.manga.id }
