@@ -3766,3 +3766,11 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Con el selector automático apagado y la búsqueda por descripción desactivada, las opciones que muestra el buscador son casi 100% precisas. En los casos donde el selector se había equivocado, los falsos candidatos están en la lista pero son minoría: «de diez había dos mal y justamente el selector escogió esos dos» (Ken).
 - Aislamiento logrado con las tres corridas de la noche (título 3/9 · descripción 7/9 · sin selector, pool casi perfecto): el buscador y el pool están sanos; el defecto está en cómo el selector automático de migrar varios puntúa y corona.
 - Sub-causas a distinguir con medición, sin adivinar: (a) el impostor puntúa más que el correcto — falla de método; (b) el correcto quedaba fuera por la regla de 6 y el impostor era el mejor elegible — exclusión por diseño. Medición propuesta: puntajes por candidato en un título disputado.
+
+### 2026-12-16 — Capturas del selector: el «habría elegido» corona obras distintas con el correcto elegible en la lista
+
+- Ken compartió 6 capturas del diálogo «Elige la coincidencia» (corrida sin selector, que anota «lo que el selector automático habría elegido va primero»). En 3 de ellas el primer puesto — el pick automático — es una obra DISTINTA, con el título correcto presente y elegible más abajo:
+  - «El gran demonio venerable ha regresado» (orig. ~30): pick «Sálvat - El Demonio de Arena» (GlobalComix, 12 caps, va 18 atrás); el correcto en 7 fuentes (8 caps, va 22).
+  - «La Espada de la Retribución» (orig. ~91): pick «La Espada del Anormal» (Comic Fury, 455 caps); el correcto en 6 fuentes, incl. Manga Crab con 88 caps (va 3 atrás, DENTRO de la regla de 6).
+  - «Reino Eterno» (orig. ~95): pick «El Caminante del Reino Espiritual» (BarManga, 12 caps, va 78); el correcto en 6+ fuentes, varias con 90–92 caps (va 3–5).
+- Ni la identidad de título ni la cercanía de capítulos explican esos picks: hay una señal en la puntuación que vence a ambas. Sin los puntajes por candidato no se puede nombrar la causa; medición propuesta: registrar los componentes del puntaje por candidato en el motor de migración y reproducir con estos títulos.
