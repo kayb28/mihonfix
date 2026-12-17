@@ -22,9 +22,13 @@ abstract class BaseSmartSearchEngine<T>(
 
     /**
      * Fetches candidates for every query and ranks them by [calculateDistance], dropping entries
-     * below [eligibleThreshold]. A single query with a single candidate keeps the legacy
-     * auto-accept behavior (distance 1.0) instead of being scored. [calculateDistance] is
-     * suspend so a subclass can fetch a detail (a description) while scoring.
+     * below [eligibleThreshold]. A single query with a single candidate is scored like any
+     * other candidate (fix of 2026-12-17: the legacy auto-accept assigned it distance 1.0
+     * WITHOUT comparing titles, and the bulk selector crowned unrelated works whose only
+     * merit was a high chapter count — the device evidence lives in the selection report
+     * of that date); [SearchEntry.isSingleResult] still records the circumstance for the
+     * UI and the report. [calculateDistance] is suspend so a subclass can fetch a detail
+     * (a description) while scoring.
      *
      * Exposed so subclasses can post-process the ranked candidates — e.g. the hybrid exact-match
      * pass in [SmartSourceSearchEngine] — without re-fetching anything.
@@ -45,14 +49,14 @@ abstract class BaseSmartSearchEngine<T>(
                         }
 
                         val candidates = searchAction(builtQuery)
-                        // Single query returning a single candidate: the legacy auto-accept keeps it
-                        // eligible without scoring, but the flag records WHY it got distance 1.0 so the
-                        // UI can say "only result" instead of claiming a title match it never checked.
-                        val autoAccept = queries.size <= 1 && candidates.size <= 1
+                        // Single query returning a single candidate: it is scored by
+                        // calculateDistance like every other candidate (fix of 2026-12-17 —
+                        // the legacy auto-accept kept it at distance 1.0 unscored); the flag
+                        // only records WHY it stands alone, so the UI can say "only result".
+                        val singleResult = queries.size <= 1 && candidates.size <= 1
                         candidates
                             .map {
-                                val distance = if (!autoAccept) calculateDistance(it) else 1.0
-                                SearchEntry(it, distance, autoAccepted = autoAccept)
+                                SearchEntry(it, calculateDistance(it), isSingleResult = singleResult)
                             }
                             .filter { it.distance >= eligibleThreshold }
                     } catch (e: CancellationException) {
@@ -84,9 +88,10 @@ abstract class BaseSmartSearchEngine<T>(
      * The survivors come back split, because they are NOT the same thing:
      *
      * - [RankedPool.entries]: the P6-relevant candidates, rated by [calculateDistance]
-     *   exactly as [rankedCandidates] always did (same legacy single-result
-     *   auto-accept, same eligible threshold) — the callers that only consume entries
-     *   keep their behaviour bit a bit;
+     *   exactly as [rankedCandidates] always did (a query's single result is scored
+     *   like any other candidate since the fix of 2026-12-17, same eligible
+     *   threshold) — the callers that only consume entries keep their behaviour
+     *   bit a bit;
      * - [RankedPool.rescued]: the candidates P6 dropped but the description saved. The
      *   rescue pair score is their rating («comparación de sinopsis» — the title is
      *   why P6 dropped them), and the caller must carry them MARKED: a
@@ -130,11 +135,10 @@ abstract class BaseSmartSearchEngine<T>(
                         fetchDescription = fetchDescription,
                         fetchBudget = fetchBudget,
                     )
-                    val autoAccept = queries.size <= 1 && outcome.relevant.size <= 1
+                    val singleResult = queries.size <= 1 && outcome.relevant.size <= 1
                     val entries = outcome.relevant
                         .map {
-                            val distance = if (!autoAccept) calculateDistance(it) else 1.0
-                            SearchEntry(it, distance, autoAccepted = autoAccept)
+                            SearchEntry(it, calculateDistance(it), isSingleResult = singleResult)
                         }
                         .filter { it.distance >= eligibleThreshold }
                     entries to outcome.rescued
@@ -246,10 +250,12 @@ data class SearchEntry<T>(
     val entry: T,
     val distance: Double,
     /**
-     * True when the legacy single-query/single-candidate auto-accept assigned distance 1.0
-     * without comparing titles — the score means "only result", not "same title".
+     * True when this candidate was the single result of a single query. Since the fix
+     * of 2026-12-17 its [distance] is a real title score like any other candidate's;
+     * the flag only records the circumstance, for the UI and the selection report.
+     * (Before the fix it marked the legacy auto-accept: distance 1.0 without scoring.)
      */
-    val autoAccepted: Boolean = false,
+    val isSingleResult: Boolean = false,
 )
 
 /**

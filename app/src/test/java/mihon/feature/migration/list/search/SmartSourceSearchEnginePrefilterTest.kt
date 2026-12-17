@@ -284,7 +284,7 @@ class SmartSourceSearchEnginePrefilterTest {
         }
 
     @Test
-    fun `a single relevant result keeps the legacy auto-accept and an irrelevant one is filtered`() =
+    fun `a single relevant result is rated like any other and an irrelevant one is filtered`() =
         runTest {
             val searchCalls = AtomicInteger(0)
             val rated = AtomicInteger(0)
@@ -302,15 +302,18 @@ class SmartSourceSearchEnginePrefilterTest {
                 },
                 originalDescription = null,
             )
-            // Single query, single (relevant) candidate: the legacy auto-accept keeps
-            // it without scoring — the flag records WHY it is 1.0.
-            rated.get() shouldBe 0
-            pool.entries.single().autoAccepted shouldBe true
-            pool.entries.single().distance shouldBe 1.0
+            // Single query, single (relevant) candidate: since the fix of 2026-12-17
+            // it is RATED like any other candidate — the flag only records that the
+            // source returned exactly one result; the distance is the rating's, not
+            // the legacy auto-accept's 1.0 of office.
+            rated.get() shouldBe 1
+            pool.entries.single().isSingleResult shouldBe true
+            pool.entries.single().distance shouldBe 0.9
 
             // The same single ficha, but irrelevant (no query token in the title,
-            // no synopsis to rescue): the filter comes BEFORE the auto-accept, so it
-            // never surfaces as an "only result" the user would have to dismiss.
+            // no synopsis to rescue): the filter comes BEFORE the rating, so it
+            // never surfaces as an "only result" the user would have to dismiss —
+            // and it is never rated either.
             val irrelevant = listOf(entry(1, "El Guardian Final Del Sello"))
             val emptyPool = ExposedEngine().pool(
                 searchAction = { irrelevant },
@@ -323,7 +326,54 @@ class SmartSourceSearchEnginePrefilterTest {
             )
             emptyPool.entries shouldBe emptyList()
             emptyPool.rescued shouldBe emptyList()
+            rated.get() shouldBe 1
         }
+
+    // --------------------------------------------------------------- scenario 4: the single result, really scored (fix 2026-12-17)
+
+    @Test
+    fun `a single result with an unrelated title scores below the threshold and is not picked`() =
+        runTest {
+            val searchCalls = AtomicInteger(0)
+            // The device case of the 2026-12-17 selection report: the source answers
+            // with exactly one result — a DIFFERENT work that shares one distinctive
+            // title word («demonio»), so P6 lets it through to the rating. Unscored,
+            // the legacy auto-accept made it this source's pick at 1.0 and the bulk
+            // selector crowned it; really scored (≈0.21) it never reaches the table.
+            val catalogue = listOf(entry(1, "Susurros del demonio"))
+            val source = fakeSource(catalogue, searchCalls)
+
+            val pick = engine().regularSearch(
+                source = source,
+                title = "El gran demonio venerable ha regresado",
+                currentUrl = "",
+                currentAuthor = null,
+                originalDescription = null,
+            )
+            pick shouldBe null
+        }
+
+    @Test
+    fun `a single result with the searched title is picked with its real perfect score`() = runTest {
+        val searchCalls = AtomicInteger(0)
+        val catalogue = listOf(entry(1, "Reino Eterno"))
+        val source = fakeSource(catalogue, searchCalls)
+
+        val pick = engine().regularSearch(
+            source = source,
+            title = "Reino Eterno",
+            currentUrl = "",
+            currentAuthor = null,
+            originalDescription = null,
+        )
+        pick!!.manga.title shouldBe "Reino Eterno"
+        pick.similarity shouldBe 1.0
+        pick.isSingleResult shouldBe true
+        // The cross-source circumstance of the bulk pass: no exact pass runs
+        // (currentUrl is the empty sentinel), so the win is the real 1.0 — the
+        // flag says «título exacto» only for the matcher pass.
+        pick.isExactTitle shouldBe false
+    }
 
     // --------------------------------------------------------------- scenario 5: raw-query rescue (fork.86)
 
