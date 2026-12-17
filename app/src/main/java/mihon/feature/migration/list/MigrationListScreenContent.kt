@@ -74,6 +74,8 @@ fun MigrationListScreenContent(
     migrationComplete: Boolean,
     finishedCount: Int,
     noEligibleSources: Boolean,
+    selectionReportReady: Boolean,
+    onShareSelectionReport: () -> Unit,
     onItemClick: (Manga) -> Unit,
     onSearchManually: (MigratingManga) -> Unit,
     onSkip: (Long) -> Unit,
@@ -119,6 +121,15 @@ fun MigrationListScreenContent(
                                 },
                                 onClick = { openMigrationDialog(false) },
                                 enabled = migrationComplete,
+                            ),
+                            // The selection report (the owner's commission of
+                            // 2026-12-16): what the selector based each score
+                            // on, shareable once any title's pass is recorded.
+                            AppBar.Action(
+                                title = stringResource(MR.strings.migrationListScreen_shareSelectionReportLabel),
+                                icon = MaterialSymbols.Rounded.Share,
+                                onClick = onShareSelectionReport,
+                                enabled = selectionReportReady,
                             ),
                         ),
                     )

@@ -1,5 +1,6 @@
 package mihon.feature.migration.list
 
+import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
@@ -22,6 +23,7 @@ import mihon.feature.migration.list.components.MigrationProgressDialog
 import mihon.feature.migration.list.components.MigrationRunSummaryDialog
 import mihon.feature.migration.list.models.MigratingManga
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.i18n.stringResource
 
 class MigrationListScreen(private val mangaIds: Collection<Long>, private val extraSearchQuery: String?) : Screen() {
 
@@ -93,11 +95,23 @@ class MigrationListScreen(private val mangaIds: Collection<Long>, private val ex
                 context.toast(MR.strings.migration_error_generic, Toast.LENGTH_LONG)
             }
         }
+        val shareSelectionReportTitle = stringResource(MR.strings.migrationListScreen_shareSelectionReportLabel)
         MigrationListScreenContent(
             items = state.items,
             migrationComplete = state.migrationComplete,
             finishedCount = state.finishedCount,
             noEligibleSources = state.noEligibleSources,
+            selectionReportReady = state.selectionReportReady,
+            onShareSelectionReport = {
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "MihonFix — registro de selección")
+                    putExtra(Intent.EXTRA_TEXT, viewModel.buildSelectionReport())
+                }
+                runCatching {
+                    context.startActivity(Intent.createChooser(send, shareSelectionReportTitle))
+                }
+            },
             onItemClick = {
                 navigator.push(MangaScreen(it.id, true))
             },
