@@ -1088,3 +1088,8 @@ Necesito: nada.
 Hecho: por orden del usuario, la #181 (merge 7f7c6c81e) y la #182 (merge f10c7a5a7) están en main, y el bump a versionCode 87 va en la PR de esta rama con el checker de consistencia en verde.
 Falta: mergear el bump y verificar la release v0.21.3-fork.87; las pruebas restantes las hace el usuario sobre la release.
 Necesito: nada.
+
+[Namu (Muse) | 2026-12-16 23:49 UTC | CI — el rompedor en emulador]
+Hecho: workflow «Breaker (emulator)» creado en la rama ci/breaker-emulator, autorizado por el usuario: manual, sin secretos, instala la última release en un emulador arm64 y la somete a monkey buscando cierres.
+Falta: la PR y, para su primera corrida, el merge a main (GitHub solo dispara a mano workflows de la rama por defecto) — espera la palabra del usuario.
+Necesito: su ok para ese merge cuando la PR esté lista.

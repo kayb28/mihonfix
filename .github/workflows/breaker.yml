@@ -1,0 +1,62 @@
+name: Breaker (emulator)
+
+# El «rompedor»: instala la última release en un emulador Android y la somete a
+# una sesión de eventos aleatorios (monkey) para cazar cierres y ANRs sin gastar
+# el teléfono del dueño. SOLO manual (workflow_dispatch): no corre en pushes ni
+# en PRs, no usa secretos (solo el GITHUB_TOKEN con lectura) y no publica nada —
+# los registros quedan como artefacto descargable de la corrida.
+# Propuesto en docs/PROPUESTAS-FORK88.md §7/§8 y autorizado por el dueño el
+# 2026-12-16 («mientras sea un proceso seguro, puedes hacerlo»).
+# Corre en macos-14 porque la release es arm64 y los runners Linux son x86_64.
+
+on:
+  workflow_dispatch:
+    inputs:
+      events:
+        description: "Eventos monkey"
+        required: false
+        default: "3000"
+
+permissions:
+  contents: read
+
+jobs:
+  monkey:
+    runs-on: macos-14
+    timeout-minutes: 60
+    steps:
+      - name: Download latest release APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern "*arm64.apk" --dir apk
+          ls -la apk
+
+      - name: Install and stress on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: arm64-v8a
+          target: default
+          profile: pixel_6
+          script: |
+            APK=$(ls apk/*.apk | head -1)
+            echo "Instalando $APK"
+            adb install -r "$APK"
+            adb shell monkey -p app.mihonfix -v --throttle 300 --pct-syskeys 0 ${{ inputs.events }} 2>&1 | tee monkey.log || true
+            adb logcat -d > logcat.txt || true
+            grep -E "FATAL EXCEPTION|ANR in app\.mihonfix|Process app\.mihonfix" logcat.txt > crashes.txt || true
+            echo "== cierres encontrados =="
+            cat crashes.txt
+            echo "== fin =="
+
+      - name: Upload breaker logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: breaker-logs
+          path: |
+            monkey.log
+            logcat.txt
+            crashes.txt
+          if-no-files-found: warn
