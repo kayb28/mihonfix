@@ -13,8 +13,15 @@ name: Breaker (emulator)
 # pero la release del fork solo publica el APK arm64 (49953356053 murió al
 # pedir un asset x86_64 inexistente). Desde la orden del dueño del 2026-12-16,
 # el rompedor compila su propio APK x86_64 de depuración (paquete
-# app.mihonfix.debug, firma de depuración integrada, sin secretos) y prueba
+# app.mihonfix.dev — sufijo .dev del buildType debug; el .debug es del
+# buildType nightly —, firma de depuración integrada, sin secretos) y prueba
 # ese: es el código de main bajo tortura, no el binario de la release.
+# La corrida 49960149685 compiló e instaló bien el emulador, pero murió en
+# la instalación: la acción del emulador ejecuta CADA LÍNEA de su `script:`
+# en un shell separado, así que la variable $APK no sobrevivía entre
+# líneas y `adb install` recibía un nombre vacío (el APK existía). Desde
+# entonces la lógica vive en UN proceso: scripts/breaker-run.sh, que el
+# paso invoca en una sola línea.
 
 on:
   workflow_dispatch:
@@ -59,16 +66,7 @@ jobs:
           arch: x86_64
           target: default
           profile: pixel_6
-          script: |
-            APK=$(ls app/build/outputs/apk/debug/*x86_64*.apk | head -1)
-            echo "Instalando $APK"
-            adb install -r "$APK"
-            adb shell monkey -p app.mihonfix.debug -v --throttle 300 --pct-syskeys 0 ${{ inputs.events }} 2>&1 | tee monkey.log || true
-            adb logcat -d > logcat.txt || true
-            grep -E "FATAL EXCEPTION|ANR in app\.mihonfix|Process app\.mihonfix" logcat.txt > crashes.txt || true
-            echo "== cierres encontrados =="
-            cat crashes.txt
-            echo "== fin =="
+          script: bash scripts/breaker-run.sh ${{ inputs.events }}
 
       - name: Upload breaker logs
         if: always()
