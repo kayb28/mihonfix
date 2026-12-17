@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.browse.migration.search
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -23,6 +24,15 @@ class MigrateSearchScreen(private val mangaId: Long) : Screen() {
             assistedMetroViewModel<MigrateSearchViewModel, MigrateSearchViewModel.Factory> { create(mangaId = mangaId) }
         val state by viewModel.state.collectAsState()
 
+        // Returning from a source's own screen: if that source was left
+        // unresolved (error or no titles), re-run it so a retry the user did
+        // in there lands in this list instead of dying on the other screen.
+        LaunchedEffect(navigator.lastItem) {
+            if (navigator.lastItem === this@MigrateSearchScreen) {
+                viewModel.refreshVisitedSource()
+            }
+        }
+
         MigrateSearchScreen(
             state = state,
             fromSourceId = state.from?.source,
@@ -32,7 +42,10 @@ class MigrateSearchScreen(private val mangaId: Long) : Screen() {
             getManga = { viewModel.getManga(it) },
             onChangeSearchFilter = viewModel::setSourceFilter,
             onToggleResults = viewModel::toggleFilterResults,
-            onClickSource = { navigator.push(MigrateSourceSearchScreen(state.from!!, it.id, state.searchQuery)) },
+            onClickSource = {
+                viewModel.noteSourceVisit(it.id)
+                navigator.push(MigrateSourceSearchScreen(state.from!!, it.id, state.searchQuery))
+            },
             onClickItem = { manga, rescuedByDescription ->
                 val migrateListScreen = navigator.items
                     .filterIsInstance<MigrationListScreen>()

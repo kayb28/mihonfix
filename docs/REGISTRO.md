@@ -3749,3 +3749,8 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 
 - Tercera corrida (49953356053, Linux): failure en 11 s — el paso de descarga pidió `*x86_64.apk` y la release fork.87 solo publica el APK arm64. Error de Namu: supuso los assets desde `release.yml` sin verificar los de la release real.
 - Orden del dueño: que el rompedor compile su propio APK. El workflow ahora: checkout + JDK 21 + KVM + `:app:assembleDebug` e instala el split x86_64 (paquete `app.mihonfix.debug`) en el emulador. Sin secretos. Alcance: código de main bajo tortura, no el binario de la release.
+### 2026-12-16 — El reintento por fuente ahora actualiza la lista de migración (rama feat/reintento-fusiona-lista)
+
+- Problema (fila en PROBLEMAS, reportado por el dueño): el reintento dentro de la pantalla propia de la fuente no volvía a la lista; la fuente quedaba en Error aunque del otro lado hubiera candidatos.
+- Arreglo: `SearchViewModel.noteSourceVisit` + `refreshVisitedSource` — al volver a la lista, la fuente visitada se re-consulta por el pipeline completo (`searchOneSource` con force) solo si sigue sin resolver (Error o Success vacío), y el resultado se fusiona con `updateItem`. Cableado en `MigrateSearchScreen` (nota al tocar la fuente + refresco al recuperar la cima de la pila). La búsqueda global no se tocó.
+- Formato: ktlint 1.8.0 en verde sobre los 2 archivos (gate de memoria: 409 MB disponibles, vía fallback; Gradle local no corre en esta VM — el fallback no compila, decide la CI).
