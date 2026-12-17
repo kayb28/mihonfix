@@ -84,7 +84,7 @@ class SelectionReportTest {
     }
 
     @Test
-    fun `a single result says it was accepted without comparing the title`() {
+    fun `a single result is marked as such and its similarity is the real one`() {
         val report = SelectionReport.render(
             entries = listOf(
                 entry(
@@ -104,8 +104,8 @@ class SelectionReportTest {
             deepSearchMode = false,
         )
 
-        report shouldContain "resultado único (sin comparar título)"
-        report shouldContain "se aceptó SIN comparar el título"
+        report shouldContain "· resultado único ·"
+        report shouldContain "su similitud es la comparación real de su título"
         report shouldContain "un título exacto le gana a uno parcial"
     }
 

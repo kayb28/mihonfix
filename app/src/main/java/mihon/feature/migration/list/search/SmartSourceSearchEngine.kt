@@ -26,8 +26,8 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * [isExactTitle] being true implies [similarity] is 1.0; a fuzzy pick keeps whatever score the
  * Levenshtein pass gave it, clamped to the engine's eligible threshold. A single-result
- * auto-accept also carries 1.0, but [isSingleResult] marks it so the UI never presents it as a
- * verified title match.
+ * candidate is scored by that same pass since the fix of 2026-12-17; [isSingleResult]
+ * only records that its source returned exactly one result.
  */
 data class ScoredManga(
     val manga: Manga,
@@ -41,8 +41,10 @@ data class ScoredManga(
      */
     val exactUnverified: Boolean = false,
     /**
-     * True when the candidate was auto-accepted because the query returned exactly one result —
-     * no title comparison happened, so 1.0 here means "only result", not "same title".
+     * True when the candidate was the only result its source returned for the query.
+     * Since the fix of 2026-12-17 it is scored by title like any other candidate —
+     * before, the legacy auto-accept gave it 1.0 unscored and the bulk selector
+     * crowned unrelated single results on chapter count alone.
      */
     val isSingleResult: Boolean = false,
     /**
@@ -60,8 +62,7 @@ data class ScoredManga(
     val chaptersBehind: Int? = null,
     /**
      * Normalized description-pair score (0..1) when this pick was decided by the description
-     * ([descriptionSearch]). Null for title picks — and for single-result auto-accepts from
-     * a description search, which were never scored.
+     * ([descriptionSearch]). Null for title picks.
      */
     val descriptionScore: Double? = null,
     /**
@@ -358,7 +359,7 @@ open class SmartSourceSearchEngine(
                     manga = entry.entry.toDomainManga(source.id),
                     similarity = entry.distance,
                     isExactTitle = autoPick?.isExactTitle == true && autoUrl == entry.entry.url,
-                    isSingleResult = entry.autoAccepted,
+                    isSingleResult = entry.isSingleResult,
                 ),
                 chapterCount = 0,
             )
@@ -449,18 +450,18 @@ open class SmartSourceSearchEngine(
         }
         val best = entries.maxByOrNull { it.distance } ?: return null
         // A description-search pick is decided by the description when its description
-        // score is strong — or when it was auto-accepted as the single result, where no
-        // title comparison happened at all, so it cannot claim to be a title pick. An
-        // exact-title win above is still a title pick.
+        // score is strong — or when it is the search's single result, whose hybrid
+        // score may rest on the fetched description alone, so it cannot claim to be a
+        // title pick. An exact-title win above is still a title pick.
         val descScore = descriptionScores?.get(best.entry.url)
         val descStrong = descScore != null &&
             descScore >= DescriptionSearchPolicy.DESCRIPTION_SIMILARITY_THRESHOLD
-        val byDescription = fromDescriptionSearch && (best.autoAccepted || descStrong)
+        val byDescription = fromDescriptionSearch && (best.isSingleResult || descStrong)
         return ScoredManga(
             best.entry.toDomainManga(sourceId),
             best.distance,
             isExactTitle = false,
-            isSingleResult = best.autoAccepted,
+            isSingleResult = best.isSingleResult,
             descriptionScore = descScore?.takeIf { byDescription },
             matchedByDescription = byDescription,
         )
