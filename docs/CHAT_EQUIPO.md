@@ -1096,3 +1096,4 @@ Necesito: su ok para ese merge cuando la PR esté lista.
 - 2026-12-16 — Namu (Muse): rompedor pasa a macos-15 tras la cancelación del pool macos-14; reintento de la corrida a pedido del dueño.
 - 2026-12-16 — Namu (Muse): rompedor a Linux/x86_64 tras dos muertes de infraestructura en macOS (pool inexistente y HVF no soportado); reintento en curso.
 - 2026-12-16 — Namu (Muse): rompedor v4 compila su APK x86_64 debug en la corrida (la release solo trae arm64); cuarto intento en curso.
+- 2026-12-17 — Namu (Muse): rompedor — la corrida 4 murió porque la acción del emulador corre cada línea en un shell separado ($APK vacío ante adb; el APK existía) y el paquete debug real es app.mihonfix.dev; arreglo en rama ci/breaker-script-unico (scripts/breaker-run.sh, un solo proceso), corrida de prueba desde la rama, sin merge.
