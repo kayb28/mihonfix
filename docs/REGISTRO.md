@@ -3754,3 +3754,9 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Fuente Kumanga caída; migración en lote de 9 títulos sobre fork.87. El selector escogió 3 correctos (Dictadura entre ellos, con sus capítulos) y 6 equivocados: títulos distintos que comparten palabras clave del título.
 - Atribución del dueño: «la precisión baja muchísimo cuando no se usa el criterio por descripción» — en migrar varios manda el título y la descripción solo rescata. Contraste: el experimento de la PR #180 (descripción liderando) dio 7/7 en su tercera vuelta y se descartó por tiempo/batería, no por precisión.
 - Muestra combinada de la noche en migrar varios: 4 aciertos de 12 selecciones (1/3 con dos inválidos + 3/9 con seis picks equivocados).
+
+### 2026-12-16 — Los mismos 9 de Kumanga con descripción activada: 7 de 9
+
+- Repetición A/B sobre la misma muestra: con «buscar por descripción» activado en migrar varios, el selector acertó 7 de 9; los 2 restantes no los encontró, sin picks equivocados. Contra la corrida por título: 3 de 9 con 6 impostores que comparten palabras del título.
+- Conclusión del dueño: la búsqueda por descripción es mucho más precisa que la de título, una vez más; su pregunta abierta es por qué bajó la calidad del título pese al umbral del 90% y al filtro de irrelevantes, y su impresión de que la precisión del selector de migrar varios bajó respecto de forks anteriores.
+- Nota de Namu: umbral alto sobre métrica de tokens compartidos no es rigidez real — el impostor que comparte palabras también supera el 90%. Las causas del descenso quedan como hipótesis sin medir (pool de candidatos más grande, rescate con título crudo de fork.86). Evidencia nueva que reabre la decisión post-#180 sobre el liderazgo de la descripción en migrar varios.
