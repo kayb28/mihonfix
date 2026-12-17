@@ -3744,3 +3744,9 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Segunda corrida (49946047569, macos-15): failure de infraestructura — «HVF error: HV_UNSUPPORTED», el emulador ARM nunca arrancó (timeout de 600 s); sin instalación ni monkey, sin veredicto sobre la app.
 - La release ya publica el APK x86_64 (`mihon-x86_64-<tag>.apk`): el rompedor pasa a `ubuntu-latest` + KVM + emulador x86_64 API 34 y descarga ese asset. Mismo código, distinto empaque nativo — alcance declarado al dueño.
 - Orden del dueño: «Pasá el rompedor a Linux (emulador x86_64) y reintentá».
+
+### 2026-12-16 — El reintento por fuente ahora actualiza la lista de migración (rama feat/reintento-fusiona-lista)
+
+- Problema (fila en PROBLEMAS, reportado por el dueño): el reintento dentro de la pantalla propia de la fuente no volvía a la lista; la fuente quedaba en Error aunque del otro lado hubiera candidatos.
+- Arreglo: `SearchViewModel.noteSourceVisit` + `refreshVisitedSource` — al volver a la lista, la fuente visitada se re-consulta por el pipeline completo (`searchOneSource` con force) solo si sigue sin resolver (Error o Success vacío), y el resultado se fusiona con `updateItem`. Cableado en `MigrateSearchScreen` (nota al tocar la fuente + refresco al recuperar la cima de la pila). La búsqueda global no se tocó.
+- Formato: ktlint 1.8.0 en verde sobre los 2 archivos (gate de memoria: 409 MB disponibles, vía fallback; Gradle local no corre en esta VM — el fallback no compila, decide la CI).
