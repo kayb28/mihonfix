@@ -1111,3 +1111,6 @@ Necesito: su ok para ese merge cuando la PR esté lista.
 [Namu (Muse) | 2026-12-18 21:36 UTC | PR #196 mergeada — rama docs/registro-merge-196]
 Hecho: merge-commit 244484856 en main con el informe de no respondidas, validado en dispositivo (búsqueda real: 42 de 331 sin responder; contraste contra los probadores n.º 3 y n.º 5 procesado, con dos dominios tomados detectados). CI de main en curso al registrar.
 Necesito: tu orden de merge para este PR de registro; sin merge hasta entonces.
+[Namu (Muse) | 2026-12-18 22:54 UTC | AGENTS.md §2: nota para leer un rojo de CI — rama docs/nota-rojo-ci-r2, reemplaza a la PR #198]
+Hecho: la nota «Ojo al leer un rojo» reaplicada sobre la main actual (la #198 quedó en conflicto tras los merges de la #196 y la #199). Mismo contenido: el paso de tests compila antes de correr; nombres de paso verificados contra los workflows.
+Necesito: nada — el merge de este reemplazo va dentro de la misma orden de fusionar las dos PR de docs.
