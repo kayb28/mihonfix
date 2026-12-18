@@ -32,11 +32,18 @@ abstract class BaseSmartSearchEngine<T>(
      *
      * Exposed so subclasses can post-process the ranked candidates — e.g. the hybrid exact-match
      * pass in [SmartSourceSearchEngine] — without re-fetching anything.
+     *
+     * [onQueryOutcome] is a record-only ear (the owner's commission of 2026-12-17, for
+     * the unresponsive-sources report): it hears each query's outcome — the failure
+     * the catch below swallows, or null when the query produced its candidates — and
+     * it never changes what this function returns. Before it existed, a source whose
+     * queries ALL failed was indistinguishable from one that answered with nothing.
      */
     protected suspend fun rankedCandidates(
         searchAction: SearchAction<T>,
         queries: List<String>,
         calculateDistance: suspend (T) -> Double,
+        onQueryOutcome: ((query: String, error: Throwable?) -> Unit)? = null,
     ): List<SearchEntry<T>> {
         return supervisorScope {
             queries.map { query ->
@@ -54,11 +61,13 @@ abstract class BaseSmartSearchEngine<T>(
                         // the legacy auto-accept kept it at distance 1.0 unscored); the flag
                         // only records WHY it stands alone, so the UI can say "only result".
                         val singleResult = queries.size <= 1 && candidates.size <= 1
-                        candidates
+                        val entries = candidates
                             .map {
                                 SearchEntry(it, calculateDistance(it), isSingleResult = singleResult)
                             }
                             .filter { it.distance >= eligibleThreshold }
+                        onQueryOutcome?.invoke(query, null)
+                        entries
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -68,6 +77,7 @@ abstract class BaseSmartSearchEngine<T>(
                         // request discarded the whole source — candidates its other
                         // queries had already found included. The source now answers
                         // with whatever its surviving queries produced, possibly nothing.
+                        onQueryOutcome?.invoke(query, e)
                         emptyList()
                     }
                 }
@@ -115,6 +125,7 @@ abstract class BaseSmartSearchEngine<T>(
         originalDescription: String?,
         transliterate: (String) -> String = { it },
         fetchDescription: (suspend (T) -> String?)? = null,
+        onQueryOutcome: ((query: String, error: Throwable?) -> Unit)? = null,
     ): RankedPool<T> = supervisorScope {
         val fetchBudget = AtomicInteger(SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE)
         val perQuery = queries.map { query ->
@@ -141,13 +152,17 @@ abstract class BaseSmartSearchEngine<T>(
                             SearchEntry(it, calculateDistance(it), isSingleResult = singleResult)
                         }
                         .filter { it.distance >= eligibleThreshold }
+                    onQueryOutcome?.invoke(query, null)
                     entries to outcome.rescued
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     // Same rule as rankedCandidates (fork.85): a failed query
                     // contributes an empty pool slice instead of failing the
-                    // source's whole search.
+                    // source's whole search. The record-only ear still hears
+                    // the failure (see rankedCandidates) — the report of
+                    // sources that did not answer is built from exactly this.
+                    onQueryOutcome?.invoke(query, e)
                     emptyList<SearchEntry<T>>() to emptyList<PreRatingFilterPolicy.Rescued<T>>()
                 }
             }

@@ -112,8 +112,9 @@ open class SmartSourceSearchEngine(
         currentGenres: List<String>? = null,
         originalDescription: String? = null,
         fetchDescription: (suspend (Source, String) -> String?)? = null,
+        onQueryOutcome: ((query: String, error: Throwable?) -> Unit)? = null,
     ): ScoredManga? {
-        val pool = regularPool(source, title, originalDescription, fetchDescription)
+        val pool = regularPool(source, title, originalDescription, fetchDescription, onQueryOutcome)
         return pickHybridBest(pool.entries, source.id, title, currentUrl, currentAuthor, currentGenres)
             ?: pickRescued(pool.rescued, source.id)
     }
@@ -143,6 +144,7 @@ open class SmartSourceSearchEngine(
         title: String,
         originalDescription: String?,
         fetchDescription: (suspend (Source, String) -> String?)?,
+        onQueryOutcome: ((query: String, error: Throwable?) -> Unit)? = null,
     ): RankedPool<SManga> {
         suspend fun runPass(searchAction: SearchAction<SManga>, query: String): RankedPool<SManga> =
             filteredRankedCandidates(
@@ -155,6 +157,7 @@ open class SmartSourceSearchEngine(
                 fetchDescription = fetchDescription?.let { fetch ->
                     { candidate: SManga -> fetch(source, candidate.url) }
                 },
+                onQueryOutcome = onQueryOutcome,
             )
 
         val cleanQuery = SearchQueryPolicy.clean(title)
@@ -180,6 +183,7 @@ open class SmartSourceSearchEngine(
         currentGenres: List<String>? = null,
         originalDescription: String? = null,
         fetchDescription: (suspend (Source, String) -> String?)? = null,
+        onQueryOutcome: ((query: String, error: Throwable?) -> Unit)? = null,
     ): ScoredManga? {
         val cleanedTitle = cleanDeepSearchTitle(title)
 
@@ -212,6 +216,7 @@ open class SmartSourceSearchEngine(
             fetchDescription = fetchDescription?.let { fetch ->
                 { candidate: SManga -> fetch(source, candidate.url) }
             },
+            onQueryOutcome = onQueryOutcome,
         )
         return pickHybridBest(pool.entries, source.id, title, currentUrl, currentAuthor, currentGenres)
             ?: pickRescued(pool.rescued, source.id)
@@ -237,6 +242,7 @@ open class SmartSourceSearchEngine(
         currentAuthor: String? = null,
         currentGenres: List<String>? = null,
         fetchDescription: (suspend (Source, String) -> String?)? = null,
+        onQueryOutcome: ((query: String, error: Throwable?) -> Unit)? = null,
     ): ScoredManga? {
         val cleanedTitle = cleanDeepSearchTitle(title)
         val queries = getDeepSearchQueries(cleanedTitle).let { base ->
@@ -248,29 +254,34 @@ open class SmartSourceSearchEngine(
         // overwrites a fetched score for the same candidate from another query.
         val descriptionScores = ConcurrentHashMap<String, Double>()
         val fetchBudget = AtomicInteger(SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE)
-        val entries = rankedCandidates(makeSearchAction(source), queries) { candidate ->
-            val cleanedMangaTitle = cleanDeepSearchTitle(getTitle(candidate))
-            val romanizedMangaTitle = cleanDeepSearchTitle(Romanizer.romanize(getTitle(candidate)))
-            val titleSim = maxOf(
-                normalizedLevenshtein.similarity(cleanedTitle, cleanedMangaTitle),
-                normalizedLevenshtein.similarity(cleanedTitle, romanizedMangaTitle),
-            )
-            val candidateDescription = candidate.description?.takeIf { it.isNotBlank() }
-                ?: if (titleSim < eligibleThreshold && fetchBudget.getAndDecrement() > 0) {
-                    fetchDescription?.invoke(source, candidate.url)?.takeIf { it.isNotBlank() }
-                } else {
-                    null
-                }
-            val descScore = DescriptionSearchPolicy.descriptionScore(
-                description,
-                candidateDescription,
-                Romanizer::romanize,
-            )
-            if (candidateDescription != null) descriptionScores[candidate.url] = descScore
-            val both = titleSim >= eligibleThreshold &&
-                descScore >= DescriptionSearchPolicy.DESCRIPTION_SIMILARITY_THRESHOLD
-            maxOf(titleSim, 0.9 * descScore) + if (both) 0.05 else 0.0
-        }
+        val entries = rankedCandidates(
+            searchAction = makeSearchAction(source),
+            queries = queries,
+            onQueryOutcome = onQueryOutcome,
+            calculateDistance = { candidate ->
+                val cleanedMangaTitle = cleanDeepSearchTitle(getTitle(candidate))
+                val romanizedMangaTitle = cleanDeepSearchTitle(Romanizer.romanize(getTitle(candidate)))
+                val titleSim = maxOf(
+                    normalizedLevenshtein.similarity(cleanedTitle, cleanedMangaTitle),
+                    normalizedLevenshtein.similarity(cleanedTitle, romanizedMangaTitle),
+                )
+                val candidateDescription = candidate.description?.takeIf { it.isNotBlank() }
+                    ?: if (titleSim < eligibleThreshold && fetchBudget.getAndDecrement() > 0) {
+                        fetchDescription?.invoke(source, candidate.url)?.takeIf { it.isNotBlank() }
+                    } else {
+                        null
+                    }
+                val descScore = DescriptionSearchPolicy.descriptionScore(
+                    description,
+                    candidateDescription,
+                    Romanizer::romanize,
+                )
+                if (candidateDescription != null) descriptionScores[candidate.url] = descScore
+                val both = titleSim >= eligibleThreshold &&
+                    descScore >= DescriptionSearchPolicy.DESCRIPTION_SIMILARITY_THRESHOLD
+                maxOf(titleSim, 0.9 * descScore) + if (both) 0.05 else 0.0
+            },
+        )
         return pickHybridBest(
             entries,
             source.id,
