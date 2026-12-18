@@ -96,6 +96,7 @@ class MigrationListScreen(private val mangaIds: Collection<Long>, private val ex
             }
         }
         val shareSelectionReportTitle = stringResource(MR.strings.migrationListScreen_shareSelectionReportLabel)
+        val shareUnresponsiveReportTitle = stringResource(MR.strings.migrationListScreen_shareUnresponsiveReportLabel)
         MigrationListScreenContent(
             items = state.items,
             migrationComplete = state.migrationComplete,
@@ -110,6 +111,17 @@ class MigrationListScreen(private val mangaIds: Collection<Long>, private val ex
                 }
                 runCatching {
                     context.startActivity(Intent.createChooser(send, shareSelectionReportTitle))
+                }
+            },
+            unresponsiveReportReady = state.unresponsiveReportReady,
+            onShareUnresponsiveReport = {
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "MihonFix — fuentes que no respondieron")
+                    putExtra(Intent.EXTRA_TEXT, viewModel.buildUnresponsiveReport())
+                }
+                runCatching {
+                    context.startActivity(Intent.createChooser(send, shareUnresponsiveReportTitle))
                 }
             },
             onItemClick = {

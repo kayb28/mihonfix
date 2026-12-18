@@ -22,6 +22,10 @@ import fork.core.migration.MigrationRunLogEntry
 import fork.core.migration.SelectionCandidate
 import fork.core.migration.SelectionEntry
 import fork.core.migration.SelectionReport
+import fork.core.search.SourceFailureClassifier
+import fork.core.search.UnresponsiveSource
+import fork.core.search.UnresponsiveSourcesData
+import fork.core.search.UnresponsiveSourcesReport
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -56,8 +60,12 @@ import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
+import java.text.SimpleDateFormat
 import java.util.Collections
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 @AssistedInject
 class MigrationListViewModel(
@@ -102,6 +110,37 @@ class MigrationListViewModel(
      * replaces its entry.
      */
     private val selectionEntries = ConcurrentHashMap<Long, SelectionEntry>()
+
+    /**
+     * The per-source query outcomes of this session's automatic passes, for
+     * the unresponsive-sources report (the owner's commission of 2026-12-17).
+     * Until now a source whose queries ALL failed was invisible here: the
+     * engine swallowed each failure and the source read as «answered with
+     * nothing». Recording only — nothing here feeds a decision either.
+     */
+    private val sourceOutcomeLogs = ConcurrentHashMap<Long, SourceOutcomeLog>()
+
+    private class SourceOutcomeLog(val sourceName: String) {
+        val attempted = AtomicInteger(0)
+        val failed = AtomicInteger(0)
+
+        @Volatile
+        var lastError: Throwable? = null
+
+        fun record(error: Throwable?) {
+            attempted.incrementAndGet()
+            if (error != null) {
+                failed.incrementAndGet()
+                lastError = error
+            }
+        }
+
+        /** True when at least one query answered — even with zero results. */
+        val responded: Boolean get() = attempted.get() > failed.get()
+    }
+
+    private fun outcomeLog(source: Source): SourceOutcomeLog =
+        sourceOutcomeLogs.computeIfAbsent(source.id) { SourceOutcomeLog(source.name) }
 
     @Volatile
     private var selectionPrioritizeByChapters: Boolean = false
@@ -326,6 +365,7 @@ class MigrationListViewModel(
                                         deepSearchMode,
                                         originalChapterCount,
                                         byDescription,
+                                        trackOutcome = true,
                                     ).also { searchAnswered = true }
                                 } catch (e: CancellationException) {
                                     throw e
@@ -334,6 +374,10 @@ class MigrationListViewModel(
                                         "Source ${source.id} search failed for ${manga.manga.id}"
                                     }
                                     searchHadError = true
+                                    // A failure that escaped the engine's own
+                                    // per-query catches still counts as one
+                                    // failed attempt of this source's pass.
+                                    outcomeLog(source).record(e)
                                     null
                                 }
                             }
@@ -390,6 +434,7 @@ class MigrationListViewModel(
                                         deepSearchMode,
                                         originalChapterCount,
                                         byDescription,
+                                        trackOutcome = true,
                                     ).also { searchAnswered = true }
                                 } catch (e: CancellationException) {
                                     throw e
@@ -398,6 +443,10 @@ class MigrationListViewModel(
                                         "Source ${source.id} search failed for ${manga.manga.id}"
                                     }
                                     searchHadError = true
+                                    // A failure that escaped the engine's own
+                                    // per-query catches still counts as one
+                                    // failed attempt of this source's pass.
+                                    outcomeLog(source).record(e)
                                     null
                                 }
                             }
@@ -543,6 +592,43 @@ class MigrationListViewModel(
     )
 
     /**
+     * The shareable report of the sources that did not answer in this
+     * session's automatic passes: a source is listed only when EVERY query
+     * made at it failed (one single answer, even an empty one, counts as
+     * responding). This flow has no calm second pass, so «al final» is when
+     * the search's crowd finished — the report says so itself.
+     */
+    fun buildUnresponsiveReport(): String {
+        val logs = sourceOutcomeLogs.values.filter { it.attempted.get() > 0 }
+        val unresponsive = logs
+            .filter { !it.responded }
+            .sortedBy { it.sourceName }
+            .map { log ->
+                val error = log.lastError
+                UnresponsiveSource(
+                    sourceName = log.sourceName,
+                    failure = SourceFailureClassifier.classify(
+                        error?.let { it::class.java.name }.orEmpty(),
+                        error?.message,
+                    ),
+                    attempts = log.attempted.get(),
+                    failedAttempts = log.failed.get(),
+                )
+            }
+        return UnresponsiveSourcesReport.render(
+            UnresponsiveSourcesData(
+                flowLabel = "migrar varios",
+                queryLabel = "corrida de ${items.size} títulos",
+                generatedAt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date()),
+                consulted = logs.size,
+                responded = logs.count { it.responded },
+                rescuedInCalmPass = null,
+                unresponsive = unresponsive,
+            ),
+        )
+    }
+
+    /**
      * Re-runs the search of an item whose previous pass ended in
      * [SearchResult.Error]. fork.84: the fused menu also offers it in
      * «elige el destino», where it re-runs the row's own pass (the manual flow
@@ -556,7 +642,7 @@ class MigrationListViewModel(
         manga.searchResult.value = SearchResult.Searching
         // A row back in Searching invalidates the "all searches finished" flag; without this
         // the bulk buttons stay enabled and the dialog counts can desync from the list.
-        state.update { it.copy(migrationComplete = false) }
+        state.update { it.copy(migrationComplete = false, unresponsiveReportReady = false) }
         viewModelScope.launch(Dispatchers.IO) {
             val sources = migrationSources()
             if (manualSelector) {
@@ -588,7 +674,7 @@ class MigrationListViewModel(
         // offer the row was holding — drop it so no stale sheet can resurface.
         if (current is SearchResult.ChooseDestination) manga.options.value = emptyList()
         manga.searchResult.value = SearchResult.Searching
-        state.update { it.copy(migrationComplete = false) }
+        state.update { it.copy(migrationComplete = false, unresponsiveReportReady = false) }
         viewModelScope.launch(Dispatchers.IO) {
             runSearch(manga, migrationSources(), byDescription = true)
         }
@@ -932,6 +1018,7 @@ class MigrationListViewModel(
         deepSearchMode: Boolean,
         originalChapterCount: Int,
         byDescription: Boolean = false,
+        trackOutcome: Boolean = false,
     ): Pair<ScoredManga, ChapterInfo>? {
         // The exact-match pass (hybrid pick) must only reject same-URL candidates on the manga's
         // own source. On other sources the pass still runs — an identical normalized title is an
@@ -949,6 +1036,16 @@ class MigrationListViewModel(
         val fetchCandidateDescription: suspend (Source, String) -> String? = { src, url ->
             descriptionFetcher.fetch(src, url, null)
         }
+        // The record-only ear of the unresponsive-sources report, wired only
+        // for the automatic passes (runSearch): the manual options search
+        // stays out — it runs calm, one source at a time, and its outcomes
+        // would blur the crowd picture the report exists to contrast.
+        val onQueryOutcome: ((String, Throwable?) -> Unit)? = if (trackOutcome) {
+            val log = outcomeLog(source)
+            ({ _, error -> log.record(error) })
+        } else {
+            null
+        }
         val searchResult = if (byDescription) {
             smartSearchEngine.descriptionSearch(
                 source,
@@ -958,6 +1055,7 @@ class MigrationListViewModel(
                 manga.author,
                 manga.genre,
                 fetchCandidateDescription,
+                onQueryOutcome = onQueryOutcome,
             )
         } else if (deepSearchMode) {
             smartSearchEngine.deepSearch(
@@ -968,6 +1066,7 @@ class MigrationListViewModel(
                 manga.genre,
                 originalDescription = manga.description,
                 fetchDescription = fetchCandidateDescription,
+                onQueryOutcome = onQueryOutcome,
             )
         } else {
             smartSearchEngine.regularSearch(
@@ -978,6 +1077,7 @@ class MigrationListViewModel(
                 manga.genre,
                 originalDescription = manga.description,
                 fetchDescription = fetchCandidateDescription,
+                onQueryOutcome = onQueryOutcome,
             )
         }
         if (searchResult == null || (searchResult.manga.url == manga.url && source.id == manga.source)) return null
@@ -1090,6 +1190,11 @@ class MigrationListViewModel(
                 migrationComplete = currentItems.all { it.searchResult.value != SearchResult.Searching } &&
                     currentItems.any { it.searchResult.value is SearchResult.Success },
                 selectionReportReady = selectionEntries.isNotEmpty(),
+                // The unresponsive-sources report only makes sense once the
+                // run has finished: mid-run counts would still move.
+                unresponsiveReportReady = currentItems.isNotEmpty() &&
+                    currentItems.all { it.searchResult.value != SearchResult.Searching } &&
+                    sourceOutcomeLogs.values.any { it.attempted.get() > 0 && !it.responded },
             )
         }
         if (items.isEmpty()) {
@@ -1475,6 +1580,8 @@ class MigrationListViewModel(
         val runLog: List<MigrationRunLogEntry> = listOf(),
         /** True once any title's pass has been recorded for the selection report. */
         val selectionReportReady: Boolean = false,
+        /** True once a finished run left at least one source that never answered. */
+        val unresponsiveReportReady: Boolean = false,
         val dialog: Dialog? = null,
     ) {
         val mangaIds: List<Long> = items.map { it.manga.id }

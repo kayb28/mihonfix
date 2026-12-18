@@ -1183,6 +1183,7 @@
     <string name="migrationListScreen.copyActionLabel">Copy</string>
     <string name="migrationListScreen.migrateActionLabel">Migrate</string>
     <string name="migrationListScreen.shareSelectionReportLabel">Share selection log</string>
+    <string name="migrationListScreen.shareUnresponsiveReportLabel">Share unresponsive sources report</string>
     <string name="migrationListScreen.noMatchFoundText">No alternatives found</string>
     <string name="migrationListScreen.searchErrorText">Search failed</string>
     <string name="migrationListScreen.retrySearchActionLabel">Retry search</string>

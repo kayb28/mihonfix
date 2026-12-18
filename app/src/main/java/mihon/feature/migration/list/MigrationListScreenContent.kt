@@ -77,6 +77,8 @@ fun MigrationListScreenContent(
     noEligibleSources: Boolean,
     selectionReportReady: Boolean,
     onShareSelectionReport: () -> Unit,
+    unresponsiveReportReady: Boolean,
+    onShareUnresponsiveReport: () -> Unit,
     onItemClick: (Manga) -> Unit,
     onSearchManually: (MigratingManga) -> Unit,
     onSkip: (Long) -> Unit,
@@ -131,6 +133,16 @@ fun MigrationListScreenContent(
                                 icon = MaterialSymbols.Rounded.Share,
                                 onClick = onShareSelectionReport,
                                 enabled = selectionReportReady,
+                            ),
+                            // The unresponsive-sources report (the owner's
+                            // commission of 2026-12-17): which sources never
+                            // answered in the finished run, and why — the
+                            // counterpart of the probe's calm report.
+                            AppBar.Action(
+                                title = stringResource(MR.strings.migrationListScreen_shareUnresponsiveReportLabel),
+                                icon = MaterialSymbols.Rounded.Share,
+                                onClick = onShareUnresponsiveReport,
+                                enabled = unresponsiveReportReady,
                             ),
                         ),
                     )
