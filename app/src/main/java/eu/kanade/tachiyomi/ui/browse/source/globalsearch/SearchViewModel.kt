@@ -522,6 +522,10 @@ abstract class SearchViewModel(
                 .map { it.toDomainManga(source.id) }
                 .distinctBy { it.url }
                 .let { networkToLocalManga(it) }
+            // Registro del motor (tercera vuelta): the extension's own final
+            // word for this source — the titles it read off the search page,
+            // before this app's filters judged them — joins the engine log.
+            FallbackEngineLog.recordSearchOutcome(networkHelper, source, results = page.mangas.size, error = null)
             sourceHealthStore.recordSuccess(source.id)
 
             if (isActive) {
@@ -531,7 +535,12 @@ abstract class SearchViewModel(
                 )
             }
         } catch (e: Exception) {
-            if (e !is CancellationException) sourceHealthStore.recordFailure(source.id, e)
+            if (e !is CancellationException) {
+                sourceHealthStore.recordFailure(source.id, e)
+                // Registro del motor (tercera vuelta): the read ended in an
+                // error — the engine log keeps its class next to the attempt.
+                FallbackEngineLog.recordSearchOutcome(networkHelper, source, results = null, error = e)
+            }
             if (isActive) {
                 updateItem(source, SearchItemResult.Error(e))
             }

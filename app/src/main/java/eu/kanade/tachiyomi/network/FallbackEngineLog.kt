@@ -1,10 +1,14 @@
 package eu.kanade.tachiyomi.network
 
 import eu.kanade.tachiyomi.network.interceptor.HostFallbackSummary
+import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.source.online.HttpSource
+import fork.core.network.ExtensionOutcomeFacts
 import fork.core.network.FallbackAttemptFacts
 import fork.core.network.FallbackHostRecord
 import fork.core.network.WebViewFallbackReport
 import fork.core.network.WebViewFallbackReportData
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -24,6 +28,21 @@ object FallbackEngineLog {
     /** The current per-host record, mapped to report types. */
     fun snapshot(networkHelper: NetworkHelper): List<FallbackHostRecord> =
         networkHelper.webViewFallbackUsage().map { it.toReportRecord() }
+
+    /**
+     * Records what one source's extension finally made of its search — the
+     * titles it read, or the error its read ended with — under the source's
+     * host, where the report joins it with the engine's own record. Sources
+     * without an HTTP base URL have no host to join under and are skipped.
+     */
+    fun recordSearchOutcome(networkHelper: NetworkHelper, source: Source, results: Int?, error: Throwable?) {
+        val host = (source as? HttpSource)?.baseUrl?.toHttpUrlOrNull()?.host ?: return
+        networkHelper.recordSearchOutcome(
+            host = host,
+            results = results,
+            errorKind = error?.let { it::class.java.simpleName },
+        )
+    }
 
     /** The whole persisted record, as the source probe shares it. */
     fun fullReport(networkHelper: NetworkHelper): String {
@@ -81,6 +100,14 @@ object FallbackEngineLog {
                 warmEngine = attempt.warmEngine,
                 atTime = time(attempt.usedAtMs),
                 atMs = attempt.usedAtMs,
+            )
+        },
+        lastOutcome = lastSearchOutcome?.let { outcome ->
+            ExtensionOutcomeFacts(
+                results = outcome.results,
+                errorKind = outcome.errorKind,
+                atTime = time(outcome.atMs),
+                atMs = outcome.atMs,
             )
         },
     )
