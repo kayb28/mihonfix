@@ -48,6 +48,11 @@ fun GlobalSearchToolbar(
     onlyShowHasResults: Boolean,
     onToggleResults: () -> Unit,
     scrollBehavior: TopAppBarScrollBehavior,
+    // The unresponsive-sources report (the owner's commission of 2026-12-17):
+    // the share chip only exists when a finished search left sources that
+    // never answered; screens without the report leave the defaults.
+    showUnresponsiveReport: Boolean = false,
+    onShareUnresponsiveReport: () -> Unit = {},
     // Registro del motor (2026-12-18): once the run settles, its engine log
     // can be shared from here — what the WebView fallback did in this search.
     engineReportReady: Boolean = false,
@@ -131,6 +136,24 @@ fun GlobalSearchToolbar(
                     Text(text = stringResource(MR.strings.has_results))
                 },
             )
+
+            if (showUnresponsiveReport) {
+                FilterChip(
+                    selected = false,
+                    onClick = onShareUnresponsiveReport,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = MaterialSymbols.Rounded.Share,
+                            contentDescription = null,
+                            modifier = Modifier
+                                .size(FilterChipDefaults.IconSize),
+                        )
+                    },
+                    label = {
+                        Text(text = stringResource(MR.strings.share_unresponsive_report_label))
+                    },
+                )
+            }
 
             if (engineReportReady) {
                 FilterChip(

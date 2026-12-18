@@ -19,6 +19,10 @@ import fork.core.search.DescriptionSearchPolicy
 import fork.core.search.DescriptionSearchPolicy.DescriptionSearchMode
 import fork.core.search.SearchRelevancePolicy
 import fork.core.search.SearchRescuePolicy
+import fork.core.search.SourceFailureClassifier
+import fork.core.search.UnresponsiveSource
+import fork.core.search.UnresponsiveSourcesData
+import fork.core.search.UnresponsiveSourcesReport
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,6 +52,10 @@ import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.source.local.isLocal
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 abstract class SearchViewModel(
     initialState: State = State(),
@@ -78,6 +86,28 @@ abstract class SearchViewModel(
     /** Segunda pasada tranquila: how many drowned sources retry at once — few, on purpose. */
     private val rescueParallelism = 2
     private var searchJob: Job? = null
+
+    /**
+     * The per-source outcome of the last completed search, for the
+     * unresponsive-sources report (the owner's commission of 2026-12-17):
+     * how many attempts the source took, whether the calm second pass
+     * rescued it, and the failure it kept at the end (null when it answered).
+     * Recording only — nothing here feeds a decision.
+     */
+    private data class SourceSearchOutcome(
+        val sourceName: String,
+        val attempts: Int,
+        val rescuedInCalmPass: Boolean,
+        val finalError: Throwable?,
+    )
+
+    private val searchOutcomes = ConcurrentHashMap<Long, SourceSearchOutcome>()
+
+    @Volatile
+    private var searchOutcomesConsulted: Int = 0
+
+    /** The flow name the unresponsive-sources report carries in its header. */
+    protected open val unresponsiveFlowLabel: String = "búsqueda global"
 
     // Registro del motor (2026-12-18): the engine record's snapshot at the
     // current search's start and when it started; the run's engine report is
@@ -269,6 +299,11 @@ abstract class SearchViewModel(
                 )
             }
 
+            // A new run replaces the previous run's recorded outcomes.
+            searchOutcomes.clear()
+            searchOutcomesConsulted = 0
+            state.update { it.copy(unresponsiveReportReady = false) }
+
             val firstPass = sources.map { source ->
                 async { source to searchOneSource(source, outgoingQuery, query, force = false) }
             }.awaitAll()
@@ -284,29 +319,65 @@ abstract class SearchViewModel(
             }.filter { (_, error) ->
                 SearchRescuePolicy.isRescuable(error::class.java.name, error.message)
             }
+            val rescueOutcomes = mutableMapOf<Long, SourceSearchOutcome>()
             if (rescueCandidates.isNotEmpty()) {
                 logcat(LogPriority.INFO) {
                     "SearchRescue: ${rescueCandidates.size} fuente(s) reintentadas en calma " +
                         "tras la pasada masiva"
                 }
                 val rescueSemaphore = Semaphore(rescueParallelism)
-                rescueCandidates.map { (source, firstError) ->
+                val outcomes = rescueCandidates.map { (source, firstError) ->
                     async {
                         rescueSemaphore.withPermit {
                             var attemptsLeft = SearchRescuePolicy.maxRescueAttempts(
                                 firstError::class.java.name,
                                 firstError.message,
                             )
+                            var attemptsUsed = 0
+                            var lastFailure: Throwable? = firstError
+                            var resolved = false
                             while (attemptsLeft > 0) {
                                 attemptsLeft--
-                                val failure = searchOneSource(source, outgoingQuery, query, force = true) ?: break
+                                attemptsUsed++
+                                val failure = searchOneSource(source, outgoingQuery, query, force = true)
+                                if (failure == null) {
+                                    resolved = true
+                                    break
+                                }
+                                lastFailure = failure
                                 if (!SearchRescuePolicy.isRescuable(failure::class.java.name, failure.message)) {
                                     break
                                 }
                             }
+                            source.id to SourceSearchOutcome(
+                                sourceName = source.name,
+                                attempts = 1 + attemptsUsed,
+                                rescuedInCalmPass = resolved,
+                                finalError = if (resolved) null else lastFailure,
+                            )
                         }
                     }
                 }.awaitAll()
+                rescueOutcomes.putAll(outcomes.toMap())
+            }
+
+            // Record the run's per-source outcomes for the unresponsive
+            // report: the first-pass verdicts, replaced by the calm pass's
+            // outcome for the sources it retried. A source whose final error
+            // is null answered — even with zero results.
+            for ((source, error) in firstPass) {
+                searchOutcomes[source.id] = rescueOutcomes[source.id] ?: SourceSearchOutcome(
+                    sourceName = source.name,
+                    attempts = 1,
+                    rescuedInCalmPass = false,
+                    finalError = error,
+                )
+            }
+            searchOutcomesConsulted = sources.size
+            state.update {
+                it.copy(
+                    unresponsiveReportReady = searchOutcomes.values.any { outcome -> outcome.finalError != null },
+                )
             }
 
             // Registro del motor: the run (mass pass + calm rescue) has
@@ -355,8 +426,55 @@ abstract class SearchViewModel(
         if (!unresolved) return
         viewModelScope.launch(Dispatchers.IO) {
             updateItem(source, SearchItemResult.Loading)
-            searchOneSource(source, effectiveQuery(query), query, force = true)
+            val failure = searchOneSource(source, effectiveQuery(query), query, force = true)
+            // The healed (or re-failed) retry is the source's final state:
+            // the unresponsive report follows it, like the list does.
+            searchOutcomes[source.id]?.let { previous ->
+                searchOutcomes[source.id] = previous.copy(
+                    attempts = previous.attempts + 1,
+                    finalError = failure,
+                )
+                state.update {
+                    it.copy(
+                        unresponsiveReportReady = searchOutcomes.values.any { outcome -> outcome.finalError != null },
+                    )
+                }
+            }
         }
+    }
+
+    /**
+     * The shareable report of the sources that did not answer in the last
+     * completed search: first pass plus the calm second pass, counted as the
+     * report itself declares — a source is listed only when it kept an error
+     * at the very end.
+     */
+    fun buildUnresponsiveReport(): String {
+        val outcomes = searchOutcomes.values.toList()
+        val unresponsive = outcomes
+            .filter { it.finalError != null }
+            .sortedBy { it.sourceName }
+            .map { outcome ->
+                val error = outcome.finalError!!
+                UnresponsiveSource(
+                    sourceName = outcome.sourceName,
+                    failure = SourceFailureClassifier.classify(error::class.java.name, error.message),
+                    attempts = outcome.attempts,
+                    // A source that kept its error failed every attempt it got.
+                    failedAttempts = outcome.attempts,
+                )
+            }
+        return UnresponsiveSourcesReport.render(
+            UnresponsiveSourcesData(
+                flowLabel = unresponsiveFlowLabel,
+                queryLabel = state.value.searchQuery ?: lastQuery.orEmpty(),
+                generatedAt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date()),
+                consulted = searchOutcomesConsulted,
+                responded = outcomes.count { it.finalError == null },
+                rescuedInCalmPass = outcomes.count { it.rescuedInCalmPass },
+                unresponsive = unresponsive,
+            ),
+        )
     }
 
     /**
@@ -973,6 +1091,8 @@ abstract class SearchViewModel(
         val sourceFilter: SourceFilter = SourceFilter.PinnedOnly,
         val onlyShowHasResults: Boolean = false,
         val items: Map<Source, SearchItemResult> = mapOf(),
+        /** True once a completed search left at least one source that never answered. */
+        val unresponsiveReportReady: Boolean = false,
         val dialog: Dialog? = null,
         /** True once the current search run has settled: its engine log can be shared. */
         val engineReportReady: Boolean = false,

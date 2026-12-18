@@ -16,6 +16,8 @@ import eu.kanade.presentation.browse.GlobalSearchScreen
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
+import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.LoadingScreen
 
 class GlobalSearchScreen(
@@ -56,6 +58,8 @@ class GlobalSearchScreen(
                 }
             }
         } else {
+            val context = LocalContext.current
+            val shareUnresponsiveReportTitle = stringResource(MR.strings.share_unresponsive_report_label)
             GlobalSearchScreen(
                 state = state,
                 navigateUp = navigator::pop,
@@ -64,6 +68,16 @@ class GlobalSearchScreen(
                 getManga = { viewModel.getManga(it) },
                 onChangeSearchFilter = viewModel::setSourceFilter,
                 onToggleResults = viewModel::toggleFilterResults,
+                onShareUnresponsiveReport = {
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, "MihonFix — fuentes que no respondieron")
+                        putExtra(Intent.EXTRA_TEXT, viewModel.buildUnresponsiveReport())
+                    }
+                    runCatching {
+                        context.startActivity(Intent.createChooser(send, shareUnresponsiveReportTitle))
+                    }
+                },
                 onClickSource = {
                     navigator.push(BrowseSourceScreen(it.id, state.searchQuery))
                 },

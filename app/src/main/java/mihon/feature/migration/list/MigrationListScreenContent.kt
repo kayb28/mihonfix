@@ -77,6 +77,8 @@ fun MigrationListScreenContent(
     noEligibleSources: Boolean,
     selectionReportReady: Boolean,
     onShareSelectionReport: () -> Unit,
+    unresponsiveReportReady: Boolean,
+    onShareUnresponsiveReport: () -> Unit,
     engineReportReady: Boolean,
     onShareEngineReport: () -> Unit,
     onItemClick: (Manga) -> Unit,
@@ -133,6 +135,16 @@ fun MigrationListScreenContent(
                                 icon = MaterialSymbols.Rounded.Share,
                                 onClick = onShareSelectionReport,
                                 enabled = selectionReportReady,
+                            ),
+                            // The unresponsive-sources report (the owner's
+                            // commission of 2026-12-17): which sources never
+                            // answered in the finished run, and why — the
+                            // counterpart of the probe's calm report.
+                            AppBar.Action(
+                                title = stringResource(MR.strings.migrationListScreen_shareUnresponsiveReportLabel),
+                                icon = MaterialSymbols.Rounded.Share,
+                                onClick = onShareUnresponsiveReport,
+                                enabled = unresponsiveReportReady,
                             ),
                             // The engine log of this run (2026-12-18): what the
                             // WebView fallback did while these titles searched,
