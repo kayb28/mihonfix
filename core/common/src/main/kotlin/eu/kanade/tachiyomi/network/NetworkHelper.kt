@@ -6,6 +6,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor
 import eu.kanade.tachiyomi.network.interceptor.DomainOverrideInterceptor
+import eu.kanade.tachiyomi.network.interceptor.HostFallbackSummary
 import eu.kanade.tachiyomi.network.interceptor.UncaughtExceptionInterceptor
 import eu.kanade.tachiyomi.network.interceptor.UserAgentInterceptor
 import eu.kanade.tachiyomi.network.interceptor.WebViewFetchFallbackInterceptor
@@ -80,23 +81,37 @@ class NetworkHelper(
         }
     }
 
+    // Registro del motor: the fallback interceptor is kept in a lazy of its own
+    // so the source probe can read its per-host record; the client below uses
+    // the same single instance.
+    private val webViewFallbackLazy = lazy {
+        WebViewFetchFallbackInterceptor(
+            context,
+            cookieJar,
+            scope,
+            ::defaultUserAgentProvider,
+            preferences,
+            domainOverride,
+        )
+    }
+    private val webViewFallback: WebViewFetchFallbackInterceptor by webViewFallbackLazy
+
     val client: OkHttpClient by lazy {
         clientBuilder()
             .addInterceptor(
                 CloudflareInterceptor(context, cookieJar, scope, ::defaultUserAgentProvider),
             )
-            .addInterceptor(
-                WebViewFetchFallbackInterceptor(
-                    context,
-                    cookieJar,
-                    scope,
-                    ::defaultUserAgentProvider,
-                    preferences,
-                    domainOverride,
-                ),
-            )
+            .addInterceptor(webViewFallback)
             .build()
     }
+
+    /**
+     * Registro del motor: the WebView fallback's per-host record, for the source
+     * probe's engine log. Empty until the client (and with it the fallback) has
+     * been built — asking for the log never builds the engine.
+     */
+    fun webViewFallbackUsage(): List<HostFallbackSummary> =
+        if (webViewFallbackLazy.isInitialized()) webViewFallback.fallbackUsageReport() else emptyList()
 
     /**
      * @deprecated Since extension-lib 1.5

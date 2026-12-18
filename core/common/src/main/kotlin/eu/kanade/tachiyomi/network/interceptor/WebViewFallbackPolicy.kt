@@ -77,7 +77,13 @@ class WebViewFallbackPolicy(
         // every failure triggers again. Lazy (T-10.6): only evaluated on real failures.
         if (!hasConnectivity()) return false
         val lastFailure = cooldowns[host] ?: return true
-        return clock() - lastFailure > cooldownMs
+        val allowed = clock() - lastFailure > cooldownMs
+        // Registro del motor (2026-12-17): an attempt the cooldown turns away is
+        // COUNTED, so the engine log can tell «the fallback failed» from «the
+        // fallback was barely allowed to act». Counting only — the decision and
+        // its timing are unchanged.
+        if (!allowed) tracker.recordSuppressed(host)
+        return allowed
     }
 
     /**
@@ -95,6 +101,20 @@ class WebViewFallbackPolicy(
 
     /** W5: aggregated per-host view of "fallback used / result", newest state last. */
     fun usageReport(): List<HostFallbackSummary> = tracker.summary()
+
+    /**
+     * Registro del motor (2026-12-17): records one full attempt — trigger and
+     * facts — in the per-host tracker. A failed attempt starts the per-host
+     * cooldown, exactly as [recordResult] does; the interceptor now reports
+     * through this richer door and [recordResult] stays for the simpler callers.
+     */
+    fun recordAttempt(host: String, attempt: RecordedFallbackAttempt) {
+        if (!attempt.delivered) cooldowns[host] = clock()
+        tracker.recordAttempt(host, attempt)
+    }
+
+    /** Registro del motor: counts an attempt the cooldown turned away (see [shouldAttempt]). */
+    fun recordSuppressed(host: String) = tracker.recordSuppressed(host)
 
     /**
      * Whether the head of a response body is an anti-bot challenge page rather than
@@ -204,6 +224,51 @@ data class HostFallbackSummary(
     val lastSuccess: Boolean?,
     val lastStatusCode: Int?,
     val lastErrorKind: String?,
+    /** Registro del motor: attempts the cooldown turned away (they never ran). */
+    val suppressedByCooldown: Int = 0,
+    /** Registro del motor: the last attempt's full record, when one was recorded with facts. */
+    val lastAttempt: RecordedFallbackAttempt? = null,
+)
+
+/** Registro del motor: what called the WebView fallback into action for one attempt. */
+enum class FallbackTriggerKind {
+    /** The primary engine received a deterministic HTTP error code. */
+    HTTP_CODE,
+
+    /** A success response whose body was an anti-bot challenge page. */
+    CHALLENGE_PAGE,
+
+    /** The primary engine threw an I/O exception. */
+    NETWORK_EXCEPTION,
+}
+
+/**
+ * Registro del motor: the recorded facts of one fallback attempt, as the
+ * interceptor observed them. This is capture, not decision: classifying the
+ * attempt from these facts is fork-core's job (ADR-001), in
+ * `fork.core.network.WebViewFallbackReport`.
+ */
+data class RecordedFallbackAttempt(
+    val triggerKind: FallbackTriggerKind,
+    /** The HTTP code that triggered the attempt; only for [FallbackTriggerKind.HTTP_CODE]. */
+    val triggerCode: Int? = null,
+    /** The exception's simple class name; only for [FallbackTriggerKind.NETWORK_EXCEPTION]. */
+    val triggerErrorKind: String? = null,
+    /** A challenge was observed during the attempt (mitigation header or wall-shaped page). */
+    val challengeSeen: Boolean = false,
+    /** The clearance cookie changed during the attempt: the challenge yielded. */
+    val clearanceEarned: Boolean = false,
+    /** The browser's final answer was still a challenge page. */
+    val stillChallenged: Boolean = false,
+    /** The fallback delivered the response that replaced the original. */
+    val delivered: Boolean = false,
+    /** The delivered response's code, or the original failure's code when nothing was delivered. */
+    val resultCode: Int? = null,
+    /** The controlled failure text the fetch session recorded; null on a silent timeout. */
+    val failureText: String? = null,
+    /** The attempt reused a warm pooled WebView instead of loading the page cold. */
+    val warmEngine: Boolean = false,
+    val usedAtMs: Long = 0L,
 )
 
 /**
@@ -220,6 +285,8 @@ class FallbackUsageTracker(private val maxEntries: Int = WebViewFallbackPolicy.M
         var lastSuccess: Boolean? = null,
         var lastStatusCode: Int? = null,
         var lastErrorKind: String? = null,
+        var suppressedByCooldown: Int = 0,
+        var lastAttempt: RecordedFallbackAttempt? = null,
     )
 
     // P1-6 (T-10.11): bounded — a browsing session can touch hundreds of hosts
@@ -243,6 +310,28 @@ class FallbackUsageTracker(private val maxEntries: Int = WebViewFallbackPolicy.M
         }
     }
 
+    /** Registro del motor: records one attempt with its full facts, totals included. */
+    fun recordAttempt(host: String, attempt: RecordedFallbackAttempt) {
+        val entry = entries.getOrPut(host) { Entry() }
+        synchronized(entry) {
+            entry.attempts++
+            if (attempt.delivered) entry.successes++ else entry.failures++
+            entry.lastUsedAt = attempt.usedAtMs
+            entry.lastSuccess = attempt.delivered
+            entry.lastStatusCode = attempt.resultCode
+            entry.lastErrorKind = attempt.triggerErrorKind
+            entry.lastAttempt = attempt
+        }
+    }
+
+    /** Registro del motor: counts an attempt the cooldown turned away; it never ran. */
+    fun recordSuppressed(host: String) {
+        val entry = entries.getOrPut(host) { Entry() }
+        synchronized(entry) {
+            entry.suppressedByCooldown++
+        }
+    }
+
     fun summary(): List<HostFallbackSummary> = entries.entriesSnapshot().map { (host, entry) ->
         synchronized(entry) {
             HostFallbackSummary(
@@ -254,6 +343,8 @@ class FallbackUsageTracker(private val maxEntries: Int = WebViewFallbackPolicy.M
                 lastSuccess = entry.lastSuccess,
                 lastStatusCode = entry.lastStatusCode,
                 lastErrorKind = entry.lastErrorKind,
+                suppressedByCooldown = entry.suppressedByCooldown,
+                lastAttempt = entry.lastAttempt,
             )
         }
     }.sortedBy { it.host }

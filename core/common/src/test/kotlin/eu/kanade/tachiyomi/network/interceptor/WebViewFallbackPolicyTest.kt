@@ -419,4 +419,103 @@ class WebViewFallbackPolicyTest {
     }
 
     // endregion
+
+    // region Registro del motor (2026-12-17) — full attempt records and suppressed counts
+
+    @Test
+    fun `registro a full attempt lands in the summary with its facts and totals`() {
+        val c = ControlledClock()
+        val p = policy(c)
+        p.recordAttempt(
+            "a.example",
+            RecordedFallbackAttempt(
+                triggerKind = FallbackTriggerKind.HTTP_CODE,
+                triggerCode = 403,
+                challengeSeen = true,
+                delivered = false,
+                resultCode = 403,
+                failureText = "load error: net::ERR_FAILED",
+                usedAtMs = c.now,
+            ),
+        )
+        p.recordAttempt(
+            "a.example",
+            RecordedFallbackAttempt(
+                triggerKind = FallbackTriggerKind.CHALLENGE_PAGE,
+                challengeSeen = true,
+                clearanceEarned = true,
+                delivered = true,
+                resultCode = 200,
+                warmEngine = true,
+                usedAtMs = c.now,
+            ),
+        )
+        val a = p.usageReport().first { it.host == "a.example" }
+        a.attempts shouldBe 2
+        a.successes shouldBe 1
+        a.failures shouldBe 1
+        a.lastStatusCode shouldBe 200
+        val last = a.lastAttempt!!
+        last.triggerKind shouldBe FallbackTriggerKind.CHALLENGE_PAGE
+        last.clearanceEarned shouldBe true
+        last.warmEngine shouldBe true
+        last.delivered shouldBe true
+    }
+
+    @Test
+    fun `registro a failed full attempt starts the cooldown, a delivered one does not`() {
+        val c = ControlledClock()
+        val p = policy(c)
+        p.recordAttempt(
+            "dead.example",
+            RecordedFallbackAttempt(
+                triggerKind = FallbackTriggerKind.HTTP_CODE,
+                triggerCode = 500,
+                delivered = false,
+                resultCode = 500,
+                usedAtMs = c.now,
+            ),
+        )
+        p.shouldAttempt("dead.example", "GET", statusCode = 500) shouldBe false
+        p.recordAttempt(
+            "ok.example",
+            RecordedFallbackAttempt(
+                triggerKind = FallbackTriggerKind.HTTP_CODE,
+                triggerCode = 403,
+                delivered = true,
+                resultCode = 200,
+                usedAtMs = c.now,
+            ),
+        )
+        p.shouldAttempt("ok.example", "GET", statusCode = 503) shouldBe true
+    }
+
+    @Test
+    fun `registro attempts turned away by the cooldown are counted, not attempted`() {
+        val c = ControlledClock()
+        val p = policy(c)
+        p.recordResult("dead.example", success = false, statusCode = 500)
+        p.shouldAttempt("dead.example", "GET", statusCode = 500) shouldBe false
+        p.shouldAttempt("dead.example", "GET", statusCode = 500) shouldBe false
+        val dead = p.usageReport().first { it.host == "dead.example" }
+        dead.attempts shouldBe 1
+        dead.suppressedByCooldown shouldBe 2
+        // After the cooldown elapses the door opens again and nothing more is counted.
+        c.tick(p.cooldownMs + 1)
+        p.shouldAttempt("dead.example", "GET", statusCode = 500) shouldBe true
+        p.usageReport().first { it.host == "dead.example" }.suppressedByCooldown shouldBe 2
+    }
+
+    @Test
+    fun `registro a host known only by suppressions appears with zero attempts`() {
+        val p = WebViewFallbackPolicy()
+        p.recordSuppressed("quiet.example")
+        p.recordSuppressed("quiet.example")
+        val quiet = p.usageReport().first { it.host == "quiet.example" }
+        quiet.attempts shouldBe 0
+        quiet.suppressedByCooldown shouldBe 2
+        quiet.lastAttempt shouldBe null
+    }
+
+    // endregion
 }
