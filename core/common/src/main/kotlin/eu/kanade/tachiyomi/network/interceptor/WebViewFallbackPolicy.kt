@@ -111,6 +111,10 @@ class WebViewFallbackPolicy(
     /** W5: aggregated per-host view of "fallback used / result", newest state last. */
     fun usageReport(): List<HostFallbackSummary> = tracker.summary()
 
+    /** Registro del motor: records the search layer's outcome for [host] (see [RecordedSearchOutcome]). */
+    fun recordSearchOutcome(host: String, outcome: RecordedSearchOutcome) =
+        tracker.recordSearchOutcome(host, outcome)
+
     /** Registro del motor: when the persisted record's period began; null while it is empty. */
     fun usagePeriodStart(): Long? = tracker.periodStartMs
 
@@ -240,6 +244,23 @@ data class HostFallbackSummary(
     val suppressedByCooldown: Int = 0,
     /** Registro del motor: the last attempt's full record, when one was recorded with facts. */
     val lastAttempt: RecordedFallbackAttempt? = null,
+    /** Registro del motor: the extension's last recorded search outcome for this host. */
+    val lastSearchOutcome: RecordedSearchOutcome? = null,
+)
+
+/**
+ * Registro del motor: the search layer's final word for one source — how many
+ * titles its extension read from the response it was handed, or the error the
+ * read ended with. Recorded by the app through NetworkHelper; the tracker
+ * only keeps it, the joining with the engine's own record happens in the
+ * report (fork-core).
+ */
+data class RecordedSearchOutcome(
+    /** Titles the extension read; null when the search ended in an error instead. */
+    val results: Int? = null,
+    /** The error's simple class name; null when the search returned (even with zero). */
+    val errorKind: String? = null,
+    val atMs: Long = 0L,
 )
 
 /** Registro del motor: what called the WebView fallback into action for one attempt. */
@@ -315,6 +336,13 @@ class FallbackUsageTracker(
     // P1-6 (T-10.11): bounded — a browsing session can touch hundreds of hosts
     private val entries = LruHostRegistry<String, Entry>(maxEntries)
 
+    // Registro del motor: the search layer's last outcome per host, in its own
+    // bounded registry — a search touches far more hosts than the fallback
+    // ever does, and those records must never evict a fallback entry. An
+    // outcome only surfaces (summary, persistence) riding a host that has a
+    // fallback entry: the log joins the two layers where the engine acted.
+    private val outcomes = LruHostRegistry<String, RecordedSearchOutcome>(maxEntries * OUTCOME_BOUND_FACTOR)
+
     /** When the record's period began (its first recorded activity); null while empty. */
     @Volatile
     var periodStartMs: Long? = null
@@ -342,6 +370,7 @@ class FallbackUsageTracker(
                         suppressedByCooldown = summary.suppressedByCooldown,
                         lastAttempt = summary.lastAttempt,
                     )
+                    summary.lastSearchOutcome?.let { outcomes[summary.host] = it }
                 }
             }
         }
@@ -381,6 +410,12 @@ class FallbackUsageTracker(
         markActivity(attempt.usedAtMs)
     }
 
+    /** Registro del motor: records the search layer's last outcome for [host]. */
+    fun recordSearchOutcome(host: String, outcome: RecordedSearchOutcome) {
+        outcomes[host] = outcome
+        markActivity(outcome.atMs)
+    }
+
     /** Registro del motor: counts an attempt the cooldown turned away; it never ran. */
     fun recordSuppressed(host: String) {
         val entry = entries.getOrPut(host) { Entry() }
@@ -403,6 +438,7 @@ class FallbackUsageTracker(
                 lastErrorKind = entry.lastErrorKind,
                 suppressedByCooldown = entry.suppressedByCooldown,
                 lastAttempt = entry.lastAttempt,
+                lastSearchOutcome = outcomes[host],
             )
         }
     }.sortedBy { it.host }
@@ -424,6 +460,9 @@ class FallbackUsageTracker(
     private companion object {
         /** Writes are coalesced: at most one per second while activity flows. */
         const val SAVE_INTERVAL_MS = 1_000L
+
+        /** The outcome registry's bound, as a multiple of the fallback entries bound. */
+        const val OUTCOME_BOUND_FACTOR = 4
     }
 }
 
@@ -532,6 +571,12 @@ class FileFallbackUsageStore(private val file: File) : FallbackUsageStore {
             out.writeInt(host.suppressedByCooldown)
             out.writeBoolean(host.lastAttempt != null)
             host.lastAttempt?.let { writeAttempt(out, it) }
+            out.writeBoolean(host.lastSearchOutcome != null)
+            host.lastSearchOutcome?.let { outcome ->
+                out.writeNullableInt(outcome.results)
+                out.writeNullableUtf(outcome.errorKind)
+                out.writeLong(outcome.atMs)
+            }
         }
         out.flush()
     }
@@ -552,22 +597,46 @@ class FileFallbackUsageStore(private val file: File) : FallbackUsageStore {
 
     private fun readFrom(raw: InputStream): StoredFallbackUsage? {
         val input = DataInputStream(raw)
-        if (input.readInt() != MAGIC || input.readInt() != VERSION) return null
+        if (input.readInt() != MAGIC) return null
+        // v1 files predate the search-outcome block; they still load, with no
+        // outcomes. Anything newer than this build's version is not guessed at.
+        val version = input.readInt()
+        if (version < 1 || version > VERSION) return null
         val periodStartMs = input.readNullableLong()
         val count = input.readInt()
         if (count < 0 || count > MAX_STORED_HOSTS) return null
         val hosts = List(count) {
+            val host = input.readUTF()
+            val attempts = input.readInt()
+            val successes = input.readInt()
+            val failures = input.readInt()
+            val lastUsedAt = input.readLong()
+            val lastSuccess = input.readNullableBoolean()
+            val lastStatusCode = input.readNullableInt()
+            val lastErrorKind = input.readNullableUtf()
+            val suppressedByCooldown = input.readInt()
+            val lastAttempt = if (input.readBoolean()) readAttempt(input) else null
+            val lastSearchOutcome = if (version >= 2 && input.readBoolean()) {
+                RecordedSearchOutcome(
+                    results = input.readNullableInt(),
+                    errorKind = input.readNullableUtf(),
+                    atMs = input.readLong(),
+                )
+            } else {
+                null
+            }
             HostFallbackSummary(
-                host = input.readUTF(),
-                attempts = input.readInt(),
-                successes = input.readInt(),
-                failures = input.readInt(),
-                lastUsedAt = input.readLong(),
-                lastSuccess = input.readNullableBoolean(),
-                lastStatusCode = input.readNullableInt(),
-                lastErrorKind = input.readNullableUtf(),
-                suppressedByCooldown = input.readInt(),
-                lastAttempt = if (input.readBoolean()) readAttempt(input) else null,
+                host = host,
+                attempts = attempts,
+                successes = successes,
+                failures = failures,
+                lastUsedAt = lastUsedAt,
+                lastSuccess = lastSuccess,
+                lastStatusCode = lastStatusCode,
+                lastErrorKind = lastErrorKind,
+                suppressedByCooldown = suppressedByCooldown,
+                lastAttempt = lastAttempt,
+                lastSearchOutcome = lastSearchOutcome,
             )
         }
         return StoredFallbackUsage(periodStartMs, hosts)
@@ -620,7 +689,7 @@ class FileFallbackUsageStore(private val file: File) : FallbackUsageStore {
 
     private companion object {
         const val MAGIC = 0x4D465542 // "MFUB"
-        const val VERSION = 1
+        const val VERSION = 2
 
         /** A stored record never holds more hosts than the tracker's own bound. */
         const val MAX_STORED_HOSTS = 1_024

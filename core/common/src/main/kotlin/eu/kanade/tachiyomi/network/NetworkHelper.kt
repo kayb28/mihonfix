@@ -7,6 +7,7 @@ import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor
 import eu.kanade.tachiyomi.network.interceptor.DomainOverrideInterceptor
 import eu.kanade.tachiyomi.network.interceptor.HostFallbackSummary
+import eu.kanade.tachiyomi.network.interceptor.RecordedSearchOutcome
 import eu.kanade.tachiyomi.network.interceptor.UncaughtExceptionInterceptor
 import eu.kanade.tachiyomi.network.interceptor.UserAgentInterceptor
 import eu.kanade.tachiyomi.network.interceptor.WebViewFetchFallbackInterceptor
@@ -120,6 +121,25 @@ class NetworkHelper(
      */
     fun webViewFallbackPeriodStart(): Long? =
         if (webViewFallbackLazy.isInitialized()) webViewFallback.fallbackUsagePeriodStart() else null
+
+    /**
+     * Registro del motor: records the search layer's outcome for [host] — how
+     * many titles the source's extension read, or the error its read ended
+     * with — so the engine log can join what the fallback did with what the
+     * extension made of it. Dropped while the fallback has not been built:
+     * with no engine record there is nothing to join the outcome to.
+     */
+    fun recordSearchOutcome(host: String, results: Int?, errorKind: String?) {
+        if (!webViewFallbackLazy.isInitialized()) return
+        webViewFallback.recordSearchOutcome(
+            host,
+            RecordedSearchOutcome(
+                results = results,
+                errorKind = errorKind,
+                atMs = System.currentTimeMillis(),
+            ),
+        )
+    }
 
     /**
      * @deprecated Since extension-lib 1.5

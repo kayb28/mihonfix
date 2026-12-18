@@ -590,6 +590,91 @@ class WebViewFallbackPolicyTest {
     }
 
     @Test
+    fun `registro el desenlace de la búsqueda se suma al resumen del host`() {
+        val c = ControlledClock()
+        val policy = WebViewFallbackPolicy(clock = { c.now })
+        policy.recordAttempt(
+            "a.example",
+            RecordedFallbackAttempt(
+                triggerKind = FallbackTriggerKind.NETWORK_EXCEPTION,
+                triggerErrorKind = "IOException",
+                delivered = true,
+                resultCode = 200,
+                usedAtMs = c.now,
+            ),
+        )
+        policy.recordSearchOutcome(
+            "a.example",
+            RecordedSearchOutcome(results = 0, atMs = c.now),
+        )
+        policy.recordSearchOutcome(
+            "sin-motor.example",
+            RecordedSearchOutcome(results = 5, atMs = c.now),
+        )
+        val report = policy.usageReport()
+        report.first { it.host == "a.example" }.lastSearchOutcome?.results shouldBe 0
+        // An outcome never creates a row on its own: the log joins the two
+        // layers only where the engine acted.
+        report.none { it.host == "sin-motor.example" } shouldBe true
+    }
+
+    @Test
+    fun `persistencia el desenlace sobrevive a un reinicio de la policy`() {
+        val store = MemoryStore()
+        val c = ControlledClock()
+        val first = WebViewFallbackPolicy(clock = { c.now }, store = store)
+        first.recordAttempt(
+            "a.example",
+            RecordedFallbackAttempt(
+                triggerKind = FallbackTriggerKind.HTTP_CODE,
+                triggerCode = 522,
+                delivered = true,
+                resultCode = 200,
+                usedAtMs = c.now,
+            ),
+        )
+        c.tick(1_500)
+        first.recordSearchOutcome(
+            "a.example",
+            RecordedSearchOutcome(errorKind = "ParseException", atMs = c.now),
+        )
+        val second = WebViewFallbackPolicy(clock = { c.now }, store = store)
+        val outcome = second.usageReport().first { it.host == "a.example" }.lastSearchOutcome
+        outcome?.errorKind shouldBe "ParseException"
+        outcome?.results shouldBe null
+    }
+
+    @Test
+    fun `persistencia un archivo v1 carga sin desenlaces`() {
+        val dir = java.nio.file.Files.createTempDirectory("fallback-usage").toFile()
+        val file = java.io.File(dir, "usage.bin")
+        // The v1 layout, written by hand: no outcome block after the attempt.
+        java.io.DataOutputStream(file.outputStream().buffered()).use { out ->
+            out.writeInt(0x4D465542)
+            out.writeInt(1)
+            out.writeBoolean(true)
+            out.writeLong(777L)
+            out.writeInt(1)
+            out.writeUTF("a.example")
+            out.writeInt(2)
+            out.writeInt(1)
+            out.writeInt(1)
+            out.writeLong(999L)
+            out.writeBoolean(true)
+            out.writeBoolean(false)
+            out.writeBoolean(true)
+            out.writeInt(403)
+            out.writeBoolean(false)
+            out.writeInt(0)
+            out.writeBoolean(false)
+        }
+        val loaded = FileFallbackUsageStore(file).load()
+        loaded?.periodStartMs shouldBe 777L
+        loaded?.hosts?.size shouldBe 1
+        loaded?.hosts?.first()?.lastSearchOutcome shouldBe null
+    }
+
+    @Test
     fun `persistencia un archivo corrupto se lee como registro vacío`() {
         val dir = java.nio.file.Files.createTempDirectory("fallback-usage").toFile()
         val file = java.io.File(dir, "usage.bin")

@@ -193,6 +193,10 @@ class WebViewFetchFallbackInterceptor(
     /** Registro del motor: the per-host fallback record, for the engine log in the source probe. */
     fun fallbackUsageReport(): List<HostFallbackSummary> = policy.usageReport()
 
+    /** Registro del motor: records the search layer's outcome for [host] (see [RecordedSearchOutcome]). */
+    fun recordSearchOutcome(host: String, outcome: RecordedSearchOutcome) =
+        policy.recordSearchOutcome(host, outcome)
+
     /** Registro del motor: when the persisted record's period began; null while it is empty. */
     fun fallbackUsagePeriodStart(): Long? = policy.usagePeriodStart()
 
