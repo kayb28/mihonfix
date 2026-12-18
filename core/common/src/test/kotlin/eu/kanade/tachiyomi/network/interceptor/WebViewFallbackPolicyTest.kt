@@ -518,4 +518,84 @@ class WebViewFallbackPolicyTest {
     }
 
     // endregion
+
+    // region Persistencia del registro (2026-12-18) — the record survives the process
+
+    private class MemoryStore : FallbackUsageStore {
+        var stored: StoredFallbackUsage? = null
+        override fun load(): StoredFallbackUsage? = stored
+        override fun save(data: StoredFallbackUsage) {
+            stored = data
+        }
+    }
+
+    @Test
+    fun `persistencia el registro sobrevive a un reinicio de la policy`() {
+        val store = MemoryStore()
+        val c = ControlledClock()
+        val first = WebViewFallbackPolicy(clock = { c.now }, store = store)
+        first.recordAttempt(
+            "a.example",
+            RecordedFallbackAttempt(
+                triggerKind = FallbackTriggerKind.HTTP_CODE,
+                triggerCode = 401,
+                delivered = true,
+                resultCode = 200,
+                usedAtMs = c.now,
+            ),
+        )
+        // Past the save throttle, so the suppression below is written too.
+        c.tick(1_500)
+        first.recordSuppressed("b.example")
+
+        val second = WebViewFallbackPolicy(clock = { c.now }, store = store)
+        val a = second.usageReport().first { it.host == "a.example" }
+        a.attempts shouldBe 1
+        a.successes shouldBe 1
+        a.lastAttempt?.triggerCode shouldBe 401
+        second.usageReport().first { it.host == "b.example" }.suppressedByCooldown shouldBe 1
+        second.usagePeriodStart() shouldBe 1_000_000L
+    }
+
+    @Test
+    fun `persistencia el archivo guarda y lee el mismo registro`() {
+        val dir = java.nio.file.Files.createTempDirectory("fallback-usage").toFile()
+        val store = FileFallbackUsageStore(java.io.File(dir, "usage.bin"))
+        val data = StoredFallbackUsage(
+            periodStartMs = 123_456L,
+            hosts = listOf(
+                HostFallbackSummary(
+                    host = "a.example",
+                    attempts = 3,
+                    successes = 2,
+                    failures = 1,
+                    lastUsedAt = 999L,
+                    lastSuccess = false,
+                    lastStatusCode = 403,
+                    lastErrorKind = "IOException",
+                    suppressedByCooldown = 2,
+                    lastAttempt = RecordedFallbackAttempt(
+                        triggerKind = FallbackTriggerKind.CHALLENGE_PAGE,
+                        challengeSeen = true,
+                        delivered = false,
+                        resultCode = 403,
+                        failureText = "load error: net::ERR_FAILED",
+                        usedAtMs = 999L,
+                    ),
+                ),
+            ),
+        )
+        store.save(data)
+        store.load() shouldBe data
+    }
+
+    @Test
+    fun `persistencia un archivo corrupto se lee como registro vacío`() {
+        val dir = java.nio.file.Files.createTempDirectory("fallback-usage").toFile()
+        val file = java.io.File(dir, "usage.bin")
+        file.writeBytes(byteArrayOf(1, 2, 3, 4, 5))
+        FileFallbackUsageStore(file).load() shouldBe null
+    }
+
+    // endregion
 }

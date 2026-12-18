@@ -48,6 +48,7 @@ import okio.Buffer
 import org.json.JSONObject
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -112,7 +113,12 @@ class WebViewFetchFallbackInterceptor(
 
     // Pure decision layer (W1-W5): trigger rules and per-host cooldown bookkeeping live in
     // WebViewFallbackPolicy so they are unit-testable on the JVM. The interceptor only wires it.
-    private val policy = WebViewFallbackPolicy()
+    // Registro del motor (2026-12-18): the usage record persists to a file in
+    // the app's internal storage — in memory it died with the process, and the
+    // owner's close-then-share workflow erased it before it could be read.
+    private val policy = WebViewFallbackPolicy(
+        store = FileFallbackUsageStore(File(context.filesDir, "webview_fallback_usage.bin")),
+    )
 
     init {
         appScope.launch(Dispatchers.Main) {
@@ -186,6 +192,9 @@ class WebViewFetchFallbackInterceptor(
 
     /** Registro del motor: the per-host fallback record, for the engine log in the source probe. */
     fun fallbackUsageReport(): List<HostFallbackSummary> = policy.usageReport()
+
+    /** Registro del motor: when the persisted record's period began; null while it is empty. */
+    fun fallbackUsagePeriodStart(): Long? = policy.usagePeriodStart()
 
     override fun intercept(chain: Interceptor.Chain, request: Request, response: Response): Response {
         val headersJson = request.toFetchHeadersJson()

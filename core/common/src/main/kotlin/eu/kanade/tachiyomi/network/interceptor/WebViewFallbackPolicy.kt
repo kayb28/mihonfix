@@ -1,6 +1,11 @@
 package eu.kanade.tachiyomi.network.interceptor
 
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.File
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import java.net.UnknownHostException
 
 /**
@@ -25,6 +30,7 @@ import java.net.UnknownHostException
  */
 class WebViewFallbackPolicy(
     private val clock: () -> Long = System::currentTimeMillis,
+    store: FallbackUsageStore? = null,
 ) {
 
     /** Per-host cooldown applied after a failed WebView attempt. */
@@ -35,8 +41,11 @@ class WebViewFallbackPolicy(
 
     // W5: per-host "fallback used / result" record feeding the problem-source reports.
     // Declared here from the start (API contract of the red commit); it records no-ops
-    // until its green commit.
-    private val tracker = FallbackUsageTracker(MAX_HOST_ENTRIES)
+    // until its green commit. Registro del motor (2026-12-18): the record now
+    // persists through the optional store — in memory it died with the process,
+    // and the owner's normal gesture (run a search, close the app, share the
+    // log later) erased it before it could be read.
+    private val tracker = FallbackUsageTracker(MAX_HOST_ENTRIES, store, clock)
 
     /**
      * Whether a failed request (an HTTP error status code or a network exception) is allowed
@@ -101,6 +110,9 @@ class WebViewFallbackPolicy(
 
     /** W5: aggregated per-host view of "fallback used / result", newest state last. */
     fun usageReport(): List<HostFallbackSummary> = tracker.summary()
+
+    /** Registro del motor: when the persisted record's period began; null while it is empty. */
+    fun usagePeriodStart(): Long? = tracker.periodStartMs
 
     /**
      * Registro del motor (2026-12-17): records one full attempt — trigger and
@@ -272,11 +284,22 @@ data class RecordedFallbackAttempt(
 )
 
 /**
- * W5: in-memory per-host registry of fallback usages. Pure Kotlin, unit-testable; the
+ * W5: per-host registry of fallback usages. Pure Kotlin, unit-testable; the
  * interceptor feeds it after every WebView attempt so the existing problem-source reports
  * can state whether the fallback was tried for a host and how it ended.
+ *
+ * Registro del motor (2026-12-18): with a [FallbackUsageStore] attached, the
+ * registry seeds itself from the stored record at birth and writes its state
+ * back (throttled) as attempts land — the record survives the process, which
+ * the owner's close-the-app-then-share workflow requires. Without a store it
+ * behaves exactly as the original in-memory registry. Persistence is
+ * best-effort by design: a store failure never reaches the fallback itself.
  */
-class FallbackUsageTracker(private val maxEntries: Int = WebViewFallbackPolicy.MAX_HOST_ENTRIES) {
+class FallbackUsageTracker(
+    private val maxEntries: Int = WebViewFallbackPolicy.MAX_HOST_ENTRIES,
+    private val store: FallbackUsageStore? = null,
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
     private data class Entry(
         var attempts: Int = 0,
         var successes: Int = 0,
@@ -291,6 +314,38 @@ class FallbackUsageTracker(private val maxEntries: Int = WebViewFallbackPolicy.M
 
     // P1-6 (T-10.11): bounded — a browsing session can touch hundreds of hosts
     private val entries = LruHostRegistry<String, Entry>(maxEntries)
+
+    /** When the record's period began (its first recorded activity); null while empty. */
+    @Volatile
+    var periodStartMs: Long? = null
+        private set
+
+    private val persistLock = Any()
+    private var dirty = false
+    private var lastSaveMs = 0L
+
+    init {
+        store?.let { s ->
+            runCatching { s.load() }.getOrNull()?.let { stored ->
+                periodStartMs = stored.periodStartMs
+                // Oldest first, so the LRU keeps the most recent hosts if the
+                // stored record ever exceeds this tracker's bound.
+                stored.hosts.sortedBy { it.lastUsedAt }.forEach { summary ->
+                    entries[summary.host] = Entry(
+                        attempts = summary.attempts,
+                        successes = summary.successes,
+                        failures = summary.failures,
+                        lastUsedAt = summary.lastUsedAt,
+                        lastSuccess = summary.lastSuccess,
+                        lastStatusCode = summary.lastStatusCode,
+                        lastErrorKind = summary.lastErrorKind,
+                        suppressedByCooldown = summary.suppressedByCooldown,
+                        lastAttempt = summary.lastAttempt,
+                    )
+                }
+            }
+        }
+    }
 
     fun record(
         host: String,
@@ -308,6 +363,7 @@ class FallbackUsageTracker(private val maxEntries: Int = WebViewFallbackPolicy.M
             entry.lastStatusCode = statusCode
             entry.lastErrorKind = cause?.let { it::class.java.simpleName }
         }
+        markActivity(usedAt)
     }
 
     /** Registro del motor: records one attempt with its full facts, totals included. */
@@ -322,6 +378,7 @@ class FallbackUsageTracker(private val maxEntries: Int = WebViewFallbackPolicy.M
             entry.lastErrorKind = attempt.triggerErrorKind
             entry.lastAttempt = attempt
         }
+        markActivity(attempt.usedAtMs)
     }
 
     /** Registro del motor: counts an attempt the cooldown turned away; it never ran. */
@@ -330,6 +387,7 @@ class FallbackUsageTracker(private val maxEntries: Int = WebViewFallbackPolicy.M
         synchronized(entry) {
             entry.suppressedByCooldown++
         }
+        markActivity(clock())
     }
 
     fun summary(): List<HostFallbackSummary> = entries.entriesSnapshot().map { (host, entry) ->
@@ -348,6 +406,25 @@ class FallbackUsageTracker(private val maxEntries: Int = WebViewFallbackPolicy.M
             )
         }
     }.sortedBy { it.host }
+
+    private fun markActivity(atMs: Long) {
+        if (periodStartMs == null) periodStartMs = atMs
+        val s = store ?: return
+        synchronized(persistLock) {
+            dirty = true
+            val now = clock()
+            if (now - lastSaveMs >= SAVE_INTERVAL_MS) {
+                lastSaveMs = now
+                dirty = false
+                runCatching { s.save(StoredFallbackUsage(periodStartMs, summary())) }
+            }
+        }
+    }
+
+    private companion object {
+        /** Writes are coalesced: at most one per second while activity flows. */
+        const val SAVE_INTERVAL_MS = 1_000L
+    }
 }
 
 /**
@@ -385,4 +462,167 @@ class LruHostRegistry<K : Any, V : Any>(private val maxEntries: Int) {
 
     @Synchronized
     fun entriesSnapshot(): List<Pair<K, V>> = map.entries.map { it.key to it.value }
+}
+
+/** The persisted shape of the fallback usage record: its period start and per-host rows. */
+data class StoredFallbackUsage(
+    val periodStartMs: Long?,
+    val hosts: List<HostFallbackSummary>,
+)
+
+/**
+ * Registro del motor: the persistence door of [FallbackUsageTracker]. Kept as
+ * an interface so the tracker stays JVM-pure and testable; the production
+ * implementation is [FileFallbackUsageStore]. Implementations may fail
+ * quietly — the tracker treats every store error as «no persistence».
+ */
+interface FallbackUsageStore {
+    fun load(): StoredFallbackUsage?
+    fun save(data: StoredFallbackUsage)
+}
+
+/**
+ * [FallbackUsageStore] over a small binary file (DataOutputStream format,
+ * versioned). Binary rather than JSON: core/common carries no serializer for
+ * this layer, the record is the app's own, and the format is exact — a
+ * corrupt or foreign file reads back as «no record», never as wrong numbers.
+ * Writes go to a sibling temp file and rename over the target, so a process
+ * death mid-write leaves the previous record intact.
+ */
+class FileFallbackUsageStore(private val file: File) : FallbackUsageStore {
+
+    override fun load(): StoredFallbackUsage? {
+        if (!file.isFile) return null
+        return try {
+            file.inputStream().buffered().use { readFrom(it) }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    override fun save(data: StoredFallbackUsage) {
+        try {
+            file.parentFile?.mkdirs()
+            val tmp = File(file.parentFile, file.name + ".tmp")
+            tmp.outputStream().buffered().use { writeTo(data, it) }
+            if (!tmp.renameTo(file)) {
+                file.outputStream().buffered().use { writeTo(data, it) }
+                tmp.delete()
+            }
+        } catch (e: Exception) {
+            // Best-effort: persistence never breaks the fallback.
+        }
+    }
+
+    private fun writeTo(data: StoredFallbackUsage, raw: OutputStream) {
+        val out = DataOutputStream(raw)
+        out.writeInt(MAGIC)
+        out.writeInt(VERSION)
+        out.writeNullableLong(data.periodStartMs)
+        out.writeInt(data.hosts.size)
+        for (host in data.hosts) {
+            out.writeUTF(host.host)
+            out.writeInt(host.attempts)
+            out.writeInt(host.successes)
+            out.writeInt(host.failures)
+            out.writeLong(host.lastUsedAt)
+            out.writeNullableBoolean(host.lastSuccess)
+            out.writeNullableInt(host.lastStatusCode)
+            out.writeNullableUtf(host.lastErrorKind)
+            out.writeInt(host.suppressedByCooldown)
+            out.writeBoolean(host.lastAttempt != null)
+            host.lastAttempt?.let { writeAttempt(out, it) }
+        }
+        out.flush()
+    }
+
+    private fun writeAttempt(out: DataOutputStream, attempt: RecordedFallbackAttempt) {
+        out.writeInt(attempt.triggerKind.ordinal)
+        out.writeNullableInt(attempt.triggerCode)
+        out.writeNullableUtf(attempt.triggerErrorKind)
+        out.writeBoolean(attempt.challengeSeen)
+        out.writeBoolean(attempt.clearanceEarned)
+        out.writeBoolean(attempt.stillChallenged)
+        out.writeBoolean(attempt.delivered)
+        out.writeNullableInt(attempt.resultCode)
+        out.writeNullableUtf(attempt.failureText)
+        out.writeBoolean(attempt.warmEngine)
+        out.writeLong(attempt.usedAtMs)
+    }
+
+    private fun readFrom(raw: InputStream): StoredFallbackUsage? {
+        val input = DataInputStream(raw)
+        if (input.readInt() != MAGIC || input.readInt() != VERSION) return null
+        val periodStartMs = input.readNullableLong()
+        val count = input.readInt()
+        if (count < 0 || count > MAX_STORED_HOSTS) return null
+        val hosts = List(count) {
+            HostFallbackSummary(
+                host = input.readUTF(),
+                attempts = input.readInt(),
+                successes = input.readInt(),
+                failures = input.readInt(),
+                lastUsedAt = input.readLong(),
+                lastSuccess = input.readNullableBoolean(),
+                lastStatusCode = input.readNullableInt(),
+                lastErrorKind = input.readNullableUtf(),
+                suppressedByCooldown = input.readInt(),
+                lastAttempt = if (input.readBoolean()) readAttempt(input) else null,
+            )
+        }
+        return StoredFallbackUsage(periodStartMs, hosts)
+    }
+
+    private fun readAttempt(input: DataInputStream): RecordedFallbackAttempt {
+        val kind = FallbackTriggerKind.entries.getOrElse(input.readInt()) { FallbackTriggerKind.NETWORK_EXCEPTION }
+        return RecordedFallbackAttempt(
+            triggerKind = kind,
+            triggerCode = input.readNullableInt(),
+            triggerErrorKind = input.readNullableUtf(),
+            challengeSeen = input.readBoolean(),
+            clearanceEarned = input.readBoolean(),
+            stillChallenged = input.readBoolean(),
+            delivered = input.readBoolean(),
+            resultCode = input.readNullableInt(),
+            failureText = input.readNullableUtf(),
+            warmEngine = input.readBoolean(),
+            usedAtMs = input.readLong(),
+        )
+    }
+
+    private fun DataOutputStream.writeNullableLong(value: Long?) {
+        writeBoolean(value != null)
+        if (value != null) writeLong(value)
+    }
+
+    private fun DataOutputStream.writeNullableInt(value: Int?) {
+        writeBoolean(value != null)
+        if (value != null) writeInt(value)
+    }
+
+    private fun DataOutputStream.writeNullableBoolean(value: Boolean?) {
+        writeBoolean(value != null)
+        if (value != null) writeBoolean(value)
+    }
+
+    private fun DataOutputStream.writeNullableUtf(value: String?) {
+        writeBoolean(value != null)
+        if (value != null) writeUTF(value)
+    }
+
+    private fun DataInputStream.readNullableLong(): Long? = if (readBoolean()) readLong() else null
+
+    private fun DataInputStream.readNullableInt(): Int? = if (readBoolean()) readInt() else null
+
+    private fun DataInputStream.readNullableBoolean(): Boolean? = if (readBoolean()) readBoolean() else null
+
+    private fun DataInputStream.readNullableUtf(): String? = if (readBoolean()) readUTF() else null
+
+    private companion object {
+        const val MAGIC = 0x4D465542 // "MFUB"
+        const val VERSION = 1
+
+        /** A stored record never holds more hosts than the tracker's own bound. */
+        const val MAX_STORED_HOSTS = 1_024
+    }
 }

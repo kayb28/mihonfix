@@ -114,6 +114,14 @@ class NetworkHelper(
         if (webViewFallbackLazy.isInitialized()) webViewFallback.fallbackUsageReport() else emptyList()
 
     /**
+     * Registro del motor: when the persisted fallback record's period began,
+     * for the engine log's scope line. Null while the record is empty — and
+     * until the fallback has been built, like [webViewFallbackUsage].
+     */
+    fun webViewFallbackPeriodStart(): Long? =
+        if (webViewFallbackLazy.isInitialized()) webViewFallback.fallbackUsagePeriodStart() else null
+
+    /**
      * @deprecated Since extension-lib 1.5
      */
     @Deprecated("The regular client handles Cloudflare by default")
