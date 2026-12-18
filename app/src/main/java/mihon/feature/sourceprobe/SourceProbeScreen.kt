@@ -166,6 +166,23 @@ private fun ProbeHeader(state: SourceProbeState, viewModel: SourceProbeViewModel
                         )
                     }
                 }
+                // The secondary engine's log lives outside the probe's rows: the
+                // fallback record accumulates from all the app's traffic since it
+                // started, so this share is offered even before any probe run.
+                val engineShareTitle = stringResource(MR.strings.source_probe_share_engine)
+                OutlinedButton(
+                    onClick = {
+                        shareProbeReport(
+                            context = context,
+                            report = viewModel.buildEngineReport(),
+                            chooserTitle = engineShareTitle,
+                            subject = "MihonFix — registro del motor secundario",
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(text = stringResource(MR.strings.source_probe_share_engine))
+                }
             }
         }
     }
@@ -243,10 +260,15 @@ private fun ProbeRowCard(row: SourceProbeRow) {
  * Hands the plain-text probe report to the system share sheet ([Intent.createChooser]).
  * The app sends NOTHING itself — the user picks the channel (or none).
  */
-private fun shareProbeReport(context: Context, report: String, chooserTitle: String) {
+private fun shareProbeReport(
+    context: Context,
+    report: String,
+    chooserTitle: String,
+    subject: String = "MihonFix — probador de estatus de fuentes",
+) {
     val send = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
-        putExtra(Intent.EXTRA_SUBJECT, "MihonFix — probador de estatus de fuentes")
+        putExtra(Intent.EXTRA_SUBJECT, subject)
         putExtra(Intent.EXTRA_TEXT, report)
     }
     runCatching { context.startActivity(Intent.createChooser(send, chooserTitle)) }
