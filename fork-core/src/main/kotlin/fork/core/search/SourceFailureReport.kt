@@ -54,7 +54,11 @@ data class SourceFailure(
 object SourceFailureClassifier {
 
     private val HTTP_CODE = Regex("""(?i)\bhttp(?:\s+error)?[^\d]{0,20}?((4\d\d)|(5\d\d))\b""")
-    private val BARE_HTTP_CODE = Regex("""(?i)\b(4\d\d|5\d\d)\b""")
+
+    // A bare code counts only when it stands alone: in «Failed to connect to
+    // host/203.0.113.7:443» the 443 is the port, not a status — reading it as
+    // one classified a refused connection as an HTTP error (test sfr_5).
+    private val BARE_HTTP_CODE = Regex("""(?i)(?<![\d.:/])(4\d\d|5\d\d)(?![\d.:])""")
 
     private val TIMEOUT_HINTS = listOf("timeout", "timed out")
     private val CONNECTION_HINTS = listOf(
