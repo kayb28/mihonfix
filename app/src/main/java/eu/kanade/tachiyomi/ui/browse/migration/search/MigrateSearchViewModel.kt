@@ -11,6 +11,7 @@ import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactoryKey
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.data.source.SourceHealthStore
 import eu.kanade.tachiyomi.extension.ExtensionManager
+import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SearchItemResult
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SearchViewModel
@@ -35,6 +36,7 @@ class MigrateSearchViewModel(
     sourceHealthStore: SourceHealthStore,
     private val descriptionFetcher: SourceDescriptionFetcher,
     private val getChapterSummaryByMangaId: GetChapterSummaryByMangaId,
+    networkHelper: NetworkHelper,
 ) : SearchViewModel(
     sourcePreferences = sourcePreferences,
     sourceManager = sourceManager,
@@ -44,6 +46,7 @@ class MigrateSearchViewModel(
     preferences = preferences,
     sourceHealthStore = sourceHealthStore,
     descriptionFetcher = descriptionFetcher,
+    networkHelper = networkHelper,
 ) {
     @AssistedFactory
     @ManualViewModelAssistedFactoryKey
@@ -58,6 +61,9 @@ class MigrateSearchViewModel(
     // (fork.85 SearchQueryPolicy) — the period glued to a word («Espada.») emptied
     // whole sources. Any query typed on this screen is cleaned on its way out too.
     override fun effectiveQuery(query: String): String = SearchQueryPolicy.clean(query)
+
+    // Registro del motor (2026-12-18): this screen's run is the single-title migration.
+    override val engineFlowLabel: String = "migrar uno"
 
     // fork.86 forced the relevance criterion on here (alwaysApplyRelevanceCriterion):
     // the partition + description rescue ran even with the «Filtrar resultados

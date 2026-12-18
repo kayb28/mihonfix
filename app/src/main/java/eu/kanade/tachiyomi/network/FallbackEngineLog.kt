@@ -1,0 +1,98 @@
+package eu.kanade.tachiyomi.network
+
+import eu.kanade.tachiyomi.network.interceptor.HostFallbackSummary
+import fork.core.network.FallbackAttemptFacts
+import fork.core.network.FallbackHostRecord
+import fork.core.network.WebViewFallbackReport
+import fork.core.network.WebViewFallbackReportData
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import eu.kanade.tachiyomi.network.interceptor.FallbackTriggerKind as CaptureTriggerKind
+import fork.core.network.FallbackTriggerKind as ReportTriggerKind
+
+/**
+ * Registro del motor: builds the secondary engine's shareable logs from the
+ * fallback's recorded usage (NetworkHelper → interceptor → policy), mapping
+ * the capture types to the fork-core report types (ADR-001: the app collects,
+ * fork-core decides and renders). Two scopes: the whole persisted record
+ * (the source probe's button) and one search run (the search flows' share,
+ * cut between the snapshot taken when the run started and the current one).
+ */
+object FallbackEngineLog {
+
+    /** The current per-host record, mapped to report types. */
+    fun snapshot(networkHelper: NetworkHelper): List<FallbackHostRecord> =
+        networkHelper.webViewFallbackUsage().map { it.toReportRecord() }
+
+    /** The whole persisted record, as the source probe shares it. */
+    fun fullReport(networkHelper: NetworkHelper): String {
+        val periodStart = networkHelper.webViewFallbackPeriodStart()
+        val scope = if (periodStart != null) {
+            "actividad guardada en disco desde el ${dateTime(periodStart)} " +
+                "(persiste al cerrar la app; tope de 128 hosts, LRU)."
+        } else {
+            "actividad guardada en disco (persiste al cerrar la app; tope de 128 hosts, LRU)."
+        }
+        return render(scope, "Sin actividad del respaldo registrada.", snapshot(networkHelper))
+    }
+
+    /** Only what one search run did, cut from the record between two snapshots. */
+    fun runReport(
+        networkHelper: NetworkHelper,
+        baseline: List<FallbackHostRecord>,
+        runStartMs: Long,
+        flowLabel: String,
+    ): String {
+        val slice = WebViewFallbackReport.sliceRun(baseline, snapshot(networkHelper), runStartMs)
+        return render(
+            scopeLine = "esta corrida de $flowLabel (desde las ${time(runStartMs)}).",
+            emptyText = "El respaldo no actuó en esta corrida.",
+            hosts = slice,
+        )
+    }
+
+    private fun render(scopeLine: String, emptyText: String, hosts: List<FallbackHostRecord>): String =
+        WebViewFallbackReport.render(
+            WebViewFallbackReportData(
+                generatedAt = dateTime(System.currentTimeMillis()),
+                scopeLine = scopeLine,
+                emptyText = emptyText,
+                hosts = hosts,
+            ),
+        )
+
+    private fun HostFallbackSummary.toReportRecord(): FallbackHostRecord = FallbackHostRecord(
+        host = host,
+        attempts = attempts,
+        successes = successes,
+        failures = failures,
+        suppressedByCooldown = suppressedByCooldown,
+        lastAttempt = lastAttempt?.let { attempt ->
+            FallbackAttemptFacts(
+                triggerKind = attempt.triggerKind.toReportKind(),
+                triggerCode = attempt.triggerCode,
+                triggerErrorKind = attempt.triggerErrorKind,
+                challengeSeen = attempt.challengeSeen,
+                clearanceEarned = attempt.clearanceEarned,
+                stillChallenged = attempt.stillChallenged,
+                delivered = attempt.delivered,
+                failureText = attempt.failureText,
+                warmEngine = attempt.warmEngine,
+                atTime = time(attempt.usedAtMs),
+                atMs = attempt.usedAtMs,
+            )
+        },
+    )
+
+    private fun CaptureTriggerKind.toReportKind(): ReportTriggerKind = when (this) {
+        CaptureTriggerKind.HTTP_CODE -> ReportTriggerKind.HTTP_CODE
+        CaptureTriggerKind.CHALLENGE_PAGE -> ReportTriggerKind.CHALLENGE_PAGE
+        CaptureTriggerKind.NETWORK_EXCEPTION -> ReportTriggerKind.NETWORK_EXCEPTION
+    }
+
+    private fun dateTime(ms: Long): String =
+        SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(ms))
+
+    private fun time(ms: Long): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ms))
+}

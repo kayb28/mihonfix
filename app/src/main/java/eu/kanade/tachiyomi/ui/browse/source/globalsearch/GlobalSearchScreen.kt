@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.browse.source.globalsearch
 
+import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -7,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
@@ -24,6 +26,7 @@ class GlobalSearchScreen(
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val context = LocalContext.current
 
         val viewModel =
             assistedMetroViewModel<GlobalSearchViewModel, GlobalSearchViewModel.Factory> {
@@ -67,6 +70,14 @@ class GlobalSearchScreen(
                 // Global search has no migration flow: the rescued mark is display-only.
                 onClickItem = { manga, _ -> navigator.push(MangaScreen(manga.id, true)) },
                 onLongClickItem = { navigator.push(MangaScreen(it.id, true)) },
+                onShareEngineReport = {
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, "MihonFix — registro del motor (búsqueda global)")
+                        putExtra(Intent.EXTRA_TEXT, viewModel.buildRunEngineReport())
+                    }
+                    runCatching { context.startActivity(Intent.createChooser(send, null)) }
+                },
             )
         }
     }

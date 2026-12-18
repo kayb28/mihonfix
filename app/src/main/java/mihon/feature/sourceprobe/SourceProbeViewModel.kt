@@ -9,14 +9,10 @@ import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import eu.kanade.domain.source.interactor.ToggleSource
 import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.tachiyomi.network.FallbackEngineLog
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.online.HttpSource
-import fork.core.network.FallbackAttemptFacts
-import fork.core.network.FallbackHostRecord
-import fork.core.network.FallbackTriggerKind
-import fork.core.network.WebViewFallbackReport
-import fork.core.network.WebViewFallbackReportData
 import fork.core.repair.RepairFailureKind
 import fork.core.repair.RepairFailureReason
 import fork.core.repair.RepairFailureReasonPolicy
@@ -44,7 +40,6 @@ import tachiyomi.domain.source.service.SourceManager
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import eu.kanade.tachiyomi.network.interceptor.FallbackTriggerKind as CaptureTriggerKind
 
 /** One probed source: its identity plus the policy's verdict and the time the probe took. */
 data class SourceProbeRow(
@@ -151,48 +146,11 @@ class SourceProbeViewModel(
 
     /**
      * The shareable plain-text log of the secondary engine: the WebView
-     * fallback's per-host record (NetworkHelper → interceptor → policy),
-     * mapped to the fork-core report types. Independent of any probe run —
-     * the record accumulates from all the app's traffic since it started.
+     * fallback's per-host record, persisted on disk. Independent of any probe
+     * run — the record accumulates from all the app's traffic and survives
+     * the process. The mapping and rendering live in [FallbackEngineLog].
      */
-    fun buildEngineReport(): String {
-        val generatedAt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date())
-        val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
-        return WebViewFallbackReport.render(
-            WebViewFallbackReportData(
-                generatedAt = generatedAt,
-                hosts = networkHelper.webViewFallbackUsage().map { summary ->
-                    FallbackHostRecord(
-                        host = summary.host,
-                        attempts = summary.attempts,
-                        successes = summary.successes,
-                        failures = summary.failures,
-                        suppressedByCooldown = summary.suppressedByCooldown,
-                        lastAttempt = summary.lastAttempt?.let { attempt ->
-                            FallbackAttemptFacts(
-                                triggerKind = attempt.triggerKind.toReportKind(),
-                                triggerCode = attempt.triggerCode,
-                                triggerErrorKind = attempt.triggerErrorKind,
-                                challengeSeen = attempt.challengeSeen,
-                                clearanceEarned = attempt.clearanceEarned,
-                                stillChallenged = attempt.stillChallenged,
-                                delivered = attempt.delivered,
-                                failureText = attempt.failureText,
-                                warmEngine = attempt.warmEngine,
-                                atTime = timeFormat.format(Date(attempt.usedAtMs)),
-                            )
-                        },
-                    )
-                },
-            ),
-        )
-    }
-
-    private fun CaptureTriggerKind.toReportKind(): FallbackTriggerKind = when (this) {
-        CaptureTriggerKind.HTTP_CODE -> FallbackTriggerKind.HTTP_CODE
-        CaptureTriggerKind.CHALLENGE_PAGE -> FallbackTriggerKind.CHALLENGE_PAGE
-        CaptureTriggerKind.NETWORK_EXCEPTION -> FallbackTriggerKind.NETWORK_EXCEPTION
-    }
+    fun buildEngineReport(): String = FallbackEngineLog.fullReport(networkHelper)
 
     /** The shareable plain-text report of the current rows, for the screen's share button. */
     fun buildReport(): String {

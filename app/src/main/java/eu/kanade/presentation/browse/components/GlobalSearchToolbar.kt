@@ -47,6 +47,10 @@ fun GlobalSearchToolbar(
     onlyShowHasResults: Boolean,
     onToggleResults: () -> Unit,
     scrollBehavior: TopAppBarScrollBehavior,
+    // Registro del motor (2026-12-18): once the run settles, its engine log
+    // can be shared from here — what the WebView fallback did in this search.
+    engineReportReady: Boolean = false,
+    onShareEngineReport: () -> Unit = {},
 ) {
     Column(modifier = Modifier.background(MaterialTheme.colorScheme.surface)) {
         Box {
@@ -126,6 +130,24 @@ fun GlobalSearchToolbar(
                     Text(text = stringResource(MR.strings.has_results))
                 },
             )
+
+            if (engineReportReady) {
+                FilterChip(
+                    selected = false,
+                    onClick = onShareEngineReport,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = MaterialSymbols.Rounded.Share,
+                            contentDescription = null,
+                            modifier = Modifier
+                                .size(FilterChipDefaults.IconSize),
+                        )
+                    },
+                    label = {
+                        Text(text = stringResource(MR.strings.share_engine_report_label))
+                    },
+                )
+            }
         }
 
         HorizontalDivider()

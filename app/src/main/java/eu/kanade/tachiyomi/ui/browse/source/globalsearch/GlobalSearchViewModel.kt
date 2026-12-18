@@ -10,6 +10,7 @@ import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactoryKey
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.data.source.SourceHealthStore
 import eu.kanade.tachiyomi.extension.ExtensionManager
+import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.source.Source
 import tachiyomi.data.source.SourceDescriptionFetcher
 import tachiyomi.domain.manga.interactor.GetManga
@@ -28,6 +29,7 @@ class GlobalSearchViewModel(
     preferences: SourcePreferences,
     sourceHealthStore: SourceHealthStore,
     descriptionFetcher: SourceDescriptionFetcher,
+    networkHelper: NetworkHelper,
 ) : SearchViewModel(
     initialState = State(searchQuery = initialQuery),
     sourcePreferences = sourcePreferences,
@@ -38,6 +40,7 @@ class GlobalSearchViewModel(
     preferences = preferences,
     sourceHealthStore = sourceHealthStore,
     descriptionFetcher = descriptionFetcher,
+    networkHelper = networkHelper,
 ) {
 
     @AssistedFactory
