@@ -419,4 +419,268 @@ class WebViewFallbackPolicyTest {
     }
 
     // endregion
+
+    // region Registro del motor (2026-12-17) — full attempt records and suppressed counts
+
+    @Test
+    fun `registro a full attempt lands in the summary with its facts and totals`() {
+        val c = ControlledClock()
+        val p = policy(c)
+        p.recordAttempt(
+            "a.example",
+            RecordedFallbackAttempt(
+                triggerKind = FallbackTriggerKind.HTTP_CODE,
+                triggerCode = 403,
+                challengeSeen = true,
+                delivered = false,
+                resultCode = 403,
+                failureText = "load error: net::ERR_FAILED",
+                usedAtMs = c.now,
+            ),
+        )
+        p.recordAttempt(
+            "a.example",
+            RecordedFallbackAttempt(
+                triggerKind = FallbackTriggerKind.CHALLENGE_PAGE,
+                challengeSeen = true,
+                clearanceEarned = true,
+                delivered = true,
+                resultCode = 200,
+                warmEngine = true,
+                usedAtMs = c.now,
+            ),
+        )
+        val a = p.usageReport().first { it.host == "a.example" }
+        a.attempts shouldBe 2
+        a.successes shouldBe 1
+        a.failures shouldBe 1
+        a.lastStatusCode shouldBe 200
+        val last = a.lastAttempt!!
+        last.triggerKind shouldBe FallbackTriggerKind.CHALLENGE_PAGE
+        last.clearanceEarned shouldBe true
+        last.warmEngine shouldBe true
+        last.delivered shouldBe true
+    }
+
+    @Test
+    fun `registro a failed full attempt starts the cooldown, a delivered one does not`() {
+        val c = ControlledClock()
+        val p = policy(c)
+        p.recordAttempt(
+            "dead.example",
+            RecordedFallbackAttempt(
+                triggerKind = FallbackTriggerKind.HTTP_CODE,
+                triggerCode = 500,
+                delivered = false,
+                resultCode = 500,
+                usedAtMs = c.now,
+            ),
+        )
+        p.shouldAttempt("dead.example", "GET", statusCode = 500) shouldBe false
+        p.recordAttempt(
+            "ok.example",
+            RecordedFallbackAttempt(
+                triggerKind = FallbackTriggerKind.HTTP_CODE,
+                triggerCode = 403,
+                delivered = true,
+                resultCode = 200,
+                usedAtMs = c.now,
+            ),
+        )
+        p.shouldAttempt("ok.example", "GET", statusCode = 503) shouldBe true
+    }
+
+    @Test
+    fun `registro attempts turned away by the cooldown are counted, not attempted`() {
+        val c = ControlledClock()
+        val p = policy(c)
+        p.recordResult("dead.example", success = false, statusCode = 500)
+        p.shouldAttempt("dead.example", "GET", statusCode = 500) shouldBe false
+        p.shouldAttempt("dead.example", "GET", statusCode = 500) shouldBe false
+        val dead = p.usageReport().first { it.host == "dead.example" }
+        dead.attempts shouldBe 1
+        dead.suppressedByCooldown shouldBe 2
+        // After the cooldown elapses the door opens again and nothing more is counted.
+        c.tick(p.cooldownMs + 1)
+        p.shouldAttempt("dead.example", "GET", statusCode = 500) shouldBe true
+        p.usageReport().first { it.host == "dead.example" }.suppressedByCooldown shouldBe 2
+    }
+
+    @Test
+    fun `registro a host known only by suppressions appears with zero attempts`() {
+        val p = WebViewFallbackPolicy()
+        p.recordSuppressed("quiet.example")
+        p.recordSuppressed("quiet.example")
+        val quiet = p.usageReport().first { it.host == "quiet.example" }
+        quiet.attempts shouldBe 0
+        quiet.suppressedByCooldown shouldBe 2
+        quiet.lastAttempt shouldBe null
+    }
+
+    // endregion
+
+    // region Persistencia del registro (2026-12-18) — the record survives the process
+
+    private class MemoryStore : FallbackUsageStore {
+        var stored: StoredFallbackUsage? = null
+        override fun load(): StoredFallbackUsage? = stored
+        override fun save(data: StoredFallbackUsage) {
+            stored = data
+        }
+    }
+
+    @Test
+    fun `persistencia el registro sobrevive a un reinicio de la policy`() {
+        val store = MemoryStore()
+        val c = ControlledClock()
+        val first = WebViewFallbackPolicy(clock = { c.now }, store = store)
+        first.recordAttempt(
+            "a.example",
+            RecordedFallbackAttempt(
+                triggerKind = FallbackTriggerKind.HTTP_CODE,
+                triggerCode = 401,
+                delivered = true,
+                resultCode = 200,
+                usedAtMs = c.now,
+            ),
+        )
+        // Past the save throttle, so the suppression below is written too.
+        c.tick(1_500)
+        first.recordSuppressed("b.example")
+
+        val second = WebViewFallbackPolicy(clock = { c.now }, store = store)
+        val a = second.usageReport().first { it.host == "a.example" }
+        a.attempts shouldBe 1
+        a.successes shouldBe 1
+        a.lastAttempt?.triggerCode shouldBe 401
+        second.usageReport().first { it.host == "b.example" }.suppressedByCooldown shouldBe 1
+        second.usagePeriodStart() shouldBe 1_000_000L
+    }
+
+    @Test
+    fun `persistencia el archivo guarda y lee el mismo registro`() {
+        val dir = java.nio.file.Files.createTempDirectory("fallback-usage").toFile()
+        val store = FileFallbackUsageStore(java.io.File(dir, "usage.bin"))
+        val data = StoredFallbackUsage(
+            periodStartMs = 123_456L,
+            hosts = listOf(
+                HostFallbackSummary(
+                    host = "a.example",
+                    attempts = 3,
+                    successes = 2,
+                    failures = 1,
+                    lastUsedAt = 999L,
+                    lastSuccess = false,
+                    lastStatusCode = 403,
+                    lastErrorKind = "IOException",
+                    suppressedByCooldown = 2,
+                    lastAttempt = RecordedFallbackAttempt(
+                        triggerKind = FallbackTriggerKind.CHALLENGE_PAGE,
+                        challengeSeen = true,
+                        delivered = false,
+                        resultCode = 403,
+                        failureText = "load error: net::ERR_FAILED",
+                        usedAtMs = 999L,
+                    ),
+                ),
+            ),
+        )
+        store.save(data)
+        store.load() shouldBe data
+    }
+
+    @Test
+    fun `registro el desenlace de la búsqueda se suma al resumen del host`() {
+        val c = ControlledClock()
+        val policy = WebViewFallbackPolicy(clock = { c.now })
+        policy.recordAttempt(
+            "a.example",
+            RecordedFallbackAttempt(
+                triggerKind = FallbackTriggerKind.NETWORK_EXCEPTION,
+                triggerErrorKind = "IOException",
+                delivered = true,
+                resultCode = 200,
+                usedAtMs = c.now,
+            ),
+        )
+        policy.recordSearchOutcome(
+            "a.example",
+            RecordedSearchOutcome(results = 0, atMs = c.now),
+        )
+        policy.recordSearchOutcome(
+            "sin-motor.example",
+            RecordedSearchOutcome(results = 5, atMs = c.now),
+        )
+        val report = policy.usageReport()
+        report.first { it.host == "a.example" }.lastSearchOutcome?.results shouldBe 0
+        // An outcome never creates a row on its own: the log joins the two
+        // layers only where the engine acted.
+        report.none { it.host == "sin-motor.example" } shouldBe true
+    }
+
+    @Test
+    fun `persistencia el desenlace sobrevive a un reinicio de la policy`() {
+        val store = MemoryStore()
+        val c = ControlledClock()
+        val first = WebViewFallbackPolicy(clock = { c.now }, store = store)
+        first.recordAttempt(
+            "a.example",
+            RecordedFallbackAttempt(
+                triggerKind = FallbackTriggerKind.HTTP_CODE,
+                triggerCode = 522,
+                delivered = true,
+                resultCode = 200,
+                usedAtMs = c.now,
+            ),
+        )
+        c.tick(1_500)
+        first.recordSearchOutcome(
+            "a.example",
+            RecordedSearchOutcome(errorKind = "ParseException", atMs = c.now),
+        )
+        val second = WebViewFallbackPolicy(clock = { c.now }, store = store)
+        val outcome = second.usageReport().first { it.host == "a.example" }.lastSearchOutcome
+        outcome?.errorKind shouldBe "ParseException"
+        outcome?.results shouldBe null
+    }
+
+    @Test
+    fun `persistencia un archivo v1 carga sin desenlaces`() {
+        val dir = java.nio.file.Files.createTempDirectory("fallback-usage").toFile()
+        val file = java.io.File(dir, "usage.bin")
+        // The v1 layout, written by hand: no outcome block after the attempt.
+        java.io.DataOutputStream(file.outputStream().buffered()).use { out ->
+            out.writeInt(0x4D465542)
+            out.writeInt(1)
+            out.writeBoolean(true)
+            out.writeLong(777L)
+            out.writeInt(1)
+            out.writeUTF("a.example")
+            out.writeInt(2)
+            out.writeInt(1)
+            out.writeInt(1)
+            out.writeLong(999L)
+            out.writeBoolean(true)
+            out.writeBoolean(false)
+            out.writeBoolean(true)
+            out.writeInt(403)
+            out.writeBoolean(false)
+            out.writeInt(0)
+            out.writeBoolean(false)
+        }
+        val loaded = FileFallbackUsageStore(file).load()
+        loaded?.periodStartMs shouldBe 777L
+        loaded?.hosts?.size shouldBe 1
+        loaded?.hosts?.first()?.lastSearchOutcome shouldBe null
+    }
+
+    @Test
+    fun `persistencia un archivo corrupto se lee como registro vacío`() {
+        val dir = java.nio.file.Files.createTempDirectory("fallback-usage").toFile()
+        val file = java.io.File(dir, "usage.bin")
+        file.writeBytes(byteArrayOf(1, 2, 3, 4, 5))
+        FileFallbackUsageStore(file).load() shouldBe null
+    }
+
+    // endregion
 }

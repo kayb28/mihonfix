@@ -48,6 +48,7 @@ import okio.Buffer
 import org.json.JSONObject
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -112,7 +113,12 @@ class WebViewFetchFallbackInterceptor(
 
     // Pure decision layer (W1-W5): trigger rules and per-host cooldown bookkeeping live in
     // WebViewFallbackPolicy so they are unit-testable on the JVM. The interceptor only wires it.
-    private val policy = WebViewFallbackPolicy()
+    // Registro del motor (2026-12-18): the usage record persists to a file in
+    // the app's internal storage — in memory it died with the process, and the
+    // owner's close-then-share workflow erased it before it could be read.
+    private val policy = WebViewFallbackPolicy(
+        store = FileFallbackUsageStore(File(context.filesDir, "webview_fallback_usage.bin")),
+    )
 
     init {
         appScope.launch(Dispatchers.Main) {
@@ -173,8 +179,26 @@ class WebViewFetchFallbackInterceptor(
     override fun interceptException(chain: Interceptor.Chain, request: Request, cause: IOException): Response? {
         val headersJson = request.toFetchHeadersJson()
         val bodyJson = request.toFetchBodyJson() ?: return null
-        return attemptFallback(request, headersJson, bodyJson, failureStatusCode = null)
+        return attemptFallback(
+            request,
+            headersJson,
+            bodyJson,
+            failureStatusCode = null,
+            triggerKind = FallbackTriggerKind.NETWORK_EXCEPTION,
+            triggerCode = null,
+            triggerErrorKind = cause::class.java.simpleName,
+        )
     }
+
+    /** Registro del motor: the per-host fallback record, for the engine log in the source probe. */
+    fun fallbackUsageReport(): List<HostFallbackSummary> = policy.usageReport()
+
+    /** Registro del motor: records the search layer's outcome for [host] (see [RecordedSearchOutcome]). */
+    fun recordSearchOutcome(host: String, outcome: RecordedSearchOutcome) =
+        policy.recordSearchOutcome(host, outcome)
+
+    /** Registro del motor: when the persisted record's period began; null while it is empty. */
+    fun fallbackUsagePeriodStart(): Long? = policy.usagePeriodStart()
 
     override fun intercept(chain: Interceptor.Chain, request: Request, response: Response): Response {
         val headersJson = request.toFetchHeadersJson()
@@ -182,7 +206,22 @@ class WebViewFetchFallbackInterceptor(
 
         if (bodyJson == null) return response
 
-        val fallback = attemptFallback(request, headersJson, bodyJson, failureStatusCode = response.code)
+        // Registro del motor: a successful response only reaches this point when
+        // shouldIntercept saw a challenge page in it; anything else arrived with
+        // its error code.
+        val triggerKind = if (response.isSuccessful) {
+            FallbackTriggerKind.CHALLENGE_PAGE
+        } else {
+            FallbackTriggerKind.HTTP_CODE
+        }
+        val fallback = attemptFallback(
+            request,
+            headersJson,
+            bodyJson,
+            failureStatusCode = response.code,
+            triggerKind = triggerKind,
+            triggerCode = if (triggerKind == FallbackTriggerKind.HTTP_CODE) response.code else null,
+        )
 
         return if (fallback != null) {
             response.close()
@@ -202,6 +241,9 @@ class WebViewFetchFallbackInterceptor(
         headersJson: JSONObject,
         bodyJson: JSONObject,
         failureStatusCode: Int?,
+        triggerKind: FallbackTriggerKind,
+        triggerCode: Int?,
+        triggerErrorKind: String? = null,
     ): Response? {
         // D3: the WebView fetch follows the same domain move as the OkHttp path — the
         // helper is the single implementation, so both callers rewrite identically.
@@ -211,18 +253,38 @@ class WebViewFetchFallbackInterceptor(
         var fallback: Response? = null
 
         lock.write {
-            fallback = runCatching { fetchViaWebView(request, headersJson, bodyJson) }
+            val trace = FallbackAttemptTrace()
+            fallback = runCatching { fetchViaWebView(request, headersJson, bodyJson, trace) }
                 .onFailure {
                     logcat(LogPriority.WARN, it) { "WebView fallback failed for $host" }
+                    if (trace.failureText == null) trace.failureText = "fetch error: ${it.message}"
                 }
                 .getOrNull()
 
             if (fallback != null) {
                 onFallbackSuccess()
-                policy.recordResult(host, success = true, statusCode = fallback!!.code)
-            } else {
-                policy.recordResult(host, success = false, statusCode = failureStatusCode)
             }
+            // Registro del motor: the attempt's full record (trigger + facts) joins
+            // the W5 totals in the same write; a failure starts the host's cooldown
+            // inside the policy, as recordResult did before.
+            policy.recordAttempt(
+                host,
+                RecordedFallbackAttempt(
+                    triggerKind = triggerKind,
+                    triggerCode = triggerCode,
+                    triggerErrorKind = triggerErrorKind,
+                    // A challenge-page trigger means the wall was already seen on
+                    // the primary path, even if the WebView load shows no header.
+                    challengeSeen = trace.challengeSeen || triggerKind == FallbackTriggerKind.CHALLENGE_PAGE,
+                    clearanceEarned = trace.clearanceEarned,
+                    stillChallenged = trace.stillChallenged,
+                    delivered = fallback != null,
+                    resultCode = fallback?.code ?: failureStatusCode,
+                    failureText = trace.failureText,
+                    warmEngine = trace.warmEngine,
+                    usedAtMs = System.currentTimeMillis(),
+                ),
+            )
             // W5: per-host "fallback used / outcome" line for problem-source triage; the
             // aggregated view (usageReport) feeds the source reports.
             logcat(LogPriority.INFO) {
@@ -274,6 +336,7 @@ class WebViewFetchFallbackInterceptor(
         request: Request,
         headersJson: JSONObject,
         bodyJson: JSONObject,
+        trace: FallbackAttemptTrace,
     ): Response? {
         val host = request.url.host
         val origin = request.url.origin()
@@ -291,7 +354,6 @@ class WebViewFetchFallbackInterceptor(
         val userAgent = request.header("User-Agent") ?: userAgentProvider()
 
         var engine: Engine? = null
-        var challengeFound = false
 
         fun startFetch() {
             if (session.fetchStarted || session.failed != null) return
@@ -323,7 +385,9 @@ class WebViewFetchFallbackInterceptor(
                     }
                     // Fetch right away when the page loaded normally, wait for the clearance
                     // cookie when the loaded page was an auto-solving challenge.
-                    if (isCleared(request.url, prevClearance) || !challengeFound) {
+                    val cleared = isCleared(request.url, prevClearance)
+                    if (cleared) trace.clearanceEarned = true
+                    if (cleared || !trace.challengeSeen) {
                         startFetch()
                     }
                 }
@@ -336,7 +400,7 @@ class WebViewFetchFallbackInterceptor(
                     if (request?.isForMainFrame == true &&
                         errorResponse?.responseHeaders?.get("cf-mitigated") == "challenge"
                     ) {
-                        challengeFound = true
+                        trace.challengeSeen = true
                     }
                 }
 
@@ -384,6 +448,7 @@ class WebViewFetchFallbackInterceptor(
                     mainHandler.postDelayed(navTimeout, NAV_MAX_WAIT_MS)
                 } else {
                     // Warm pooled WebView on the same origin: skip the page load entirely
+                    trace.warmEngine = true
                     startFetch()
                 }
             } catch (t: Throwable) {
@@ -404,6 +469,11 @@ class WebViewFetchFallbackInterceptor(
                 Thread.currentThread().interrupt()
             }
             result = assembleResponse(request, session)
+            // Registro del motor: what the session settled with — the controlled
+            // failure text (null on a silent timeout) and whether the browser's
+            // own answer was still a challenge page.
+            trace.failureText = session.failed
+            trace.stillChallenged = result == null && session.headers["cf-mitigated"] == "challenge"
         } finally {
             // Every exit path (success, failure, timeout, interruption) releases the engine;
             // without this an interrupted await would leave it marked inUse forever.
@@ -747,6 +817,23 @@ class WebViewFetchFallbackInterceptor(
 
     // FetchSession lives in its own Android-free file so its protocol is unit-testable on
     // the JVM; see FetchSession.kt and FetchSessionProtocolTest.
+
+    /**
+     * Registro del motor: the facts of the attempt in flight. The WebView
+     * callbacks (main thread) fill them while the attempt runs; [attemptFallback]
+     * reads them once the attempt settles (OkHttp thread).
+     */
+    private class FallbackAttemptTrace {
+        @Volatile var challengeSeen: Boolean = false
+
+        @Volatile var clearanceEarned: Boolean = false
+
+        @Volatile var warmEngine: Boolean = false
+
+        @Volatile var stillChallenged: Boolean = false
+
+        @Volatile var failureText: String? = null
+    }
 
     private class Engine(
         val webview: WebView,

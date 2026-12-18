@@ -1,9 +1,11 @@
 package eu.kanade.tachiyomi.ui.browse.migration.search
 
+import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
@@ -19,6 +21,7 @@ class MigrateSearchScreen(private val mangaId: Long) : Screen() {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val context = LocalContext.current
 
         val viewModel =
             assistedMetroViewModel<MigrateSearchViewModel, MigrateSearchViewModel.Factory> { create(mangaId = mangaId) }
@@ -66,6 +69,14 @@ class MigrateSearchScreen(private val mangaId: Long) : Screen() {
                 }
             },
             onLongClickItem = { navigator.push(MangaScreen(it.id, true)) },
+            onShareEngineReport = {
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "MihonFix — registro del motor (migrar uno)")
+                    putExtra(Intent.EXTRA_TEXT, viewModel.buildRunEngineReport())
+                }
+                runCatching { context.startActivity(Intent.createChooser(send, null)) }
+            },
         )
 
         when (val dialog = state.dialog) {

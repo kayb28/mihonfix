@@ -8,10 +8,13 @@ import androidx.lifecycle.viewModelScope
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.data.source.SourceHealthStore
 import eu.kanade.tachiyomi.extension.ExtensionManager
+import eu.kanade.tachiyomi.network.FallbackEngineLog
+import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.applyEnabledContentFilters
 import eu.kanade.tachiyomi.source.model.SManga
 import fork.core.migration.ChapterDifferencePolicy
+import fork.core.network.FallbackHostRecord
 import fork.core.search.DescriptionSearchPolicy
 import fork.core.search.DescriptionSearchPolicy.DescriptionSearchMode
 import fork.core.search.SearchRelevancePolicy
@@ -58,6 +61,7 @@ abstract class SearchViewModel(
     // Description rescue: the shared detail-fetch machinery Explorar uses
     // (SourcePagingSource) — bounded, throttled and cached by SourceDescriptionFetcher.
     private val descriptionFetcher: SourceDescriptionFetcher,
+    private val networkHelper: NetworkHelper,
 ) : ViewModel() {
 
     val state: StateFlow<State>
@@ -74,6 +78,15 @@ abstract class SearchViewModel(
     /** Segunda pasada tranquila: how many drowned sources retry at once — few, on purpose. */
     private val rescueParallelism = 2
     private var searchJob: Job? = null
+
+    // Registro del motor (2026-12-18): the engine record's snapshot at the
+    // current search's start and when it started; the run's engine report is
+    // the cut between the baseline and the record at share time.
+    @Volatile
+    private var engineBaseline: List<FallbackHostRecord> = emptyList()
+
+    @Volatile
+    private var engineRunStartMs: Long = 0L
 
     private val enabledLanguages = sourcePreferences.enabledLanguages.get()
     private val disabledSources = sourcePreferences.disabledSources.get()
@@ -157,6 +170,13 @@ abstract class SearchViewModel(
     protected open val alwaysApplyRelevanceCriterion: Boolean = false
 
     /**
+     * Registro del motor (2026-12-18): the flow name the run's engine log
+     * declares as its scope. Global search by default; the single-title
+     * migration overrides it.
+     */
+    protected open val engineFlowLabel: String = "búsqueda global"
+
+    /**
      * Afinado (2026-12-16), Pieza B: true only on the single-title migration —
      * its search judges candidates by description FIRST and lets the title flow
      * run only as the rescue (see searchByDescriptionFirst). False by default:
@@ -225,6 +245,11 @@ abstract class SearchViewModel(
         this.lastQuery = query
         this.lastSourceFilter = sourceFilter
 
+        // Registro del motor: a new search is a new run — fresh baseline.
+        engineBaseline = FallbackEngineLog.snapshot(networkHelper)
+        engineRunStartMs = System.currentTimeMillis()
+        updateState { it.copy(engineReportReady = false) }
+
         searchJob?.cancel()
 
         searchJob = viewModelScope.launch(Dispatchers.IO) {
@@ -283,8 +308,20 @@ abstract class SearchViewModel(
                     }
                 }.awaitAll()
             }
+
+            // Registro del motor: the run (mass pass + calm rescue) has
+            // settled — its engine log can be shared from the toolbar.
+            updateState { it.copy(engineReportReady = true) }
         }
     }
+
+    /** The shareable engine log of the current search run only (see [search]'s baseline). */
+    fun buildRunEngineReport(): String = FallbackEngineLog.runReport(
+        networkHelper = networkHelper,
+        baseline = engineBaseline,
+        runStartMs = engineRunStartMs,
+        flowLabel = engineFlowLabel,
+    )
 
     private var visitedSourceId: Long? = null
 
@@ -485,6 +522,10 @@ abstract class SearchViewModel(
                 .map { it.toDomainManga(source.id) }
                 .distinctBy { it.url }
                 .let { networkToLocalManga(it) }
+            // Registro del motor (tercera vuelta): the extension's own final
+            // word for this source — the titles it read off the search page,
+            // before this app's filters judged them — joins the engine log.
+            FallbackEngineLog.recordSearchOutcome(networkHelper, source, results = page.mangas.size, error = null)
             sourceHealthStore.recordSuccess(source.id)
 
             if (isActive) {
@@ -494,7 +535,12 @@ abstract class SearchViewModel(
                 )
             }
         } catch (e: Exception) {
-            if (e !is CancellationException) sourceHealthStore.recordFailure(source.id, e)
+            if (e !is CancellationException) {
+                sourceHealthStore.recordFailure(source.id, e)
+                // Registro del motor (tercera vuelta): the read ended in an
+                // error — the engine log keeps its class next to the attempt.
+                FallbackEngineLog.recordSearchOutcome(networkHelper, source, results = null, error = e)
+            }
             if (isActive) {
                 updateItem(source, SearchItemResult.Error(e))
             }
@@ -928,6 +974,8 @@ abstract class SearchViewModel(
         val onlyShowHasResults: Boolean = false,
         val items: Map<Source, SearchItemResult> = mapOf(),
         val dialog: Dialog? = null,
+        /** True once the current search run has settled: its engine log can be shared. */
+        val engineReportReady: Boolean = false,
     ) {
         val progress: Int = items.count { it.value !is SearchItemResult.Loading }
         val total: Int = items.size
