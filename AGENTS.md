@@ -55,6 +55,15 @@ _La fuente de la verdad para estado y CI es GitHub (convenciones en `docs/REGIST
     Dependency Review (solo en PRs; requiere Dependency graph activado en settings del
     repo), `spotlessCheck`, `testDebugUnitTest` y **`verifySqlDelightMigration`** (este
     workflow es el único que verifica las migraciones de SQLDelight).
+  - **Ojo al leer un rojo (2026-12-18)**: el paso de tests de ambos workflows corre
+    `./gradlew testDebugUnitTest`, que compila la app antes de correr ningún test:
+    un rojo en el paso «Run unit tests» (Build & Test, job «Build & Test App») o
+    «Unit tests» (Build APK, job «Spotless & Unit Tests») puede ser de COMPILACIÓN,
+    con cero tests fallidos. Antes de concluir, buscar en el registro las líneas
+    `e: archivo:línea` del compilador. (Caso real: la actualización de la rama de
+    la PR #196 cayó así el 2026-12-18 — `:app:compileDebugKotlin`, declaraciones
+    en conflicto en una pantalla fusionada; el primer diagnóstico por el nombre
+    del paso dijo «tests» y era compilación.)
 - **Builds deterministas (T-15.6, 2026-11-29):** el job «Build Release APK» exporta
   `SOURCE_DATE_EPOCH` = timestamp del COMMIT (`git log -1 --pretty=%ct`) y el nombre del
   APK instalable se deriva de él — `MihonFix-0.21.3-build-<sha>-<yyyymmdd-hhmm>-arm64.apk`
