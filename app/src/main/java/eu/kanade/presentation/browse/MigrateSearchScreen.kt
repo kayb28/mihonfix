@@ -24,6 +24,7 @@ fun MigrateSearchScreen(
     // a description match never auto-selects nor joins the bulk migration.
     onClickItem: (Manga, Boolean) -> Unit,
     onLongClickItem: (Manga) -> Unit,
+    onShareUnresponsiveReport: () -> Unit,
 ) {
     Scaffold(
         topBar = { scrollBehavior ->
@@ -40,6 +41,8 @@ fun MigrateSearchScreen(
                 onlyShowHasResults = state.onlyShowHasResults,
                 onToggleResults = onToggleResults,
                 scrollBehavior = scrollBehavior,
+                showUnresponsiveReport = state.unresponsiveReportReady,
+                onShareUnresponsiveReport = onShareUnresponsiveReport,
             )
         },
     ) { paddingValues ->

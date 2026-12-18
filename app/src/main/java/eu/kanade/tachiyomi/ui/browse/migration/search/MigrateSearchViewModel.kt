@@ -78,6 +78,10 @@ class MigrateSearchViewModel(
     // migrar uno, kept after the PR #180 experiment closed the bulk-list lane.
     override val descriptionFirstMigration: Boolean = true
 
+    // The unresponsive-sources report of this flow is migrar uno's, not the
+    // global search's (the owner's commission of 2026-12-17).
+    override val unresponsiveFlowLabel: String = "migrar uno"
+
     private var cachedLibraryChapterCount: Int? = null
     private var cachedLibraryLatestChapter: Double? = null
     private var librarySummaryRead = false

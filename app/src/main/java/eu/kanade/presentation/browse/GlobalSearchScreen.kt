@@ -30,6 +30,7 @@ fun GlobalSearchScreen(
     onClickSource: (Source) -> Unit,
     onClickItem: (Manga, Boolean) -> Unit,
     onLongClickItem: (Manga) -> Unit,
+    onShareUnresponsiveReport: () -> Unit,
 ) {
     Scaffold(
         topBar = { scrollBehavior ->
@@ -46,6 +47,8 @@ fun GlobalSearchScreen(
                 onlyShowHasResults = state.onlyShowHasResults,
                 onToggleResults = onToggleResults,
                 scrollBehavior = scrollBehavior,
+                showUnresponsiveReport = state.unresponsiveReportReady,
+                onShareUnresponsiveReport = onShareUnresponsiveReport,
             )
         },
     ) { paddingValues ->

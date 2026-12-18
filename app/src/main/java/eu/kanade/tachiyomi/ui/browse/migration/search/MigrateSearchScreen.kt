@@ -1,9 +1,11 @@
 package eu.kanade.tachiyomi.ui.browse.migration.search
 
+import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
@@ -13,6 +15,8 @@ import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SearchViewModel
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import mihon.feature.migration.dialog.MigrateMangaDialog
 import mihon.feature.migration.list.MigrationListScreen
+import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.i18n.stringResource
 
 class MigrateSearchScreen(private val mangaId: Long) : Screen() {
 
@@ -33,6 +37,8 @@ class MigrateSearchScreen(private val mangaId: Long) : Screen() {
             }
         }
 
+        val context = LocalContext.current
+        val shareUnresponsiveReportTitle = stringResource(MR.strings.share_unresponsive_report_label)
         MigrateSearchScreen(
             state = state,
             fromSourceId = state.from?.source,
@@ -42,6 +48,16 @@ class MigrateSearchScreen(private val mangaId: Long) : Screen() {
             getManga = { viewModel.getManga(it) },
             onChangeSearchFilter = viewModel::setSourceFilter,
             onToggleResults = viewModel::toggleFilterResults,
+            onShareUnresponsiveReport = {
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "MihonFix — fuentes que no respondieron")
+                    putExtra(Intent.EXTRA_TEXT, viewModel.buildUnresponsiveReport())
+                }
+                runCatching {
+                    context.startActivity(Intent.createChooser(send, shareUnresponsiveReportTitle))
+                }
+            },
             onClickSource = {
                 viewModel.noteSourceVisit(it.id)
                 navigator.push(MigrateSourceSearchScreen(state.from!!, it.id, state.searchQuery))
