@@ -53,6 +53,10 @@ fun GlobalSearchToolbar(
     // never answered; screens without the report leave the defaults.
     showUnresponsiveReport: Boolean = false,
     onShareUnresponsiveReport: () -> Unit = {},
+    // Registro del motor (2026-12-18): once the run settles, its engine log
+    // can be shared from here — what the WebView fallback did in this search.
+    engineReportReady: Boolean = false,
+    onShareEngineReport: () -> Unit = {},
 ) {
     Column(modifier = Modifier.background(MaterialTheme.colorScheme.surface)) {
         Box {
@@ -147,6 +151,24 @@ fun GlobalSearchToolbar(
                     },
                     label = {
                         Text(text = stringResource(MR.strings.share_unresponsive_report_label))
+                    },
+                )
+            }
+
+            if (engineReportReady) {
+                FilterChip(
+                    selected = false,
+                    onClick = onShareEngineReport,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = MaterialSymbols.Rounded.Share,
+                            contentDescription = null,
+                            modifier = Modifier
+                                .size(FilterChipDefaults.IconSize),
+                        )
+                    },
+                    label = {
+                        Text(text = stringResource(MR.strings.share_engine_report_label))
                     },
                 )
             }

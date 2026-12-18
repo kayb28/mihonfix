@@ -9,6 +9,8 @@ import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import eu.kanade.domain.source.interactor.ToggleSource
 import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.tachiyomi.network.FallbackEngineLog
+import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.online.HttpSource
 import fork.core.repair.RepairFailureKind
@@ -65,6 +67,7 @@ class SourceProbeViewModel(
     private val sourceManager: SourceManager,
     private val sourcePreferences: SourcePreferences,
     private val toggleSource: ToggleSource,
+    private val networkHelper: NetworkHelper,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(SourceProbeState())
@@ -140,6 +143,14 @@ class SourceProbeViewModel(
             )
         }
     }
+
+    /**
+     * The shareable plain-text log of the secondary engine: the WebView
+     * fallback's per-host record, persisted on disk. Independent of any probe
+     * run — the record accumulates from all the app's traffic and survives
+     * the process. The mapping and rendering live in [FallbackEngineLog].
+     */
+    fun buildEngineReport(): String = FallbackEngineLog.fullReport(networkHelper)
 
     /** The shareable plain-text report of the current rows, for the screen's share button. */
     fun buildReport(): String {

@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.ui.browse.source.globalsearch
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.data.source.SourceHealthStore
 import eu.kanade.tachiyomi.extension.ExtensionManager
+import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.MangasPage
@@ -177,6 +178,7 @@ class MigrateSearchFork86WireTest {
             sourceManager = sourceManagerOf(fakeSource(answer)),
             sourceHealthStore = SourceHealthStore(preferenceStore),
             descriptionFetcher = SourceDescriptionFetcher(),
+            networkHelper = mockk<NetworkHelper>(relaxed = true),
             getChapterSummaryByMangaId = mockk<GetChapterSummaryByMangaId>().also {
                 coEvery { it.await(any()) } returns ChapterSummary(
                     chapterCount = originalChapterCount,
@@ -305,6 +307,7 @@ class MigrateSearchFork86WireTest {
             preferences = preferences,
             sourceHealthStore = SourceHealthStore(preferenceStore),
             descriptionFetcher = SourceDescriptionFetcher(),
+            networkHelper = mockk<NetworkHelper>(relaxed = true),
         )
 
         val delivered = vm.awaitDelivered()

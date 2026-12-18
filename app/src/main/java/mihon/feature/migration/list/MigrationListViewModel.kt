@@ -13,6 +13,8 @@ import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactoryKey
 import eu.kanade.domain.manga.model.copyFrom
 import eu.kanade.domain.manga.model.toSManga
 import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.tachiyomi.network.FallbackEngineLog
+import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.getNameForMangaInfo
 import fork.core.migration.ChapterDifferencePolicy
@@ -22,6 +24,7 @@ import fork.core.migration.MigrationRunLogEntry
 import fork.core.migration.SelectionCandidate
 import fork.core.migration.SelectionEntry
 import fork.core.migration.SelectionReport
+import fork.core.network.FallbackHostRecord
 import fork.core.search.SourceFailureClassifier
 import fork.core.search.UnresponsiveSource
 import fork.core.search.UnresponsiveSourcesData
@@ -79,6 +82,7 @@ class MigrationListViewModel(
     private val migrateManga: MigrateMangaUseCase,
     private val updateMangaFromRemote: UpdateMangaFromRemote,
     private val descriptionFetcher: SourceDescriptionFetcher,
+    private val networkHelper: NetworkHelper,
 ) : ViewModel() {
 
     val state: StateFlow<MigrationListViewModel.State>
@@ -141,6 +145,15 @@ class MigrationListViewModel(
 
     private fun outcomeLog(source: Source): SourceOutcomeLog =
         sourceOutcomeLogs.computeIfAbsent(source.id) { SourceOutcomeLog(source.name) }
+
+    // Registro del motor (2026-12-18): the engine record's snapshot at this
+    // run's start and when it started; the run's engine report is the cut
+    // between the baseline and the record at share time.
+    @Volatile
+    private var engineBaseline: List<FallbackHostRecord> = emptyList()
+
+    @Volatile
+    private var engineRunStartMs: Long = 0L
 
     @Volatile
     private var selectionPrioritizeByChapters: Boolean = false
@@ -275,6 +288,12 @@ class MigrationListViewModel(
     }
 
     private suspend fun runMigrations(mangas: List<MigratingManga>) {
+        // Registro del motor (2026-12-18): the run's baseline — the engine
+        // log's run report is the difference between this snapshot and the
+        // record at share time, so it covers the initial pass and any retry
+        // the owner runs on this screen, and nothing from before the run.
+        engineBaseline = FallbackEngineLog.snapshot(networkHelper)
+        engineRunStartMs = System.currentTimeMillis()
         val sources = migrationSources()
         if (sources.isEmpty()) {
             mangas.forEach { it.searchResult.value = SearchResult.NotFound }
@@ -589,6 +608,14 @@ class MigrationListViewModel(
         entries = selectionEntries.values.toList(),
         prioritizeByChapters = selectionPrioritizeByChapters,
         deepSearchMode = selectionDeepSearchMode,
+    )
+
+    /** The shareable engine log of THIS run only (see [runMigrations]' baseline). */
+    fun buildRunEngineReport(): String = FallbackEngineLog.runReport(
+        networkHelper = networkHelper,
+        baseline = engineBaseline,
+        runStartMs = engineRunStartMs,
+        flowLabel = "migrar varios",
     )
 
     /**
@@ -1195,6 +1222,8 @@ class MigrationListViewModel(
                 unresponsiveReportReady = currentItems.isNotEmpty() &&
                     currentItems.all { it.searchResult.value != SearchResult.Searching } &&
                     sourceOutcomeLogs.values.any { it.attempted.get() > 0 && !it.responded },
+                engineReportReady = currentItems.isNotEmpty() &&
+                    currentItems.all { it.searchResult.value != SearchResult.Searching },
             )
         }
         if (items.isEmpty()) {
@@ -1582,6 +1611,9 @@ class MigrationListViewModel(
         val selectionReportReady: Boolean = false,
         /** True once a finished run left at least one source that never answered. */
         val unresponsiveReportReady: Boolean = false,
+
+        /** True once every title's search has settled: the run's engine log can be shared. */
+        val engineReportReady: Boolean = false,
         val dialog: Dialog? = null,
     ) {
         val mangaIds: List<Long> = items.map { it.manga.id }

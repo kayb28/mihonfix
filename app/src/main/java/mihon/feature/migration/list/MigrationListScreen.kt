@@ -97,6 +97,7 @@ class MigrationListScreen(private val mangaIds: Collection<Long>, private val ex
         }
         val shareSelectionReportTitle = stringResource(MR.strings.migrationListScreen_shareSelectionReportLabel)
         val shareUnresponsiveReportTitle = stringResource(MR.strings.migrationListScreen_shareUnresponsiveReportLabel)
+        val shareEngineReportTitle = stringResource(MR.strings.migrationListScreen_shareEngineReportLabel)
         MigrationListScreenContent(
             items = state.items,
             migrationComplete = state.migrationComplete,
@@ -122,6 +123,17 @@ class MigrationListScreen(private val mangaIds: Collection<Long>, private val ex
                 }
                 runCatching {
                     context.startActivity(Intent.createChooser(send, shareUnresponsiveReportTitle))
+                }
+            },
+            engineReportReady = state.engineReportReady,
+            onShareEngineReport = {
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "MihonFix — registro del motor (migrar varios)")
+                    putExtra(Intent.EXTRA_TEXT, viewModel.buildRunEngineReport())
+                }
+                runCatching {
+                    context.startActivity(Intent.createChooser(send, shareEngineReportTitle))
                 }
             },
             onItemClick = {

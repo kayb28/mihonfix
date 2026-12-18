@@ -23,6 +23,7 @@ class MigrateSearchScreen(private val mangaId: Long) : Screen() {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val context = LocalContext.current
 
         val viewModel =
             assistedMetroViewModel<MigrateSearchViewModel, MigrateSearchViewModel.Factory> { create(mangaId = mangaId) }
@@ -82,6 +83,14 @@ class MigrateSearchScreen(private val mangaId: Long) : Screen() {
                 }
             },
             onLongClickItem = { navigator.push(MangaScreen(it.id, true)) },
+            onShareEngineReport = {
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "MihonFix — registro del motor (migrar uno)")
+                    putExtra(Intent.EXTRA_TEXT, viewModel.buildRunEngineReport())
+                }
+                runCatching { context.startActivity(Intent.createChooser(send, null)) }
+            },
         )
 
         when (val dialog = state.dialog) {

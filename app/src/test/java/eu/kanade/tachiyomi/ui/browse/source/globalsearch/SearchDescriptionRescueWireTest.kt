@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.ui.browse.source.globalsearch
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.data.source.SourceHealthStore
 import eu.kanade.tachiyomi.extension.ExtensionManager
+import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.MangasPage
@@ -185,6 +186,7 @@ class SearchDescriptionRescueWireTest {
             preferences = preferences,
             sourceHealthStore = SourceHealthStore(preferenceStore),
             descriptionFetcher = SourceDescriptionFetcher(),
+            networkHelper = mockk<NetworkHelper>(relaxed = true),
         )
     }
 
@@ -210,6 +212,7 @@ class SearchDescriptionRescueWireTest {
             sourceManager = sourceManagerOf(source),
             sourceHealthStore = SourceHealthStore(preferenceStore),
             descriptionFetcher = SourceDescriptionFetcher(),
+            networkHelper = mockk<NetworkHelper>(relaxed = true),
             // fork.86 partial 1: MigrateSearchViewModel requires the local chapter
             // summary interactor; the mock reports 0 = unknown, so the original
             // count stays unknown and no candidate is judged by chapters (this

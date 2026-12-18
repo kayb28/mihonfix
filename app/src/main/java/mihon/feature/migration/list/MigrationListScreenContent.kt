@@ -79,6 +79,8 @@ fun MigrationListScreenContent(
     onShareSelectionReport: () -> Unit,
     unresponsiveReportReady: Boolean,
     onShareUnresponsiveReport: () -> Unit,
+    engineReportReady: Boolean,
+    onShareEngineReport: () -> Unit,
     onItemClick: (Manga) -> Unit,
     onSearchManually: (MigratingManga) -> Unit,
     onSkip: (Long) -> Unit,
@@ -143,6 +145,15 @@ fun MigrationListScreenContent(
                                 icon = MaterialSymbols.Rounded.Share,
                                 onClick = onShareUnresponsiveReport,
                                 enabled = unresponsiveReportReady,
+                            ),
+                            // The engine log of this run (2026-12-18): what the
+                            // WebView fallback did while these titles searched,
+                            // shareable once every search has settled.
+                            AppBar.Action(
+                                title = stringResource(MR.strings.migrationListScreen_shareEngineReportLabel),
+                                icon = MaterialSymbols.Rounded.Share,
+                                onClick = onShareEngineReport,
+                                enabled = engineReportReady,
                             ),
                         ),
                     )

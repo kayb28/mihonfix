@@ -28,6 +28,7 @@ class GlobalSearchScreen(
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val context = LocalContext.current
 
         val viewModel =
             assistedMetroViewModel<GlobalSearchViewModel, GlobalSearchViewModel.Factory> {
@@ -83,6 +84,14 @@ class GlobalSearchScreen(
                 // Global search has no migration flow: the rescued mark is display-only.
                 onClickItem = { manga, _ -> navigator.push(MangaScreen(manga.id, true)) },
                 onLongClickItem = { navigator.push(MangaScreen(it.id, true)) },
+                onShareEngineReport = {
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, "MihonFix — registro del motor (búsqueda global)")
+                        putExtra(Intent.EXTRA_TEXT, viewModel.buildRunEngineReport())
+                    }
+                    runCatching { context.startActivity(Intent.createChooser(send, null)) }
+                },
             )
         }
     }
