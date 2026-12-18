@@ -85,6 +85,8 @@ data class FallbackAttemptFacts(
     /** The attempt reused a warm pooled WebView instead of loading the page cold. */
     val warmEngine: Boolean = false,
     val atTime: String,
+    /** The attempt's raw timestamp, for run slicing in [WebViewFallbackReport.sliceRun]. */
+    val atMs: Long = 0L,
 )
 
 /**
@@ -118,8 +120,8 @@ object FallbackOutcomeClassifier {
 }
 
 /**
- * One host's fallback record for the report: the period totals (every attempt
- * since the app started) plus the last attempt's facts. Only the LAST attempt
+ * One host's fallback record for the report: the scope's totals plus the
+ * last attempt's facts. Only the LAST attempt
  * carries a narrative — the totals say how much, the last attempt says what
  * happened most recently; the report declares both rules in its own text.
  */
@@ -136,6 +138,14 @@ data class FallbackHostRecord(
 /** Everything [WebViewFallbackReport] renders. */
 data class WebViewFallbackReportData(
     val generatedAt: String,
+    /**
+     * The scope line's content after «Alcance: » — the caller declares the
+     * window its records cover (the persisted record, or one search run), so
+     * the same renderer serves both without lying about either.
+     */
+    val scopeLine: String,
+    /** What the report says when no host has activity in the scope. */
+    val emptyText: String,
     val hosts: List<FallbackHostRecord>,
 )
 
@@ -150,12 +160,10 @@ object WebViewFallbackReport {
     fun render(data: WebViewFallbackReportData): String = buildString {
         appendLine("MihonFix — registro del motor secundario (respaldo WebView)")
         appendLine("Fecha: ${data.generatedAt}")
-        appendLine(
-            "Alcance: actividad desde que la app arrancó (vive en memoria; tope de 128 hosts, LRU).",
-        )
+        appendLine("Alcance: ${data.scopeLine}")
         if (data.hosts.isEmpty()) {
             appendLine()
-            appendLine("Sin actividad del respaldo desde que la app arrancó.")
+            appendLine(data.emptyText)
             return@buildString
         }
         val attempts = data.hosts.sumOf { it.attempts }
@@ -204,6 +212,40 @@ object WebViewFallbackReport {
                 appendLine("  Salida: ${outcomeLabel(FallbackOutcomeClassifier.classify(facts))}")
                 facts.failureText?.let { appendLine("  Detalle: $it") }
             }
+        }
+    }
+
+    /**
+     * Cuts one search run out of the accumulated record: the caller snapshots
+     * the records when the run starts ([baseline]) and again when it shares
+     * ([current]); what comes back is only what the run itself did — per-host
+     * deltas, plus the last attempt's narrative when that attempt happened
+     * inside the run ([FallbackAttemptFacts.atMs] at or after [runStartMs]).
+     * A host the run only met through the cooldown still appears, with zero
+     * attempts and its suppressed count: being turned away is run activity
+     * too. Deltas clamp at zero — a host evicted from the bounded record and
+     * re-added between the two snapshots restarts its totals, and the slice
+     * understates rather than inventing.
+     */
+    fun sliceRun(
+        baseline: List<FallbackHostRecord>,
+        current: List<FallbackHostRecord>,
+        runStartMs: Long,
+    ): List<FallbackHostRecord> {
+        val baseByHost = baseline.associateBy { it.host }
+        return current.mapNotNull { now ->
+            val base = baseByHost[now.host]
+            val attempts = (now.attempts - (base?.attempts ?: 0)).coerceAtLeast(0)
+            val suppressed = (now.suppressedByCooldown - (base?.suppressedByCooldown ?: 0)).coerceAtLeast(0)
+            if (attempts == 0 && suppressed == 0) return@mapNotNull null
+            FallbackHostRecord(
+                host = now.host,
+                attempts = attempts,
+                successes = (now.successes - (base?.successes ?: 0)).coerceAtLeast(0),
+                failures = (now.failures - (base?.failures ?: 0)).coerceAtLeast(0),
+                suppressedByCooldown = suppressed,
+                lastAttempt = now.lastAttempt?.takeIf { it.atMs >= runStartMs },
+            )
         }
     }
 

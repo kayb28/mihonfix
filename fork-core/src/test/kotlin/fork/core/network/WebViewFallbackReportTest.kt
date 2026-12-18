@@ -86,9 +86,15 @@ class WebViewFallbackReportTest {
     @Test
     fun `wfr_6 an empty record renders the no-activity statement`() {
         val text = WebViewFallbackReport.render(
-            WebViewFallbackReportData(generatedAt = "2026-12-17 23:30", hosts = emptyList()),
+            WebViewFallbackReportData(
+                generatedAt = "2026-12-17 23:30",
+                scopeLine = "actividad guardada en disco (tope de 128 hosts, LRU).",
+                emptyText = "Sin actividad del respaldo registrada.",
+                hosts = emptyList(),
+            ),
         )
-        text shouldContain "Sin actividad del respaldo desde que la app arrancó."
+        text shouldContain "Sin actividad del respaldo registrada."
+        text shouldContain "Alcance: actividad guardada en disco"
     }
 
     @Test
@@ -96,6 +102,8 @@ class WebViewFallbackReportTest {
         val text = WebViewFallbackReport.render(
             WebViewFallbackReportData(
                 generatedAt = "2026-12-17 23:30",
+                scopeLine = "actividad guardada en disco (tope de 128 hosts, LRU).",
+                emptyText = "Sin actividad del respaldo registrada.",
                 hosts = listOf(
                     FallbackHostRecord(
                         host = "a.example",
@@ -127,6 +135,8 @@ class WebViewFallbackReportTest {
         val text = WebViewFallbackReport.render(
             WebViewFallbackReportData(
                 generatedAt = "2026-12-17 23:30",
+                scopeLine = "actividad guardada en disco (tope de 128 hosts, LRU).",
+                emptyText = "Sin actividad del respaldo registrada.",
                 hosts = listOf(
                     FallbackHostRecord(
                         host = "a.example",
@@ -162,6 +172,8 @@ class WebViewFallbackReportTest {
         val text = WebViewFallbackReport.render(
             WebViewFallbackReportData(
                 generatedAt = "2026-12-17 23:30",
+                scopeLine = "actividad guardada en disco (tope de 128 hosts, LRU).",
+                emptyText = "Sin actividad del respaldo registrada.",
                 hosts = listOf(
                     FallbackHostRecord(
                         host = "a.example",
@@ -197,5 +209,53 @@ class WebViewFallbackReportTest {
         text shouldContain "desafío visto, cedió"
         text shouldContain "Motor: caliente (sin recargar la página)"
         text shouldContain "Salida: el desafío cedió pero el fetch falló"
+    }
+
+    @Test
+    fun `wfr_10 a run slice keeps only the run's own deltas`() {
+        val baseline = listOf(
+            FallbackHostRecord("a.example", attempts = 5, successes = 4, failures = 1, suppressedByCooldown = 1),
+            FallbackHostRecord("b.example", attempts = 2, successes = 2, failures = 0),
+        )
+        val current = listOf(
+            FallbackHostRecord("a.example", attempts = 8, successes = 6, failures = 2, suppressedByCooldown = 3),
+            FallbackHostRecord("b.example", attempts = 2, successes = 2, failures = 0),
+            FallbackHostRecord("c.example", attempts = 1, successes = 0, failures = 1),
+        )
+        val slice = WebViewFallbackReport.sliceRun(baseline, current, runStartMs = 1_000L)
+        slice.map { it.host } shouldBe listOf("a.example", "c.example")
+        slice[0].attempts shouldBe 3
+        slice[0].successes shouldBe 2
+        slice[0].failures shouldBe 1
+        slice[0].suppressedByCooldown shouldBe 2
+        slice[1].attempts shouldBe 1
+    }
+
+    @Test
+    fun `wfr_11 a run slice shows the last attempt only when it happened inside the run`() {
+        val inside = facts(delivered = true, failureText = null).copy(atMs = 2_000L)
+        val before = facts(delivered = true, failureText = null).copy(atMs = 500L)
+        val slice = WebViewFallbackReport.sliceRun(
+            baseline = emptyList(),
+            current = listOf(
+                FallbackHostRecord("a.example", 1, 1, 0, lastAttempt = inside),
+                FallbackHostRecord("b.example", 1, 1, 0, lastAttempt = before),
+            ),
+            runStartMs = 1_000L,
+        )
+        slice[0].lastAttempt shouldBe inside
+        slice[1].lastAttempt shouldBe null
+    }
+
+    @Test
+    fun `wfr_12 a host the run only met through the cooldown still appears, with zero attempts`() {
+        val slice = WebViewFallbackReport.sliceRun(
+            baseline = listOf(FallbackHostRecord("a.example", 3, 3, 0, suppressedByCooldown = 0)),
+            current = listOf(FallbackHostRecord("a.example", 3, 3, 0, suppressedByCooldown = 2)),
+            runStartMs = 1_000L,
+        )
+        slice.size shouldBe 1
+        slice[0].attempts shouldBe 0
+        slice[0].suppressedByCooldown shouldBe 2
     }
 }
