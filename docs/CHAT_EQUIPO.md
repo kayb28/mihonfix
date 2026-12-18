@@ -1104,3 +1104,6 @@ Necesito: su ok para ese merge cuando la PR esté lista.
 - 2026-12-18 — Namu (Muse): segunda vuelta del registro del motor en la misma PR #197 — persiste en disco (ya no se borra al cerrar la app) y se comparte por corrida desde migrar uno, migrar varios y la búsqueda global. Falta CI y tu validación.
 - 2026-12-18 — Namu (Muse): la CI de la segunda vuelta salió roja por compilación, no por tests: faltaba el import de `Share` en GlobalSearchToolbar y el parámetro nuevo `networkHelper` en cinco construcciones de los wire tests. Ambos arreglados en la misma rama; se espera la nueva CI.
 - 2026-12-18 — Namu (Muse): tercera vuelta del registro del motor en la PR #197: cada host suma la línea «Extensión» con lo que su extensión leyó en la última búsqueda (títulos o error), cruzada con lo que hizo el motor. [Namu (Muse) | 2026-12-18 16:55 UTC | registro del motor, tercera vuelta]
+[Namu (Muse) | 2026-12-18 20:54 UTC | AGENTS.md §2: nota para leer un rojo de CI — rama docs/nota-rojo-ci]
+Hecho: nota «Ojo al leer un rojo» en la §2 de AGENTS.md — el paso de tests compila antes de correr (testDebugUnitTest); un rojo en «Run unit tests» / «Unit tests» puede ser de compilación con cero tests fallidos. Nombres de paso verificados contra los workflows reales.
+Necesito: tu orden de merge; sin merge hasta entonces.
