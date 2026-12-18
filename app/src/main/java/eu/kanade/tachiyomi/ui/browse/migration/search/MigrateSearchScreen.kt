@@ -38,7 +38,6 @@ class MigrateSearchScreen(private val mangaId: Long) : Screen() {
             }
         }
 
-        val context = LocalContext.current
         val shareUnresponsiveReportTitle = stringResource(MR.strings.share_unresponsive_report_label)
         MigrateSearchScreen(
             state = state,
