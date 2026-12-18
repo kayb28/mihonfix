@@ -90,6 +90,25 @@ data class FallbackAttemptFacts(
 )
 
 /**
+ * What the search layer finally got from one source's extension, the layer
+ * above the engine: how many titles the extension itself read from the
+ * response it was handed (counted before the app's own filters discard any),
+ * or the error its read ended with. The engine's «delivered» never implied
+ * the extension could parse what arrived — a live site behind a stale
+ * extractor delivers fine and reads zero — so the report carries both
+ * layers' last word per host and lets the reader join them.
+ */
+data class ExtensionOutcomeFacts(
+    /** Titles the extension read; null when the search ended in an error instead. */
+    val results: Int? = null,
+    /** The error's simple class name; null when the search returned (even with zero). */
+    val errorKind: String? = null,
+    val atTime: String,
+    /** The outcome's raw timestamp, for run slicing in [WebViewFallbackReport.sliceRun]. */
+    val atMs: Long = 0L,
+)
+
+/**
  * Classifies one attempt from its raw facts. First match wins, in an order
  * that keeps the narrative honest: a delivery beats everything; a final
  * challenge beats the failure text (the session may carry both signals, and
@@ -133,6 +152,8 @@ data class FallbackHostRecord(
     /** Attempts the policy wanted to make but the per-host cooldown suppressed. */
     val suppressedByCooldown: Int = 0,
     val lastAttempt: FallbackAttemptFacts? = null,
+    /** The extension's last search outcome for this host, when one was recorded. */
+    val lastOutcome: ExtensionOutcomeFacts? = null,
 )
 
 /** Everything [WebViewFallbackReport] renders. */
@@ -178,7 +199,10 @@ object WebViewFallbackReport {
         appendLine(
             "Cómo se cuenta: «entregó» suma solo los intentos en que el respaldo devolvió una " +
                 "respuesta que sustituyó a la original. Los totales cubren todo el período; la " +
-                "clase por host es la de su ÚLTIMO intento.",
+                "clase por host es la de su ÚLTIMO intento. La línea «Extensión» es la última " +
+                "búsqueda de esa fuente en el período: cuántos títulos logró leer su extensión " +
+                "(antes de los filtros de la app) o el error con que terminó — que el motor " +
+                "haya entregado no garantiza que la extensión haya podido leerlo.",
         )
         val lastByKind = data.hosts.mapNotNull { it.lastAttempt }
             .groupingBy { FallbackOutcomeClassifier.classify(it) }
@@ -212,6 +236,9 @@ object WebViewFallbackReport {
                 appendLine("  Salida: ${outcomeLabel(FallbackOutcomeClassifier.classify(facts))}")
                 facts.failureText?.let { appendLine("  Detalle: $it") }
             }
+            record.lastOutcome?.let { outcome ->
+                appendLine("  Extensión (${outcome.atTime}): ${extensionOutcomeLabel(outcome)}")
+            }
         }
     }
 
@@ -220,7 +247,9 @@ object WebViewFallbackReport {
      * the records when the run starts ([baseline]) and again when it shares
      * ([current]); what comes back is only what the run itself did — per-host
      * deltas, plus the last attempt's narrative when that attempt happened
-     * inside the run ([FallbackAttemptFacts.atMs] at or after [runStartMs]).
+     * inside the run ([FallbackAttemptFacts.atMs] at or after [runStartMs]);
+     * the extension outcome obeys the same gate, so a run never borrows an
+     * outcome an earlier search recorded.
      * A host the run only met through the cooldown still appears, with zero
      * attempts and its suppressed count: being turned away is run activity
      * too. Deltas clamp at zero — a host evicted from the bounded record and
@@ -245,8 +274,16 @@ object WebViewFallbackReport {
                 failures = (now.failures - (base?.failures ?: 0)).coerceAtLeast(0),
                 suppressedByCooldown = suppressed,
                 lastAttempt = now.lastAttempt?.takeIf { it.atMs >= runStartMs },
+                lastOutcome = now.lastOutcome?.takeIf { it.atMs >= runStartMs },
             )
         }
+    }
+
+    private fun extensionOutcomeLabel(outcome: ExtensionOutcomeFacts): String = when {
+        outcome.errorKind != null -> "su última búsqueda terminó en error (${outcome.errorKind})"
+        outcome.results == null || outcome.results == 0 -> "no leyó ningún título en su última búsqueda"
+        outcome.results == 1 -> "leyó 1 título en su última búsqueda"
+        else -> "leyó ${outcome.results} títulos en su última búsqueda"
     }
 
     private fun triggerLabel(facts: FallbackAttemptFacts): String = when (facts.triggerKind) {

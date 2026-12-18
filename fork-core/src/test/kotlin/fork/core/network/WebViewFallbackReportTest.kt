@@ -248,6 +248,76 @@ class WebViewFallbackReportTest {
     }
 
     @Test
+    fun `wfr_13 the host block shows the extension outcome line, in its three shapes`() {
+        val text = WebViewFallbackReport.render(
+            WebViewFallbackReportData(
+                generatedAt = "2026-12-18 10:00",
+                scopeLine = "todo el período.",
+                emptyText = "Sin actividad.",
+                hosts = listOf(
+                    FallbackHostRecord(
+                        "read.example",
+                        1,
+                        1,
+                        0,
+                        lastOutcome = ExtensionOutcomeFacts(results = 12, atTime = "09:58", atMs = 10L),
+                    ),
+                    FallbackHostRecord(
+                        "empty.example",
+                        1,
+                        1,
+                        0,
+                        lastOutcome = ExtensionOutcomeFacts(results = 0, atTime = "09:59", atMs = 11L),
+                    ),
+                    FallbackHostRecord(
+                        "broken.example",
+                        1,
+                        0,
+                        1,
+                        lastOutcome = ExtensionOutcomeFacts(
+                            errorKind = "ParseException",
+                            atTime = "09:57",
+                            atMs = 9L,
+                        ),
+                    ),
+                ),
+            ),
+        )
+        text shouldContain "Extensión (09:58): leyó 12 títulos en su última búsqueda"
+        text shouldContain "Extensión (09:59): no leyó ningún título en su última búsqueda"
+        text shouldContain "Extensión (09:57): su última búsqueda terminó en error (ParseException)"
+    }
+
+    @Test
+    fun `wfr_14 a host without a recorded outcome renders no extension line`() {
+        val text = WebViewFallbackReport.render(
+            WebViewFallbackReportData(
+                generatedAt = "2026-12-18 10:00",
+                scopeLine = "todo el período.",
+                emptyText = "Sin actividad.",
+                hosts = listOf(FallbackHostRecord("plain.example", 1, 1, 0)),
+            ),
+        )
+        text.contains("Extensión (") shouldBe false
+    }
+
+    @Test
+    fun `wfr_15 a run slice shows the extension outcome only when it happened inside the run`() {
+        val inside = ExtensionOutcomeFacts(results = 3, atTime = "10:01", atMs = 2_000L)
+        val before = ExtensionOutcomeFacts(results = 7, atTime = "09:59", atMs = 500L)
+        val slice = WebViewFallbackReport.sliceRun(
+            baseline = emptyList(),
+            current = listOf(
+                FallbackHostRecord("a.example", 1, 1, 0, lastOutcome = inside),
+                FallbackHostRecord("b.example", 1, 1, 0, lastOutcome = before),
+            ),
+            runStartMs = 1_000L,
+        )
+        slice[0].lastOutcome shouldBe inside
+        slice[1].lastOutcome shouldBe null
+    }
+
+    @Test
     fun `wfr_12 a host the run only met through the cooldown still appears, with zero attempts`() {
         val slice = WebViewFallbackReport.sliceRun(
             baseline = listOf(FallbackHostRecord("a.example", 3, 3, 0, suppressedByCooldown = 0)),
