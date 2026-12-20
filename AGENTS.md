@@ -1,6 +1,6 @@
 # AGENTS.md — guía para agentes en este repositorio
 
-_Fork de Mihon («MihonFix», repo kayb28/mihonfix). Última actualización de esta guía: 2026-12-09 (fase 2 de limpieza docs: §§3–4 al estado vigente)._
+_Fork de Mihon («MihonFix», repo kayb28/mihonfix). Última actualización de esta guía: 2026-12-20 (tarea D: §§3, 4 y 6 al estado vigente)._
 _La fuente de la verdad para estado y CI es GitHub (convenciones en `docs/REGISTRO.md`)._
 
 <!-- build-state: versionCode=87 versionName=0.21.3 applicationId=app.mihonfix -->
@@ -120,44 +120,13 @@ _La fuente de la verdad para estado y CI es GitHub (convenciones en `docs/REGIST
 - `main` y toda rama **no mergeada** (PRs abiertos, trabajo en curso de otros encargos) no se tocan nunca. `kayb28-patch-1` (datos forenses subidos a mano por el usuario) requiere decisión explícita del usuario.
 - Herramienta: `python3 scripts/archive_branch.py` (por defecto `--dry-run`; `--apply` exige `--push-url` y solo actúa sobre ramas mergeadas — las `evidence/*` solo con `--include-evidence`). El inventario vigente y su aprobación viven en `docs/REGISTRO.md`: **el usuario aprueba antes de aplicar**.
 
-(Estado verificado contra GitHub y el clon el 2026-12-09, tras el merge de la PR #80.)
-
-(Estado verificado el 2026-12-09 UTC contra el clon de `origin` y la API de GitHub
-autenticada (`/pulls?state=open`, `/issues?state=open`): nºs de PR y rama base
-reales; pertenencia de cada rama a `main` con `git merge-base --is-ancestor`.)
-- `main` — rama de distribución. Punta: `985c25fc` («Merge PR #120: P6-bis — cable del filtro de relevancia a la búsqueda global y de migración, re-aplicación -r2 de la #115», 11/12; antes `276d67e46`, merge PR #117, bump 71 → 72; antes `809104674`, merge PR #116, sync de versiones con upstream; antes `b8e53f3f6`, merge PR #109 P4). Integra los PRs **#15–#19** mergeados el 27/11 (`#15` T-E →
-  `5145d3cb0`, `#16` T-REB → `f6638e8be`, `#17` T-B → `efa411fa6`, `#18` T-P8 →
-  `2f4e0b8dc`, `#19` T-D1 → `8d7f056d3`), el tren de la orden 2026-12-02 (#20–#26 +
-  #41–#43, bump 40 → 41 en `beafcf272`) y los merges #44–#79 hasta fork.69 (09/12),
-  más la limpieza docs fase 1 (PR #80, solo docs, sin bump), la limpieza docs fases 2–3 y los cierres de filas (PR #81/#82, #87–#92), el tren 2026-12-10: PR #95 (auto-update) + PR #96 (dual unificado) + PR #97 (bump 69 → 70, release fork.70) y los merges 10–11/12: PR #109 (P4), PR #114 (bump 70 → 71, fork.71), PR #116 (sync de versiones con upstream: Kotlin 2.5.0 + catálogo) y PR #117 (bump 71 → 72, release fork.72).
-  Las builds de `main` se instalan encima (firma estable, versionCode 87 — bump del 2026-12-16 tras las PR #181 (afinado de migrar uno: la descripción lidera y se fusiona con el título, piso de anclas con nombres, «Va N caps atrás» por último capítulo, migrar uno respetando el interruptor del filtro, «Ver opciones» fuera de las filas resueltas) y #182 (probador de estatus de fuentes con «Aplicar resultados» en los dos sentidos, respaldo WebView ampliado — 401, desafío servido con 200, detección por firma y por silueta — y segunda pasada tranquila con intento extra para los fallos de Cloudflare); antes 86, bump del 2026-12-15 tras las PR #169 (tres criterios en migrar varios: fuera las puertas de metadatos, regla única de 6 capítulos), #174 (rescate con el título crudo si una fuente devuelve cero), #175 (migrar uno con comparativa doble y diferencia al presentar), #176 (reparador sin revisión por autor/géneros y con preferencia de 6 capítulos) y #177 («Ver opciones» en filas resueltas); antes 85, PR #162 (consulta saliente sin puntuación), #163 (una consulta fallida no descarta la fuente), #164 (timeout de fichas de descripción a 20 s) y #165 («Error» solo si fallan todas las fuentes); antes 84, PR #156/#157/#158/#159; antes 83, PR #151/#153; antes 82, PR #145 contador de fuentes instaladas; antes 81, PR #142 correcciones de la prueba en dispositivo; antes 80, PR #139 detector de géneros de la biblioteca; antes 77, PR #131 trazabilidad de migración; antes 76, PR #128 pipeline de migración masiva (filtrar antes de calificar + preferencia de capítulos entre elegibles, merge `a5341c7cb`); antes 75, tren P6 «quórum+anclas+captcha» (PR #126).
-  CI verde en la punta `276d67e46` (10–11/12): runs `48676254923`
-  (Build & Test) / `48676255003` (Build APK) — ambas success; Publish publicó `v0.21.3-fork.72`.
-- **Ramas MERGEADAS en `main` (verificado por `git merge-base --is-ancestor`, clon
-  2026-12-09)**: `feat/p8-domain-override` (PR #18, `2f4e0b8d`), `fix/fallo-e-textura`
-  (PR #15, `5145d3cb`), `feat/p5-reintentar-titulos-error` (PR #17, `efa411fa`),
-  `docs/consolidacion-2026-11-27` (PR #19, `8d7f056d`). Quedan como archivo histórico.
-  (Las #20–#26 y #41–#43 también están mergeadas desde el tren del 2026-12-02;
-  la lista completa de merges vive en la historia de `main`.)
-- **PRs abiertos (verificado por API 2026-12-11): 2** — #115 (P6-bis «búsqueda»: cable del
-  filtro de relevancia a la búsqueda global y a la de migración, rama
-  `fix/p6-filter-global-migration`, **SIN MERGE hasta orden explícita del usuario**
-  — orden del 2026-12-11: va después, con su propia release) y #100
-  (feat(library): warn when filter + smart restrictions empty the auto-update, rama
-  `feature/auto-update-empty-pass-warning`).
-  Issues abiertos: **0**.
-- **Ramas de evidencia `evidence/*`** (`evidence/f-red`, `evidence/p8-red`,
-  `evidence/t-c-red`, `evidence/t-d-red`): commits rojos intencionales; **nunca
-  mergeados**.
-- `feature/webgpu-clean` — línea del ciclo anterior; punta `736fa6baa` (= `v0.21.3-fork.1`),
-  consolidada en `main`. Archivo histórico; no tocar.
-- `feat/t6-page-state-machine-wiring` — MERGEADA en `main` (PR #13, `7d10926`).
-  Su predecesora `feat/reader-page-state-wiring` queda como archivo histórico.
-- `fix/migration-guard-fixes` — MERGEADA (`152027f`).
-- `docs/coherencia-post-auditoria-reparador` — PR #8, MERGEADA (`b5a1323`).
-- `fix/reparador-enlaces-tests` — PR #9, MERGEADA (`00f465d`).
-- `fix/viewer-refactor-t1-t7` — T1–T7, squash `c8d2f52` en `main`.
-- `ci/branch-checks` — job «Spotless & Unit Tests» por push (C6/C7), mergeada `ca86c55`.
+(Estado verificado contra GitHub y el clon el 2026-12-20, tarea D: nºs de PR y rama base
+reales; la existencia y las puntas de las ramas, con `git ls-remote`.)
+- `main` — rama de distribución. Punta: `902298180` («Merge PR #200», 2026-12-18; antes `ef9c9ec61`, merge PR #199, y los merges de las PR #196 `244484856` y #197, del mismo día; antes, el tren del 2026-12-17: PR #192–#195). versionCode **87** (bump del 2026-12-16, merge `0944270e1` vía PR #183, tras las PR #181 (afinado de migrar uno) y #182 (probador de estatus de fuentes, respaldo WebView ampliado y segunda pasada tranquila)). CI de `main` en verde verificada el 2026-12-18 tras los merges #196/#197 (detalle en `docs/REGISTRO.md` y `docs/CHAT_EQUIPO.md`).
+- **PRs abiertos (verificado en GitHub el 2026-12-20): 3** — #201 (docs: registro de la release fork.87 y propuestas fork.88, reaplicación -r2; **SIN MERGE hasta orden explícita del usuario**), #180 (experimento de la pasada por descripción con el mecanismo invertido: quedó como registro del experimento, **sin merge** — migrar varios sigue con título + descripción de rescate) y #100 (feat(library): aviso cuando el filtro y las restricciones inteligentes vacían la pasada de actualización automática, rama `feature/auto-update-empty-pass-warning`, abierta desde el 2026-12-10). Issues abiertos: **0**.
+- **Líneas `archive/*`** (verificado el 2026-12-20): `archive/feature-webgpu-clean` (línea del ciclo anterior; punta `736fa6baa` = tag `v0.21.3-fork.1`, consolidada en `main`: archivo histórico, no tocar), `archive/feat-reader-page-state-wiring`, `archive/fix-viewer-refactor-t1-t7`, `archive/consolidacion-g-f` y `archive/kayb28-patch-1` (la rama de datos forenses del usuario, ya archivada).
+- **Ramas de evidencia `evidence/*`**: las series rojas de cada encargo (27 ramas a la fecha, de `evidence/f-red` a `evidence/zoom-continuo-red`); **nunca mergeadas**; el resultado de cada una vive en `docs/REGISTRO.md`.
+- **Ramas de tarea**: el remoto conserva 142 ramas en total, incluidas las de encargos ya mergeados y las originales reemplazadas por sus `-r2`, porque la higiene de la convención (borrar al mergear) no se aplicó sobre ellas. El inventario vivo se verifica con `git branch -r` y `git merge-base --is-ancestor`, no con esta foto; aplicar la higiene requiere la aprobación del usuario (herramienta de arriba).
 
 ## 4. Qué está verificado y qué no (corte: 2026-12-11)
 
