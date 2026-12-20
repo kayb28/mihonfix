@@ -221,27 +221,11 @@ No verificado o pendiente:
 
 ## 6. Operativa del entorno del agente
 
-- `gh` no está instalado: push con token y PR/checks vía API REST. El workspace del
-  agente es EFÍMERO (se recicla entre sesiones): los scripts de referencia que vivían
-  en él (`create_pr.py`, `verify_pr.py`, `ci_diag.py`) NO están garantizados en una
-  sesión nueva. Desde el correctivo I15 (2026-11-30) el repo trae
-  `scripts/check_ci_estado.py`: PRs, checks y runs de CI verificados contra la API
-  autenticada leyendo el token de la variable de entorno `GITHUB_TOKEN` (o `GH_TOKEN`)
-  — nunca del repo, nunca en disco. Nació del hueco del encargo de coherencia
-  documental (REGISTRO, 2026-11-29: «No verificado… API de GitHub rate-limited sin
-  autenticación»).
-- El token va en la variable `GIT_TOKEN` del proceso: nunca en disco, ni en
-  `.git/config`, ni en logs; el usuario lo rota tras cada uso.
-- Los logs de CI se descargan en dos pasos: la API responde 302 hacia el blob firmado;
-  el `Authorization` NO debe reenviarse a ese host.
-- El workspace del agente vive FUERA del repo (`/home/z/my-project/`): `scripts/`
-  (harness y automatización), `download/` (entregables), `upload/` (entradas del
-  usuario). Nada de eso se commitea al repo.
-- **Atribución de commits (correctivo I7, 2026-11-30):** buena parte de la historia la
-  escribieron sesiones de agente (GLM). La tabla «Identidades en el histórico» de
-  `docs/HISTORIA.md` — con la anotación C3 del 24/11 — es la referencia de atribución:
-  los commits firmados `kayb28` pueden ser sesiones de agente, no trabajo manual del
-  usuario. La historia git NO se reescribe para corregir atribución; se anota ahí.
+- El workspace del agente vive FUERA del repo: scripts de sesión, harnesses y entregables no se commitean. Lo que deba sobrevivir a la sesión se escribe en `docs/` del repo: la fuente de la verdad es GitHub, no la memoria del agente.
+- El token de GitHub va en la variable de entorno del proceso (`GITHUB_TOKEN` o `GH_TOKEN`): nunca en disco, ni en `.git/config`, ni en logs; el usuario lo rota tras cada uso. El repo trae `scripts/check_ci_estado.py` (stdlib puro): PRs, checks y runs de CI verificados contra la API autenticada leyendo el token de esa variable.
+- Los logs de CI se descargan en dos pasos: la API responde 302 hacia el blob firmado; el `Authorization` NO debe reenviarse a ese host.
+- El acceso concreto (clave SSH, proxy, navegador, conector) depende del agente y de su entorno, y vive en las notas de ese agente, fuera del repo. Lo que vale para cualquiera que trabaje aquí: nada directo a `main` (§5.2), un cambio por commit (§5.1) y el registro en `docs/REGISTRO.md` antes de terminar (§5.3).
+- **Atribución de commits (correctivo I7, 2026-11-30):** buena parte de la historia la escribieron sesiones de agente (GLM). La tabla «Identidades en el histórico» de `docs/HISTORIA.md` — con la anotación C3 del 24/11 — es la referencia de atribución: los commits firmados `kayb28` pueden ser sesiones de agente, no trabajo manual del usuario. La historia git NO se reescribe para corregir atribución; se anota ahí.
 
 ## 7. Regla crítica: la app debe poder actualizarse sin desinstalar
 
