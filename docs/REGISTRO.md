@@ -3841,3 +3841,11 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Origen: el rojo del 2026-12-18 en la actualización de la rama de la PR #196 se diagnosticó primero como fallo de tests por el nombre del paso; la causa real, extraída del registro, era de compilación (`:app:compileDebugKotlin`).
 - Reaplicación: la PR #198 quedó en conflicto con `main` tras los merges de la #196 y la #199 (las ramas agregaban al final de estos mismos documentos). Esta rama `-r2` trae el mismo contenido reconciliado sobre la main actual y reemplaza a la #198, que se cierra como reemplazada.
 - Estado: PR de docs abierto, sin build (solo documentación).
+
+### 2026-12-20 — AGENTS.md: limpieza de las §§3, 4 y 6 (tarea D)
+
+- Orden del dueño: la tarea D —aprobada el 2026-12-18 como tarea aparte, con su propio PR— actualiza las tres secciones del AGENTS.md del repo que describían el estado del 2026-12-09/11 y el entorno de un agente anterior.
+- §3: fuera el inventario congelado (punta `985c25fc`, fork.72, PRs #115/#100); entra el estado verificado hoy contra GitHub y el clon (punta `902298180`, PRs abiertos #201/#180/#100, issues abiertos 0, líneas `archive/*`, 27 ramas `evidence/*`, 142 ramas remotas en total) y la nota de que el inventario vivo se verifica con git, no con la foto.
+- §4: corte al 2026-12-20 — build vigente fork.87 con sus datos de release, el tren del 2026-12-17, los merges #196/#197 con CI de main verde y la punta actual; los pendientes de dispositivo y de orden citan las filas de PROBLEMAS por su nombre.
+- §6: fuera las rutas y los scripts del entorno anterior (`/home/z/…`, `create_pr.py`); quedan las reglas que valen para cualquier agente (token nunca en el repo ni en logs, logs de CI en dos pasos sin reenviar el `Authorization`, atribución en `docs/HISTORIA.md`) y el detalle del entorno fuera del repo.
+- Sin cambios en las §§1, 2, 5, 7 y 8 (verificado: idénticas a main) y ninguna regla nueva. Checker de consistencia de docs en verde (0 errores, 0 avisos). Estado: PR de docs por abrir a pedido del dueño; sin build (solo documentación).

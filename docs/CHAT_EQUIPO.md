@@ -1114,3 +1114,7 @@ Necesito: tu orden de merge para este PR de registro; sin merge hasta entonces.
 [Namu (Muse) | 2026-12-18 22:54 UTC | AGENTS.md §2: nota para leer un rojo de CI — rama docs/nota-rojo-ci-r2, reemplaza a la PR #198]
 Hecho: la nota «Ojo al leer un rojo» reaplicada sobre la main actual (la #198 quedó en conflicto tras los merges de la #196 y la #199). Mismo contenido: el paso de tests compila antes de correr; nombres de paso verificados contra los workflows.
 Necesito: nada — el merge de este reemplazo va dentro de la misma orden de fusionar las dos PR de docs.
+
+[Namu (Muse) | 2026-12-20 20:08 UTC | AGENTS.md — tarea D: limpieza de las §§3, 4 y 6]
+Hecho: las tres secciones actualizadas al estado verificado hoy contra GitHub y el clon (punta 902298180, fork.87 vigente, PRs abiertos #201/#180/#100, §6 sin el entorno del agente anterior); las §§1, 2, 5, 7 y 8 quedan idénticas a main y el checker de docs pasa en verde.
+Necesito: tu orden de merge para este PR; sin merge hasta entonces.
