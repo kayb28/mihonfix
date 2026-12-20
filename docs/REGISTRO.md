@@ -3883,3 +3883,10 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Origen: el rojo del 2026-12-18 en la actualización de la rama de la PR #196 se diagnosticó primero como fallo de tests por el nombre del paso; la causa real, extraída del registro, era de compilación (`:app:compileDebugKotlin`).
 - Reaplicación: la PR #198 quedó en conflicto con `main` tras los merges de la #196 y la #199 (las ramas agregaban al final de estos mismos documentos). Esta rama `-r2` trae el mismo contenido reconciliado sobre la main actual y reemplaza a la #198, que se cierra como reemplazada.
 - Estado: PR de docs abierto, sin build (solo documentación).
+
+### 2026-12-20 — Registro de fork.87: reaplicación -r2 sobre la main actual
+
+- La rama `docs/registro-release-fork-87` (12 commits sobre la base `0944270e1`) quedó en conflicto con `main` en `docs/REGISTRO.md`, `docs/CHAT_EQUIPO.md` y `docs/PROBLEMAS.md` tras los merges del 2026-12-18 (PR #196, #197, #199 y #200): ambas líneas agregaban al final de los mismos documentos.
+- Esta rama `docs/registro-release-fork-87-r2` trae el mismo contenido reconciliado sobre la main actual (`902298180`): las entradas del 2026-12-16 (release fork.87, validaciones del dueño, pruebas de migrar varios y del probador, A/B de los 9 de Kumanga y capturas del selector) en su posición cronológica del REGISTRO; `docs/PROPUESTAS-FORK88.md` como archivo nuevo, sin cambios; la entrada del chat al final de `docs/CHAT_EQUIPO.md`.
+- Única corrección de fondo al reaplicar: la fila de PROBLEMAS «El reintento manual por fuente no actualiza la lista de candidatos» nació el 2026-12-16 como abierta, pero el arreglo ya se había construido y mergeado (tren del 2026-12-17, PR #192); la fila entra con el estado actualizado y la nota de la reaplicación, a la espera del veredicto del dueño en dispositivo.
+- Estado: PR de docs por abrir a pedido del dueño; sin build (solo documentación). La rama original queda intacta como registro; si esta se mergea, aquella se borra según la convención de higiene de ramas.

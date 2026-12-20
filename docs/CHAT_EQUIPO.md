@@ -1119,3 +1119,7 @@ Necesito: nada — el merge de este reemplazo va dentro de la misma orden de fus
 Hecho: probador + «Aplicar resultados» funcionaron (42–43 desactivadas, cero fuentes en error); interruptor de migrar uno confirmado; control de falsos positivos limpio; descripción marca pero no ordena primero (la lista es alfabética por fuente).
 Falta: distintivo «Va N caps atrás» y «Ver opciones» de migrar varios (más pruebas del usuario); afinar el detector contra dominios tomados, frente nuevo que el usuario anotó para después.
 Necesito: nada.
+
+[Namu (Muse) | 2026-12-20 19:52 UTC | registro fork.87 — reaplicación -r2]
+Hecho: la rama docs/registro-release-fork-87 quedó en conflicto con main tras los merges del 18/12; esta -r2 trae su contenido reconciliado en posición cronológica (release y validaciones del 16/12, PROPUESTAS-FORK88) y la fila del reintento con el estado actualizado (arreglo ya mergeado en la PR #192).
+Necesito: tu orden de merge para este PR de registro; sin merge hasta entonces.
