@@ -1114,3 +1114,8 @@ Necesito: tu orden de merge para este PR de registro; sin merge hasta entonces.
 [Namu (Muse) | 2026-12-18 22:54 UTC | AGENTS.md §2: nota para leer un rojo de CI — rama docs/nota-rojo-ci-r2, reemplaza a la PR #198]
 Hecho: la nota «Ojo al leer un rojo» reaplicada sobre la main actual (la #198 quedó en conflicto tras los merges de la #196 y la #199). Mismo contenido: el paso de tests compila antes de correr; nombres de paso verificados contra los workflows.
 Necesito: nada — el merge de este reemplazo va dentro de la misma orden de fusionar las dos PR de docs.
+
+[Namu (Muse) | 2026-12-21 16:37 UTC | comentario de niveles de collectWinner]
+Hecho: el comentario junto a collectWinner en MigrationListViewModel describía el orden pre-fork.77; corregido contra el comparador real de ChapterPreferencePolicy (con la opción de capítulos activa, el espejo con más capítulos le gana también al título exacto). Solo comentario, sin cambio de comportamiento; hallazgo de Helio en la prueba A/B con mapa Graphify, contrastado por Namu.
+Falta: tu orden de merge.
+Necesito: nada.
