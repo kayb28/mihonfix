@@ -1136,3 +1136,8 @@ Necesito: nada — el merge va dentro de la orden de actualización del dueño d
 Hecho: censo construido en la rama feat/censo-fuentes-webview — política pura en fork-core con tests, pantalla que abre cada fuente en un WebView real y la variante foss «Mihonfix Censo» que se instala al lado sin tocar la app principal (job de CI propio, gateado a la rama).
 Falta: la CI de la rama en verde y la corrida del dueño en su teléfono con el informe compartido.
 Necesito: nada por ahora; el merge a main no está ordenado (rama de prueba).
+
+[Antigravity | 2026-12-21 23:37 UTC | censo de fuentes — fix pantalla negra]
+Hecho: en b222b86 seguía negro puro (#000000) bajo la barra; aplicado fix en `6d2c368` (WebView en FrameLayout recortado con MATCH_PARENT, clipToOutline, clipToBounds, init diferido tras AnimatedContent, holder sin estado en factory y guardia de creación).
+Falta: CI verde en `feat/censo-fuentes-webview` y validación del dueño con el nuevo artefacto `CENSO-<sha>`.
+Necesito: nada; la fila «Censo de fuentes con WebView sin validar en dispositivo» sigue abierta.
