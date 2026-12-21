@@ -17,9 +17,11 @@ import fork.core.migration.ChapterDifferencePolicy
 import fork.core.network.FallbackHostRecord
 import fork.core.search.DescriptionSearchPolicy
 import fork.core.search.DescriptionSearchPolicy.DescriptionSearchMode
+import fork.core.search.FailureTimeAccumulator
 import fork.core.search.SearchRelevancePolicy
 import fork.core.search.SearchRescuePolicy
 import fork.core.search.SourceFailureClassifier
+import fork.core.search.SourceFailureKind
 import fork.core.search.UnresponsiveSource
 import fork.core.search.UnresponsiveSourcesData
 import fork.core.search.UnresponsiveSourcesReport
@@ -102,6 +104,9 @@ abstract class SearchViewModel(
     )
 
     private val searchOutcomes = ConcurrentHashMap<Long, SourceSearchOutcome>()
+
+    /** Measured lost time per failure kind, for the unresponsive report (2026-12-21). */
+    private val lostTimeByKind = ConcurrentHashMap<SourceFailureKind, FailureTimeAccumulator>()
 
     @Volatile
     private var searchOutcomesConsulted: Int = 0
@@ -301,11 +306,12 @@ abstract class SearchViewModel(
 
             // A new run replaces the previous run's recorded outcomes.
             searchOutcomes.clear()
+            lostTimeByKind.clear()
             searchOutcomesConsulted = 0
             state.update { it.copy(unresponsiveReportReady = false) }
 
             val firstPass = sources.map { source ->
-                async { source to searchOneSource(source, outgoingQuery, query, force = false) }
+                async { source to timedSearchOneSource(source, outgoingQuery, query, force = false) }
             }.awaitAll()
 
             // Segunda pasada tranquila: the sources the mass pass drowned get calm
@@ -339,7 +345,7 @@ abstract class SearchViewModel(
                             while (attemptsLeft > 0) {
                                 attemptsLeft--
                                 attemptsUsed++
-                                val failure = searchOneSource(source, outgoingQuery, query, force = true)
+                                val failure = timedSearchOneSource(source, outgoingQuery, query, force = true)
                                 if (failure == null) {
                                     resolved = true
                                     break
@@ -426,7 +432,7 @@ abstract class SearchViewModel(
         if (!unresolved) return
         viewModelScope.launch(Dispatchers.IO) {
             updateItem(source, SearchItemResult.Loading)
-            val failure = searchOneSource(source, effectiveQuery(query), query, force = true)
+            val failure = timedSearchOneSource(source, effectiveQuery(query), query, force = true)
             // The healed (or re-failed) retry is the source's final state:
             // the unresponsive report follows it, like the list does.
             searchOutcomes[source.id]?.let { previous ->
@@ -473,6 +479,7 @@ abstract class SearchViewModel(
                 responded = outcomes.count { it.finalError == null },
                 rescuedInCalmPass = outcomes.count { it.rescuedInCalmPass },
                 unresponsive = unresponsive,
+                lostTimeByKind = lostTimeByKind.mapValues { it.value.snapshot() },
             ),
         )
     }
@@ -492,6 +499,27 @@ abstract class SearchViewModel(
      * starving). [force] reruns a source whose item is not Loading (it holds the
      * first pass's Error).
      */
+    /**
+     * [searchOneSource] with its wall time priced into [lostTimeByKind] when it
+     * fails — the measurement half of the unresponsive report's lost-time block
+     * (2026-12-21). Recording only: the failure passes through untouched.
+     */
+    private suspend fun CoroutineScope.timedSearchOneSource(
+        source: Source,
+        outgoingQuery: String,
+        rawQuery: String,
+        force: Boolean,
+    ): Throwable? {
+        val startedNanos = System.nanoTime()
+        val failure = searchOneSource(source, outgoingQuery, rawQuery, force)
+        if (failure != null) {
+            val kind = SourceFailureClassifier.classify(failure::class.java.name, failure.message).kind
+            lostTimeByKind.computeIfAbsent(kind) { FailureTimeAccumulator() }
+                .add((System.nanoTime() - startedNanos) / 1_000_000)
+        }
+        return failure
+    }
+
     private suspend fun CoroutineScope.searchOneSource(
         source: Source,
         outgoingQuery: String,
