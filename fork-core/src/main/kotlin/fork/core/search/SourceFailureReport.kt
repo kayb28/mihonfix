@@ -208,7 +208,10 @@ object UnresponsiveSourcesReport {
                     .thenBy { it.key.ordinal },
             )
             for ((kind, stat) in sorted) {
-                appendLine("■ ${kindLabel(kind)}: ${stat.failedAttempts} intentos · ${formatDuration(stat.totalMillis)}")
+                appendLine(
+                    "■ ${kindLabel(kind)}: ${stat.failedAttempts} intentos · " +
+                        formatDuration(stat.totalMillis),
+                )
             }
             val totalMillis = data.lostTimeByKind.values.sumOf { it.totalMillis }
             appendLine("Total perdido en intentos fallidos: ${formatDuration(totalMillis)}")
@@ -226,7 +229,7 @@ object UnresponsiveSourcesReport {
         }
     }
 
-    /** «≈ 0,4 s» under ten seconds, «≈ 42 s» under a minute, «≈ 4 min 31 s» under an hour, «≈ 1 h 05 min» above. */
+    /** Duration in words: «≈ 0,4 s», «≈ 42 s», «≈ 4 min 31 s» or «≈ 1 h 05 min», by size. */
     private fun formatDuration(totalMillis: Long): String {
         val totalSeconds = totalMillis / 1000.0
         return when {

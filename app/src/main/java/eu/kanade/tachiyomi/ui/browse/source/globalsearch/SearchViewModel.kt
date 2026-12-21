@@ -485,21 +485,6 @@ abstract class SearchViewModel(
     }
 
     /**
-     * One source's full search: the outgoing query, the raw-query fallback, the
-     * relevance criterion with its description rescue and the description-first
-     * pass — everything search() runs per source. Returns the failure that left
-     * the source in Error, or null when it resolved (or was already resolved and
-     * [force] did not ask to redo it).
-     *
-     * Segunda pasada tranquila (owner's order, 2026-12-16): search() runs this once
-     * per source in the mass first pass and then ONE more time, a few at a time,
-     * for the sources whose failure [SearchRescuePolicy] calls a crowd failure —
-     * the source probe proved those sources answer when called calmly; inside the
-     * mass search they drown (anti-bot solver saturated, waits expiring, requests
-     * starving). [force] reruns a source whose item is not Loading (it holds the
-     * first pass's Error).
-     */
-    /**
      * [searchOneSource] with its wall time priced into [lostTimeByKind] when it
      * fails — the measurement half of the unresponsive report's lost-time block
      * (2026-12-21). Recording only: the failure passes through untouched.
@@ -520,6 +505,21 @@ abstract class SearchViewModel(
         return failure
     }
 
+    /**
+     * One source's full search: the outgoing query, the raw-query fallback, the
+     * relevance criterion with its description rescue and the description-first
+     * pass — everything search() runs per source. Returns the failure that left
+     * the source in Error, or null when it resolved (or was already resolved and
+     * [force] did not ask to redo it).
+     *
+     * Segunda pasada tranquila (owner's order, 2026-12-16): search() runs this once
+     * per source in the mass first pass and then ONE more time, a few at a time,
+     * for the sources whose failure [SearchRescuePolicy] calls a crowd failure —
+     * the source probe proved those sources answer when called calmly; inside the
+     * mass search they drown (anti-bot solver saturated, waits expiring, requests
+     * starving). [force] reruns a source whose item is not Loading (it holds the
+     * first pass's Error).
+     */
     private suspend fun CoroutineScope.searchOneSource(
         source: Source,
         outgoingQuery: String,
