@@ -58,7 +58,7 @@ class SourceCensusScreen : Screen() {
         val state by viewModel.state.collectAsStateWithLifecycle()
         val context = LocalContext.current
         var webView by remember { mutableStateOf<WebView?>(null) }
-        val userAgent = remember { WebSettings.getDefaultUserAgent(context) }
+        val shareTitle = stringResource(MR.strings.source_census_share)
 
         Scaffold(
             topBar = {
@@ -68,44 +68,53 @@ class SourceCensusScreen : Screen() {
                 )
             },
         ) { paddingValues ->
-            FastScrollLazyColumn(
-                contentPadding = paddingValues,
-                modifier = Modifier.fillMaxSize(),
+            // The browser view lives OUTSIDE the results list on purpose: a WebView
+            // created inside a lazy item kept this screen's content from ever drawing
+            // on the owner's phone (2026-12-21: bar visible, content black; the probe
+            // screen, same list without a WebView, renders fine). Fixed header, fixed
+            // browser, scrolling results below.
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues),
             ) {
-                item {
-                    val shareTitle = stringResource(MR.strings.source_census_share)
-                    CensusHeader(
-                        state = state,
-                        onRun = {
-                            webView?.let { viewModel.runCensus(CensusWebViewDriver(it, userAgent)) }
-                        },
-                        onStop = viewModel::stopCensus,
-                        onShare = {
-                            shareCensusReport(
-                                context = context,
-                                report = viewModel.buildReport(),
-                                chooserTitle = shareTitle,
-                            )
-                        },
-                    )
-                }
-                item {
-                    AndroidView(
-                        factory = { ctx ->
-                            WebView(ctx).also { webView = it }
-                        },
-                        onRelease = { view ->
-                            view.destroy()
-                            if (webView === view) webView = null
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(300.dp)
-                            .padding(horizontal = MaterialTheme.padding.medium),
-                    )
-                }
-                items(state.rows, key = { it.sourceId }) { row ->
-                    CensusRowCard(row = row)
+                CensusHeader(
+                    state = state,
+                    onRun = {
+                        val userAgent = runCatching { WebSettings.getDefaultUserAgent(context) }
+                            .getOrDefault(FALLBACK_USER_AGENT)
+                        webView?.let { viewModel.runCensus(CensusWebViewDriver(it, userAgent)) }
+                    },
+                    onStop = viewModel::stopCensus,
+                    onShare = {
+                        shareCensusReport(
+                            context = context,
+                            report = viewModel.buildReport(),
+                            chooserTitle = shareTitle,
+                        )
+                    },
+                )
+                AndroidView(
+                    factory = { ctx ->
+                        WebView(ctx).also { webView = it }
+                    },
+                    onRelease = { view ->
+                        view.destroy()
+                        if (webView === view) webView = null
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(300.dp)
+                        .padding(horizontal = MaterialTheme.padding.medium),
+                )
+                FastScrollLazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                ) {
+                    items(state.rows, key = { it.sourceId }) { row ->
+                        CensusRowCard(row = row)
+                    }
                 }
             }
         }
@@ -287,6 +296,10 @@ private fun shareCensusReport(
     }
     runCatching { context.startActivity(Intent.createChooser(send, chooserTitle)) }
 }
+
+/** Used only if the system cannot report its WebView user agent at run start. */
+private const val FALLBACK_USER_AGENT =
+    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36"
 
 private fun classLabel(censusClass: SourceCensusClass) = when (censusClass) {
     SourceCensusClass.CARGO -> MR.strings.source_census_class_cargo
