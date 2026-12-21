@@ -1131,3 +1131,8 @@ Necesito: nada — el merge de este reemplazo va dentro de la orden de actualiza
 [Namu (Muse) | 2026-12-21 18:36 UTC | comentario de niveles de collectWinner — reaplicación -r2]
 Hecho: el comentario junto a collectWinner en MigrationListViewModel describía el orden pre-fork.77; corregido contra el comparador real de ChapterPreferencePolicy (con la opción de capítulos activa, el espejo con más capítulos le gana también al título exacto). Solo comentario, sin cambio de comportamiento; hallazgo de Helio en la prueba A/B con mapa Graphify, contrastado por Namu. La PR #203 original quedó en conflicto tras los merges de la #201 y la #202-r2; esta -r2 trae el mismo contenido reconciliado.
 Necesito: nada — el merge va dentro de la orden de actualización del dueño de hoy; la #203 se cierra como reemplazada.
+
+[Namu (Muse) | 2026-12-21 22:24 UTC | censo de fuentes con WebView]
+Hecho: censo construido en la rama feat/censo-fuentes-webview — política pura en fork-core con tests, pantalla que abre cada fuente en un WebView real y la variante foss «Mihonfix Censo» que se instala al lado sin tocar la app principal (job de CI propio, gateado a la rama).
+Falta: la CI de la rama en verde y la corrida del dueño en su teléfono con el informe compartido.
+Necesito: nada por ahora; el merge a main no está ordenado (rama de prueba).
