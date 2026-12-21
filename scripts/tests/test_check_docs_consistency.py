@@ -85,6 +85,26 @@ class ClaimReEndurecidoTest(unittest.TestCase):
         self.assertEqual(len(errors), 1)
 
 
+class TablaResumenClaimTest(unittest.TestCase):
+    """La fila-resumen de ESTADO.md también es una afirmación de versionCode.
+
+    CLAIM_RE no la captura (entre la palabra y el número van los nombres de las
+    otras columnas) y la fila quedó congelada en un valor viejo sin que el
+    checker lo detectara (cruce del 2026-12-21). TABLE_CLAIM_RE la cubre.
+    """
+
+    def test_fila_resumen_incoherente_da_error(self):
+        errors = scan_text("| versionCode / versionName / applicationId | 44 / «0.21.3» / `app.mihonfix` | evidencia |")
+        self.assertEqual(len(errors), 1)
+        self.assertIn("afirma versionCode 44", errors[0])
+
+    def test_fila_resumen_coherente_no_da_error(self):
+        self.assertEqual(
+            scan_text("| versionCode / versionName / applicationId | 45 / «0.21.3» / `app.mihonfix` | evidencia |"),
+            [],
+        )
+
+
 class ViejoClaimReRojoTest(unittest.TestCase):
     """ROJA: el fixture que el viejo regex leía mal — la razón del endurecimiento."""
 
