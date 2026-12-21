@@ -114,6 +114,23 @@ data class FailureTimeStat(
     val totalMillis: Long,
 )
 
+/**
+ * Thread-safe builder of a [FailureTimeStat]: the app layer records measured
+ * failed attempts from concurrent searches and snapshots the totals for the
+ * report. Negative times are clamped — a clock hiccup must not subtract.
+ */
+class FailureTimeAccumulator {
+    private val attempts = java.util.concurrent.atomic.AtomicInteger(0)
+    private val millis = java.util.concurrent.atomic.AtomicLong(0)
+
+    fun add(elapsedMs: Long) {
+        attempts.incrementAndGet()
+        millis.addAndGet(elapsedMs.coerceAtLeast(0))
+    }
+
+    fun snapshot(): FailureTimeStat = FailureTimeStat(attempts.get(), millis.get())
+}
+
 /** One source that did not answer by the end of a run, with its final failure and its attempts. */
 data class UnresponsiveSource(
     val sourceName: String,
