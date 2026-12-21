@@ -36,13 +36,13 @@ fun interface CensusProbeDriver {
  * one that still stands at the end is reported as DESAFIO by the policy, never as
  * dead. All WebView work runs on the main thread, as WebView requires.
  */
+@Suppress("SetJavaScriptEnabled")
 class CensusWebViewDriver(
     private val webView: WebView,
     userAgent: String,
 ) : CensusProbeDriver {
 
     init {
-        @Suppress("SetJavaScriptEnabled")
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
