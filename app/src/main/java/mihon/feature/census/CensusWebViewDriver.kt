@@ -12,6 +12,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -61,11 +62,11 @@ class CensusWebViewDriver(
     }
 
     private suspend fun loadAndExtract(url: String): SourceCensusProbe {
-        var mainError: String? = null
-        val firstFinish = CompletableDeferred<Unit>()
+        val finished = CompletableDeferred<Unit>()
+        val errored = CompletableDeferred<String>()
         webView.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView, finishedUrl: String) {
-                if (!firstFinish.isCompleted) firstFinish.complete(Unit)
+                if (!finished.isCompleted) finished.complete(Unit)
             }
 
             override fun onReceivedError(
@@ -73,27 +74,42 @@ class CensusWebViewDriver(
                 request: WebResourceRequest,
                 error: WebResourceError,
             ) {
-                if (request.isForMainFrame && mainError == null) {
-                    mainError = "${error.errorCode} ${error.description}"
-                    if (!firstFinish.isCompleted) firstFinish.complete(Unit)
+                // ERR_ABORTED (-3) is a navigation being replaced (a redirect the page
+                // started itself), not a failure: its replacement reports separately.
+                if (request.isForMainFrame && error.errorCode != ERROR_ABORTED && !errored.isCompleted) {
+                    errored.complete("${error.errorCode} ${error.description}")
                 }
             }
         }
         webView.loadUrl(url)
-        val answered = withTimeoutOrNull(LOAD_TIMEOUT_MS) { firstFinish.await() } != null
-        if (!answered) {
-            webView.stopLoading()
-            return SourceCensusProbe(
-                requestedUrl = url,
-                finalUrl = webView.url,
-                title = webView.title,
-                timedOut = true,
-            )
+        val first = withTimeoutOrNull(LOAD_TIMEOUT_MS) {
+            select {
+                finished.onAwait { true to null }
+                errored.onAwait { false to it }
+            }
         }
-        mainError?.let { error ->
-            return SourceCensusProbe(requestedUrl = url, finalUrl = webView.url, errorMessage = error)
+        return when {
+            first == null -> {
+                webView.stopLoading()
+                SourceCensusProbe(
+                    requestedUrl = url,
+                    finalUrl = webView.url,
+                    title = webView.title,
+                    timedOut = true,
+                )
+            }
+            first.first -> settle(url)
+            else -> {
+                // An error won the race, but some sites error on a sub-navigation and
+                // still land: give the finish a short grace before believing it.
+                val recovered = withTimeoutOrNull(ERROR_GRACE_MS) { finished.await() } != null
+                if (recovered) {
+                    settle(url)
+                } else {
+                    SourceCensusProbe(requestedUrl = url, finalUrl = webView.url, errorMessage = first.second)
+                }
+            }
         }
-        return settle(url)
     }
 
     /**
@@ -153,6 +169,12 @@ class CensusWebViewDriver(
 
         /** Ceiling for one evaluateJavascript round-trip before falling back to view data. */
         private const val EXTRACT_TIMEOUT_MS = 5_000L
+
+        /** Grace for a page to still finish after its main-frame error won the race. */
+        private const val ERROR_GRACE_MS = 3_000L
+
+        /** WebResourceError code for a load aborted by a replacement navigation. */
+        private const val ERROR_ABORTED = -3
 
         /**
          * Reads the page's identity and construction: final URL, title, the WordPress
