@@ -1,5 +1,6 @@
 package fork.core.search
 
+import io.kotest.matchers.ints.shouldBeLessThan
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import org.junit.jupiter.api.Test
@@ -135,5 +136,67 @@ class SourceFailureReportTest {
         text shouldContain "Este flujo no tiene segunda pasada tranquila"
         text shouldContain "Todas las fuentes respondieron."
         (text.contains("Rescatadas en la segunda pasada")) shouldBe false
+    }
+
+    @Test
+    fun `sfr_10 lost time renders per kind, worst first, with its total`() {
+        val text = UnresponsiveSourcesReport.render(
+            UnresponsiveSourcesData(
+                flowLabel = "migrar varios",
+                queryLabel = "corrida de 58 títulos",
+                generatedAt = "2026-12-21 20:00",
+                consulted = 210,
+                responded = 205,
+                rescuedInCalmPass = null,
+                unresponsive = emptyList(),
+                lostTimeByKind = mapOf(
+                    SourceFailureKind.CONEXION to FailureTimeStat(failedAttempts = 41, totalMillis = 38_000),
+                    SourceFailureKind.AHOGO to FailureTimeStat(failedAttempts = 23, totalMillis = 271_000),
+                ),
+            ),
+        )
+        text shouldContain "Tiempo perdido por tipo de fallo"
+        text shouldContain "■ ahogo (timeout o espera bajo la oleada): 23 intentos · ≈ 4 min 31 s"
+        text shouldContain "■ DNS/conexión (el dominio no resuelve o no acepta conexión): 41 intentos · ≈ 38 s"
+        text.indexOf("ahogo (timeout") shouldBeLessThan text.indexOf("DNS/conexión")
+        text shouldContain "Total perdido en intentos fallidos: ≈ 5 min 09 s"
+    }
+
+    @Test
+    fun `sfr_11 without lost time the report omits the block`() {
+        val text = UnresponsiveSourcesReport.render(
+            UnresponsiveSourcesData(
+                flowLabel = "búsqueda global",
+                queryLabel = "hola",
+                generatedAt = "2026-12-21 20:00",
+                consulted = 10,
+                responded = 10,
+                rescuedInCalmPass = 0,
+                unresponsive = emptyList(),
+            ),
+        )
+        (text.contains("Tiempo perdido")) shouldBe false
+    }
+
+    @Test
+    fun `sfr_12 duration formats at the boundaries`() {
+        fun rendered(millis: Long): String = UnresponsiveSourcesReport.render(
+            UnresponsiveSourcesData(
+                flowLabel = "migrar varios",
+                queryLabel = "corrida de 1 título",
+                generatedAt = "2026-12-21 20:00",
+                consulted = 1,
+                responded = 0,
+                rescuedInCalmPass = null,
+                unresponsive = emptyList(),
+                lostTimeByKind = mapOf(
+                    SourceFailureKind.HTTP to FailureTimeStat(failedAttempts = 1, totalMillis = millis),
+                ),
+            ),
+        )
+        rendered(400) shouldContain "≈ 0,4 s"
+        rendered(42_000) shouldContain "≈ 42 s"
+        rendered(271_000) shouldContain "≈ 4 min 31 s"
+        rendered(3_900_000) shouldContain "≈ 1 h 05 min"
     }
 }
