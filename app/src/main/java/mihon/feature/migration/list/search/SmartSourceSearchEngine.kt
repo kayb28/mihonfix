@@ -112,7 +112,7 @@ open class SmartSourceSearchEngine(
         currentGenres: List<String>? = null,
         originalDescription: String? = null,
         fetchDescription: (suspend (Source, String) -> String?)? = null,
-        onQueryOutcome: ((query: String, error: Throwable?) -> Unit)? = null,
+        onQueryOutcome: ((query: String, error: Throwable?, elapsedMs: Long) -> Unit)? = null,
     ): ScoredManga? {
         val pool = regularPool(source, title, originalDescription, fetchDescription, onQueryOutcome)
         return pickHybridBest(pool.entries, source.id, title, currentUrl, currentAuthor, currentGenres)
@@ -144,7 +144,7 @@ open class SmartSourceSearchEngine(
         title: String,
         originalDescription: String?,
         fetchDescription: (suspend (Source, String) -> String?)?,
-        onQueryOutcome: ((query: String, error: Throwable?) -> Unit)? = null,
+        onQueryOutcome: ((query: String, error: Throwable?, elapsedMs: Long) -> Unit)? = null,
     ): RankedPool<SManga> {
         suspend fun runPass(searchAction: SearchAction<SManga>, query: String): RankedPool<SManga> =
             filteredRankedCandidates(
@@ -183,7 +183,7 @@ open class SmartSourceSearchEngine(
         currentGenres: List<String>? = null,
         originalDescription: String? = null,
         fetchDescription: (suspend (Source, String) -> String?)? = null,
-        onQueryOutcome: ((query: String, error: Throwable?) -> Unit)? = null,
+        onQueryOutcome: ((query: String, error: Throwable?, elapsedMs: Long) -> Unit)? = null,
     ): ScoredManga? {
         val cleanedTitle = cleanDeepSearchTitle(title)
 
@@ -242,7 +242,7 @@ open class SmartSourceSearchEngine(
         currentAuthor: String? = null,
         currentGenres: List<String>? = null,
         fetchDescription: (suspend (Source, String) -> String?)? = null,
-        onQueryOutcome: ((query: String, error: Throwable?) -> Unit)? = null,
+        onQueryOutcome: ((query: String, error: Throwable?, elapsedMs: Long) -> Unit)? = null,
     ): ScoredManga? {
         val cleanedTitle = cleanDeepSearchTitle(title)
         val queries = getDeepSearchQueries(cleanedTitle).let { base ->

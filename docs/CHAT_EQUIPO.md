@@ -1131,3 +1131,7 @@ Necesito: nada — el merge de este reemplazo va dentro de la orden de actualiza
 [Namu (Muse) | 2026-12-21 18:36 UTC | comentario de niveles de collectWinner — reaplicación -r2]
 Hecho: el comentario junto a collectWinner en MigrationListViewModel describía el orden pre-fork.77; corregido contra el comparador real de ChapterPreferencePolicy (con la opción de capítulos activa, el espejo con más capítulos le gana también al título exacto). Solo comentario, sin cambio de comportamiento; hallazgo de Helio en la prueba A/B con mapa Graphify, contrastado por Namu. La PR #203 original quedó en conflicto tras los merges de la #201 y la #202-r2; esta -r2 trae el mismo contenido reconciliado.
 Necesito: nada — el merge va dentro de la orden de actualización del dueño de hoy; la #203 se cierra como reemplazada.
+
+[Namu (Muse) | 2026-12-21 21:01 UTC | medición de tiempo perdido por tipo de fallo]
+Hecho: por orden del dueño (medir antes de decidir sobre S1) — el informe de fuentes que no respondieron ahora suma, por tipo de fallo, el tiempo de pared de los intentos fallidos medidos, en migrar varios y en la búsqueda global/migrar uno; el bloque declara su regla de conteo en el propio texto y trae tests (sfr_10–sfr_12). Sin tocar ninguna decisión: nada se saltea ni se desactiva.
+Necesito: que corras una búsqueda o migración real con esta build y compartas el informe — con ese número decidimos si S1 vale la pena. El merge del PR espera tu orden, como siempre.

@@ -25,7 +25,10 @@ import fork.core.migration.SelectionCandidate
 import fork.core.migration.SelectionEntry
 import fork.core.migration.SelectionReport
 import fork.core.network.FallbackHostRecord
+import fork.core.search.FailureTimeAccumulator
+import fork.core.search.FailureTimeStat
 import fork.core.search.SourceFailureClassifier
+import fork.core.search.SourceFailureKind
 import fork.core.search.UnresponsiveSource
 import fork.core.search.UnresponsiveSourcesData
 import fork.core.search.UnresponsiveSourcesReport
@@ -136,6 +139,18 @@ class MigrationListViewModel(
             if (error != null) {
                 failed.incrementAndGet()
                 lastError = error
+            }
+        }
+
+        /** Measured lost time per failure kind — only the engine ear's timed failures land here. */
+        val lostTime = ConcurrentHashMap<SourceFailureKind, FailureTimeAccumulator>()
+
+        /** [record] plus the attempt's wall time, priced under its failure kind. */
+        fun recordTimed(error: Throwable?, elapsedMs: Long) {
+            record(error)
+            if (error != null) {
+                val kind = SourceFailureClassifier.classify(error::class.java.name, error.message).kind
+                lostTime.computeIfAbsent(kind) { FailureTimeAccumulator() }.add(elapsedMs)
             }
         }
 
@@ -630,6 +645,21 @@ class MigrationListViewModel(
      */
     fun buildUnresponsiveReport(): String {
         val logs = sourceOutcomeLogs.values.filter { it.attempted.get() > 0 }
+        val lostTimeByKind = mutableMapOf<SourceFailureKind, FailureTimeStat>()
+        for (log in logs) {
+            for ((kind, accumulator) in log.lostTime) {
+                val stat = accumulator.snapshot()
+                val previous = lostTimeByKind[kind]
+                lostTimeByKind[kind] = if (previous == null) {
+                    stat
+                } else {
+                    FailureTimeStat(
+                        failedAttempts = previous.failedAttempts + stat.failedAttempts,
+                        totalMillis = previous.totalMillis + stat.totalMillis,
+                    )
+                }
+            }
+        }
         val unresponsive = logs
             .filter { !it.responded }
             .sortedBy { it.sourceName }
@@ -654,6 +684,7 @@ class MigrationListViewModel(
                 responded = logs.count { it.responded },
                 rescuedInCalmPass = null,
                 unresponsive = unresponsive,
+                lostTimeByKind = lostTimeByKind,
             ),
         )
     }
@@ -1070,9 +1101,9 @@ class MigrationListViewModel(
         // for the automatic passes (runSearch): the manual options search
         // stays out — it runs calm, one source at a time, and its outcomes
         // would blur the crowd picture the report exists to contrast.
-        val onQueryOutcome: ((String, Throwable?) -> Unit)? = if (trackOutcome) {
+        val onQueryOutcome: ((String, Throwable?, Long) -> Unit)? = if (trackOutcome) {
             val log = outcomeLog(source)
-            ({ _, error -> log.record(error) })
+            ({ _, error, elapsedMs -> log.recordTimed(error, elapsedMs) })
         } else {
             null
         }

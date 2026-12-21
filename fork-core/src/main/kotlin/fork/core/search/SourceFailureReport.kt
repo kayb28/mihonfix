@@ -108,6 +108,29 @@ object SourceFailureClassifier {
     }
 }
 
+/** Failed-attempt time of one failure kind: how many measured failed attempts, and their summed wall time. */
+data class FailureTimeStat(
+    val failedAttempts: Int,
+    val totalMillis: Long,
+)
+
+/**
+ * Thread-safe builder of a [FailureTimeStat]: the app layer records measured
+ * failed attempts from concurrent searches and snapshots the totals for the
+ * report. Negative times are clamped — a clock hiccup must not subtract.
+ */
+class FailureTimeAccumulator {
+    private val attempts = java.util.concurrent.atomic.AtomicInteger(0)
+    private val millis = java.util.concurrent.atomic.AtomicLong(0)
+
+    fun add(elapsedMs: Long) {
+        attempts.incrementAndGet()
+        millis.addAndGet(elapsedMs.coerceAtLeast(0))
+    }
+
+    fun snapshot(): FailureTimeStat = FailureTimeStat(attempts.get(), millis.get())
+}
+
 /** One source that did not answer by the end of a run, with its final failure and its attempts. */
 data class UnresponsiveSource(
     val sourceName: String,
@@ -124,6 +147,11 @@ data class UnresponsiveSource(
  * the run failed — one single answer, even an empty one, counts as responding.
  * [rescuedInCalmPass] is null for a flow with no calm second pass (bulk
  * migration): there «al final» means when the search's crowd finished.
+ * [lostTimeByKind] is the run's measured cost of failing, per kind (the
+ * owner's commission of 2026-12-21, to price a skip-the-dead protocol before
+ * building one): only failed attempts whose wall time was measured count —
+ * an attempt that answered never counts, and a failure that escaped the
+ * engine counts as an attempt in its source's line but carries no time.
  */
 data class UnresponsiveSourcesData(
     /** «migrar uno», «búsqueda global» or «migrar varios». */
@@ -135,6 +163,7 @@ data class UnresponsiveSourcesData(
     val responded: Int,
     val rescuedInCalmPass: Int?,
     val unresponsive: List<UnresponsiveSource>,
+    val lostTimeByKind: Map<SourceFailureKind, FailureTimeStat> = emptyMap(),
 )
 
 /**
@@ -167,6 +196,26 @@ object UnresponsiveSourcesReport {
                 "Este flujo no tiene segunda pasada tranquila: «al final» es al terminar la oleada de la búsqueda.",
             )
         }
+        if (data.lostTimeByKind.isNotEmpty()) {
+            appendLine()
+            appendLine(
+                "Tiempo perdido por tipo de fallo (solo intentos fallidos con tiempo medido: " +
+                    "cada uno suma su tiempo de pared — su búsqueda y su puntuación — y se " +
+                    "clasifica por el error que lo cerró; los intentos que respondieron no cuentan):",
+            )
+            val sorted = data.lostTimeByKind.entries.sortedWith(
+                compareByDescending<Map.Entry<SourceFailureKind, FailureTimeStat>> { it.value.totalMillis }
+                    .thenBy { it.key.ordinal },
+            )
+            for ((kind, stat) in sorted) {
+                appendLine(
+                    "■ ${kindLabel(kind)}: ${stat.failedAttempts} intentos · " +
+                        formatDuration(stat.totalMillis),
+                )
+            }
+            val totalMillis = data.lostTimeByKind.values.sumOf { it.totalMillis }
+            appendLine("Total perdido en intentos fallidos: ${formatDuration(totalMillis)}")
+        }
         if (data.unresponsive.isEmpty()) {
             appendLine()
             appendLine("Todas las fuentes respondieron.")
@@ -177,6 +226,26 @@ object UnresponsiveSourcesReport {
             appendLine("■ ${source.sourceName} — ${kindLabel(source.failure.kind)}")
             appendLine("  Error: ${source.failure.technicalMessage}")
             appendLine("  Intentos: ${source.failedAttempts} de ${source.attempts} fallaron")
+        }
+    }
+
+    /** Duration in words: «≈ 0,4 s», «≈ 42 s», «≈ 4 min 31 s» or «≈ 1 h 05 min», by size. */
+    private fun formatDuration(totalMillis: Long): String {
+        val totalSeconds = totalMillis / 1000.0
+        return when {
+            totalSeconds < 10 -> {
+                val tenths = kotlin.math.round(totalSeconds * 10).toInt()
+                "≈ ${tenths / 10},${tenths % 10} s"
+            }
+            totalSeconds < 60 -> "≈ ${kotlin.math.round(totalSeconds).toInt()} s"
+            totalSeconds < 3600 -> {
+                val whole = totalSeconds.toInt()
+                "≈ ${whole / 60} min ${(whole % 60).toString().padStart(2, '0')} s"
+            }
+            else -> {
+                val wholeMinutes = (totalSeconds / 60).toInt()
+                "≈ ${wholeMinutes / 60} h ${(wholeMinutes % 60).toString().padStart(2, '0')} min"
+            }
         }
     }
 

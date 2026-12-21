@@ -36,18 +36,20 @@ abstract class BaseSmartSearchEngine<T>(
      * [onQueryOutcome] is a record-only ear (the owner's commission of 2026-12-17, for
      * the unresponsive-sources report): it hears each query's outcome — the failure
      * the catch below swallows, or null when the query produced its candidates — and
-     * it never changes what this function returns. Before it existed, a source whose
+     * the attempt's wall time (2026-12-21: the report prices lost time per failure
+     * kind), and it never changes what this function returns. Before it existed, a source whose
      * queries ALL failed was indistinguishable from one that answered with nothing.
      */
     protected suspend fun rankedCandidates(
         searchAction: SearchAction<T>,
         queries: List<String>,
         calculateDistance: suspend (T) -> Double,
-        onQueryOutcome: ((query: String, error: Throwable?) -> Unit)? = null,
+        onQueryOutcome: ((query: String, error: Throwable?, elapsedMs: Long) -> Unit)? = null,
     ): List<SearchEntry<T>> {
         return supervisorScope {
             queries.map { query ->
                 async(Dispatchers.IO) {
+                    val startedNanos = System.nanoTime()
                     try {
                         val builtQuery = if (!extraSearchParams.isNullOrBlank()) {
                             "$query $extraSearchParams"
@@ -66,7 +68,7 @@ abstract class BaseSmartSearchEngine<T>(
                                 SearchEntry(it, calculateDistance(it), isSingleResult = singleResult)
                             }
                             .filter { it.distance >= eligibleThreshold }
-                        onQueryOutcome?.invoke(query, null)
+                        onQueryOutcome?.invoke(query, null, elapsedMsSince(startedNanos))
                         entries
                     } catch (e: CancellationException) {
                         throw e
@@ -77,7 +79,7 @@ abstract class BaseSmartSearchEngine<T>(
                         // request discarded the whole source — candidates its other
                         // queries had already found included. The source now answers
                         // with whatever its surviving queries produced, possibly nothing.
-                        onQueryOutcome?.invoke(query, e)
+                        onQueryOutcome?.invoke(query, e, elapsedMsSince(startedNanos))
                         emptyList()
                     }
                 }
@@ -125,11 +127,12 @@ abstract class BaseSmartSearchEngine<T>(
         originalDescription: String?,
         transliterate: (String) -> String = { it },
         fetchDescription: (suspend (T) -> String?)? = null,
-        onQueryOutcome: ((query: String, error: Throwable?) -> Unit)? = null,
+        onQueryOutcome: ((query: String, error: Throwable?, elapsedMs: Long) -> Unit)? = null,
     ): RankedPool<T> = supervisorScope {
         val fetchBudget = AtomicInteger(SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE)
         val perQuery = queries.map { query ->
             async(Dispatchers.IO) {
+                val startedNanos = System.nanoTime()
                 try {
                     val builtQuery = if (!extraSearchParams.isNullOrBlank()) {
                         "$query $extraSearchParams"
@@ -152,7 +155,7 @@ abstract class BaseSmartSearchEngine<T>(
                             SearchEntry(it, calculateDistance(it), isSingleResult = singleResult)
                         }
                         .filter { it.distance >= eligibleThreshold }
-                    onQueryOutcome?.invoke(query, null)
+                    onQueryOutcome?.invoke(query, null, elapsedMsSince(startedNanos))
                     entries to outcome.rescued
                 } catch (e: CancellationException) {
                     throw e
@@ -162,7 +165,7 @@ abstract class BaseSmartSearchEngine<T>(
                     // source's whole search. The record-only ear still hears
                     // the failure (see rankedCandidates) — the report of
                     // sources that did not answer is built from exactly this.
-                    onQueryOutcome?.invoke(query, e)
+                    onQueryOutcome?.invoke(query, e, elapsedMsSince(startedNanos))
                     emptyList<SearchEntry<T>>() to emptyList<PreRatingFilterPolicy.Rescued<T>>()
                 }
             }
@@ -173,6 +176,9 @@ abstract class BaseSmartSearchEngine<T>(
             rescued = perQuery.flatMap { it.second },
         )
     }
+
+    /** Wall time of one query attempt, for the record-only ear. */
+    private fun elapsedMsSince(startedNanos: Long): Long = (System.nanoTime() - startedNanos) / 1_000_000
 
     protected fun cleanDeepSearchTitle(title: String): String {
         val preTitle = title.lowercase(Locale.getDefault())
