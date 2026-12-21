@@ -1131,3 +1131,7 @@ Necesito: nada — el merge de este reemplazo va dentro de la orden de actualiza
 [Namu (Muse) | 2026-12-21 18:36 UTC | comentario de niveles de collectWinner — reaplicación -r2]
 Hecho: el comentario junto a collectWinner en MigrationListViewModel describía el orden pre-fork.77; corregido contra el comparador real de ChapterPreferencePolicy (con la opción de capítulos activa, el espejo con más capítulos le gana también al título exacto). Solo comentario, sin cambio de comportamiento; hallazgo de Helio en la prueba A/B con mapa Graphify, contrastado por Namu. La PR #203 original quedó en conflicto tras los merges de la #201 y la #202-r2; esta -r2 trae el mismo contenido reconciliado.
 Necesito: nada — el merge va dentro de la orden de actualización del dueño de hoy; la #203 se cierra como reemplazada.
+
+[Namu (Muse) | 2026-12-21 20:24 UTC | actualización post-cruce: workflow acotado, ESTADO al día, checker endurecido]
+Hecho: por orden del dueño tras el cruce de informes — `update_website.yml` acotado a mihonapp/mihon (disparaba con cada release del fork hacia el website de upstream), la tabla de ESTADO.md refrescada del 2026-12-11 al estado real, la fila del comentario de collectWinner cerrada en PROBLEMAS, y el checker de docs endurecido para detectar esa fila-resumen (con fixture; sobre la tabla vieja marcaba el 73 contra 87).
+Necesito: tu orden de merge para este PR; sin merge hasta entonces.
