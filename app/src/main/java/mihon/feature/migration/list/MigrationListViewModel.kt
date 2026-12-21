@@ -406,15 +406,18 @@ class MigrationListViewModel(
                         .also { judged = it }
                         // The winner among the already-rated, eligible candidates —
                         // ChapterPreferencePolicy (pure, ADR-001), tiers strictest first:
-                        // 1. an exact-title match never loses (a remake with more chapters
-                        // does not steal it); 2. a title match never loses to a description
-                        // rescue (it saves an empty pass, it does not compete); 3. with the
-                        // option ON the most complete mirror wins — an unknown or zero count
-                        // ranks as 0 and NEVER discards: a candidate whose chapter fetch
-                        // failed used to be dropped here, now it falls to the current order
-                        // below; 4-5. similarity and the furthest-ahead chapter — the order
-                        // the migration always used, intact, as the fallback for ties and
-                        // missing counts.
+                        // 1. a title match never loses to a description rescue (it saves
+                        // an empty pass, it does not compete); 2. with the option ON —
+                        // this branch — the most complete mirror wins over ALL the
+                        // eligible candidates, the exact-title match included (fork.77:
+                        // a fuller mirror DOES steal it from an exact one with fewer
+                        // chapters) — an unknown or zero count ranks as 0 and NEVER
+                        // discards: a candidate whose chapter fetch failed used to be
+                        // dropped here, now it falls to the current order below;
+                        // 3-4. similarity and the furthest-ahead chapter — the order
+                        // the migration always used, intact, as the fallback for ties
+                        // and missing counts. (The exact-title tier speaks only with
+                        // the option OFF, in the branch below.)
                         .let { candidates ->
                             ChapterPreferencePolicy.collectWinner(
                                 candidates = candidates,
