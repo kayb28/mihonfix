@@ -2,9 +2,14 @@ package mihon.feature.census
 
 import android.content.Context
 import android.content.Intent
+import android.view.ViewGroup
 import android.webkit.WebSettings
 import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,11 +24,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -35,7 +44,9 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.util.Screen
+import eu.kanade.tachiyomi.util.system.WebViewUtil
 import fork.core.census.SourceCensusClass
+import kotlinx.coroutines.delay
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.FastScrollLazyColumn
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -57,8 +68,25 @@ class SourceCensusScreen : Screen() {
         val viewModel = metroViewModel<SourceCensusViewModel>()
         val state by viewModel.state.collectAsStateWithLifecycle()
         val context = LocalContext.current
-        var webView by remember { mutableStateOf<WebView?>(null) }
+        val webViewHolder = remember { CensusWebViewHolder() }
+        var showWebView by remember { mutableStateOf(false) }
+        var pendingRun by remember { mutableStateOf(false) }
+        var webViewError by remember { mutableStateOf<String?>(null) }
         val shareTitle = stringResource(MR.strings.source_census_share)
+        val browserBgColor = MaterialTheme.colorScheme.surfaceVariant.toArgb()
+
+        val startRun: (WebView) -> Unit = { view ->
+            val userAgent = runCatching { WebSettings.getDefaultUserAgent(context) }
+                .getOrDefault(FALLBACK_USER_AGENT)
+            viewModel.runCensus(CensusWebViewDriver(view, userAgent))
+        }
+
+        LaunchedEffect(Unit) {
+            // Defer Chromium initialization past the Voyager AnimatedContent transition:
+            // creating a WebView mid-transition can block Compose's first frames on device.
+            delay(WEBVIEW_INIT_DELAY_MS)
+            showWebView = true
+        }
 
         Scaffold(
             topBar = {
@@ -68,11 +96,10 @@ class SourceCensusScreen : Screen() {
                 )
             },
         ) { paddingValues ->
-            // The browser view lives OUTSIDE the results list on purpose: a WebView
-            // created inside a lazy item kept this screen's content from ever drawing
-            // on the owner's phone (2026-12-21: bar visible, content black; the probe
-            // screen, same list without a WebView, renders fine). Fixed header, fixed
-            // browser, scrolling results below.
+            // WebView draws its background unclipped inside AndroidView in Compose, which
+            // can erase sibling content drawn earlier in the same layer (header + list).
+            // Wrapping it in a clipping FrameLayout with MATCH_PARENT params, clipToOutline,
+            // and clipToBounds on Compose confines all WebView drawing to this 300.dp slot.
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -81,11 +108,20 @@ class SourceCensusScreen : Screen() {
                 CensusHeader(
                     state = state,
                     onRun = {
-                        val userAgent = runCatching { WebSettings.getDefaultUserAgent(context) }
-                            .getOrDefault(FALLBACK_USER_AGENT)
-                        webView?.let { viewModel.runCensus(CensusWebViewDriver(it, userAgent)) }
+                        val current = webViewHolder.view
+                        when {
+                            webViewError != null -> Unit
+                            current != null -> startRun(current)
+                            else -> {
+                                pendingRun = true
+                                showWebView = true
+                            }
+                        }
                     },
-                    onStop = viewModel::stopCensus,
+                    onStop = {
+                        pendingRun = false
+                        viewModel.stopCensus()
+                    },
                     onShare = {
                         shareCensusReport(
                             context = context,
@@ -94,19 +130,90 @@ class SourceCensusScreen : Screen() {
                         )
                     },
                 )
-                AndroidView(
-                    factory = { ctx ->
-                        WebView(ctx).also { webView = it }
-                    },
-                    onRelease = { view ->
-                        view.destroy()
-                        if (webView === view) webView = null
-                    },
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(300.dp)
-                        .padding(horizontal = MaterialTheme.padding.medium),
-                )
+                        .padding(horizontal = MaterialTheme.padding.medium)
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .clipToBounds(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val error = webViewError
+                    when {
+                        error != null -> {
+                            Text(
+                                text = error,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(MaterialTheme.padding.medium),
+                            )
+                        }
+                        showWebView -> {
+                            AndroidView(
+                                factory = { ctx ->
+                                    val container = FrameLayout(ctx).apply {
+                                        layoutParams = ViewGroup.LayoutParams(
+                                            ViewGroup.LayoutParams.MATCH_PARENT,
+                                            ViewGroup.LayoutParams.MATCH_PARENT,
+                                        )
+                                        clipChildren = true
+                                        clipToPadding = true
+                                        clipToOutline = true
+                                        setBackgroundColor(browserBgColor)
+                                    }
+                                    val created = if (!WebViewUtil.supportsWebView(ctx)) {
+                                        container.post {
+                                            webViewError = "WebView no disponible en este dispositivo"
+                                        }
+                                        null
+                                    } else {
+                                        runCatching {
+                                            WebView(ctx).apply {
+                                                layoutParams = FrameLayout.LayoutParams(
+                                                    FrameLayout.LayoutParams.MATCH_PARENT,
+                                                    FrameLayout.LayoutParams.MATCH_PARENT,
+                                                )
+                                                clipToOutline = true
+                                                setBackgroundColor(browserBgColor)
+                                            }
+                                        }.onFailure { err ->
+                                            container.post {
+                                                webViewError = "${err.javaClass.simpleName}: ${err.message}"
+                                            }
+                                        }.getOrNull()
+                                    }
+                                    if (created != null) {
+                                        container.addView(created)
+                                        webViewHolder.view = created
+                                        created.post {
+                                            if (pendingRun && webViewHolder.view === created) {
+                                                pendingRun = false
+                                                startRun(created)
+                                            }
+                                        }
+                                    }
+                                    container
+                                },
+                                onRelease = { container ->
+                                    val view = container.getChildAt(0) as? WebView
+                                    if (view != null) {
+                                        view.stopLoading()
+                                        view.webViewClient = WebViewClient()
+                                        container.removeView(view)
+                                        if (webViewHolder.view === view) {
+                                            webViewHolder.view = null
+                                        }
+                                        view.destroy()
+                                    }
+                                },
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clipToBounds(),
+                            )
+                        }
+                    }
+                }
                 FastScrollLazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -120,6 +227,12 @@ class SourceCensusScreen : Screen() {
         }
     }
 }
+
+private class CensusWebViewHolder {
+    var view: WebView? = null
+}
+
+private const val WEBVIEW_INIT_DELAY_MS = 350L
 
 @Composable
 private fun CensusHeader(
