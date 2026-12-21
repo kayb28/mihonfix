@@ -1114,3 +1114,12 @@ Necesito: tu orden de merge para este PR de registro; sin merge hasta entonces.
 [Namu (Muse) | 2026-12-18 22:54 UTC | AGENTS.md §2: nota para leer un rojo de CI — rama docs/nota-rojo-ci-r2, reemplaza a la PR #198]
 Hecho: la nota «Ojo al leer un rojo» reaplicada sobre la main actual (la #198 quedó en conflicto tras los merges de la #196 y la #199). Mismo contenido: el paso de tests compila antes de correr; nombres de paso verificados contra los workflows.
 Necesito: nada — el merge de este reemplazo va dentro de la misma orden de fusionar las dos PR de docs.
+
+[Namu (Muse) | 2026-12-16 23:25 UTC | fork.87 — primera validación del usuario]
+Hecho: probador + «Aplicar resultados» funcionaron (42–43 desactivadas, cero fuentes en error); interruptor de migrar uno confirmado; control de falsos positivos limpio; descripción marca pero no ordena primero (la lista es alfabética por fuente).
+Falta: distintivo «Va N caps atrás» y «Ver opciones» de migrar varios (más pruebas del usuario); afinar el detector contra dominios tomados, frente nuevo que el usuario anotó para después.
+Necesito: nada.
+
+[Namu (Muse) | 2026-12-20 19:52 UTC | registro fork.87 — reaplicación -r2]
+Hecho: la rama docs/registro-release-fork-87 quedó en conflicto con main tras los merges del 18/12; esta -r2 trae su contenido reconciliado en posición cronológica (release y validaciones del 16/12, PROPUESTAS-FORK88) y la fila del reintento con el estado actualizado (arreglo ya mergeado en la PR #192).
+Necesito: tu orden de merge para este PR de registro; sin merge hasta entonces.
