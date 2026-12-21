@@ -1127,3 +1127,7 @@ Necesito: tu orden de merge para este PR de registro; sin merge hasta entonces.
 [Namu (Muse) | 2026-12-21 18:31 UTC | AGENTS.md — tarea D: reaplicación -r2]
 Hecho: tras el merge de la PR #201, la rama de la tarea D quedó en conflicto en REGISTRO/CHAT; esta -r2 trae el mismo contenido reconciliado sobre la main actual (las §§3, 4 y 6 al corte 2026-12-20, el resto idéntico a main, checker de docs en verde).
 Necesito: nada — el merge de este reemplazo va dentro de la orden de actualización del dueño de hoy; la PR #202 se cierra como reemplazada.
+
+[Namu (Muse) | 2026-12-21 18:36 UTC | comentario de niveles de collectWinner — reaplicación -r2]
+Hecho: el comentario junto a collectWinner en MigrationListViewModel describía el orden pre-fork.77; corregido contra el comparador real de ChapterPreferencePolicy (con la opción de capítulos activa, el espejo con más capítulos le gana también al título exacto). Solo comentario, sin cambio de comportamiento; hallazgo de Helio en la prueba A/B con mapa Graphify, contrastado por Namu. La PR #203 original quedó en conflicto tras los merges de la #201 y la #202-r2; esta -r2 trae el mismo contenido reconciliado.
+Necesito: nada — el merge va dentro de la orden de actualización del dueño de hoy; la #203 se cierra como reemplazada.
