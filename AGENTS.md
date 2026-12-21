@@ -1,6 +1,6 @@
 # AGENTS.md — guía para agentes en este repositorio
 
-_Fork de Mihon («MihonFix», repo kayb28/mihonfix). Última actualización de esta guía: 2026-12-09 (fase 2 de limpieza docs: §§3–4 al estado vigente)._
+_Fork de Mihon («MihonFix», repo kayb28/mihonfix). Última actualización de esta guía: 2026-12-20 (tarea D: §§3, 4 y 6 al estado vigente)._
 _La fuente de la verdad para estado y CI es GitHub (convenciones en `docs/REGISTRO.md`)._
 
 <!-- build-state: versionCode=87 versionName=0.21.3 applicationId=app.mihonfix -->
@@ -120,98 +120,39 @@ _La fuente de la verdad para estado y CI es GitHub (convenciones en `docs/REGIST
 - `main` y toda rama **no mergeada** (PRs abiertos, trabajo en curso de otros encargos) no se tocan nunca. `kayb28-patch-1` (datos forenses subidos a mano por el usuario) requiere decisión explícita del usuario.
 - Herramienta: `python3 scripts/archive_branch.py` (por defecto `--dry-run`; `--apply` exige `--push-url` y solo actúa sobre ramas mergeadas — las `evidence/*` solo con `--include-evidence`). El inventario vigente y su aprobación viven en `docs/REGISTRO.md`: **el usuario aprueba antes de aplicar**.
 
-(Estado verificado contra GitHub y el clon el 2026-12-09, tras el merge de la PR #80.)
+(Estado verificado contra GitHub y el clon el 2026-12-20, tarea D: nºs de PR y rama base
+reales; la existencia y las puntas de las ramas, con `git ls-remote`.)
+- `main` — rama de distribución. Punta: `902298180` («Merge PR #200», 2026-12-18; antes `ef9c9ec61`, merge PR #199, y los merges de las PR #196 `244484856` y #197, del mismo día; antes, el tren del 2026-12-17: PR #192–#195). versionCode **87** (bump del 2026-12-16, merge `0944270e1` vía PR #183, tras las PR #181 (afinado de migrar uno) y #182 (probador de estatus de fuentes, respaldo WebView ampliado y segunda pasada tranquila)). CI de `main` en verde verificada el 2026-12-18 tras los merges #196/#197 (detalle en `docs/REGISTRO.md` y `docs/CHAT_EQUIPO.md`).
+- **PRs abiertos (verificado en GitHub el 2026-12-20): 3** — #201 (docs: registro de la release fork.87 y propuestas fork.88, reaplicación -r2; **SIN MERGE hasta orden explícita del usuario**), #180 (experimento de la pasada por descripción con el mecanismo invertido: quedó como registro del experimento, **sin merge** — migrar varios sigue con título + descripción de rescate) y #100 (feat(library): aviso cuando el filtro y las restricciones inteligentes vacían la pasada de actualización automática, rama `feature/auto-update-empty-pass-warning`, abierta desde el 2026-12-10). Issues abiertos: **0**.
+- **Líneas `archive/*`** (verificado el 2026-12-20): `archive/feature-webgpu-clean` (línea del ciclo anterior; punta `736fa6baa` = tag `v0.21.3-fork.1`, consolidada en `main`: archivo histórico, no tocar), `archive/feat-reader-page-state-wiring`, `archive/fix-viewer-refactor-t1-t7`, `archive/consolidacion-g-f` y `archive/kayb28-patch-1` (la rama de datos forenses del usuario, ya archivada).
+- **Ramas de evidencia `evidence/*`**: las series rojas de cada encargo (27 ramas a la fecha, de `evidence/f-red` a `evidence/zoom-continuo-red`); **nunca mergeadas**; el resultado de cada una vive en `docs/REGISTRO.md`.
+- **Ramas de tarea**: el remoto conserva 142 ramas en total, incluidas las de encargos ya mergeados y las originales reemplazadas por sus `-r2`, porque la higiene de la convención (borrar al mergear) no se aplicó sobre ellas. El inventario vivo se verifica con `git branch -r` y `git merge-base --is-ancestor`, no con esta foto; aplicar la higiene requiere la aprobación del usuario (herramienta de arriba).
 
-(Estado verificado el 2026-12-09 UTC contra el clon de `origin` y la API de GitHub
-autenticada (`/pulls?state=open`, `/issues?state=open`): nºs de PR y rama base
-reales; pertenencia de cada rama a `main` con `git merge-base --is-ancestor`.)
-- `main` — rama de distribución. Punta: `985c25fc` («Merge PR #120: P6-bis — cable del filtro de relevancia a la búsqueda global y de migración, re-aplicación -r2 de la #115», 11/12; antes `276d67e46`, merge PR #117, bump 71 → 72; antes `809104674`, merge PR #116, sync de versiones con upstream; antes `b8e53f3f6`, merge PR #109 P4). Integra los PRs **#15–#19** mergeados el 27/11 (`#15` T-E →
-  `5145d3cb0`, `#16` T-REB → `f6638e8be`, `#17` T-B → `efa411fa6`, `#18` T-P8 →
-  `2f4e0b8dc`, `#19` T-D1 → `8d7f056d3`), el tren de la orden 2026-12-02 (#20–#26 +
-  #41–#43, bump 40 → 41 en `beafcf272`) y los merges #44–#79 hasta fork.69 (09/12),
-  más la limpieza docs fase 1 (PR #80, solo docs, sin bump), la limpieza docs fases 2–3 y los cierres de filas (PR #81/#82, #87–#92), el tren 2026-12-10: PR #95 (auto-update) + PR #96 (dual unificado) + PR #97 (bump 69 → 70, release fork.70) y los merges 10–11/12: PR #109 (P4), PR #114 (bump 70 → 71, fork.71), PR #116 (sync de versiones con upstream: Kotlin 2.5.0 + catálogo) y PR #117 (bump 71 → 72, release fork.72).
-  Las builds de `main` se instalan encima (firma estable, versionCode 87 — bump del 2026-12-16 tras las PR #181 (afinado de migrar uno: la descripción lidera y se fusiona con el título, piso de anclas con nombres, «Va N caps atrás» por último capítulo, migrar uno respetando el interruptor del filtro, «Ver opciones» fuera de las filas resueltas) y #182 (probador de estatus de fuentes con «Aplicar resultados» en los dos sentidos, respaldo WebView ampliado — 401, desafío servido con 200, detección por firma y por silueta — y segunda pasada tranquila con intento extra para los fallos de Cloudflare); antes 86, bump del 2026-12-15 tras las PR #169 (tres criterios en migrar varios: fuera las puertas de metadatos, regla única de 6 capítulos), #174 (rescate con el título crudo si una fuente devuelve cero), #175 (migrar uno con comparativa doble y diferencia al presentar), #176 (reparador sin revisión por autor/géneros y con preferencia de 6 capítulos) y #177 («Ver opciones» en filas resueltas); antes 85, PR #162 (consulta saliente sin puntuación), #163 (una consulta fallida no descarta la fuente), #164 (timeout de fichas de descripción a 20 s) y #165 («Error» solo si fallan todas las fuentes); antes 84, PR #156/#157/#158/#159; antes 83, PR #151/#153; antes 82, PR #145 contador de fuentes instaladas; antes 81, PR #142 correcciones de la prueba en dispositivo; antes 80, PR #139 detector de géneros de la biblioteca; antes 77, PR #131 trazabilidad de migración; antes 76, PR #128 pipeline de migración masiva (filtrar antes de calificar + preferencia de capítulos entre elegibles, merge `a5341c7cb`); antes 75, tren P6 «quórum+anclas+captcha» (PR #126).
-  CI verde en la punta `276d67e46` (10–11/12): runs `48676254923`
-  (Build & Test) / `48676255003` (Build APK) — ambas success; Publish publicó `v0.21.3-fork.72`.
-- **Ramas MERGEADAS en `main` (verificado por `git merge-base --is-ancestor`, clon
-  2026-12-09)**: `feat/p8-domain-override` (PR #18, `2f4e0b8d`), `fix/fallo-e-textura`
-  (PR #15, `5145d3cb`), `feat/p5-reintentar-titulos-error` (PR #17, `efa411fa`),
-  `docs/consolidacion-2026-11-27` (PR #19, `8d7f056d`). Quedan como archivo histórico.
-  (Las #20–#26 y #41–#43 también están mergeadas desde el tren del 2026-12-02;
-  la lista completa de merges vive en la historia de `main`.)
-- **PRs abiertos (verificado por API 2026-12-11): 2** — #115 (P6-bis «búsqueda»: cable del
-  filtro de relevancia a la búsqueda global y a la de migración, rama
-  `fix/p6-filter-global-migration`, **SIN MERGE hasta orden explícita del usuario**
-  — orden del 2026-12-11: va después, con su propia release) y #100
-  (feat(library): warn when filter + smart restrictions empty the auto-update, rama
-  `feature/auto-update-empty-pass-warning`).
-  Issues abiertos: **0**.
-- **Ramas de evidencia `evidence/*`** (`evidence/f-red`, `evidence/p8-red`,
-  `evidence/t-c-red`, `evidence/t-d-red`): commits rojos intencionales; **nunca
-  mergeados**.
-- `feature/webgpu-clean` — línea del ciclo anterior; punta `736fa6baa` (= `v0.21.3-fork.1`),
-  consolidada en `main`. Archivo histórico; no tocar.
-- `feat/t6-page-state-machine-wiring` — MERGEADA en `main` (PR #13, `7d10926`).
-  Su predecesora `feat/reader-page-state-wiring` queda como archivo histórico.
-- `fix/migration-guard-fixes` — MERGEADA (`152027f`).
-- `docs/coherencia-post-auditoria-reparador` — PR #8, MERGEADA (`b5a1323`).
-- `fix/reparador-enlaces-tests` — PR #9, MERGEADA (`00f465d`).
-- `fix/viewer-refactor-t1-t7` — T1–T7, squash `c8d2f52` en `main`.
-- `ci/branch-checks` — job «Spotless & Unit Tests» por push (C6/C7), mergeada `ca86c55`.
-
-## 4. Qué está verificado y qué no (corte: 2026-12-11)
+## 4. Qué está verificado y qué no (corte: 2026-12-20)
 
 Verificado:
-- **Build vigente `v0.21.3-fork.72`** (main, 10–11/12): versionCode 71 → 72 (bump del
-  merge PR #117, `276d67e46`, sobre el sync de toolchain PR #116 — Kotlin 2.5.0 + catálogo), firma ESTABLE, APK
-  `MihonFix-0.21.3-build-276d67e-20261210-2350-arm64.apk`, sha256
-  `68bdf719…f17795` (`68bdf719c1a2d877d3e8db2d036cefadaecbc68537d89f586ce636a105f17795`),
-  35.404.684 bytes, runs `48676254923` (Build & Test) / `48676255003` (Build APK) —
-  doble verde en main. Es la build vigente para instalar. Cadena A→B: fork.41
-  (`1888789b4`, 30/11) → fork.69 (`5df3d32b3`, 09/12) → fork.70 (`6cfee2657`, 10/12) →
-  fork.71 (`2d1031062`, 10/12) → fork.72 (`276d67e46`, 10/12).
-- **Fallo E cerrado en código** por T-E: teselado GPU del visor WebGPU, merge
-  `5145d3cb0` (PR #15, 27/11, en `main` — verificado por `git merge-base --is-ancestor`).
-- Punta de `main` = `276d67e46` (10/12, merge PR #117: bump 71 → 72; antes `809104674`,
-  merge PR #116: sync de toolchain), integra PRs #15–#19 (27/11),
-  el tren 2026-12-02 (#20–#26 + #41–#43) y los merges
-  #44–#117 hasta fork.72 (verificado en clon 11/12).
-- PR #1 **mergeeado en `main`** el 2026-11-17 18:16 UTC, incluido el fix de compilación
-  `UNSAFE_CALL` (`2222d6ca057494b49f183f3d9ddabe283b84737d`, «cuerpo nulo de la sesión
-  del fallback WebView tratado como fallo controlado»). Rutas en `main`:
-  `core/common/src/main/kotlin/eu/kanade/tachiyomi/network/interceptor/WebViewFetchFallbackInterceptor.kt`,
-  `…/FetchSession.kt` y `core/common/src/test/…/FetchSessionProtocolTest.kt` (17 tests,
-  corren en CI vía `testDebugUnitTest`).
-- Release `v0.21.3-fork.1` publicada (2026-11-19 03:13 UTC) con APK arm64 firmado con
-  el cert estable; CI verde en `18dc37a` (runs 44449995174 / 44449995252).
+- **Build vigente `v0.21.3-fork.87`** (main, 2026-12-16): versionCode 87 (bump en el merge `0944270e1`, PR #183, tras las PR #181 (afinado de migrar uno: la descripción lidera y se fusiona con el título, piso de anclas con nombres, «Va N caps atrás» por último capítulo, migrar uno respetando el interruptor del filtro, «Ver opciones» fuera de las filas resueltas) y #182 (probador de estatus de fuentes con «Aplicar resultados» en los dos sentidos, respaldo WebView ampliado — 401, desafío servido con 200, detección por firma y por silueta — y segunda pasada tranquila con intento extra para los fallos de Cloudflare)), firma ESTABLE, APK `MihonFix-0.21.3-build-0944270-20261216-2155-arm64.apk`, 35.510.144 bytes, sha256 `67f91e490b90ab392ab719f94043c41afe33cd57575ab7e71af6dbb778127d39`; CI de main en doble verde sobre ese merge (runs `49914666206` «Build & Test» / `49914666257` «Build APK») y release `v0.21.3-fork.87` publicada por la CI. Instalada por el usuario, que sobre ella ya validó el probador + «Aplicar resultados» (42–43 fuentes desactivadas, sin fuentes que respondan con error).
+- **Tren del 2026-12-17 MERGEADO por orden del usuario** (reaplicaciones -r2 de las PR #187/#189/#190/#191): PR #192 (el reintento por fuente fusiona su resultado a la lista de migración), #193 (registro de selección), #194 (arreglo del resultado único: el selector ya no corona un resultado único sin comparar el título) y #195 (rompedor en CI). El selector quedó **validado en dispositivo: 56 elegidos de 58, los 56 correctos, cero impostores**; el rompedor corrió su corrida 5 completa contra la app (3.000 eventos monkey, sin cierres, 1 ANR débil en MainActivity).
+- **PR #196 y #197 MERGEADAS el 2026-12-18 por orden del usuario**, con CI de main verde verificada en ambas: #196 (informe compartible de fuentes que no respondieron; su corrida real: 331 consultadas, 42 sin responder, dos dominios tomados detectados) y #197 (registro del motor secundario: persiste en disco, corte por corrida, compartible desde los tres flujos). Cierres documentales del mismo día: PR #199 (registro del merge de la #196) y PR #200 (la nota «ojo al leer un rojo» de la §2). Punta de `main`: `902298180`.
+- **Fallo E cerrado en código** por T-E: teselado GPU del visor WebGPU, merge `5145d3cb0` (PR #15, 27/11, en `main` — verificado por `git merge-base --is-ancestor`).
+- PR #1 **mergeado en `main`** el 2026-11-17, incluido el fix de compilación `UNSAFE_CALL` (`2222d6ca`): las rutas del fallback WebView viven en `core/common/src/main/kotlin/eu/kanade/tachiyomi/network/interceptor/WebViewFetchFallbackInterceptor.kt` y `…/FetchSession.kt`, con sus tests JVM en `core/common/src/test/…/FetchSessionProtocolTest.kt`.
 
-Pendiente de dispositivo (bloquea el cierre):
-- **Checklist de dispositivo sobre la build vigente `v0.21.3-fork.69`** (ronda «GLES»
-  punto 3, V9/V15/V16 y checklist unificado §2 en `docs/VALIDACION_DISPOSITIVO.md`):
-  gigantes VISIBLES siempre + región de lectura NÍTIDA en reposo y en scroll, sin
-  mover la pantalla. Sin validación del usuario, no hay cierre.
-- Las rutas reales de WebView (mundo de página, POST binario, puente legacy) siguen
-  **sin validar en dispositivo**: verificadas solo por inspección, harness JS local y
-  tests JVM del protocolo de sesión. «Confirmado» solo cuando el usuario lo valide en
-  su teléfono.
-- Cableado del lector T6a + fixes R1–R4 (`feat/t6-page-state-machine-wiring`): CI verde
-  y 205 tests, pero **pendiente de validación en dispositivo** (checklist Ronda 2).
+Pendiente de dispositivo (bloquea el cierre; el detalle vivo está en `docs/PROBLEMAS.md`):
+- El **veredicto del reintento por fuente** (fila «El reintento manual por fuente no actualiza la lista de candidatos»): el arreglo está en `main` desde el tren del 2026-12-17 y el usuario aún no lo reportó en dispositivo.
+- El distintivo **«Va N caps atrás»** no salió en la primera prueba del usuario sobre fork.87; faltan más pruebas suyas.
+- Un **crash log** que el usuario compartió el 2026-12-18 salió sin traza de excepción; falta que diga qué vio en el teléfono.
+- Las rutas reales de WebView del reparador (filas «Reparador: rutas WebView sin validar en dispositivo» y «Reparador: pasada en calma sin validación en dispositivo») siguen verificadas solo por código, CI y tests: «confirmado» solo cuando el usuario las valide en su teléfono.
 
 Pendiente de orden de merge / abierto:
-- **Fallo D** (WebP truncado en visor STOCK/HQ): fix ruta (a) **MERGEADO** (PR #52 →
-  fork.46, `ae5451d03`); sigue **ABIERTO** en `docs/PROBLEMAS.md` hasta uso diario
-  del usuario; ruta (b) aplazada al rebase v0.21.4.
-- PRs #20–#26: **MERGEADOS el 2026-12-02** (tren de la orden, bump 40 → 41 en
-  `beafcf272`). PR abierta: **solo la #44** (compactación docs, SIN MERGE hasta
-  orden explícita del usuario); issues abiertos: **0** (verificado por API 09/12).
+- PR #201 (registro de fork.87, reaplicación -r2): abierta el 2026-12-20, **sin merge hasta orden explícita del usuario**.
+- PR #180 (experimento de la pasada por descripción): abierta como registro del experimento, sin merge por decisión del usuario.
+- PR #100 (aviso de pase vacío): abierta desde el 2026-12-10, sin merge.
+- La **release siguiente (fork.88) no está ordenada**: las propuestas viven en `docs/PROPUESTAS-FORK88.md` (entran a `main` con la PR #201), sin aprobar.
+- Filas abiertas de `docs/PROBLEMAS.md` que no dependen de dispositivo: «T-15.5 migración de policies a fork-core» (3 de 6 migradas; el resto, encargo aparte) y «Portadas se refrescan con la opción desactivada» (fix mergeado en la PR #46; cierra con validación en dispositivo).
 
 No verificado o pendiente:
-- ⚠️ Los harnesses JVM locales (fuera del repo, efímeros — véase §2) compilan SOLO los
-  archivos que declara la entrada que los citó, nunca `WebViewFetchFallbackInterceptor.kt`
-  ni el resto del repo — un commit no queda probado solo porque el harness pase; CI decide.
-- Correctivo de auditoría P0/P1 (`fix/p10-auditoria-p0p1`, PROMPT 10): CI verde en el PR;
-  P0 migración (replace=true) y fallback WebView (T-10.7/8/9) **pendientes de validación
-  en dispositivo**; T-10.15 (P1-10) PARCIAL sin parche — ver `docs/INFORME_VERIFICACION_P0P1.md`.
+- ⚠️ Los harnesses JVM locales (fuera del repo, efímeros — véase §6) compilan SOLO los archivos que declara la entrada que los citó, nunca el repo entero — un commit no queda probado solo porque el harness pase; CI decide.
+- La auditoría de código de diciembre es **parcial** (fases 1 y 2 entregadas el 2026-12-14); los frentes restantes solo se retoman si el usuario lo pide.
 
 ## 5. Reglas obligatorias
 
@@ -280,27 +221,11 @@ No verificado o pendiente:
 
 ## 6. Operativa del entorno del agente
 
-- `gh` no está instalado: push con token y PR/checks vía API REST. El workspace del
-  agente es EFÍMERO (se recicla entre sesiones): los scripts de referencia que vivían
-  en él (`create_pr.py`, `verify_pr.py`, `ci_diag.py`) NO están garantizados en una
-  sesión nueva. Desde el correctivo I15 (2026-11-30) el repo trae
-  `scripts/check_ci_estado.py`: PRs, checks y runs de CI verificados contra la API
-  autenticada leyendo el token de la variable de entorno `GITHUB_TOKEN` (o `GH_TOKEN`)
-  — nunca del repo, nunca en disco. Nació del hueco del encargo de coherencia
-  documental (REGISTRO, 2026-11-29: «No verificado… API de GitHub rate-limited sin
-  autenticación»).
-- El token va en la variable `GIT_TOKEN` del proceso: nunca en disco, ni en
-  `.git/config`, ni en logs; el usuario lo rota tras cada uso.
-- Los logs de CI se descargan en dos pasos: la API responde 302 hacia el blob firmado;
-  el `Authorization` NO debe reenviarse a ese host.
-- El workspace del agente vive FUERA del repo (`/home/z/my-project/`): `scripts/`
-  (harness y automatización), `download/` (entregables), `upload/` (entradas del
-  usuario). Nada de eso se commitea al repo.
-- **Atribución de commits (correctivo I7, 2026-11-30):** buena parte de la historia la
-  escribieron sesiones de agente (GLM). La tabla «Identidades en el histórico» de
-  `docs/HISTORIA.md` — con la anotación C3 del 24/11 — es la referencia de atribución:
-  los commits firmados `kayb28` pueden ser sesiones de agente, no trabajo manual del
-  usuario. La historia git NO se reescribe para corregir atribución; se anota ahí.
+- El workspace del agente vive FUERA del repo: scripts de sesión, harnesses y entregables no se commitean. Lo que deba sobrevivir a la sesión se escribe en `docs/` del repo: la fuente de la verdad es GitHub, no la memoria del agente.
+- El token de GitHub va en la variable de entorno del proceso (`GITHUB_TOKEN` o `GH_TOKEN`): nunca en disco, ni en `.git/config`, ni en logs; el usuario lo rota tras cada uso. El repo trae `scripts/check_ci_estado.py` (stdlib puro): PRs, checks y runs de CI verificados contra la API autenticada leyendo el token de esa variable.
+- Los logs de CI se descargan en dos pasos: la API responde 302 hacia el blob firmado; el `Authorization` NO debe reenviarse a ese host.
+- El acceso concreto (clave SSH, proxy, navegador, conector) depende del agente y de su entorno, y vive en las notas de ese agente, fuera del repo. Lo que vale para cualquiera que trabaje aquí: nada directo a `main` (§5.2), un cambio por commit (§5.1) y el registro en `docs/REGISTRO.md` antes de terminar (§5.3).
+- **Atribución de commits (correctivo I7, 2026-11-30):** buena parte de la historia la escribieron sesiones de agente (GLM). La tabla «Identidades en el histórico» de `docs/HISTORIA.md` — con la anotación C3 del 24/11 — es la referencia de atribución: los commits firmados `kayb28` pueden ser sesiones de agente, no trabajo manual del usuario. La historia git NO se reescribe para corregir atribución; se anota ahí.
 
 ## 7. Regla crítica: la app debe poder actualizarse sin desinstalar
 
