@@ -1141,3 +1141,8 @@ Necesito: nada por ahora; el merge a main no está ordenado (rama de prueba).
 Hecho: en b222b86 seguía negro puro (#000000) bajo la barra; aplicado fix en `6d2c368` (WebView en FrameLayout recortado con MATCH_PARENT, clipToOutline, clipToBounds, init diferido tras AnimatedContent, holder sin estado en factory y guardia de creación).
 Falta: CI verde en `feat/censo-fuentes-webview` y validación del dueño con el nuevo artefacto `CENSO-<sha>`.
 Necesito: nada; la fila «Censo de fuentes con WebView sin validar en dispositivo» sigue abierta.
+
+[Antigravity | 2026-12-22 00:48 UTC | censo de fuentes — fix botón compartir informe]
+Hecho: el dueño confirmó que el censo ya corre, pero «Compartir informe» no accionaba nada. Fix en `88938e6`: `shareCensusReport` ahora guarda `mihonfix_censo_fuentes.txt` en `cacheDir` (`Dispatchers.IO`) y comparte vía `FileProvider` (`EXTRA_STREAM` + `ClipData` + `FLAG_GRANT_READ_URI_PERMISSION` + `FLAG_ACTIVITY_NEW_TASK`), mostrando `toast` si falla en vez de tragar el error.
+Falta: CI verde en `feat/censo-fuentes-webview` y validación del dueño con el nuevo artefacto `CENSO-<sha>`.
+Necesito: nada; la fila «Censo de fuentes con WebView sin validar en dispositivo» sigue abierta.
