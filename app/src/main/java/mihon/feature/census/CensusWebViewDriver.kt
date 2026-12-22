@@ -1,8 +1,10 @@
 package mihon.feature.census
 
+import android.graphics.Bitmap
 import android.webkit.CookieManager
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import fork.core.census.SourceCensusClass
@@ -18,6 +20,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.resume
 
 /** What the census loop asks of the browser view: load one URL and report what it found. */
@@ -29,6 +32,11 @@ fun interface CensusProbeDriver {
  * The WebView half of the census (censo de fuentes, owner's order 2026-12-21): loads
  * each source's home page in a real browser view — JavaScript on, cookies on, this
  * phone's connection — and reads back the signals [SourceCensusPolicy] judges.
+ *
+ * Before each load the view must confirm a reset to about:blank; three consecutive
+ * unconfirmed resets mark the view as stuck so remaining probes fail fast. A load only
+ * accepts finish callbacks belonging to this probe's navigation chain, and extracted
+ * URLs are verified against that chain (retrying once on contamination).
  *
  * A load ends in one of three ways: the main-frame error callback (the raw error text
  * is the result), the settle window expiring (a timeout), or a page whose extracted
@@ -43,6 +51,9 @@ class CensusWebViewDriver(
     userAgent: String,
 ) : CensusProbeDriver {
 
+    private var consecutiveResetFailures = 0
+    private var viewStuck = false
+
     init {
         webView.settings.apply {
             javaScriptEnabled = true
@@ -53,20 +64,106 @@ class CensusWebViewDriver(
     }
 
     override suspend fun probe(url: String): SourceCensusProbe = withContext(Dispatchers.Main) {
+        if (viewStuck) return@withContext stuckProbe(url)
         try {
-            loadAndExtract(url)
+            when (val first = probeOnce(url)) {
+                is ProbeAttempt.Done -> first.probe
+                is ProbeAttempt.Contaminated -> {
+                    if (viewStuck) return@withContext stuckProbe(url)
+                    when (val retry = probeOnce(url)) {
+                        is ProbeAttempt.Done -> retry.probe
+                        is ProbeAttempt.Contaminated -> contaminatedProbe(url, retry.foreignHost)
+                    }
+                }
+            }
         } catch (e: CancellationException) {
             webView.stopLoading()
             throw e
         }
     }
 
-    private suspend fun loadAndExtract(url: String): SourceCensusProbe {
+    private suspend fun probeOnce(url: String): ProbeAttempt {
+        if (!resetToBlank()) {
+            return ProbeAttempt.Done(
+                if (viewStuck) stuckProbe(url) else resetFailedProbe(url),
+            )
+        }
+        return loadAndExtract(url)
+    }
+
+    private suspend fun resetToBlank(): Boolean {
+        val blankFinished = CompletableDeferred<Unit>()
+        webView.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView, finishedUrl: String) {
+                if (finishedUrl.trim().equals(BLANK_URL, ignoreCase = true) && !blankFinished.isCompleted) {
+                    blankFinished.complete(Unit)
+                }
+            }
+        }
+        webView.stopLoading()
+        webView.loadUrl(BLANK_URL)
+        val confirmed = withTimeoutOrNull(RESET_TIMEOUT_MS) { blankFinished.await() } != null
+        if (confirmed) {
+            consecutiveResetFailures = 0
+        } else {
+            webView.stopLoading()
+            consecutiveResetFailures++
+            if (consecutiveResetFailures >= MAX_RESET_FAILURES) {
+                viewStuck = true
+            }
+        }
+        return confirmed
+    }
+
+    private suspend fun loadAndExtract(url: String): ProbeAttempt {
+        val requestedHost = hostOf(url)
+        val probeHosts: MutableSet<String> = ConcurrentHashMap.newKeySet()
+        if (!isBlankOrInternal(url) && requestedHost.isNotBlank()) {
+            probeHosts.add(requestedHost)
+        }
+        var probeStarted = false
+        var sawRequestedRequest = false
         val finished = CompletableDeferred<Unit>()
         val errored = CompletableDeferred<String>()
         webView.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(
+                view: WebView,
+                request: WebResourceRequest,
+            ): WebResourceResponse? {
+                if (request.isForMainFrame) {
+                    val reqUrl = request.url.toString()
+                    if (!isBlankOrInternal(reqUrl)) {
+                        val host = hostOf(reqUrl)
+                        if (host == requestedHost) {
+                            sawRequestedRequest = true
+                        } else if (sawRequestedRequest && request.isRedirect && host.isNotBlank()) {
+                            probeHosts.add(host)
+                        }
+                    }
+                }
+                return null
+            }
+
+            override fun onPageStarted(view: WebView, startedUrl: String, favicon: Bitmap?) {
+                if (isBlankOrInternal(startedUrl)) return
+                val host = hostOf(startedUrl)
+                if (host.isBlank()) return
+                if (!probeStarted) {
+                    if (host in probeHosts) {
+                        probeStarted = true
+                        probeHosts.add(host)
+                    }
+                } else {
+                    probeHosts.add(host)
+                }
+            }
+
             override fun onPageFinished(view: WebView, finishedUrl: String) {
-                if (!finished.isCompleted) finished.complete(Unit)
+                if (!probeStarted || isBlankOrInternal(finishedUrl)) return
+                val host = hostOf(finishedUrl)
+                if (host in probeHosts && !finished.isCompleted) {
+                    finished.complete(Unit)
+                }
             }
 
             override fun onReceivedError(
@@ -77,7 +174,10 @@ class CensusWebViewDriver(
                 // ERR_ABORTED (-3) is a navigation being replaced (a redirect the page
                 // started itself), not a failure: its replacement reports separately.
                 if (request.isForMainFrame && error.errorCode != ERROR_ABORTED && !errored.isCompleted) {
-                    errored.complete("${error.errorCode} ${error.description}")
+                    val reqHost = hostOf(request.url.toString())
+                    if (reqHost == requestedHost || reqHost in probeHosts) {
+                        errored.complete("${error.errorCode} ${error.description}")
+                    }
                 }
             }
         }
@@ -91,22 +191,32 @@ class CensusWebViewDriver(
         return when {
             first == null -> {
                 webView.stopLoading()
-                SourceCensusProbe(
-                    requestedUrl = url,
-                    finalUrl = webView.url,
-                    title = webView.title,
-                    timedOut = true,
+                val safeUrl = allowedViewUrl(probeHosts)
+                val safeTitle = if (safeUrl != null) webView.title else null
+                ProbeAttempt.Done(
+                    SourceCensusProbe(
+                        requestedUrl = url,
+                        finalUrl = safeUrl,
+                        title = safeTitle,
+                        timedOut = true,
+                    ),
                 )
             }
-            first.first -> settle(url)
+            first.first -> settle(url, probeHosts)
             else -> {
                 // An error won the race, but some sites error on a sub-navigation and
                 // still land: give the finish a short grace before believing it.
                 val recovered = withTimeoutOrNull(ERROR_GRACE_MS) { finished.await() } != null
                 if (recovered) {
-                    settle(url)
+                    settle(url, probeHosts)
                 } else {
-                    SourceCensusProbe(requestedUrl = url, finalUrl = webView.url, errorMessage = first.second)
+                    ProbeAttempt.Done(
+                        SourceCensusProbe(
+                            requestedUrl = url,
+                            finalUrl = allowedViewUrl(probeHosts),
+                            errorMessage = first.second,
+                        ),
+                    )
                 }
             }
         }
@@ -116,19 +226,23 @@ class CensusWebViewDriver(
      * Polls the page's signals until they stop looking like a challenge or the settle
      * window closes; the last extracted probe is the result either way.
      */
-    private suspend fun settle(url: String): SourceCensusProbe {
+    private suspend fun settle(url: String, allowedHosts: Set<String>): ProbeAttempt {
         val deadline = System.nanoTime() + SETTLE_WINDOW_MS * 1_000_000
-        var probe = extract(url)
-        while (SourceCensusPolicy.classify(probe) == SourceCensusClass.DESAFIO &&
+        var result = extract(url, allowedHosts)
+        while (result is ExtractResult.Ok &&
+            SourceCensusPolicy.classify(result.probe) == SourceCensusClass.DESAFIO &&
             System.nanoTime() < deadline
         ) {
             delay(SETTLE_POLL_MS)
-            probe = extract(url)
+            result = extract(url, allowedHosts)
         }
-        return probe
+        return when (result) {
+            is ExtractResult.Ok -> ProbeAttempt.Done(result.probe)
+            is ExtractResult.Contaminated -> ProbeAttempt.Contaminated(result.foreignHost)
+        }
     }
 
-    private suspend fun extract(url: String): SourceCensusProbe {
+    private suspend fun extract(url: String, allowedHosts: Set<String>): ExtractResult {
         // A page mid-navigation may never answer evaluateJavascript: bound the wait
         // and fall back to whatever the view itself reports (URL, title).
         val raw = withTimeoutOrNull(EXTRACT_TIMEOUT_MS) {
@@ -138,7 +252,13 @@ class CensusWebViewDriver(
                 }
             }
         }
-        return parseSignals(url, raw)
+        val probe = parseSignals(url, raw)
+        val foreignHost = foreignHostOf(probe.finalUrl, webView.url, allowedHosts)
+        return if (foreignHost != null) {
+            ExtractResult.Contaminated(foreignHost)
+        } else {
+            ExtractResult.Ok(probe)
+        }
     }
 
     private fun parseSignals(url: String, raw: String?): SourceCensusProbe {
@@ -158,7 +278,89 @@ class CensusWebViewDriver(
         }
     }
 
+    private fun allowedViewUrl(allowedHosts: Set<String>): String? {
+        return webView.url?.takeIf { !isBlankOrInternal(it) && hostOf(it) in allowedHosts }
+    }
+
+    private fun foreignHostOf(
+        probeUrl: String?,
+        viewUrl: String?,
+        allowedHosts: Set<String>,
+    ): String? {
+        val candidates = listOfNotNull(
+            probeUrl?.takeIf { it.isNotBlank() },
+            viewUrl?.takeIf { it.isNotBlank() },
+        )
+        if (candidates.isEmpty()) return "vacía"
+        for (candidate in candidates) {
+            if (isBlankOrInternal(candidate)) return candidate.lowercase()
+            val host = hostOf(candidate)
+            if (host.isBlank() || host !in allowedHosts) return host.ifBlank { candidate }
+        }
+        return null
+    }
+
+    private fun isBlankOrInternal(url: String?): Boolean {
+        if (url.isNullOrBlank()) return true
+        val lower = url.lowercase()
+        return lower == BLANK_URL ||
+            lower.startsWith("about:") ||
+            lower.startsWith("chrome-error://") ||
+            lower.startsWith("data:")
+    }
+
+    private fun hostOf(url: String): String {
+        val withoutScheme = url.substringAfter("://", url)
+        val authority = withoutScheme
+            .substringBefore("/")
+            .substringBefore("?")
+            .substringBefore("#")
+            .substringBefore(":")
+            .lowercase()
+        return authority.removePrefix("www.")
+    }
+
+    private fun resetFailedProbe(url: String): SourceCensusProbe = SourceCensusProbe(
+        requestedUrl = url,
+        finalUrl = null,
+        errorMessage = "no se pudo reiniciar la vista a about:blank",
+    )
+
+    private fun stuckProbe(url: String): SourceCensusProbe = SourceCensusProbe(
+        requestedUrl = url,
+        finalUrl = null,
+        errorMessage = "vista atascada: about:blank no se confirmó $MAX_RESET_FAILURES sondas seguidas",
+    )
+
+    private fun contaminatedProbe(url: String, foreignHost: String): SourceCensusProbe = SourceCensusProbe(
+        requestedUrl = url,
+        finalUrl = null,
+        title = null,
+        theme = null,
+        visibleText = null,
+        errorMessage = "la vista no llegó a la página pedida; mostraba $foreignHost",
+    )
+
+    private sealed interface ProbeAttempt {
+        data class Done(val probe: SourceCensusProbe) : ProbeAttempt
+        data class Contaminated(val foreignHost: String) : ProbeAttempt
+    }
+
+    private sealed interface ExtractResult {
+        data class Ok(val probe: SourceCensusProbe) : ExtractResult
+        data class Contaminated(val foreignHost: String) : ExtractResult
+    }
+
     companion object {
+        /** Target URL used to confirm the view is blank before each probe. */
+        private const val BLANK_URL = "about:blank"
+
+        /** Ceiling for confirming the about:blank reset before loading a target URL. */
+        private const val RESET_TIMEOUT_MS = 5_000L
+
+        /** Consecutive unconfirmed resets after which the view is marked stuck. */
+        private const val MAX_RESET_FAILURES = 3
+
         /** Ceiling for the first page-finished signal (or the main-frame error). */
         private const val LOAD_TIMEOUT_MS = 25_000L
 
