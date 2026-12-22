@@ -1,5 +1,6 @@
 package mihon.feature.census
 
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.view.ViewGroup
@@ -28,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,14 +46,20 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.util.Screen
+import eu.kanade.tachiyomi.util.storage.getUriCompat
 import eu.kanade.tachiyomi.util.system.WebViewUtil
+import eu.kanade.tachiyomi.util.system.toast
 import fork.core.census.SourceCensusClass
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.FastScrollLazyColumn
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
+import java.io.File
 
 /**
  * Censo de fuentes con WebView: opens the home page of EVERY installed source in the
@@ -68,6 +76,7 @@ class SourceCensusScreen : Screen() {
         val viewModel = metroViewModel<SourceCensusViewModel>()
         val state by viewModel.state.collectAsStateWithLifecycle()
         val context = LocalContext.current
+        val scope = rememberCoroutineScope()
         val webViewHolder = remember { CensusWebViewHolder() }
         var showWebView by remember { mutableStateOf(false) }
         var pendingRun by remember { mutableStateOf(false) }
@@ -123,11 +132,13 @@ class SourceCensusScreen : Screen() {
                         viewModel.stopCensus()
                     },
                     onShare = {
-                        shareCensusReport(
-                            context = context,
-                            report = viewModel.buildReport(),
-                            chooserTitle = shareTitle,
-                        )
+                        scope.launch {
+                            shareCensusReport(
+                                context = context,
+                                report = viewModel.buildReport(),
+                                chooserTitle = shareTitle,
+                            )
+                        }
                     },
                 )
                 Box(
@@ -394,21 +405,42 @@ private fun CensusRowCard(row: SourceCensusRow) {
 }
 
 /**
- * Hands the plain-text census report to the system share sheet ([Intent.createChooser]).
+ * Hands the plain-text census report to the system share sheet ([Intent.createChooser])
+ * as a cached `.txt` file via `FileProvider` (`EXTRA_STREAM`) rather than `EXTRA_TEXT`:
+ * a full census covers every installed source and easily exceeds Android's Binder
+ * transaction limit, which previously failed silently inside `runCatching`.
  * The app sends NOTHING itself — the user picks the channel (or none).
  */
-private fun shareCensusReport(
+private suspend fun shareCensusReport(
     context: Context,
     report: String,
     chooserTitle: String,
 ) {
-    val send = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_SUBJECT, "MihonFix — censo de fuentes (WebView)")
-        putExtra(Intent.EXTRA_TEXT, report)
+    runCatching {
+        val file = withContext(Dispatchers.IO) {
+            File(context.cacheDir, CENSUS_REPORT_FILE_NAME).apply {
+                writeText(report, Charsets.UTF_8)
+            }
+        }
+        val uri = file.getUriCompat(context)
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, CENSUS_REPORT_SUBJECT)
+            putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = ClipData.newRawUri(null, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val chooser = Intent.createChooser(send, chooserTitle).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(chooser)
+    }.onFailure { err ->
+        context.toast("${err.javaClass.simpleName}: ${err.message}")
     }
-    runCatching { context.startActivity(Intent.createChooser(send, chooserTitle)) }
 }
+
+private const val CENSUS_REPORT_FILE_NAME = "mihonfix_censo_fuentes.txt"
+private const val CENSUS_REPORT_SUBJECT = "MihonFix — censo de fuentes (WebView)"
 
 /** Used only if the system cannot report its WebView user agent at run start. */
 private const val FALLBACK_USER_AGENT =
