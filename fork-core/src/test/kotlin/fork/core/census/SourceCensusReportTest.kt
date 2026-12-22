@@ -75,4 +75,34 @@ class SourceCensusReportTest {
         report shouldContain "Komga (all) — SIN SITIO FIJO"
         report.contains("Final:") shouldBe false
     }
+
+    @Test
+    fun `scr_4 a row with a screenshot appends the Captura line and without one omits it`() {
+        val reportRows = listOf(
+            SourceCensusReportRow(
+                name = "DapRob",
+                lang = "es",
+                probe = SourceCensusProbe(
+                    requestedUrl = "https://daprob.com",
+                    finalUrl = "https://bonanza138d.com/",
+                    title = "Ninja138",
+                ),
+                censusClass = SourceCensusClass.TOMADA,
+                screenshotFile = "daprob.com-tomada.jpg",
+            ),
+            SourceCensusReportRow(
+                name = "InManga",
+                lang = "es",
+                probe = SourceCensusProbe(
+                    requestedUrl = "https://inmanga.com",
+                    finalUrl = "https://www.inmanga.com/",
+                ),
+                censusClass = SourceCensusClass.CARGO,
+            ),
+        )
+        val lines = SourceCensusReport.format("2026-12-21 19:20", reportRows).lines()
+        val titleIndex = lines.indexOf("  Título: Ninja138")
+        lines[titleIndex + 1] shouldBe "  Captura: daprob.com-tomada.jpg"
+        lines.count { it.startsWith("  Captura:") } shouldBe 1
+    }
 }

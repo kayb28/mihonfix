@@ -59,7 +59,11 @@ import tachiyomi.presentation.core.components.FastScrollLazyColumn
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
+import java.io.BufferedOutputStream
 import java.io.File
+import java.io.FileOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 /**
  * Censo de fuentes con WebView: opens the home page of EVERY installed source in the
@@ -87,7 +91,7 @@ class SourceCensusScreen : Screen() {
         val startRun: (WebView) -> Unit = { view ->
             val userAgent = runCatching { WebSettings.getDefaultUserAgent(context) }
                 .getOrDefault(FALLBACK_USER_AGENT)
-            viewModel.runCensus(CensusWebViewDriver(view, userAgent))
+            viewModel.runCensus(CensusWebViewDriver(view, userAgent), context.cacheDir)
         }
 
         LaunchedEffect(Unit) {
@@ -417,14 +421,36 @@ private suspend fun shareCensusReport(
     chooserTitle: String,
 ) {
     runCatching {
-        val file = withContext(Dispatchers.IO) {
-            File(context.cacheDir, CENSUS_REPORT_FILE_NAME).apply {
+        val (file, mime) = withContext(Dispatchers.IO) {
+            val reportFile = File(context.cacheDir, CENSUS_REPORT_FILE_NAME).apply {
                 writeText(report, Charsets.UTF_8)
+            }
+            val captures = File(context.cacheDir, CENSUS_CAPTURES_DIR_NAME)
+                .listFiles { child -> child.isFile && child.extension.equals("jpg", ignoreCase = true) }
+                ?.sortedBy { it.name }
+                .orEmpty()
+            if (captures.isEmpty()) {
+                reportFile to "text/plain"
+            } else {
+                // Report + this run's doubtful-site screenshots in one shareable zip:
+                // the photos are the visual half of the census evidence.
+                val zipFile = File(context.cacheDir, CENSUS_ZIP_FILE_NAME)
+                ZipOutputStream(BufferedOutputStream(FileOutputStream(zipFile))).use { zip ->
+                    zip.putNextEntry(ZipEntry(CENSUS_REPORT_FILE_NAME))
+                    zip.write(report.toByteArray(Charsets.UTF_8))
+                    zip.closeEntry()
+                    for (capture in captures) {
+                        zip.putNextEntry(ZipEntry("capturas/${capture.name}"))
+                        capture.inputStream().use { input -> input.copyTo(zip) }
+                        zip.closeEntry()
+                    }
+                }
+                zipFile to "application/zip"
             }
         }
         val uri = file.getUriCompat(context)
         val send = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
+            type = mime
             putExtra(Intent.EXTRA_SUBJECT, CENSUS_REPORT_SUBJECT)
             putExtra(Intent.EXTRA_STREAM, uri)
             clipData = ClipData.newRawUri(null, uri)
@@ -440,6 +466,8 @@ private suspend fun shareCensusReport(
 }
 
 private const val CENSUS_REPORT_FILE_NAME = "mihonfix_censo_fuentes.txt"
+private const val CENSUS_ZIP_FILE_NAME = "mihonfix_censo_fuentes.zip"
+private const val CENSUS_CAPTURES_DIR_NAME = "censo-capturas"
 private const val CENSUS_REPORT_SUBJECT = "MihonFix — censo de fuentes (WebView)"
 
 /** Used only if the system cannot report its WebView user agent at run start. */

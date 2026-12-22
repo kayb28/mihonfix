@@ -134,4 +134,16 @@ class SourceCensusPolicyTest {
         )
         SourceCensusPolicy.classify(probe) shouldBe SourceCensusClass.TIMEOUT
     }
+
+    @Test
+    fun `sc_13 needsScreenshot is true only for doubtful classes`() {
+        SourceCensusPolicy.needsScreenshot(SourceCensusClass.CARGO) shouldBe false
+        SourceCensusPolicy.needsScreenshot(SourceCensusClass.SIN_SITIO) shouldBe false
+        SourceCensusPolicy.needsScreenshot(SourceCensusClass.DESAFIO) shouldBe true
+        SourceCensusPolicy.needsScreenshot(SourceCensusClass.REDIRIGE) shouldBe true
+        SourceCensusPolicy.needsScreenshot(SourceCensusClass.TOMADA) shouldBe true
+        SourceCensusPolicy.needsScreenshot(SourceCensusClass.ESTACIONADA) shouldBe true
+        SourceCensusPolicy.needsScreenshot(SourceCensusClass.ERROR) shouldBe true
+        SourceCensusPolicy.needsScreenshot(SourceCensusClass.TIMEOUT) shouldBe true
+    }
 }

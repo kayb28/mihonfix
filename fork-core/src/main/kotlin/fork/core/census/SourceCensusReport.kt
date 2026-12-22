@@ -6,6 +6,7 @@ data class SourceCensusReportRow(
     val lang: String,
     val probe: SourceCensusProbe,
     val censusClass: SourceCensusClass,
+    val screenshotFile: String? = null,
 )
 
 /**
@@ -45,6 +46,7 @@ object SourceCensusReport {
             row.probe.title?.takeIf { it.isNotBlank() }?.let { appendLine("  Título: $it") }
             row.probe.theme?.takeIf { it.isNotBlank() }?.let { appendLine("  Tema: $it") }
             row.probe.errorMessage?.let { appendLine("  Error: $it") }
+            row.screenshotFile?.takeIf { it.isNotBlank() }?.let { appendLine("  Captura: $it") }
         }
     }
 

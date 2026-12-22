@@ -1,6 +1,7 @@
 package mihon.feature.census
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.webkit.CookieManager
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -20,12 +21,15 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.resume
 
 /** What the census loop asks of the browser view: load one URL and report what it found. */
 fun interface CensusProbeDriver {
     suspend fun probe(url: String): SourceCensusProbe
+
+    suspend fun captureScreenshot(): ByteArray? = null
 }
 
 /**
@@ -79,6 +83,38 @@ class CensusWebViewDriver(
         } catch (e: CancellationException) {
             webView.stopLoading()
             throw e
+        }
+    }
+
+    override suspend fun captureScreenshot(): ByteArray? = withContext(Dispatchers.Main) {
+        try {
+            val width = webView.width
+            val height = webView.height
+            if (width <= 0 || height <= 0) return@withContext null
+            val full = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            var scaled: Bitmap? = null
+            try {
+                webView.draw(Canvas(full))
+                val target = if (width > SCREENSHOT_MAX_WIDTH) {
+                    val targetHeight = (height.toLong() * SCREENSHOT_MAX_WIDTH / width).toInt().coerceAtLeast(1)
+                    scaled = Bitmap.createScaledBitmap(full, SCREENSHOT_MAX_WIDTH, targetHeight, true)
+                    scaled
+                } else {
+                    full
+                }
+                val out = ByteArrayOutputStream()
+                if (!target.compress(Bitmap.CompressFormat.JPEG, SCREENSHOT_JPEG_QUALITY, out)) {
+                    return@withContext null
+                }
+                out.toByteArray()
+            } finally {
+                scaled?.takeIf { it !== full }?.recycle()
+                full.recycle()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
         }
     }
 
@@ -377,6 +413,12 @@ class CensusWebViewDriver(
 
         /** WebResourceError code for a load aborted by a replacement navigation. */
         private const val ERROR_ABORTED = -3
+
+        /** Max screenshot width in pixels; taller/wider captures scale down preserving aspect. */
+        private const val SCREENSHOT_MAX_WIDTH = 540
+
+        /** JPEG quality for saved census screenshots. */
+        private const val SCREENSHOT_JPEG_QUALITY = 70
 
         /**
          * Reads the page's identity and construction: final URL, title, the WordPress

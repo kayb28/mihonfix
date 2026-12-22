@@ -13,13 +13,16 @@ import fork.core.census.SourceCensusProbe
 import fork.core.census.SourceCensusReport
 import fork.core.census.SourceCensusReportRow
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import tachiyomi.domain.source.service.SourceManager
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -31,6 +34,7 @@ data class SourceCensusRow(
     val lang: String,
     val probe: SourceCensusProbe,
     val censusClass: SourceCensusClass,
+    val screenshotFile: String? = null,
 )
 
 data class SourceCensusState(
@@ -62,10 +66,23 @@ class SourceCensusViewModel(
 
     private var censusJob: Job? = null
 
-    fun runCensus(driver: CensusProbeDriver) {
+    fun runCensus(driver: CensusProbeDriver, cacheDir: File? = null) {
         if (_state.value.running) return
         censusJob = viewModelScope.launch {
             val sources = sourceManager.getOnlineSources()
+            val screenshotDir = cacheDir?.let { base ->
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        File(base, SCREENSHOTS_DIR_NAME).apply {
+                            mkdirs()
+                            // Fresh run, fresh captures: the share flow zips whatever
+                            // JPGs live here, so leftovers from a previous run must go.
+                            listFiles()?.forEach { child -> if (child.isFile) child.delete() }
+                        }
+                    }.getOrNull()
+                }
+            }
+            val usedScreenshotNames = mutableSetOf<String>()
             _state.update {
                 it.copy(rows = emptyList(), running = true, done = 0, total = sources.size, currentSource = null)
             }
@@ -74,9 +91,22 @@ class SourceCensusViewModel(
                     _state.update { it.copy(currentSource = group.first().name) }
                     val probe = probeOne(driver, url)
                     val censusClass = SourceCensusPolicy.classify(probe)
+                    // No screenshot when the probe has no final URL: the view may be
+                    // showing a foreign page (contaminated or stuck probe), and a photo
+                    // of it would be attributed to this source — the exact failure the
+                    // v2 driver was built to prevent for the text evidence.
+                    val screenshotFile = if (
+                        screenshotDir != null &&
+                        probe.finalUrl != null &&
+                        SourceCensusPolicy.needsScreenshot(censusClass)
+                    ) {
+                        captureAndSaveScreenshot(driver, screenshotDir, url, censusClass, usedScreenshotNames)
+                    } else {
+                        null
+                    }
                     _state.update { state ->
                         val newRows = group.map { source ->
-                            SourceCensusRow(source.id, source.name, source.lang, probe, censusClass)
+                            SourceCensusRow(source.id, source.name, source.lang, probe, censusClass, screenshotFile)
                         }
                         state.copy(
                             rows = (state.rows + newRows).sortedWith(ROW_ORDER),
@@ -100,7 +130,7 @@ class SourceCensusViewModel(
         return SourceCensusReport.format(
             generatedAt = generatedAt,
             rows = _state.value.rows.map {
-                SourceCensusReportRow(it.name, it.lang, it.probe, it.censusClass)
+                SourceCensusReportRow(it.name, it.lang, it.probe, it.censusClass, it.screenshotFile)
             },
         )
     }
@@ -119,7 +149,68 @@ class SourceCensusViewModel(
         }
     }
 
+    private suspend fun captureAndSaveScreenshot(
+        driver: CensusProbeDriver,
+        dir: File,
+        url: String,
+        censusClass: SourceCensusClass,
+        usedNames: MutableSet<String>,
+    ): String? {
+        val bytes = try {
+            driver.captureScreenshot()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        } ?: return null
+        val fileName = nextScreenshotFileName(url, censusClass, usedNames)
+        return try {
+            withContext(Dispatchers.IO) {
+                File(dir, fileName).writeBytes(bytes)
+            }
+            usedNames.add(fileName)
+            fileName
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun nextScreenshotFileName(
+        url: String,
+        censusClass: SourceCensusClass,
+        usedNames: Set<String>,
+    ): String {
+        val baseName = "${sanitizeHost(url)}-${censusClass.name.lowercase(Locale.ROOT)}"
+        var candidate = "$baseName.jpg"
+        var suffix = 2
+        while (candidate in usedNames) {
+            candidate = "$baseName-$suffix.jpg"
+            suffix++
+        }
+        return candidate
+    }
+
+    private fun sanitizeHost(url: String): String {
+        val withoutScheme = url.substringAfter("://", url)
+        val authority = withoutScheme
+            .substringBefore("/")
+            .substringBefore("?")
+            .substringBefore("#")
+            .substringBefore(":")
+            .lowercase(Locale.ROOT)
+            .removePrefix("www.")
+        return authority
+            .replace(NON_FILENAME_CHARS, "_")
+            .trim('.', '-', '_')
+            .ifBlank { "sin-host" }
+    }
+
     companion object {
+        private const val SCREENSHOTS_DIR_NAME = "censo-capturas"
+        private val NON_FILENAME_CHARS = Regex("[^a-z0-9.-]")
+
         /** Problems first (taken and parked lead), healthy loads last; name inside each group. */
         private val ROW_ORDER: Comparator<SourceCensusRow> =
             compareBy<SourceCensusRow> { classRank(it.censusClass) }

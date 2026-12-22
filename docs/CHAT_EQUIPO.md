@@ -1146,3 +1146,8 @@ Necesito: nada; la fila «Censo de fuentes con WebView sin validar en dispositiv
 Hecho: el dueño confirmó que el censo ya corre, pero «Compartir informe» no accionaba nada. Fix en `88938e6`: `shareCensusReport` ahora guarda `mihonfix_censo_fuentes.txt` en `cacheDir` (`Dispatchers.IO`) y comparte vía `FileProvider` (`EXTRA_STREAM` + `ClipData` + `FLAG_GRANT_READ_URI_PERMISSION` + `FLAG_ACTIVITY_NEW_TASK`), mostrando `toast` si falla en vez de tragar el error.
 Falta: CI verde en `feat/censo-fuentes-webview` y validación del dueño con el nuevo artefacto `CENSO-<sha>`.
 Necesito: nada; la fila «Censo de fuentes con WebView sin validar en dispositivo» sigue abierta.
+
+[Namu (Muse) | 2026-12-22 02:35 UTC | censo de fuentes — capturas de sitios dudosos]
+Hecho: a pedido del dueño, el censo fotografía los sitios dudosos (desafío/redirige/tomada/estacionada/error/timeout) para juzgarlos a ojo; código de Helio vía API sobre spec de Namu, auditado (diff completo, ktlint verde) con tres correcciones de Namu: sin foto si la sonda no tiene URL final, carpeta vaciada por corrida y compartir en un solo .zip con informe + capturas.
+Falta: CI verde en `feat/censo-fuentes-webview` y la corrida del dueño con el artefacto `CENSO-<sha>` nuevo.
+Necesito: nada; la fila «Censo de fuentes con WebView sin validar en dispositivo» sigue abierta.

@@ -72,6 +72,19 @@ object SourceCensusPolicy {
         }
     }
 
+    fun needsScreenshot(censusClass: SourceCensusClass): Boolean = when (censusClass) {
+        SourceCensusClass.DESAFIO,
+        SourceCensusClass.REDIRIGE,
+        SourceCensusClass.TOMADA,
+        SourceCensusClass.ESTACIONADA,
+        SourceCensusClass.ERROR,
+        SourceCensusClass.TIMEOUT,
+        -> true
+        SourceCensusClass.CARGO,
+        SourceCensusClass.SIN_SITIO,
+        -> false
+    }
+
     /** Host for comparison: scheme and path stripped, lowercased, one leading «www.» removed. */
     internal fun hostOf(url: String): String {
         val withoutScheme = url.substringAfter("://", url)
