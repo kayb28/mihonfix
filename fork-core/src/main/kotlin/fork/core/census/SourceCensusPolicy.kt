@@ -40,6 +40,15 @@ enum class SourceCensusClass {
     TIMEOUT,
 }
 
+/** Subclassification of a real WebView network/load error for reporting. */
+enum class CensusErrorKind {
+    CONEXION,
+    DNS,
+    SSL,
+    RED,
+    OTRO,
+}
+
 /** The raw signals of one WebView load, exactly as the app observed them. */
 data class SourceCensusProbe(
     val requestedUrl: String,
@@ -49,6 +58,7 @@ data class SourceCensusProbe(
     val visibleText: String? = null,
     val errorMessage: String? = null,
     val timedOut: Boolean = false,
+    val instrumentError: String? = null,
 )
 
 object SourceCensusPolicy {
@@ -56,6 +66,7 @@ object SourceCensusPolicy {
     fun classify(probe: SourceCensusProbe): SourceCensusClass {
         if (probe.requestedUrl.isBlank()) return SourceCensusClass.SIN_SITIO
         if (probe.timedOut) return SourceCensusClass.TIMEOUT
+        if (probe.instrumentError != null) return SourceCensusClass.ERROR
         if (probe.errorMessage != null) return SourceCensusClass.ERROR
         val title = probe.title.orEmpty().lowercase()
         val text = probe.visibleText.orEmpty().lowercase()
@@ -71,6 +82,29 @@ object SourceCensusPolicy {
             else -> SourceCensusClass.CARGO
         }
     }
+
+    /**
+     * Maps a raw WebView error string ("<code> <description>") into a coarse bucket.
+     * Precedence: SSL -> DNS -> RED (network timeout) -> CONEXION -> OTRO, because
+     * ERR_CONNECTION_TIMED_OUT contains "CONNECTION" but represents a timeout.
+     */
+    fun errorKind(errorMessage: String?): CensusErrorKind? {
+        if (errorMessage.isNullOrBlank()) return null
+        val trimmed = errorMessage.trim()
+        val code = trimmed.substringBefore(' ').toIntOrNull()
+        val upper = trimmed.uppercase()
+        return when {
+            code == -11 || "ERR_SSL" in upper || "ERR_CERT" in upper -> CensusErrorKind.SSL
+            code == -2 || "ERR_NAME_NOT_RESOLVED" in upper || "ERR_ADDRESS" in upper -> CensusErrorKind.DNS
+            code == -8 || code == -7 || "ERR_TIMED_OUT" in upper || "ERR_CONNECTION_TIMED_OUT" in upper ->
+                CensusErrorKind.RED
+            code == -6 || "ERR_CONNECTION" in upper -> CensusErrorKind.CONEXION
+            else -> CensusErrorKind.OTRO
+        }
+    }
+
+    fun isSecondPassRetryable(censusClass: SourceCensusClass): Boolean =
+        censusClass == SourceCensusClass.TIMEOUT
 
     fun needsScreenshot(censusClass: SourceCensusClass): Boolean = when (censusClass) {
         SourceCensusClass.DESAFIO,

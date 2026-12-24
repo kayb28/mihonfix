@@ -146,4 +146,46 @@ class SourceCensusPolicyTest {
         SourceCensusPolicy.needsScreenshot(SourceCensusClass.ERROR) shouldBe true
         SourceCensusPolicy.needsScreenshot(SourceCensusClass.TIMEOUT) shouldBe true
     }
+
+    @Test
+    fun `sc_14 an instrument failure classifies as ERROR, never as a site verdict`() {
+        val probe = SourceCensusProbe(
+            requestedUrl = "https://example.com",
+            instrumentError = "no se pudo reiniciar la vista a about:blank",
+        )
+        SourceCensusPolicy.classify(probe) shouldBe SourceCensusClass.ERROR
+    }
+
+    @Test
+    fun `sc_15 errorKind maps each WebView error family and null stays null`() {
+        SourceCensusPolicy.errorKind(null) shouldBe null
+        SourceCensusPolicy.errorKind("   ") shouldBe null
+        SourceCensusPolicy.errorKind("-11 net::ERR_FAILED") shouldBe CensusErrorKind.SSL
+        SourceCensusPolicy.errorKind("-1 net::ERR_SSL_PROTOCOL_ERROR") shouldBe CensusErrorKind.SSL
+        SourceCensusPolicy.errorKind("-1 net::ERR_CERT_AUTHORITY_INVALID") shouldBe CensusErrorKind.SSL
+        SourceCensusPolicy.errorKind("-2 net::ERR_FAILED") shouldBe CensusErrorKind.DNS
+        SourceCensusPolicy.errorKind("-1 net::ERR_NAME_NOT_RESOLVED") shouldBe CensusErrorKind.DNS
+        SourceCensusPolicy.errorKind("-1 net::ERR_ADDRESS_UNREACHABLE") shouldBe CensusErrorKind.DNS
+        SourceCensusPolicy.errorKind("-8 net::ERR_FAILED") shouldBe CensusErrorKind.RED
+        SourceCensusPolicy.errorKind("-7 net::ERR_FAILED") shouldBe CensusErrorKind.RED
+        SourceCensusPolicy.errorKind("-1 net::ERR_TIMED_OUT") shouldBe CensusErrorKind.RED
+        SourceCensusPolicy.errorKind("-6 net::ERR_CONNECTION_REFUSED") shouldBe CensusErrorKind.CONEXION
+        SourceCensusPolicy.errorKind("-1 net::ERR_CONNECTION_RESET") shouldBe CensusErrorKind.CONEXION
+        SourceCensusPolicy.errorKind("-1 net::ERR_UNKNOWN_INTERNAL") shouldBe CensusErrorKind.OTRO
+    }
+
+    @Test
+    fun `sc_16 errorKind precedence is SSL then DNS then network timeout then connection`() {
+        SourceCensusPolicy.errorKind("-6 net::ERR_CONNECTION_TIMED_OUT") shouldBe CensusErrorKind.RED
+        SourceCensusPolicy.errorKind("-2 net::ERR_CERT_COMMON_NAME_INVALID") shouldBe CensusErrorKind.SSL
+        SourceCensusPolicy.errorKind("-8 net::ERR_NAME_NOT_RESOLVED") shouldBe CensusErrorKind.DNS
+    }
+
+    @Test
+    fun `sc_17 only TIMEOUT is retryable in the second pass`() {
+        for (censusClass in SourceCensusClass.entries) {
+            SourceCensusPolicy.isSecondPassRetryable(censusClass) shouldBe
+                (censusClass == SourceCensusClass.TIMEOUT)
+        }
+    }
 }
