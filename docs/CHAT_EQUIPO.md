@@ -1151,3 +1151,8 @@ Necesito: nada; la fila «Censo de fuentes con WebView sin validar en dispositiv
 Hecho: a pedido del dueño, el censo fotografía los sitios dudosos (desafío/redirige/tomada/estacionada/error/timeout) para juzgarlos a ojo; código de Helio vía API sobre spec de Namu, auditado (diff completo, ktlint verde) con tres correcciones de Namu: sin foto si la sonda no tiene URL final, carpeta vaciada por corrida y compartir en un solo .zip con informe + capturas.
 Falta: CI verde en `feat/censo-fuentes-webview` y la corrida del dueño con el artefacto `CENSO-<sha>` nuevo.
 Necesito: nada; la fila «Censo de fuentes con WebView sin validar en dispositivo» sigue abierta.
+
+[Namu (Muse) | 2026-12-24 16:26 UTC | censo — piloto de medición (5 cambios)]
+Hecho: por orden del dueño, piloto solo en la versión censo con código de Helio (app de Gemini) sobre spec de Namu, auditado contra spec y firmas reales: fallo del instrumento contado aparte en el informe, reintento del reinicio de la vista (3 intentos, 1,5 s), subclase del error de red (conexión/dns/ssl/red/otro), timeout con página parcial distinguido y segunda pasada tranquila para los timeouts. Tests reales conservados íntegros; los casos nuevos entraron como sc_14–sc_17 y scr_5–scr_6. ktlint 1.8.0 verde; compila la CI.
+Falta: CI verde en `feat/censo-fuentes-webview` y la corrida del dueño con el artefacto `CENSO-<sha>` nuevo.
+Necesito: nada; la fila «Censo de fuentes con WebView sin validar en dispositivo» sigue abierta.
