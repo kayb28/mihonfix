@@ -176,6 +176,83 @@ jobs:
             app/build/outputs/apk/release/*.apk
           retention-days: 30
 
+  # Censo de fuentes con WebView (rama de prueba feat/censo-fuentes-webview, orden del
+  # dueño 2026-12-21): compila la variante foss (applicationId app.mihonfix.foss, nombre
+  # «Mihonfix Censo») — la build del censo que se instala AL LADO de la app principal sin
+  # tocarla. Solo corre en esa rama; el resto de ramas no paga su coste. Firma con el
+  # mismo keystore estable que release (foss hereda la config de release).
+  build_censo:
+    name: Build Censo APK (WebView)
+    runs-on: ubuntu-latest
+    needs: checks
+    if: >-
+      always() && github.ref == 'refs/heads/feat/censo-fuentes-webview' && (
+        needs.checks.result == 'success' ||
+        needs.checks.result == 'skipped'
+      )
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+
+      - name: Set SOURCE_DATE_EPOCH from the commit timestamp
+        run: echo "SOURCE_DATE_EPOCH=$(git log -1 --pretty=%ct)" >> "$GITHUB_ENV"
+
+      - name: Setup Signing Keystore
+        id: setup_signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "Keystore secret found. Configuring release signing."
+            echo "$KEYSTORE_BASE64" | base64 -d > release.keystore
+            echo "MIHON_GITHUB_RELEASE=true" >> $GITHUB_ENV
+            echo "storeFile=$GITHUB_WORKSPACE/release.keystore" >> $GITHUB_ENV
+            echo "storePassword=$KEYSTORE_PASSWORD" >> $GITHUB_ENV
+            echo "keyAlias=$KEY_ALIAS" >> $GITHUB_ENV
+            echo "keyPassword=$KEY_PASSWORD" >> $GITHUB_ENV
+          else
+            echo "No custom keystore found in secrets. Falling back to debug signing."
+          fi
+
+      - name: Build Censo APK (foss variant)
+        run: ./gradlew :app:assembleFoss -Pdist=ci -Pinclude-telemetry=false
+
+      - name: Rename census APK and upload artifact
+        env:
+          STAMP: ${{ github.sha }}
+        run: |
+          SHORT_SHA="${STAMP:0:7}"
+          UTC_STAMP="$(date -u -d "@$SOURCE_DATE_EPOCH" +%Y%m%d-%H%M)"
+          cd app/build/outputs/apk/foss
+          for apk in *.apk; do
+            case "$apk" in
+              *arm64-v8a*) mv "$apk" "Mihonfix-Censo-0.21.3-build-${SHORT_SHA}-${UTC_STAMP}-arm64.apk" ;;
+            esac
+          done
+          ls -1
+
+      - name: Upload Censo APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: CENSO-${{ github.sha }}
+          path: |
+            app/build/outputs/apk/foss/*.apk
+          retention-days: 30
+
   # T-15.1 (PROMPT 15): the CI itself verifies what it just built, instead of relying on
   # someone remembering to do it by hand (AGENTS.md §7: stable certificate, exact
   # applicationId, versionCode never lower, versionName match) and publishes the build

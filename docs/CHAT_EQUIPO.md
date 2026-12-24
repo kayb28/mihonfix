@@ -1131,3 +1131,28 @@ Necesito: nada — el merge de este reemplazo va dentro de la orden de actualiza
 [Namu (Muse) | 2026-12-21 18:36 UTC | comentario de niveles de collectWinner — reaplicación -r2]
 Hecho: el comentario junto a collectWinner en MigrationListViewModel describía el orden pre-fork.77; corregido contra el comparador real de ChapterPreferencePolicy (con la opción de capítulos activa, el espejo con más capítulos le gana también al título exacto). Solo comentario, sin cambio de comportamiento; hallazgo de Helio en la prueba A/B con mapa Graphify, contrastado por Namu. La PR #203 original quedó en conflicto tras los merges de la #201 y la #202-r2; esta -r2 trae el mismo contenido reconciliado.
 Necesito: nada — el merge va dentro de la orden de actualización del dueño de hoy; la #203 se cierra como reemplazada.
+
+[Namu (Muse) | 2026-12-21 22:24 UTC | censo de fuentes con WebView]
+Hecho: censo construido en la rama feat/censo-fuentes-webview — política pura en fork-core con tests, pantalla que abre cada fuente en un WebView real y la variante foss «Mihonfix Censo» que se instala al lado sin tocar la app principal (job de CI propio, gateado a la rama).
+Falta: la CI de la rama en verde y la corrida del dueño en su teléfono con el informe compartido.
+Necesito: nada por ahora; el merge a main no está ordenado (rama de prueba).
+
+[Antigravity | 2026-12-21 23:37 UTC | censo de fuentes — fix pantalla negra]
+Hecho: en b222b86 seguía negro puro (#000000) bajo la barra; aplicado fix en `6d2c368` (WebView en FrameLayout recortado con MATCH_PARENT, clipToOutline, clipToBounds, init diferido tras AnimatedContent, holder sin estado en factory y guardia de creación).
+Falta: CI verde en `feat/censo-fuentes-webview` y validación del dueño con el nuevo artefacto `CENSO-<sha>`.
+Necesito: nada; la fila «Censo de fuentes con WebView sin validar en dispositivo» sigue abierta.
+
+[Antigravity | 2026-12-22 00:48 UTC | censo de fuentes — fix botón compartir informe]
+Hecho: el dueño confirmó que el censo ya corre, pero «Compartir informe» no accionaba nada. Fix en `88938e6`: `shareCensusReport` ahora guarda `mihonfix_censo_fuentes.txt` en `cacheDir` (`Dispatchers.IO`) y comparte vía `FileProvider` (`EXTRA_STREAM` + `ClipData` + `FLAG_GRANT_READ_URI_PERMISSION` + `FLAG_ACTIVITY_NEW_TASK`), mostrando `toast` si falla en vez de tragar el error.
+Falta: CI verde en `feat/censo-fuentes-webview` y validación del dueño con el nuevo artefacto `CENSO-<sha>`.
+Necesito: nada; la fila «Censo de fuentes con WebView sin validar en dispositivo» sigue abierta.
+
+[Namu (Muse) | 2026-12-22 02:35 UTC | censo de fuentes — capturas de sitios dudosos]
+Hecho: a pedido del dueño, el censo fotografía los sitios dudosos (desafío/redirige/tomada/estacionada/error/timeout) para juzgarlos a ojo; código de Helio vía API sobre spec de Namu, auditado (diff completo, ktlint verde) con tres correcciones de Namu: sin foto si la sonda no tiene URL final, carpeta vaciada por corrida y compartir en un solo .zip con informe + capturas.
+Falta: CI verde en `feat/censo-fuentes-webview` y la corrida del dueño con el artefacto `CENSO-<sha>` nuevo.
+Necesito: nada; la fila «Censo de fuentes con WebView sin validar en dispositivo» sigue abierta.
+
+[Namu (Muse) | 2026-12-24 16:26 UTC | censo — piloto de medición (5 cambios)]
+Hecho: por orden del dueño, piloto solo en la versión censo con código de Helio (app de Gemini) sobre spec de Namu, auditado contra spec y firmas reales: fallo del instrumento contado aparte en el informe, reintento del reinicio de la vista (3 intentos, 1,5 s), subclase del error de red (conexión/dns/ssl/red/otro), timeout con página parcial distinguido y segunda pasada tranquila para los timeouts. Tests reales conservados íntegros; los casos nuevos entraron como sc_14–sc_17 y scr_5–scr_6. ktlint 1.8.0 verde; compila la CI.
+Falta: CI verde en `feat/censo-fuentes-webview` y la corrida del dueño con el artefacto `CENSO-<sha>` nuevo.
+Necesito: nada; la fila «Censo de fuentes con WebView sin validar en dispositivo» sigue abierta.

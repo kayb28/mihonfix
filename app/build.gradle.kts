@@ -95,6 +95,12 @@ android {
 
             applicationIdSuffix = ".foss"
 
+            // Censo de fuentes (rama de prueba, 2026-12-21): la variante foss es la
+            // build del censo — se instala AL LADO de la app principal (id propio
+            // app.mihonfix.foss) y se distingue en el lanzador por su nombre. El
+            // applicationId de release (app.mihonfix) no se toca.
+            resValue("string", "app_name", "Mihonfix Censo")
+
             matchingFallbacks.addAll(commonMatchingFallbacks)
         }
         create("nightly") {

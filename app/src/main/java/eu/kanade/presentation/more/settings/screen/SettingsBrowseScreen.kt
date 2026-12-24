@@ -15,6 +15,7 @@ import eu.kanade.tachiyomi.util.system.AuthenticatorUtil.authenticate
 import fork.core.search.DescriptionSearchPolicy.DescriptionSearchMode
 import mihon.app.di.appGraph
 import mihon.domain.extension.model.ContentWarning
+import mihon.feature.census.SourceCensusScreen
 import mihon.feature.sourceprobe.SourceProbeScreen
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
@@ -77,6 +78,17 @@ object SettingsBrowseScreen : SearchableSettings {
                         subtitle = stringResource(MR.strings.source_probe_pref_subtitle),
                         onClick = {
                             navigator.push(SourceProbeScreen())
+                        },
+                    ),
+                    // Censo de fuentes con WebView (owner's order 2026-12-21): opens
+                    // every installed source's home page in a real browser view and
+                    // classifies what each site answers — the census the network-side
+                    // checks cannot take past the bot walls.
+                    Preference.PreferenceItem.TextPreference(
+                        title = stringResource(MR.strings.source_census_title),
+                        subtitle = stringResource(MR.strings.source_census_pref_subtitle),
+                        onClick = {
+                            navigator.push(SourceCensusScreen())
                         },
                     ),
                     Preference.PreferenceItem.TextPreference(
