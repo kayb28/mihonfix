@@ -105,4 +105,113 @@ class SourceCensusReportTest {
         lines[titleIndex + 1] shouldBe "  Captura: daprob.com-tomada.jpg"
         lines.count { it.startsWith("  Captura:") } shouldBe 1
     }
+
+    @Test
+    fun `scr_5 the summary separates instrument failures, breaks errors down and counts partial timeouts`() {
+        val mixed = listOf(
+            SourceCensusReportRow(
+                name = "InstFail",
+                lang = "es",
+                probe = SourceCensusProbe(
+                    requestedUrl = "https://inst.example",
+                    instrumentError = "no se pudo reiniciar la vista a about:blank",
+                ),
+                censusClass = SourceCensusClass.ERROR,
+            ),
+            SourceCensusReportRow(
+                name = "ConnErr",
+                lang = "es",
+                probe = SourceCensusProbe(
+                    requestedUrl = "https://conn.example",
+                    errorMessage = "-6 net::ERR_CONNECTION_REFUSED",
+                ),
+                censusClass = SourceCensusClass.ERROR,
+            ),
+            SourceCensusReportRow(
+                name = "SslErr",
+                lang = "en",
+                probe = SourceCensusProbe(
+                    requestedUrl = "https://ssl.example",
+                    errorMessage = "-11 net::ERR_CERT_AUTHORITY_INVALID",
+                ),
+                censusClass = SourceCensusClass.ERROR,
+            ),
+            SourceCensusReportRow(
+                name = "NetTimeoutErr",
+                lang = "en",
+                probe = SourceCensusProbe(
+                    requestedUrl = "https://net.example",
+                    errorMessage = "-6 net::ERR_CONNECTION_TIMED_OUT",
+                ),
+                censusClass = SourceCensusClass.ERROR,
+            ),
+            SourceCensusReportRow(
+                name = "PartialTimeout",
+                lang = "es",
+                probe = SourceCensusProbe(
+                    requestedUrl = "https://partial.example",
+                    finalUrl = "https://partial.example/home",
+                    title = "Cargando…",
+                    timedOut = true,
+                ),
+                censusClass = SourceCensusClass.TIMEOUT,
+                secondPass = true,
+            ),
+            SourceCensusReportRow(
+                name = "SilentTimeout",
+                lang = "es",
+                probe = SourceCensusProbe(
+                    requestedUrl = "https://silent.example",
+                    timedOut = true,
+                ),
+                censusClass = SourceCensusClass.TIMEOUT,
+            ),
+            SourceCensusReportRow(
+                name = "OkSource",
+                lang = "es",
+                probe = SourceCensusProbe(
+                    requestedUrl = "https://ok.example",
+                    finalUrl = "https://ok.example",
+                ),
+                censusClass = SourceCensusClass.CARGO,
+            ),
+        )
+        val report = SourceCensusReport.format("2026-12-24 12:00", mixed)
+        report shouldContain
+            "Cargó: 1 · Desafío: 0 · Redirige: 0 · Tomada: 0 · Estacionada: 0 · " +
+            "Error: 3 (conexión 1 · ssl 1 · red 1) · " +
+            "Timeout: 2 (con parcial: 1) · " +
+            "Instrumento: 1 · " +
+            "Sin sitio: 0"
+        report shouldContain "InstFail (es) — FALLO DEL INSTRUMENTO"
+        report shouldContain "  Instrumento: no se pudo reiniciar la vista a about:blank"
+        report.contains("InstFail (es) — ERROR DE CARGA") shouldBe false
+        report shouldContain "  Error: -6 net::ERR_CONNECTION_REFUSED (conexión)"
+        report shouldContain "  Error: -11 net::ERR_CERT_AUTHORITY_INVALID (ssl)"
+        report shouldContain "  Error: -6 net::ERR_CONNECTION_TIMED_OUT (red)"
+        report shouldContain "PartialTimeout (es) — SIN RESPUESTA (TIMEOUT) — CON PÁGINA PARCIAL"
+        report shouldContain "  2ª pasada: sí"
+        report shouldContain "SilentTimeout (es) — SIN RESPUESTA (TIMEOUT)"
+        report.contains("SilentTimeout (es) — SIN RESPUESTA (TIMEOUT) — CON PÁGINA PARCIAL") shouldBe false
+    }
+
+    @Test
+    fun `scr_6 zero counts omit the breakdown parentheses but keep the instrument counter`() {
+        val single = listOf(
+            SourceCensusReportRow(
+                name = "OkSource",
+                lang = "es",
+                probe = SourceCensusProbe(
+                    requestedUrl = "https://ok.example",
+                    finalUrl = "https://ok.example",
+                ),
+                censusClass = SourceCensusClass.CARGO,
+            ),
+        )
+        val report = SourceCensusReport.format("2026-12-24 12:00", single)
+        report shouldContain
+            "Cargó: 1 · Desafío: 0 · Redirige: 0 · Tomada: 0 · Estacionada: 0 · " +
+            "Error: 0 · Timeout: 0 · Instrumento: 0 · Sin sitio: 0"
+        report.contains("  2ª pasada: sí") shouldBe false
+    }
 }
