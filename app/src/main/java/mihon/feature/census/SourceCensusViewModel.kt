@@ -7,6 +7,7 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
+import eu.kanade.tachiyomi.source.online.HttpSource
 import fork.core.census.SourceCensusClass
 import fork.core.census.SourceCensusPolicy
 import fork.core.census.SourceCensusProbe
@@ -15,6 +16,7 @@ import fork.core.census.SourceCensusReportRow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,6 +37,7 @@ data class SourceCensusRow(
     val probe: SourceCensusProbe,
     val censusClass: SourceCensusClass,
     val screenshotFile: String? = null,
+    val secondPass: Boolean = false,
 )
 
 data class SourceCensusState(
@@ -83,6 +86,7 @@ class SourceCensusViewModel(
                 }
             }
             val usedScreenshotNames = mutableSetOf<String>()
+            val retryGroups = mutableListOf<RetryGroup>()
             _state.update {
                 it.copy(rows = emptyList(), running = true, done = 0, total = sources.size, currentSource = null)
             }
@@ -104,6 +108,9 @@ class SourceCensusViewModel(
                     } else {
                         null
                     }
+                    if (SourceCensusPolicy.isSecondPassRetryable(censusClass)) {
+                        retryGroups.add(RetryGroup(url, group, screenshotFile))
+                    }
                     _state.update { state ->
                         val newRows = group.map { source ->
                             SourceCensusRow(source.id, source.name, source.lang, probe, censusClass, screenshotFile)
@@ -111,6 +118,52 @@ class SourceCensusViewModel(
                         state.copy(
                             rows = (state.rows + newRows).sortedWith(ROW_ORDER),
                             done = state.done + group.size,
+                        )
+                    }
+                }
+
+                for ((index, retryGroup) in retryGroups.withIndex()) {
+                    if (index > 0) {
+                        delay(SECOND_PASS_DELAY_MS)
+                    }
+                    _state.update { it.copy(currentSource = retryGroup.sources.first().name) }
+                    val probe = probeOne(driver, retryGroup.url)
+                    val censusClass = SourceCensusPolicy.classify(probe)
+                    if (screenshotDir != null && retryGroup.previousScreenshotFile != null) {
+                        deleteScreenshot(screenshotDir, retryGroup.previousScreenshotFile)
+                        usedScreenshotNames.remove(retryGroup.previousScreenshotFile)
+                    }
+                    val screenshotFile = if (
+                        screenshotDir != null &&
+                        probe.finalUrl != null &&
+                        SourceCensusPolicy.needsScreenshot(censusClass)
+                    ) {
+                        captureAndSaveScreenshot(
+                            driver,
+                            screenshotDir,
+                            retryGroup.url,
+                            censusClass,
+                            usedScreenshotNames,
+                        )
+                    } else {
+                        null
+                    }
+                    val groupIds = retryGroup.sources.mapTo(mutableSetOf()) { it.id }
+                    _state.update { state ->
+                        val replacementRows = retryGroup.sources.map { source ->
+                            SourceCensusRow(
+                                sourceId = source.id,
+                                name = source.name,
+                                lang = source.lang,
+                                probe = probe,
+                                censusClass = censusClass,
+                                screenshotFile = screenshotFile,
+                                secondPass = true,
+                            )
+                        }
+                        state.copy(
+                            rows = (state.rows.filterNot { it.sourceId in groupIds } + replacementRows)
+                                .sortedWith(ROW_ORDER),
                         )
                     }
                 }
@@ -130,7 +183,14 @@ class SourceCensusViewModel(
         return SourceCensusReport.format(
             generatedAt = generatedAt,
             rows = _state.value.rows.map {
-                SourceCensusReportRow(it.name, it.lang, it.probe, it.censusClass, it.screenshotFile)
+                SourceCensusReportRow(
+                    name = it.name,
+                    lang = it.lang,
+                    probe = it.probe,
+                    censusClass = it.censusClass,
+                    screenshotFile = it.screenshotFile,
+                    secondPass = it.secondPass,
+                )
             },
         )
     }
@@ -177,6 +237,18 @@ class SourceCensusViewModel(
         }
     }
 
+    private suspend fun deleteScreenshot(dir: File, fileName: String) {
+        try {
+            withContext(Dispatchers.IO) {
+                File(dir, fileName).delete()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            // Best effort: a leftover capture is cosmetic, a failed delete never stops the census.
+        }
+    }
+
     private fun nextScreenshotFileName(
         url: String,
         censusClass: SourceCensusClass,
@@ -207,8 +279,15 @@ class SourceCensusViewModel(
             .ifBlank { "sin-host" }
     }
 
+    private data class RetryGroup(
+        val url: String,
+        val sources: List<HttpSource>,
+        val previousScreenshotFile: String?,
+    )
+
     companion object {
         private const val SCREENSHOTS_DIR_NAME = "censo-capturas"
+        private const val SECOND_PASS_DELAY_MS = 500L
         private val NON_FILENAME_CHARS = Regex("[^a-z0-9.-]")
 
         /** Problems first (taken and parked lead), healthy loads last; name inside each group. */
