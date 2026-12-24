@@ -37,8 +37,9 @@ fun interface CensusProbeDriver {
  * each source's home page in a real browser view — JavaScript on, cookies on, this
  * phone's connection — and reads back the signals [SourceCensusPolicy] judges.
  *
- * Before each load the view must confirm a reset to about:blank; three consecutive
- * unconfirmed resets mark the view as stuck so remaining probes fail fast. A load only
+ * Before each load the view must confirm a reset to about:blank (retrying up to
+ * [RESET_ATTEMPTS] times per probe before counting a failure); three consecutive
+ * burned probes mark the view as stuck so remaining probes fail fast. A load only
  * accepts finish callbacks belonging to this probe's navigation chain, and extracted
  * URLs are verified against that chain (retrying once on contamination).
  *
@@ -119,7 +120,23 @@ class CensusWebViewDriver(
     }
 
     private suspend fun probeOnce(url: String): ProbeAttempt {
-        if (!resetToBlank()) {
+        var resetConfirmed = false
+        for (attempt in 1..RESET_ATTEMPTS) {
+            if (resetToBlank()) {
+                resetConfirmed = true
+                break
+            }
+            if (attempt < RESET_ATTEMPTS) {
+                delay(RESET_RETRY_DELAY_MS)
+            }
+        }
+        if (resetConfirmed) {
+            consecutiveResetFailures = 0
+        } else {
+            consecutiveResetFailures++
+            if (consecutiveResetFailures >= MAX_RESET_FAILURES) {
+                viewStuck = true
+            }
             return ProbeAttempt.Done(
                 if (viewStuck) stuckProbe(url) else resetFailedProbe(url),
             )
@@ -139,14 +156,8 @@ class CensusWebViewDriver(
         webView.stopLoading()
         webView.loadUrl(BLANK_URL)
         val confirmed = withTimeoutOrNull(RESET_TIMEOUT_MS) { blankFinished.await() } != null
-        if (confirmed) {
-            consecutiveResetFailures = 0
-        } else {
+        if (!confirmed) {
             webView.stopLoading()
-            consecutiveResetFailures++
-            if (consecutiveResetFailures >= MAX_RESET_FAILURES) {
-                viewStuck = true
-            }
         }
         return confirmed
     }
@@ -359,13 +370,15 @@ class CensusWebViewDriver(
     private fun resetFailedProbe(url: String): SourceCensusProbe = SourceCensusProbe(
         requestedUrl = url,
         finalUrl = null,
-        errorMessage = "no se pudo reiniciar la vista a about:blank",
+        errorMessage = null,
+        instrumentError = "no se pudo reiniciar la vista a about:blank",
     )
 
     private fun stuckProbe(url: String): SourceCensusProbe = SourceCensusProbe(
         requestedUrl = url,
         finalUrl = null,
-        errorMessage = "vista atascada: about:blank no se confirmó $MAX_RESET_FAILURES sondas seguidas",
+        errorMessage = null,
+        instrumentError = "vista atascada: about:blank no se confirmó $MAX_RESET_FAILURES sondas seguidas",
     )
 
     private fun contaminatedProbe(url: String, foreignHost: String): SourceCensusProbe = SourceCensusProbe(
@@ -374,7 +387,8 @@ class CensusWebViewDriver(
         title = null,
         theme = null,
         visibleText = null,
-        errorMessage = "la vista no llegó a la página pedida; mostraba $foreignHost",
+        errorMessage = null,
+        instrumentError = "la vista no llegó a la página pedida; mostraba $foreignHost",
     )
 
     private sealed interface ProbeAttempt {
@@ -393,6 +407,12 @@ class CensusWebViewDriver(
 
         /** Ceiling for confirming the about:blank reset before loading a target URL. */
         private const val RESET_TIMEOUT_MS = 5_000L
+
+        /** Delay between about:blank reset retry attempts inside a single probe. */
+        private const val RESET_RETRY_DELAY_MS = 1_500L
+
+        /** Total about:blank reset attempts per probe before burning the probe. */
+        private const val RESET_ATTEMPTS = 3
 
         /** Consecutive unconfirmed resets after which the view is marked stuck. */
         private const val MAX_RESET_FAILURES = 3
