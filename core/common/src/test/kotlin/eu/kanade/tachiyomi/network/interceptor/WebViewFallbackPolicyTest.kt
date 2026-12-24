@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import javax.net.ssl.SSLHandshakeException
 
 /**
  * Behavior tests for the WebView fallback decision layer (PROMPT 7, behaviors W1-W5).
