@@ -179,6 +179,7 @@ class WebViewFetchFallbackInterceptor(
     override fun interceptException(chain: Interceptor.Chain, request: Request, cause: IOException): Response? {
         val headersJson = request.toFetchHeadersJson()
         val bodyJson = request.toFetchBodyJson() ?: return null
+        val (rootErrorKind, errorDetail) = primaryErrorFacts(cause)
         return attemptFallback(
             request,
             headersJson,
@@ -187,6 +188,8 @@ class WebViewFetchFallbackInterceptor(
             triggerKind = FallbackTriggerKind.NETWORK_EXCEPTION,
             triggerCode = null,
             triggerErrorKind = cause::class.java.simpleName,
+            triggerRootErrorKind = rootErrorKind,
+            triggerErrorDetail = errorDetail,
         )
     }
 
@@ -244,6 +247,8 @@ class WebViewFetchFallbackInterceptor(
         triggerKind: FallbackTriggerKind,
         triggerCode: Int?,
         triggerErrorKind: String? = null,
+        triggerRootErrorKind: String? = null,
+        triggerErrorDetail: String? = null,
     ): Response? {
         // D3: the WebView fetch follows the same domain move as the OkHttp path — the
         // helper is the single implementation, so both callers rewrite identically.
@@ -273,6 +278,8 @@ class WebViewFetchFallbackInterceptor(
                     triggerKind = triggerKind,
                     triggerCode = triggerCode,
                     triggerErrorKind = triggerErrorKind,
+                    triggerRootErrorKind = triggerRootErrorKind,
+                    triggerErrorDetail = triggerErrorDetail,
                     // A challenge-page trigger means the wall was already seen on
                     // the primary path, even if the WebView load shows no header.
                     challengeSeen = trace.challengeSeen || triggerKind == FallbackTriggerKind.CHALLENGE_PAGE,

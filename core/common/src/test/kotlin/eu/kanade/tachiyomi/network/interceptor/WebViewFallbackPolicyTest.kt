@@ -683,4 +683,117 @@ class WebViewFallbackPolicyTest {
     }
 
     // endregion
+    // region Cambio 1 — causa raíz de excepción primaria y persistencia v3
+
+    @Test
+    fun `primaryErrorFacts walks deep cause chain handles self null message and truncates at 120`() {
+        val root = SSLHandshakeException("Handshake failed")
+        val middle = IllegalStateException("wrapper", root)
+        val outer = IOException("outer", middle)
+        primaryErrorFacts(outer) shouldBe ("SSLHandshakeException" to "Handshake failed")
+
+        val self = IOException("direct")
+        primaryErrorFacts(self) shouldBe ("IOException" to "direct")
+
+        val noMessage = SocketTimeoutException(null as String?)
+        primaryErrorFacts(noMessage) shouldBe ("SocketTimeoutException" to null)
+
+        val longMessage = "x".repeat(150)
+        val (kind, detail) = primaryErrorFacts(IOException(longMessage))
+        kind shouldBe "IOException"
+        detail?.length shouldBe 120
+    }
+
+    @Test
+    fun `persistencia v3 guarda y lee campos de causa raíz y errorDetail`() {
+        val dir = java.nio.file.Files.createTempDirectory("fallback-usage-v3").toFile()
+        val store = FileFallbackUsageStore(java.io.File(dir, "usage.bin"))
+        val data = StoredFallbackUsage(
+            periodStartMs = 456_789L,
+            hosts = listOf(
+                HostFallbackSummary(
+                    host = "a.example",
+                    attempts = 1,
+                    successes = 0,
+                    failures = 1,
+                    lastUsedAt = 999L,
+                    lastSuccess = false,
+                    lastStatusCode = null,
+                    lastErrorKind = "IOException",
+                    suppressedByCooldown = 0,
+                    lastAttempt = RecordedFallbackAttempt(
+                        triggerKind = FallbackTriggerKind.NETWORK_EXCEPTION,
+                        triggerErrorKind = "IOException",
+                        triggerRootErrorKind = "SSLHandshakeException",
+                        triggerErrorDetail = "Chain validation failed",
+                        delivered = false,
+                        failureText = "load error: net::ERR_FAILED",
+                        usedAtMs = 999L,
+                    ),
+                    lastSearchOutcome = RecordedSearchOutcome(
+                        results = null,
+                        errorKind = "IOException",
+                        atMs = 1_000L,
+                        errorDetail = "SSLHandshakeException: Chain validation failed",
+                    ),
+                ),
+            ),
+        )
+        store.save(data)
+        store.load() shouldBe data
+    }
+
+    @Test
+    fun `persistencia un archivo v2 carga con los campos v3 en null`() {
+        val dir = java.nio.file.Files.createTempDirectory("fallback-usage-v2").toFile()
+        val file = java.io.File(dir, "usage.bin")
+        // Hand-written v2 layout: attempt without root fields, outcome without errorDetail.
+        java.io.DataOutputStream(file.outputStream().buffered()).use { out ->
+            out.writeInt(0x4D465542)
+            out.writeInt(2)
+            out.writeBoolean(true)
+            out.writeLong(777L)
+            out.writeInt(1)
+            out.writeUTF("a.example")
+            out.writeInt(1)
+            out.writeInt(0)
+            out.writeInt(1)
+            out.writeLong(999L)
+            out.writeBoolean(true)
+            out.writeBoolean(false)
+            out.writeBoolean(false)
+            out.writeBoolean(true)
+            out.writeUTF("IOException")
+            out.writeInt(0)
+            // lastAttempt (v2)
+            out.writeBoolean(true)
+            out.writeInt(FallbackTriggerKind.NETWORK_EXCEPTION.ordinal)
+            out.writeBoolean(false) // triggerCode
+            out.writeBoolean(true)
+            out.writeUTF("IOException") // triggerErrorKind
+            out.writeBoolean(false) // challengeSeen
+            out.writeBoolean(false) // clearanceEarned
+            out.writeBoolean(false) // stillChallenged
+            out.writeBoolean(false) // delivered
+            out.writeBoolean(false) // resultCode
+            out.writeBoolean(false) // failureText
+            out.writeBoolean(false) // warmEngine
+            out.writeLong(999L) // usedAtMs
+            // lastSearchOutcome (v2)
+            out.writeBoolean(true)
+            out.writeBoolean(false) // results
+            out.writeBoolean(true)
+            out.writeUTF("ParseException") // errorKind
+            out.writeLong(1_000L) // atMs
+        }
+        val loaded = FileFallbackUsageStore(file).load()
+        val host = loaded?.hosts?.first()
+        host?.lastAttempt?.triggerErrorKind shouldBe "IOException"
+        host?.lastAttempt?.triggerRootErrorKind shouldBe null
+        host?.lastAttempt?.triggerErrorDetail shouldBe null
+        host?.lastSearchOutcome?.errorKind shouldBe "ParseException"
+        host?.lastSearchOutcome?.errorDetail shouldBe null
+    }
+
+    // endregion
 }

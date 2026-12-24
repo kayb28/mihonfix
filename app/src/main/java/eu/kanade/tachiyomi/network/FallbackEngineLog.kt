@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.network
 
 import eu.kanade.tachiyomi.network.interceptor.HostFallbackSummary
+import eu.kanade.tachiyomi.network.interceptor.primaryErrorFacts
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.online.HttpSource
 import fork.core.network.ExtensionOutcomeFacts
@@ -37,10 +38,15 @@ object FallbackEngineLog {
      */
     fun recordSearchOutcome(networkHelper: NetworkHelper, source: Source, results: Int?, error: Throwable?) {
         val host = (source as? HttpSource)?.baseUrl?.toHttpUrlOrNull()?.host ?: return
+        val errorDetail = error?.let { throwable ->
+            val (rootKind, rootDetail) = primaryErrorFacts(throwable)
+            if (rootDetail != null) "$rootKind: $rootDetail" else rootKind
+        }
         networkHelper.recordSearchOutcome(
             host = host,
             results = results,
             errorKind = error?.let { it::class.java.simpleName },
+            errorDetail = errorDetail,
         )
     }
 
@@ -92,6 +98,8 @@ object FallbackEngineLog {
                 triggerKind = attempt.triggerKind.toReportKind(),
                 triggerCode = attempt.triggerCode,
                 triggerErrorKind = attempt.triggerErrorKind,
+                triggerRootErrorKind = attempt.triggerRootErrorKind,
+                triggerErrorDetail = attempt.triggerErrorDetail,
                 challengeSeen = attempt.challengeSeen,
                 clearanceEarned = attempt.clearanceEarned,
                 stillChallenged = attempt.stillChallenged,
@@ -107,6 +115,7 @@ object FallbackEngineLog {
                 results = outcome.results,
                 errorKind = outcome.errorKind,
                 atTime = time(outcome.atMs),
+                errorDetail = outcome.errorDetail,
                 atMs = outcome.atMs,
             )
         },

@@ -8,6 +8,28 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.net.UnknownHostException
 
+private const val MAX_ERROR_DETAIL_LENGTH = 120
+
+/**
+ * Walks [cause] to its root cause and returns (root simple class name, root message
+ * truncated to [MAX_ERROR_DETAIL_LENGTH] characters, or null when missing or blank).
+ * If [cause] has no nested cause, its own class name and message are returned.
+ */
+fun primaryErrorFacts(cause: Throwable): Pair<String, String?> {
+    var current: Throwable = cause
+    val seen = mutableSetOf<Throwable>()
+    while (seen.add(current)) {
+        val next = current.cause ?: break
+        current = next
+    }
+    val kind = current::class.java.simpleName
+    val detail = current.message
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+        ?.take(MAX_ERROR_DETAIL_LENGTH)
+    return kind to detail
+}
+
 /**
  * Pure (Android-free) decision layer of the WebView fetch fallback, extracted verbatim from
  * WebViewFetchFallbackInterceptor so its trigger rules and guards are unit-testable on the
@@ -261,6 +283,8 @@ data class RecordedSearchOutcome(
     /** The error's simple class name; null when the search returned (even with zero). */
     val errorKind: String? = null,
     val atMs: Long = 0L,
+    /** Formatted root error narrative ("<root>: <detail>" or "<root>"), null when absent. */
+    val errorDetail: String? = null,
 )
 
 /** Registro del motor: what called the WebView fallback into action for one attempt. */
@@ -287,6 +311,10 @@ data class RecordedFallbackAttempt(
     val triggerCode: Int? = null,
     /** The exception's simple class name; only for [FallbackTriggerKind.NETWORK_EXCEPTION]. */
     val triggerErrorKind: String? = null,
+    /** The root cause's simple class name; only for [FallbackTriggerKind.NETWORK_EXCEPTION]. */
+    val triggerRootErrorKind: String? = null,
+    /** The root cause's message, truncated to 120 characters; null when missing or blank. */
+    val triggerErrorDetail: String? = null,
     /** A challenge was observed during the attempt (mitigation header or wall-shaped page). */
     val challengeSeen: Boolean = false,
     /** The clearance cookie changed during the attempt: the challenge yielded. */
@@ -575,6 +603,7 @@ class FileFallbackUsageStore(private val file: File) : FallbackUsageStore {
             host.lastSearchOutcome?.let { outcome ->
                 out.writeNullableInt(outcome.results)
                 out.writeNullableUtf(outcome.errorKind)
+                out.writeNullableUtf(outcome.errorDetail)
                 out.writeLong(outcome.atMs)
             }
         }
@@ -585,6 +614,8 @@ class FileFallbackUsageStore(private val file: File) : FallbackUsageStore {
         out.writeInt(attempt.triggerKind.ordinal)
         out.writeNullableInt(attempt.triggerCode)
         out.writeNullableUtf(attempt.triggerErrorKind)
+        out.writeNullableUtf(attempt.triggerRootErrorKind)
+        out.writeNullableUtf(attempt.triggerErrorDetail)
         out.writeBoolean(attempt.challengeSeen)
         out.writeBoolean(attempt.clearanceEarned)
         out.writeBoolean(attempt.stillChallenged)
@@ -598,8 +629,8 @@ class FileFallbackUsageStore(private val file: File) : FallbackUsageStore {
     private fun readFrom(raw: InputStream): StoredFallbackUsage? {
         val input = DataInputStream(raw)
         if (input.readInt() != MAGIC) return null
-        // v1 files predate the search-outcome block; they still load, with no
-        // outcomes. Anything newer than this build's version is not guessed at.
+        // v1 files predate the search-outcome block; v2 files predate root error
+        // facts and outcome errorDetail. Anything newer is not guessed at.
         val version = input.readInt()
         if (version < 1 || version > VERSION) return null
         val periodStartMs = input.readNullableLong()
@@ -615,11 +646,12 @@ class FileFallbackUsageStore(private val file: File) : FallbackUsageStore {
             val lastStatusCode = input.readNullableInt()
             val lastErrorKind = input.readNullableUtf()
             val suppressedByCooldown = input.readInt()
-            val lastAttempt = if (input.readBoolean()) readAttempt(input) else null
+            val lastAttempt = if (input.readBoolean()) readAttempt(input, version) else null
             val lastSearchOutcome = if (version >= 2 && input.readBoolean()) {
                 RecordedSearchOutcome(
                     results = input.readNullableInt(),
                     errorKind = input.readNullableUtf(),
+                    errorDetail = if (version >= 3) input.readNullableUtf() else null,
                     atMs = input.readLong(),
                 )
             } else {
@@ -642,12 +674,18 @@ class FileFallbackUsageStore(private val file: File) : FallbackUsageStore {
         return StoredFallbackUsage(periodStartMs, hosts)
     }
 
-    private fun readAttempt(input: DataInputStream): RecordedFallbackAttempt {
+    private fun readAttempt(input: DataInputStream, version: Int): RecordedFallbackAttempt {
         val kind = FallbackTriggerKind.entries.getOrElse(input.readInt()) { FallbackTriggerKind.NETWORK_EXCEPTION }
+        val triggerCode = input.readNullableInt()
+        val triggerErrorKind = input.readNullableUtf()
+        val triggerRootErrorKind = if (version >= 3) input.readNullableUtf() else null
+        val triggerErrorDetail = if (version >= 3) input.readNullableUtf() else null
         return RecordedFallbackAttempt(
             triggerKind = kind,
-            triggerCode = input.readNullableInt(),
-            triggerErrorKind = input.readNullableUtf(),
+            triggerCode = triggerCode,
+            triggerErrorKind = triggerErrorKind,
+            triggerRootErrorKind = triggerRootErrorKind,
+            triggerErrorDetail = triggerErrorDetail,
             challengeSeen = input.readBoolean(),
             clearanceEarned = input.readBoolean(),
             stillChallenged = input.readBoolean(),
@@ -689,7 +727,7 @@ class FileFallbackUsageStore(private val file: File) : FallbackUsageStore {
 
     private companion object {
         const val MAGIC = 0x4D465542 // "MFUB"
-        const val VERSION = 2
+        const val VERSION = 3
 
         /** A stored record never holds more hosts than the tracker's own bound. */
         const val MAX_STORED_HOSTS = 1_024

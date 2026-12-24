@@ -20,6 +20,61 @@ enum class FallbackTriggerKind {
 }
 
 /**
+ * Subclassification of a primary-engine network exception trigger, based first
+ * on the root cause class/message and then on the outer exception class.
+ */
+enum class PrimaryErrorKind {
+    SSL,
+    DNS,
+    TIMEOUT,
+    CONEXION,
+    RED,
+    OTRO,
+}
+
+/**
+ * Classifies a primary-engine network exception into [PrimaryErrorKind].
+ * Precedence: SSL -> DNS -> TIMEOUT -> CONEXION -> RED -> OTRO.
+ */
+object PrimaryErrorClassifier {
+
+    fun classify(
+        triggerErrorKind: String?,
+        rootErrorKind: String?,
+        detail: String?,
+    ): PrimaryErrorKind = when {
+        rootErrorKind in SSL_KINDS || triggerErrorKind in SSL_KINDS -> PrimaryErrorKind.SSL
+        rootErrorKind == "UnknownHostException" ||
+            detail?.contains("Unable to resolve host", ignoreCase = true) == true -> PrimaryErrorKind.DNS
+        rootErrorKind in TIMEOUT_KINDS ||
+            detail?.equals("timeout", ignoreCase = true) == true -> PrimaryErrorKind.TIMEOUT
+        rootErrorKind in CONNECTION_KINDS -> PrimaryErrorKind.CONEXION
+        triggerErrorKind == "IOException" -> PrimaryErrorKind.RED
+        else -> PrimaryErrorKind.OTRO
+    }
+
+    private val SSL_KINDS = setOf(
+        "SSLHandshakeException",
+        "SSLPeerUnverifiedException",
+        "SSLException",
+        "CertificateException",
+        "CertPathValidatorException",
+    )
+
+    private val TIMEOUT_KINDS = setOf(
+        "SocketTimeoutException",
+        "InterruptedIOException",
+    )
+
+    private val CONNECTION_KINDS = setOf(
+        "ConnectException",
+        "SocketException",
+        "EOFException",
+        "StreamResetException",
+    )
+}
+
+/**
  * How one WebView fallback attempt ended. The classes are the owner's
  * diagnostic model for the secondary engine (2026-12-17): «still challenged»
  * accuses the site's wall, «cleared but fetch failed» accuses the fork's own
@@ -68,6 +123,10 @@ data class FallbackAttemptFacts(
     val triggerCode: Int? = null,
     /** The exception's simple class name; only for [FallbackTriggerKind.NETWORK_EXCEPTION]. */
     val triggerErrorKind: String? = null,
+    /** The root cause's simple class name; only for [FallbackTriggerKind.NETWORK_EXCEPTION]. */
+    val triggerRootErrorKind: String? = null,
+    /** The root cause's message, truncated; only for [FallbackTriggerKind.NETWORK_EXCEPTION]. */
+    val triggerErrorDetail: String? = null,
     /** A challenge was observed during the attempt (header or wall-shaped page). */
     val challengeSeen: Boolean = false,
     /** The clearance cookie changed during the attempt: the challenge yielded. */
@@ -106,6 +165,8 @@ data class ExtensionOutcomeFacts(
     val atTime: String,
     /** The outcome's raw timestamp, for run slicing in [WebViewFallbackReport.sliceRun]. */
     val atMs: Long = 0L,
+    /** Formatted root error narrative ("<root>: <detail>" or "<root>"), null when absent. */
+    val errorDetail: String? = null,
 )
 
 /**
@@ -214,6 +275,23 @@ object WebViewFallbackReport {
                 appendLine("  ${outcomeLabel(kind)}: $count")
             }
         }
+        val networkLastByKind = data.hosts.mapNotNull { it.lastAttempt }
+            .filter { it.triggerKind == FallbackTriggerKind.NETWORK_EXCEPTION }
+            .groupingBy {
+                PrimaryErrorClassifier.classify(
+                    triggerErrorKind = it.triggerErrorKind,
+                    rootErrorKind = it.triggerRootErrorKind,
+                    detail = it.triggerErrorDetail,
+                )
+            }
+            .eachCount()
+        if (networkLastByKind.isNotEmpty()) {
+            appendLine("Disparos por excepción de red, por subclase (último intento de cada host):")
+            for (kind in PrimaryErrorKind.entries) {
+                val count = networkLastByKind[kind] ?: continue
+                appendLine("  ${primaryErrorLabel(kind)}: $count")
+            }
+        }
         val ordered = data.hosts.sortedWith(
             compareByDescending<FallbackHostRecord> { it.failures }
                 .thenByDescending { it.attempts }
@@ -280,6 +358,7 @@ object WebViewFallbackReport {
     }
 
     private fun extensionOutcomeLabel(outcome: ExtensionOutcomeFacts): String = when {
+        outcome.errorDetail != null -> "su última búsqueda terminó en error (${outcome.errorDetail})"
         outcome.errorKind != null -> "su última búsqueda terminó en error (${outcome.errorKind})"
         outcome.results == null || outcome.results == 0 -> "no leyó ningún título en su última búsqueda"
         outcome.results == 1 -> "leyó 1 título en su última búsqueda"
@@ -289,13 +368,33 @@ object WebViewFallbackReport {
     private fun triggerLabel(facts: FallbackAttemptFacts): String = when (facts.triggerKind) {
         FallbackTriggerKind.HTTP_CODE -> "disparo por código HTTP ${facts.triggerCode ?: "?"}"
         FallbackTriggerKind.CHALLENGE_PAGE -> "disparo por página-desafío servida con 200"
-        FallbackTriggerKind.NETWORK_EXCEPTION -> "disparo por excepción de red (${facts.triggerErrorKind ?: "?"})"
+        FallbackTriggerKind.NETWORK_EXCEPTION -> {
+            val outer = facts.triggerErrorKind ?: "?"
+            val root = facts.triggerRootErrorKind?.takeIf { it != facts.triggerErrorKind }
+            val detail = facts.triggerErrorDetail
+            val inner = when {
+                root != null && detail != null -> "$outer → $root: $detail"
+                root != null -> "$outer → $root"
+                detail != null -> "$outer: $detail"
+                else -> outer
+            }
+            "disparo por excepción de red ($inner)"
+        }
     }
 
     private fun challengeLabel(facts: FallbackAttemptFacts): String = when {
         !facts.challengeSeen -> ""
         facts.clearanceEarned -> " · desafío visto, cedió"
         else -> " · desafío visto, no cedió"
+    }
+
+    private fun primaryErrorLabel(kind: PrimaryErrorKind): String = when (kind) {
+        PrimaryErrorKind.SSL -> "SSL/TLS"
+        PrimaryErrorKind.DNS -> "DNS"
+        PrimaryErrorKind.TIMEOUT -> "timeout"
+        PrimaryErrorKind.CONEXION -> "conexión"
+        PrimaryErrorKind.RED -> "red (IOException genérica)"
+        PrimaryErrorKind.OTRO -> "otro"
     }
 
     private fun outcomeLabel(kind: FallbackOutcomeKind): String = when (kind) {

@@ -129,7 +129,12 @@ class NetworkHelper(
      * extension made of it. Dropped while the fallback has not been built:
      * with no engine record there is nothing to join the outcome to.
      */
-    fun recordSearchOutcome(host: String, results: Int?, errorKind: String?) {
+    fun recordSearchOutcome(
+        host: String,
+        results: Int?,
+        errorKind: String?,
+        errorDetail: String? = null,
+    ) {
         if (!webViewFallbackLazy.isInitialized()) return
         webViewFallback.recordSearchOutcome(
             host,
@@ -137,6 +142,7 @@ class NetworkHelper(
                 results = results,
                 errorKind = errorKind,
                 atMs = System.currentTimeMillis(),
+                errorDetail = errorDetail,
             ),
         )
     }

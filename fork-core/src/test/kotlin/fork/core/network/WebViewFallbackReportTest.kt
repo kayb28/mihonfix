@@ -328,4 +328,113 @@ class WebViewFallbackReportTest {
         slice[0].attempts shouldBe 0
         slice[0].suppressedByCooldown shouldBe 2
     }
+
+    @Test
+    fun `wfr_16 PrimaryErrorClassifier applies exact precedence across subclasses`() {
+        PrimaryErrorClassifier.classify("IOException", "SSLHandshakeException", "bad cert") shouldBe
+            PrimaryErrorKind.SSL
+        PrimaryErrorClassifier.classify("SSLException", "ConnectException", "reset") shouldBe
+            PrimaryErrorKind.SSL
+        PrimaryErrorClassifier.classify("IOException", "UnknownHostException", "boom") shouldBe
+            PrimaryErrorKind.DNS
+        PrimaryErrorClassifier.classify("IOException", "IOException", "Unable to resolve host foo") shouldBe
+            PrimaryErrorKind.DNS
+        PrimaryErrorClassifier.classify("IOException", "SocketTimeoutException", "read") shouldBe
+            PrimaryErrorKind.TIMEOUT
+        PrimaryErrorClassifier.classify("IOException", "IOException", "Timeout") shouldBe
+            PrimaryErrorKind.TIMEOUT
+        PrimaryErrorClassifier.classify("IOException", "ConnectException", "refused") shouldBe
+            PrimaryErrorKind.CONEXION
+        PrimaryErrorClassifier.classify("IOException", "IOException", "generic") shouldBe
+            PrimaryErrorKind.RED
+        PrimaryErrorClassifier.classify("IllegalStateException", "IllegalStateException", "bug") shouldBe
+            PrimaryErrorKind.OTRO
+    }
+
+    @Test
+    fun `wfr_17 network subclass section renders counts and is omitted without network triggers`() {
+        val withoutNetwork = WebViewFallbackReport.render(
+            WebViewFallbackReportData(
+                generatedAt = "2026-12-24 12:00",
+                scopeLine = "todo el período.",
+                emptyText = "Sin actividad.",
+                hosts = listOf(
+                    FallbackHostRecord(
+                        "http.example",
+                        1,
+                        1,
+                        0,
+                        lastAttempt = facts(delivered = true, failureText = null),
+                    ),
+                ),
+            ),
+        )
+        withoutNetwork shouldNotContain "Disparos por excepción de red, por subclase"
+
+        val withNetwork = WebViewFallbackReport.render(
+            WebViewFallbackReportData(
+                generatedAt = "2026-12-24 12:00",
+                scopeLine = "todo el período.",
+                emptyText = "Sin actividad.",
+                hosts = listOf(
+                    FallbackHostRecord(
+                        "ssl.example",
+                        1,
+                        0,
+                        1,
+                        lastAttempt = FallbackAttemptFacts(
+                            triggerKind = FallbackTriggerKind.NETWORK_EXCEPTION,
+                            triggerErrorKind = "IOException",
+                            triggerRootErrorKind = "SSLHandshakeException",
+                            triggerErrorDetail = "Trust anchor missing",
+                            failureText = "fetch error",
+                            atTime = "12:00",
+                        ),
+                    ),
+                    FallbackHostRecord(
+                        "dns.example",
+                        1,
+                        0,
+                        1,
+                        lastAttempt = FallbackAttemptFacts(
+                            triggerKind = FallbackTriggerKind.NETWORK_EXCEPTION,
+                            triggerErrorKind = "IOException",
+                            triggerRootErrorKind = "UnknownHostException",
+                            failureText = "fetch error",
+                            atTime = "12:01",
+                        ),
+                    ),
+                    FallbackHostRecord(
+                        "plain.example",
+                        1,
+                        0,
+                        1,
+                        lastAttempt = FallbackAttemptFacts(
+                            triggerKind = FallbackTriggerKind.NETWORK_EXCEPTION,
+                            triggerErrorKind = "IOException",
+                            triggerRootErrorKind = "IOException",
+                            triggerErrorDetail = "unexpected end",
+                            failureText = "fetch error",
+                            atTime = "12:02",
+                        ),
+                        lastOutcome = ExtensionOutcomeFacts(
+                            errorKind = "IOException",
+                            errorDetail = "SSLHandshakeException: Trust anchor missing",
+                            atTime = "12:03",
+                        ),
+                    ),
+                ),
+            ),
+        )
+        withNetwork shouldContain "Disparos por excepción de red, por subclase (último intento de cada host):"
+        withNetwork shouldContain "  SSL/TLS: 1"
+        withNetwork shouldContain "  DNS: 1"
+        withNetwork shouldContain "  red (IOException genérica): 1"
+        withNetwork shouldContain
+            "disparo por excepción de red (IOException → SSLHandshakeException: Trust anchor missing)"
+        withNetwork shouldContain "disparo por excepción de red (IOException → UnknownHostException)"
+        withNetwork shouldContain "disparo por excepción de red (IOException: unexpected end)"
+        withNetwork shouldContain
+            "Extensión (12:03): su última búsqueda terminó en error (SSLHandshakeException: Trust anchor missing)"
+    }
 }
