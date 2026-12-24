@@ -159,6 +159,7 @@ class WebViewFetchFallbackInterceptor(
             statusCode = response.code,
             // P1-1 (T-10.6): lazy — the ConnectivityManager IPC only fires for real failures
             hasConnectivity = ::hasConnectivity,
+            retryAfterMs = parseRetryAfterMs(response.header("Retry-After"), System.currentTimeMillis()),
         )
     }
 

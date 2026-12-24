@@ -7,6 +7,10 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.UnknownHostException
+import java.text.ParseException
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 
 private const val MAX_ERROR_DETAIL_LENGTH = 120
 
@@ -28,6 +32,27 @@ fun primaryErrorFacts(cause: Throwable): Pair<String, String?> {
         ?.takeIf { it.isNotEmpty() }
         ?.take(MAX_ERROR_DETAIL_LENGTH)
     return kind to detail
+}
+
+/**
+ * Parses an HTTP Retry-After header (delay-seconds or RFC 1123 HTTP-date) into a
+ * non-negative delay in milliseconds relative to [nowMs], or null when absent/invalid.
+ */
+fun parseRetryAfterMs(header: String?, nowMs: Long): Long? {
+    val trimmed = header?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    trimmed.toLongOrNull()?.let { seconds ->
+        return if (seconds >= 0L) seconds * 1_000L else null
+    }
+    return try {
+        val format = SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("GMT")
+            isLenient = false
+        }
+        val parsed = format.parse(trimmed) ?: return null
+        (parsed.time - nowMs).coerceAtLeast(0L)
+    } catch (_: ParseException) {
+        null
+    }
 }
 
 /**
@@ -61,6 +86,9 @@ class WebViewFallbackPolicy(
 
     private val cooldowns = LruHostRegistry<String, Long>(MAX_HOST_ENTRIES)
 
+    // In-memory Retry-After floor per host; expires strictly by time and is never persisted.
+    private val retryAfterUntil = LruHostRegistry<String, Long>(MAX_HOST_ENTRIES)
+
     // W5: per-host "fallback used / result" record feeding the problem-source reports.
     // Declared here from the start (API contract of the red commit); it records no-ops
     // until its green commit. Registro del motor (2026-12-18): the record now
@@ -84,6 +112,7 @@ class WebViewFallbackPolicy(
         cause: Throwable? = null,
         challengePage: Boolean = false,
         hasConnectivity: () -> Boolean = { true },
+        retryAfterMs: Long? = null,
     ): Boolean {
         if (method !in SUPPORTED_METHODS) return false
         // A name that does not resolve cannot be rescued by a browser: the WebView
@@ -107,8 +136,19 @@ class WebViewFallbackPolicy(
         // attempt is skipped to save battery. If the user vetoes W3 this check goes away and
         // every failure triggers again. Lazy (T-10.6): only evaluated on real failures.
         if (!hasConnectivity()) return false
+        val now = clock()
+        if (retryAfterMs != null && retryAfterMs > 0L) {
+            val newFloor = now + retryAfterMs
+            val currentFloor = retryAfterUntil[host]
+            retryAfterUntil[host] = if (currentFloor == null || newFloor > currentFloor) newFloor else currentFloor
+        }
+        val floor = retryAfterUntil[host]
+        if (floor != null && now < floor) {
+            tracker.recordSuppressed(host)
+            return false
+        }
         val lastFailure = cooldowns[host] ?: return true
-        val allowed = clock() - lastFailure > cooldownMs
+        val allowed = now - lastFailure > cooldownMs
         // Registro del motor (2026-12-17): an attempt the cooldown turns away is
         // COUNTED, so the engine log can tell «the fallback failed» from «the
         // fallback was barely allowed to act». Counting only — the decision and

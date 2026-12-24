@@ -796,4 +796,65 @@ class WebViewFallbackPolicyTest {
     }
 
     // endregion
+
+    // region Cambio 3 — Retry-After como piso del enfriamiento
+
+    @Test
+    fun `parseRetryAfterMs handles seconds spaces future past garbage and null`() {
+        val now = 1_700_000_000_000L
+        parseRetryAfterMs("120", now) shouldBe 120_000L
+        parseRetryAfterMs("  45  ", now) shouldBe 45_000L
+        parseRetryAfterMs("0", now) shouldBe 0L
+        parseRetryAfterMs(null, now) shouldBe null
+        parseRetryAfterMs("not-a-header", now) shouldBe null
+
+        val formatter = java.text.SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz", java.util.Locale.US).apply {
+            timeZone = java.util.TimeZone.getTimeZone("GMT")
+        }
+        val futureDate = formatter.format(java.util.Date(now + 60_000L))
+        val pastDate = formatter.format(java.util.Date(now - 60_000L))
+        parseRetryAfterMs(futureDate, now) shouldBe 60_000L
+        parseRetryAfterMs(pastDate, now) shouldBe 0L
+    }
+
+    @Test
+    fun `retryAfter floor suppresses the triggering and subsequent attempts until it expires`() {
+        val c = ControlledClock()
+        val p = policy(c)
+        p.shouldAttempt("rate.example", "GET", statusCode = 429, retryAfterMs = 5_000L) shouldBe false
+        p.shouldAttempt("rate.example", "GET", statusCode = 429) shouldBe false
+        c.tick(4_999L)
+        p.shouldAttempt("rate.example", "GET", statusCode = 429) shouldBe false
+        c.tick(1L)
+        p.shouldAttempt("rate.example", "GET", statusCode = 429) shouldBe true
+        p.usageReport().first { it.host == "rate.example" }.suppressedByCooldown shouldBe 3
+    }
+
+    @Test
+    fun `retryAfter floor and cooldown coexist and count at most one suppression per call`() {
+        val c = ControlledClock()
+        val p = policy(c)
+        p.cooldownMs = 10_000L
+        // Failure starts cooldown until now + 10_000.
+        p.recordResult("mix.example", success = false, statusCode = 503)
+        // Shorter Retry-After (3_000): floor expires first, cooldown still suppresses once.
+        p.shouldAttempt("mix.example", "GET", statusCode = 503, retryAfterMs = 3_000L) shouldBe false
+        p.usageReport().first { it.host == "mix.example" }.suppressedByCooldown shouldBe 1
+        // Longer Retry-After (20_000): floor wins over cooldown.
+        c.tick(10_001L)
+        p.shouldAttempt("mix.example", "GET", statusCode = 503, retryAfterMs = 20_000L) shouldBe false
+        p.usageReport().first { it.host == "mix.example" }.suppressedByCooldown shouldBe 2
+        c.tick(20_000L)
+        p.shouldAttempt("mix.example", "GET", statusCode = 503) shouldBe true
+    }
+
+    @Test
+    fun `zero retryAfter does not create a floor`() {
+        val c = ControlledClock()
+        val p = policy(c)
+        p.shouldAttempt("zero.example", "GET", statusCode = 429, retryAfterMs = 0L) shouldBe true
+        p.usageReport().shouldHaveSize(0)
+    }
+
+    // endregion
 }
