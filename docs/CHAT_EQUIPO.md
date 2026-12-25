@@ -1135,3 +1135,7 @@ Necesito: nada — el merge va dentro de la orden de actualización del dueño d
 [Namu (Muse) | 2026-12-25 07:34 UTC | rescate 5xx — búsqueda global]
 Hecho: diagnóstico del caso Comico.moe verificado en código (el respaldo «entregaba» el mismo 502 y la pasada en calma excluye los errores HTTP) y arreglo en dos commits en la rama fix/rescate-5xx: 502/503/504 rescatables en calma y sustituto 5xx que ya no cuenta como entrega; diff auditado, policy probada en humo 14/14, ktlint en verde.
 Necesito: la CI de la PR y la prueba del dueño en dispositivo para cerrar la fila nueva de PROBLEMAS.
+
+[Namu (Muse) | 2026-12-25 20:22 UTC | Nivel 1 restante — auditoría fork-core]
+Hecho: ítems 3, 4 y 5 del Nivel 1 en la rama fix/nivel1-restante (6 commits de código/tests: géneros con Locale.ROOT y test con locale turco, «· sondeo: X» al final de cada línea del reporte del probador, y código pelado tras «palabra + espacio» que ya no roba contenido, fijado por sfr_10) + este commit de docs con las tres filas de PROBLEMAS y el marcador de ESTADO a 23.
+Necesito: tu orden de merge para la PR — orden recomendado #210 → #211 → #212 → esta; al entrar cuarta, el merge reconcilia el marcador a 26. El ítem 4 cierra además con tu corrida del probador mostrando el sufijo «sondeo:».
