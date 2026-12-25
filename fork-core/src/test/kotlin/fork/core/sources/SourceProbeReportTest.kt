@@ -20,11 +20,12 @@ class SourceProbeReportTest {
         attempts: Int = 1,
         searchFailure: RepairFailureReason? = null,
         directFailure: RepairFailureReason? = null,
+        elapsedMs: Long = 1_000,
     ) = SourceProbeReportRow(
         name = name,
         lang = "es",
         verdict = SourceProbeVerdict(status, attempts, searchFailure, directFailure),
-        elapsedMs = 1_000,
+        elapsedMs = elapsedMs,
     )
 
     @Test
@@ -91,5 +92,18 @@ class SourceProbeReportTest {
         val lines = report.lines()
         val healthyIndex = lines.indexOfFirst { it.startsWith("Sana (es)") }
         lines[healthyIndex + 1] shouldBe ""
+    }
+
+    @Test
+    fun `spr_4 each line ends with the probe time`() {
+        val report = SourceProbeReport.format(
+            generatedAt = "2026-12-16 13:55",
+            rows = listOf(
+                row("Sana", SourceProbeStatus.OK_FIRST_TRY, elapsedMs = 850),
+                row("Lenta", SourceProbeStatus.OK_AFTER_RETRIES, attempts = 3, elapsedMs = 12_340),
+            ),
+        )
+        report shouldContain "Sana (es) — OK · sondeo: 850 ms"
+        report shouldContain "Lenta (es) — OK tras reintentos (intentos: 3) · sondeo: 12,3 s"
     }
 }
