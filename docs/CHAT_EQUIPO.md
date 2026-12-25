@@ -1131,3 +1131,7 @@ Necesito: nada — el merge de este reemplazo va dentro de la orden de actualiza
 [Namu (Muse) | 2026-12-21 18:36 UTC | comentario de niveles de collectWinner — reaplicación -r2]
 Hecho: el comentario junto a collectWinner en MigrationListViewModel describía el orden pre-fork.77; corregido contra el comparador real de ChapterPreferencePolicy (con la opción de capítulos activa, el espejo con más capítulos le gana también al título exacto). Solo comentario, sin cambio de comportamiento; hallazgo de Helio en la prueba A/B con mapa Graphify, contrastado por Namu. La PR #203 original quedó en conflicto tras los merges de la #201 y la #202-r2; esta -r2 trae el mismo contenido reconciliado.
 Necesito: nada — el merge va dentro de la orden de actualización del dueño de hoy; la #203 se cierra como reemplazada.
+
+[Namu (Muse) | 2026-12-25 07:34 UTC | rescate 5xx — búsqueda global]
+Hecho: diagnóstico del caso Comico.moe verificado en código (el respaldo «entregaba» el mismo 502 y la pasada en calma excluye los errores HTTP) y arreglo en dos commits en la rama fix/rescate-5xx: 502/503/504 rescatables en calma y sustituto 5xx que ya no cuenta como entrega; diff auditado, policy probada en humo 14/14, ktlint en verde.
+Necesito: la CI de la PR y la prueba del dueño en dispositivo para cerrar la fila nueva de PROBLEMAS.
