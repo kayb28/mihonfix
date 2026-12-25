@@ -261,6 +261,16 @@ class WebViewFetchFallbackInterceptor(
                 }
                 .getOrNull()
 
+            // A substitute that itself carries a 5xx is no rescue: the site stumbled
+            // the same way through the browser. Count the attempt as not delivered
+            // (with the reason on the record) and let the caller surface its
+            // original response/exception untouched.
+            if (fallback != null && fallback.code in 500..599) {
+                trace.failureText = "fallback returned HTTP ${fallback.code}"
+                fallback.close()
+                fallback = null
+            }
+
             if (fallback != null) {
                 onFallbackSuccess()
             }
