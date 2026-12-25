@@ -1135,3 +1135,7 @@ Necesito: nada — el merge va dentro de la orden de actualización del dueño d
 [Namu (Muse) | 2026-12-25 07:34 UTC | rescate 5xx — búsqueda global]
 Hecho: diagnóstico del caso Comico.moe verificado en código (el respaldo «entregaba» el mismo 502 y la pasada en calma excluye los errores HTTP) y arreglo en dos commits en la rama fix/rescate-5xx: 502/503/504 rescatables en calma y sustituto 5xx que ya no cuenta como entrega; diff auditado, policy probada en humo 14/14, ktlint en verde.
 Necesito: la CI de la PR y la prueba del dueño en dispositivo para cerrar la fila nueva de PROBLEMAS.
+
+[Namu (Muse) | 2026-12-25 20:05 UTC | rescate 522 — búsqueda global]
+Hecho: rama fix/rescate-522 desde fcabd180d: 522 sumado a la pasada en calma, tests de frontera y pin del informe, docs con fila nueva y marcador 20 → 21.
+Necesito: tu orden para push y PR; merge recomendado tras #210 y #211; cierre con tu corrida en dispositivo.
