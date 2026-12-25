@@ -69,6 +69,28 @@ class SearchRescuePolicyTest {
     }
 
     @Test
+    fun `srp_6 generic timeouts are rescuable with one attempt`() {
+        // The owner's run of 2026-12-25: starved requests surfacing as generic
+        // IOExceptions whose whole message is «timeout» (Ahri Gallery, Manhuarm, Niadd)
+        SearchRescuePolicy.isRescuable("java.io.IOException", "timeout") shouldBe true
+        SearchRescuePolicy.maxRescueAttempts("java.io.IOException", "timeout") shouldBe 1
+        // …and as an InterruptedIOException carrying the same message (Biblio Panda)
+        SearchRescuePolicy.isRescuable("java.io.InterruptedIOException", "timeout") shouldBe true
+        SearchRescuePolicy.maxRescueAttempts("java.io.InterruptedIOException", "timeout") shouldBe 1
+        // A class that names the timeout rescues even without a message
+        SearchRescuePolicy.isRescuable("java.util.concurrent.TimeoutException", null) shouldBe true
+        SearchRescuePolicy.isRescuable("java.net.SocketTimeoutException", "Read timed out") shouldBe true
+    }
+
+    @Test
+    fun `srp_7 io failures that are not timeouts stay not rescuable`() {
+        SearchRescuePolicy.isRescuable("java.io.IOException", "Canceled") shouldBe false
+        SearchRescuePolicy.isRescuable("java.io.IOException", null) shouldBe false
+        SearchRescuePolicy.isRescuable("java.io.InterruptedIOException", "Thread interrupted") shouldBe false
+        SearchRescuePolicy.maxRescueAttempts("java.io.IOException", "Connection reset") shouldBe 0
+    }
+
+    @Test
     fun `srp_5 other http errors and other classes stay not rescuable`() {
         SearchRescuePolicy.isRescuable("eu.kanade.tachiyomi.network.HttpException", "HTTP error 500") shouldBe false
         SearchRescuePolicy.maxRescueAttempts("eu.kanade.tachiyomi.network.HttpException", "HTTP error 500") shouldBe 0
