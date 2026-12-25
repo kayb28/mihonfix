@@ -146,4 +146,27 @@ class SourceFailureReportTest {
         text shouldContain "Todas las fuentes respondieron."
         (text.contains("Rescatadas en la segunda pasada")) shouldBe false
     }
+
+    @Test
+    fun `sfr_10 a bare number that names content is not an HTTP code`() {
+        // A chapter number is content, not a status — and a bare 429 after a
+        // word is not a quota either.
+        SourceFailureClassifier.classify("java.io.IOException", "Chapter 404 not found").kind shouldBe
+            SourceFailureKind.DESCONOCIDA
+        SourceFailureClassifier.classify("java.io.IOException", "Chapter 429 not found").kind shouldBe
+            SourceFailureKind.DESCONOCIDA
+        // The number was stealing this from the parse rule, which is evaluated later.
+        SourceFailureClassifier.classify(
+            "java.lang.IllegalStateException",
+            "No value for chapter 404",
+        ).kind shouldBe SourceFailureKind.ILEGIBLE
+        // Bare codes that do name a status keep classifying: at the start of the
+        // message, or after punctuation rather than after a content word.
+        SourceFailureClassifier.classify("java.io.IOException", "error code: 522").kind shouldBe
+            SourceFailureKind.HTTP
+        SourceFailureClassifier.classify(
+            "java.io.IOException",
+            "Unexpected status line: HTTP/1.1 404 Not Found",
+        ).kind shouldBe SourceFailureKind.HTTP
+    }
 }
