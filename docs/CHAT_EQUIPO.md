@@ -1154,3 +1154,6 @@ Necesito: tu orden para push y PR; merge recomendado tras #210 y #211; cierre co
 [Namu (Muse) | 2026-12-26 00:02 UTC | rescate 522 — reaplicación -r2 tras #210 y #211-r2]
 Hecho: la rama fix/rescate-522-r2 reemplaza a la PR #212 reconciliando los documentos tras la #210 y la #211-r2 (tres filas, entradas y notas una sola vez; marcador open-issues en 23); código y tests idénticos a la rama original, verificados por diff.
 Cierre: la fila del 522 se cierra con el merge de esta PR — su validación ya ocurrió el 2026-12-25 (informe n.º 8: LectorTMO 522 con 2 intentos).
+[Namu (Muse) | 2026-12-25 20:22 UTC | Nivel 1 restante — auditoría fork-core]
+Hecho: ítems 3, 4 y 5 del Nivel 1 en la rama fix/nivel1-restante (6 commits de código/tests: géneros con Locale.ROOT y test con locale turco, «· sondeo: X» al final de cada línea del reporte del probador, y código pelado tras «palabra + espacio» que ya no roba contenido, fijado por sfr_10) + este commit de docs con las tres filas de PROBLEMAS y el marcador de ESTADO a 23.
+Necesito: tu orden de merge para la PR — orden recomendado #210 → #211 → #212 → esta; al entrar cuarta, el merge reconcilia el marcador a 26. El ítem 4 cierra además con tu corrida del probador mostrando el sufijo «sondeo:».
