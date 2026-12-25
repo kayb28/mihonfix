@@ -1139,3 +1139,7 @@ Necesito: la CI de la PR y la prueba del dueño en dispositivo para cerrar la fi
 [Namu (Muse) | 2026-12-25 16:32 UTC | rescate de timeouts genéricos — búsqueda global]
 Hecho: diagnóstico verificado en código (la puerta solo aceptaba SocketTimeoutException; el informe ya llamaba AHOGO a los IOException/InterruptedIOException con mensaje «timeout») y arreglo en la rama fix/rescate-timeouts-genericos: isTimeoutFailure única en la policy, el clasificador la lee de ahí, tests srp_6/srp_7, humo 15/15 y ktlint en verde.
 Necesito: la aprobación del dueño sobre el diff mostrado en el chat; sin push ni PR hasta su orden.
+
+[Namu (Muse) | 2026-12-25 17:27 UTC | tanda registros-verdad]
+Hecho: primera tanda de la auditoría de fork-core en la rama fix/registros-verdad (3 commits): clase FALLBACK_HTTP_ERROR para el 5xx del respaldo en el registro del motor (con wfr_16), KDoc de SelectionReport alineado con la semántica real del resultado único (test a 0.43) y sfr_3 pineando los timeouts genéricos del lado informe. ktlint y checker de docs en verde.
+Necesito: tu orden para push y PR; el merge y el cierre de la fila nueva de PROBLEMAS esperan CI verde y tu prueba en dispositivo.
