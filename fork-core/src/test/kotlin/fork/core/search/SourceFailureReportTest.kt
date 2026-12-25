@@ -49,6 +49,8 @@ class SourceFailureReportTest {
             SourceFailureKind.HTTP
         SourceFailureClassifier.classify("java.io.IOException", "503 Service Unavailable").kind shouldBe
             SourceFailureKind.HTTP
+        SourceFailureClassifier.classify("java.io.IOException", "HTTP error 522").kind shouldBe
+            SourceFailureKind.HTTP
     }
 
     @Test
