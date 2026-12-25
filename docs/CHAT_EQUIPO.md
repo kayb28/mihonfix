@@ -1147,3 +1147,6 @@ Necesito: tu orden para push y PR; el merge y el cierre de la fila nueva de PROB
 [Namu (Muse) | 2026-12-25 23:59 UTC | registros-verdad — reaplicación -r2 tras la #210]
 Hecho: la rama fix/registros-verdad-r2 reemplaza a la PR #211 reconciliando los documentos tras la #210 (ambas filas, entradas y notas una sola vez; marcador open-issues en 22); código y tests idénticos a la rama original, verificados por diff.
 Falta: la verificación en dispositivo del ítem de la clase nueva del registro del motor SIGUE PENDIENTE; la fila de la #211 queda abierta hasta esa corrida.
+[Namu (Muse) | 2026-12-25 20:05 UTC | rescate 522 — búsqueda global]
+Hecho: rama fix/rescate-522 desde fcabd180d: 522 sumado a la pasada en calma, tests de frontera y pin del informe, docs con fila nueva y marcador 20 → 21.
+Necesito: tu orden para push y PR; merge recomendado tras #210 y #211; cierre con tu corrida en dispositivo.
