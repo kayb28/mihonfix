@@ -90,10 +90,11 @@ class GenreCatalogTest {
 
     @Test
     fun `folding does not depend on the device language`() {
-        // Under a Turkish device language, a locale-free lowercase() turns «I»
-        // into the dotless «ı»: «Isekai», «isekai» and «ISEKAI» would fold to
-        // three different keys. The catalog folds with Locale.ROOT, so the
-        // device language cannot split a genre.
+        // The fold must never depend on the device language: a locale-dependent
+        // lowercase (Java's toLowerCase()) turns «I» into the dotless «ı» under
+        // Turkish and would split «Isekai», «isekai» and «ISEKAI» into three
+        // keys. foldKey pins Locale.ROOT explicitly, and this test pins the
+        // invariant under a Turkish default locale.
         val previous = Locale.getDefault()
         try {
             Locale.setDefault(Locale.forLanguageTag("tr"))
