@@ -41,6 +41,13 @@ class SourceFailureReportTest {
             "java.io.IOException",
             "Timed out waiting for WebView after 20s",
         ).kind shouldBe SourceFailureKind.AHOGO
+        // The generic timeouts of the 2026-12-25 run: the same pairs the
+        // rescue gate pins in srp_6, pinned here on the report side so the
+        // two readers of isTimeoutFailure cannot drift apart in silence.
+        SourceFailureClassifier.classify("java.io.IOException", "timeout").kind shouldBe
+            SourceFailureKind.AHOGO
+        SourceFailureClassifier.classify("java.io.InterruptedIOException", "timeout").kind shouldBe
+            SourceFailureKind.AHOGO
     }
 
     @Test
