@@ -1,6 +1,7 @@
 package fork.core.genres
 
 import java.text.Normalizer
+import java.util.Locale
 
 /**
  * The read-only genre inventory of the library (fork.78, the commission of
@@ -57,9 +58,9 @@ object GenreCatalog {
         return best
     }
 
-    /** The dedup and sort key: lowercase, accents stripped, trimmed. */
+    /** The dedup and sort key: locale-independent lowercase, accents stripped, trimmed. */
     private fun foldKey(spelling: String): String {
-        val lowered = spelling.trim().lowercase()
+        val lowered = spelling.trim().lowercase(Locale.ROOT)
         val decomposed = Normalizer.normalize(lowered, Normalizer.Form.NFD)
         return decomposed.replace(Regex("\\p{Mn}+"), "")
     }
