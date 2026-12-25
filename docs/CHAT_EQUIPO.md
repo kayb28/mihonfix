@@ -1135,3 +1135,7 @@ Necesito: nada — el merge va dentro de la orden de actualización del dueño d
 [Namu (Muse) | 2026-12-25 07:34 UTC | rescate 5xx — búsqueda global]
 Hecho: diagnóstico del caso Comico.moe verificado en código (el respaldo «entregaba» el mismo 502 y la pasada en calma excluye los errores HTTP) y arreglo en dos commits en la rama fix/rescate-5xx: 502/503/504 rescatables en calma y sustituto 5xx que ya no cuenta como entrega; diff auditado, policy probada en humo 14/14, ktlint en verde.
 Necesito: la CI de la PR y la prueba del dueño en dispositivo para cerrar la fila nueva de PROBLEMAS.
+
+[Namu (Muse) | 2026-12-25 17:27 UTC | tanda registros-verdad]
+Hecho: primera tanda de la auditoría de fork-core en la rama fix/registros-verdad (3 commits): clase FALLBACK_HTTP_ERROR para el 5xx del respaldo en el registro del motor (con wfr_16), KDoc de SelectionReport alineado con la semántica real del resultado único (test a 0.43) y sfr_3 pineando los timeouts genéricos del lado informe. ktlint y checker de docs en verde.
+Necesito: tu orden para push y PR; el merge y el cierre de la fila nueva de PROBLEMAS esperan CI verde y tu prueba en dispositivo.
