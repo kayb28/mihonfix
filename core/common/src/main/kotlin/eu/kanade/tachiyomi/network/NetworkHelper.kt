@@ -28,6 +28,7 @@ class NetworkHelper(
     private val context: Context,
     private val preferences: NetworkPreferences,
     private val domainOverrideStore: DomainOverrideStore,
+    private val userAgentOverrideStore: UserAgentOverrideStore,
 ) {
 
     val cookieJar = AndroidCookieJar()
@@ -51,7 +52,9 @@ class NetworkHelper(
                 ),
             )
             .addInterceptor(UncaughtExceptionInterceptor())
-            .addInterceptor(UserAgentInterceptor(::defaultUserAgentProvider))
+            .addInterceptor(
+                UserAgentInterceptor(::defaultUserAgentProvider, userAgentOverrideStore::userAgentFor),
+            )
             .addInterceptor(DomainOverrideInterceptor(domainOverride))
 
         if (preferences.verboseLogging.get()) {
