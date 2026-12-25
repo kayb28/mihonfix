@@ -186,6 +186,7 @@ fun SourceOptionsDialog(
     onDismiss: () -> Unit,
     // D6 (PROMPT 8): per-source "Editar dominio" action; null for local sources
     onClickEditDomain: (() -> Unit)? = null,
+    onClickEditUserAgent: (() -> Unit)? = null,
 ) {
     AlertDialog(
         title = {
@@ -249,6 +250,15 @@ fun SourceOptionsDialog(
                     onClickEditDomain?.let { onClick ->
                         Text(
                             text = stringResource(MR.strings.source_action_edit_domain),
+                            modifier = Modifier
+                                .clickable(onClick = onClick)
+                                .fillMaxWidth()
+                                .padding(vertical = 16.dp),
+                        )
+                    }
+                    onClickEditUserAgent?.let { onClick ->
+                        Text(
+                            text = stringResource(MR.strings.source_action_edit_user_agent),
                             modifier = Modifier
                                 .clickable(onClick = onClick)
                                 .fillMaxWidth()
@@ -363,4 +373,72 @@ fun SourceEditDomainDialog(
 sealed interface SourceUiModel {
     data class Item(val source: Source) : SourceUiModel
     data class Header(val language: String) : SourceUiModel
+}
+
+/**
+ * Dialog for assigning a per-source User-Agent override. Includes preset buttons
+ * that fill the free-text field; any non-blank value (including JSON) is saved verbatim.
+ */
+@Composable
+fun SourceEditUserAgentDialog(
+    activeUserAgent: String?,
+    onDismissRequest: () -> Unit,
+    onSave: (String) -> Unit,
+    onDelete: () -> Unit,
+) {
+    val state = rememberTextFieldState(initialText = activeUserAgent.orEmpty())
+
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        title = {
+            Text(text = stringResource(MR.strings.source_action_edit_user_agent))
+        },
+        text = {
+            Column {
+                OutlinedTextField(
+                    modifier = Modifier.fillMaxWidth(),
+                    state = state,
+                    label = {
+                        Text(text = stringResource(MR.strings.source_action_edit_user_agent_hint))
+                    },
+                )
+                androidx.compose.foundation.layout.FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                ) {
+                    eu.kanade.tachiyomi.ui.browse.source.UserAgentRuleUi.presets.forEach { (label, value) ->
+                        TextButton(
+                            onClick = {
+                                state.edit {
+                                    replace(0, length, value)
+                                }
+                            },
+                        ) {
+                            Text(text = label)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            val candidate = state.text.toString().trim()
+            TextButton(
+                enabled = candidate.isNotEmpty(),
+                onClick = { onSave(candidate) },
+            ) {
+                Text(text = stringResource(MR.strings.action_save))
+            }
+        },
+        dismissButton = {
+            if (activeUserAgent != null) {
+                TextButton(onClick = onDelete) {
+                    Text(text = stringResource(MR.strings.action_delete))
+                }
+            }
+            TextButton(onClick = onDismissRequest) {
+                Text(text = stringResource(MR.strings.action_cancel))
+            }
+        },
+    )
 }

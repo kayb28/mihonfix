@@ -39,6 +39,7 @@ data class ExtensionDetailsScreen(
                 // sources tab's "Editar dominio" entry (G2). Re-computed per state
                 // emission; re-entering the screen refreshes the listed rules.
                 val domainRows = remember(state) { viewModel.domainRows(state.sources) }
+                val userAgentRows = remember(state) { viewModel.userAgentRows(state.sources) }
                 ExtensionDetailsScreen(
                     navigateUp = navigator::pop,
                     state = state,
@@ -55,6 +56,11 @@ data class ExtensionDetailsScreen(
                     onClickEditDomain = { row ->
                         state.sources.firstOrNull { it.source.id == row.sourceId }
                             ?.let(viewModel::showEditDomainDialog)
+                    },
+                    userAgentRows = userAgentRows,
+                    onClickEditUserAgent = { row ->
+                        state.sources.firstOrNull { it.source.id == row.sourceId }
+                            ?.let(viewModel::showEditUserAgentDialog)
                     },
                 )
             }
@@ -75,6 +81,22 @@ data class ExtensionDetailsScreen(
                 onDelete = {
                     viewModel.deleteDomainRule(host)
                     viewModel.closeEditDomainDialog()
+                },
+            )
+        }
+
+        val editUserAgentState by viewModel.editUserAgentState.collectAsStateWithLifecycle()
+        editUserAgentState?.host?.let { host ->
+            eu.kanade.presentation.browse.SourceEditUserAgentDialog(
+                activeUserAgent = viewModel.activeUserAgentRule(host),
+                onDismissRequest = viewModel::closeEditUserAgentDialog,
+                onSave = { userAgent ->
+                    viewModel.saveUserAgentRule(host, userAgent)
+                    viewModel.closeEditUserAgentDialog()
+                },
+                onDelete = {
+                    viewModel.deleteUserAgentRule(host)
+                    viewModel.closeEditUserAgentDialog()
                 },
             )
         }

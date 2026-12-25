@@ -51,6 +51,7 @@ class SourcesViewModel(
     private val sourceHealthStore: SourceHealthStore,
     // D6 (PROMPT 8): storage of the per-source domain override rules
     private val domainOverrideStore: eu.kanade.tachiyomi.network.DomainOverrideStore,
+    private val userAgentOverrideStore: eu.kanade.tachiyomi.network.UserAgentOverrideStore,
 ) : ViewModel() {
 
     /** D6: the active rule for a host, formatted for display (from -> to) or null. */
@@ -70,6 +71,17 @@ class SourcesViewModel(
     /** D6: delete the rule for [fromHost] if present. */
     fun deleteDomainRule(fromHost: String) {
         domainOverrideStore.delete(fromHost)
+    }
+
+    fun activeUserAgentRule(host: String): String? =
+        UserAgentRuleUi.activeRuleLabel(host, userAgentOverrideStore::userAgentFor)
+
+    fun saveUserAgentRule(host: String, userAgent: String) {
+        userAgentOverrideStore.upsert(host, userAgent)
+    }
+
+    fun deleteUserAgentRule(host: String) {
+        userAgentOverrideStore.delete(host)
     }
 
     private val _events = Channel<Event>(Int.MAX_VALUE)
@@ -171,6 +183,29 @@ class SourcesViewModel(
         editDomain.update { null }
     }
 
+    data class EditUserAgentState(val source: Source, val host: String?)
+
+    private val editUserAgent = MutableStateFlow<EditUserAgentState?>(null)
+    val editUserAgentState: StateFlow<EditUserAgentState?> = editUserAgent.asStateFlow()
+
+    fun showEditUserAgentDialog(source: Source) {
+        dialog.update { null }
+        editUserAgent.update { EditUserAgentState(source, host = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val installed = sourceManager.get(source.id)
+            val host = UserAgentRuleUi.hostOf((installed as? HttpSource)?.baseUrl)
+            editUserAgent.update { it?.copy(host = host) }
+            if (host == null) {
+                editUserAgent.update { null }
+                _events.send(Event.EditUserAgentUnavailable)
+            }
+        }
+    }
+
+    fun closeEditUserAgentDialog() {
+        editUserAgent.update { null }
+    }
+
     fun checkSource(source: Source) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
@@ -201,6 +236,7 @@ class SourcesViewModel(
 
         /** P8-fix3: "Editar dominio" was opened on a source whose host cannot be resolved. */
         data object EditDomainUnavailable : Event
+        data object EditUserAgentUnavailable : Event
     }
 
     data class Dialog(val source: Source)

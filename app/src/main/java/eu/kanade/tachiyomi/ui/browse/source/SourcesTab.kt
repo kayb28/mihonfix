@@ -40,6 +40,7 @@ fun Screen.sourcesTab(): TabContent {
     val sourceCheckCompleteText = stringResource(MR.strings.source_health_check_complete)
     val sourceCheckFailedText = stringResource(MR.strings.source_health_check_failed)
     val editDomainUnavailableText = stringResource(MR.strings.source_action_edit_domain_unavailable)
+    val editUserAgentUnavailableText = stringResource(MR.strings.source_action_edit_user_agent_unavailable)
 
     return TabContent(
         titleRes = MR.strings.label_sources,
@@ -76,6 +77,11 @@ fun Screen.sourcesTab(): TabContent {
                         null
                     } else {
                         { viewModel.showEditDomainDialog(source) }
+                    },
+                    onClickEditUserAgent = if (source.isStub) {
+                        null
+                    } else {
+                        { viewModel.showEditUserAgentDialog(source) }
                     },
                     onClickPin = {
                         viewModel.togglePin(source)
@@ -131,6 +137,32 @@ fun Screen.sourcesTab(): TabContent {
                 )
             }
 
+            val editUserAgentState by viewModel.editUserAgentState.collectAsStateWithLifecycle()
+            editUserAgentState?.host?.let { host ->
+                eu.kanade.presentation.browse.SourceEditUserAgentDialog(
+                    activeUserAgent = viewModel.activeUserAgentRule(host),
+                    onDismissRequest = viewModel::closeEditUserAgentDialog,
+                    onSave = { userAgent ->
+                        viewModel.saveUserAgentRule(host, userAgent)
+                        viewModel.closeEditUserAgentDialog()
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                context.stringResource(MR.strings.source_action_edit_user_agent_saved, host),
+                            )
+                        }
+                    },
+                    onDelete = {
+                        viewModel.deleteUserAgentRule(host)
+                        viewModel.closeEditUserAgentDialog()
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                context.stringResource(MR.strings.source_action_edit_user_agent_removed),
+                            )
+                        }
+                    },
+                )
+            }
+
             val internalErrString = stringResource(MR.strings.internal_error)
             LaunchedEffect(Unit) {
                 viewModel.events.collectLatest { event ->
@@ -147,6 +179,9 @@ fun Screen.sourcesTab(): TabContent {
                         // P8-fix3: host no resoluble — el diálogo ya se cerró solo; avisamos.
                         SourcesViewModel.Event.EditDomainUnavailable -> {
                             launch { snackbarHostState.showSnackbar(editDomainUnavailableText) }
+                        }
+                        SourcesViewModel.Event.EditUserAgentUnavailable -> {
+                            launch { snackbarHostState.showSnackbar(editUserAgentUnavailableText) }
                         }
                     }
                 }

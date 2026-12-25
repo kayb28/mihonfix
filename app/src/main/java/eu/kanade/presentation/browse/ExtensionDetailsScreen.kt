@@ -53,6 +53,7 @@ import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.ui.browse.extension.details.ExtensionDetailsViewModel
 import eu.kanade.tachiyomi.ui.browse.source.DomainRuleUi
+import eu.kanade.tachiyomi.ui.browse.source.UserAgentRuleUi
 import eu.kanade.tachiyomi.util.system.LocaleHelper
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -79,6 +80,8 @@ fun ExtensionDetailsScreen(
     // with a resolvable host; tapping a row opens the SAME dialog the sources tab uses.
     domainRows: List<DomainRuleUi.Row>,
     onClickEditDomain: (DomainRuleUi.Row) -> Unit,
+    userAgentRows: List<UserAgentRuleUi.Row>,
+    onClickEditUserAgent: (UserAgentRuleUi.Row) -> Unit,
 ) {
     val uriHandler = LocalUriHandler.current
 
@@ -121,6 +124,8 @@ fun ExtensionDetailsScreen(
             incognitoMode = state.isIncognito,
             domainRows = domainRows,
             onClickEditDomain = onClickEditDomain,
+            userAgentRows = userAgentRows,
+            onClickEditUserAgent = onClickEditUserAgent,
             onClickSourcePreferences = onClickSourcePreferences,
             onClickUninstall = onClickUninstall,
             onClickSource = onClickSource,
@@ -142,6 +147,8 @@ private fun ExtensionDetails(
     onClickIncognito: (Boolean) -> Unit,
     domainRows: List<DomainRuleUi.Row>,
     onClickEditDomain: (DomainRuleUi.Row) -> Unit,
+    userAgentRows: List<UserAgentRuleUi.Row>,
+    onClickEditUserAgent: (UserAgentRuleUi.Row) -> Unit,
 ) {
     val context = LocalContext.current
     var showContentWarning by remember { mutableStateOf(false) }
@@ -185,6 +192,16 @@ private fun ExtensionDetails(
                 EditDomainSection(
                     rows = domainRows,
                     onClickRow = onClickEditDomain,
+                    modifier = Modifier.animateItem(),
+                )
+            }
+        }
+
+        if (userAgentRows.isNotEmpty()) {
+            item(key = "edit-user-agent-section") {
+                EditUserAgentSection(
+                    rows = userAgentRows,
+                    onClickRow = onClickEditUserAgent,
                     modifier = Modifier.animateItem(),
                 )
             }
@@ -525,4 +542,40 @@ private fun ContentWarningDialog(
         },
         onDismissRequest = onClickConfirm,
     )
+}
+
+@Composable
+private fun EditUserAgentSection(
+    rows: List<UserAgentRuleUi.Row>,
+    onClickRow: (UserAgentRuleUi.Row) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = stringResource(MR.strings.source_action_edit_user_agent),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+        rows.forEach { row ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onClickRow(row) }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                Text(
+                    text = row.host,
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                row.activeRule?.let { active ->
+                    Text(
+                        text = active,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
 }

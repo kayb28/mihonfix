@@ -1319,6 +1319,11 @@
     <string name="source_action_edit_domain_saved">Domain rule saved: %1$s → %2$s</string>
     <string name="source_action_edit_domain_removed">Domain rule removed</string>
     <string name="source_action_edit_domain_unavailable">Could not resolve this source\'s domain</string>
+    <string name="source_action_edit_user_agent">User-Agent for this source</string>
+    <string name="source_action_edit_user_agent_hint">User-Agent (free text)</string>
+    <string name="source_action_edit_user_agent_saved">User-Agent rule saved: %1$s</string>
+    <string name="source_action_edit_user_agent_removed">User-Agent rule removed</string>
+    <string name="source_action_edit_user_agent_unavailable">Could not resolve this source\'s domain</string>
     <string name="source_health_unknown">Status unknown</string>
     <string name="source_health_available">Available on last check</string>
     <string name="source_health_network_error">Network error on last check</string>

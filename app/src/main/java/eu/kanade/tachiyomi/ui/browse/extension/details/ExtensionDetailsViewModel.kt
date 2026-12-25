@@ -21,6 +21,7 @@ import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.browse.source.DomainRuleUi
+import eu.kanade.tachiyomi.ui.browse.source.UserAgentRuleUi
 import eu.kanade.tachiyomi.util.system.LocaleHelper
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -54,6 +55,7 @@ class ExtensionDetailsViewModel(
     // Fallo G (T-G): the SAME per-source domain rule store the sources tab's
     // "Editar dominio" entry uses — one store, no duplicate implementation (G2).
     private val domainOverrideStore: eu.kanade.tachiyomi.network.DomainOverrideStore,
+    private val userAgentOverrideStore: eu.kanade.tachiyomi.network.UserAgentOverrideStore,
 ) : ViewModel() {
 
     @AssistedFactory
@@ -160,6 +162,28 @@ class ExtensionDetailsViewModel(
         domainOverrideStore.delete(fromHost)
     }
 
+    fun userAgentRows(sources: List<ExtensionSourceItem>): List<UserAgentRuleUi.Row> =
+        UserAgentRuleUi.rows(
+            sources = sources.map {
+                UserAgentRuleUi.SourceInput(
+                    it.source.id,
+                    (it.source as? HttpSource)?.baseUrl,
+                )
+            },
+            userAgentFor = userAgentOverrideStore::userAgentFor,
+        )
+
+    fun activeUserAgentRule(host: String): String? =
+        UserAgentRuleUi.activeRuleLabel(host, userAgentOverrideStore::userAgentFor)
+
+    fun saveUserAgentRule(host: String, userAgent: String) {
+        userAgentOverrideStore.upsert(host, userAgent)
+    }
+
+    fun deleteUserAgentRule(host: String) {
+        userAgentOverrideStore.delete(host)
+    }
+
     // Fallo G (T-G, G1): the host is resolved synchronously from the installed source's
     // baseUrl — unlike the sources tab, this screen always holds the real sources.
     data class EditDomainState(val sourceId: Long, val host: String)
@@ -174,6 +198,22 @@ class ExtensionDetailsViewModel(
 
     fun closeEditDomainDialog() {
         editDomain.update { null }
+    }
+
+    data class EditUserAgentState(val sourceId: Long, val host: String)
+
+    private val editUserAgent = MutableStateFlow<EditUserAgentState?>(null)
+    val editUserAgentState: StateFlow<EditUserAgentState?> = editUserAgent.asStateFlow()
+
+    fun showEditUserAgentDialog(source: ExtensionSourceItem) {
+        val host = UserAgentRuleUi.hostOf(
+            (source.source as? HttpSource)?.baseUrl,
+        ) ?: return
+        editUserAgent.update { EditUserAgentState(sourceId = source.source.id, host = host) }
+    }
+
+    fun closeEditUserAgentDialog() {
+        editUserAgent.update { null }
     }
 
     fun toggleIncognito(enable: Boolean) {
