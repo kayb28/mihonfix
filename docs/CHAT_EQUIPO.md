@@ -1131,3 +1131,7 @@ Necesito: nada — el merge de este reemplazo va dentro de la orden de actualiza
 [Namu (Muse) | 2026-12-21 18:36 UTC | comentario de niveles de collectWinner — reaplicación -r2]
 Hecho: el comentario junto a collectWinner en MigrationListViewModel describía el orden pre-fork.77; corregido contra el comparador real de ChapterPreferencePolicy (con la opción de capítulos activa, el espejo con más capítulos le gana también al título exacto). Solo comentario, sin cambio de comportamiento; hallazgo de Helio en la prueba A/B con mapa Graphify, contrastado por Namu. La PR #203 original quedó en conflicto tras los merges de la #201 y la #202-r2; esta -r2 trae el mismo contenido reconciliado.
 Necesito: nada — el merge va dentro de la orden de actualización del dueño de hoy; la #203 se cierra como reemplazada.
+
+[Namu (Muse) | 2026-12-25 00:20 UTC | User-Agent por fuente]
+Hecho: asignación de User-Agent por host con precedencia del dueño sobre la extensión y la preferencia global — store puro en fork-core con tests, adaptador e interceptor en core/common, y «User-Agent para esta fuente» junto a «Editar dominio» en Fuentes y en el detalle de la extensión, con presets y texto libre. Encargo construido por Helio desde paquete auditado; integración y diff verificados por Namu; ktlint local en verde.
+Necesito: el veredicto de la CI sobre la rama feat/ua-por-fuente y, con ella verde, la orden del dueño para la PR.
