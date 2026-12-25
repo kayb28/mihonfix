@@ -16,9 +16,15 @@ package fork.core.search
  *  - any failure whose message names Cloudflare (the extensions' bypass helper
  *    reports «Fallo al evitar Cloudflare» / "Failed to bypass Cloudflare");
  *  - the WebView wait expiring ("Timed out waiting for WebView after 20s", thrown by
- *    the extensions' WebView machinery when every solver is busy).
- * Everything else — HTTP errors, DNS failures, parse errors, extension bugs — is NOT
- * rescuable and keeps its first-pass verdict.
+ *    the extensions' WebView machinery when every solver is busy);
+ *  - a transient gateway failure: the fork's HttpException carrying «HTTP error
+ *    502», «HTTP error 503» or «HTTP error 504». Those three codes mean the site's
+ *    gateway stumbled for a moment, not that the site is gone — the owner's
+ *    Comico.moe capture (2026-12-25) failed the whole run on a single 502 while
+ *    the site answered 200 minutes later.
+ * Everything else — the remaining HTTP errors (a 404 or 403 is the site's verdict,
+ * not a stumble), DNS failures, parse errors, extension bugs — is NOT rescuable
+ * and keeps its first-pass verdict.
  *
  * Attempt budget ([maxRescueAttempts]): the crowd failures earn ONE calm retry —
  * except the Cloudflare-bypass failures, which earn one EXTRA (the owner's call,
@@ -34,10 +40,17 @@ object SearchRescuePolicy {
     /** Calm retries a Cloudflare-bypass failure earns: the default plus one extra. */
     const val CLOUDFLARE_ATTEMPTS = 2
 
+    /** The gateway codes that mean a momentary stumble, never a verdict. */
+    private val TRANSIENT_GATEWAY_CODES = setOf(502, 503, 504)
+
+    /** The fork's HttpException message shape: «HTTP error <code>». */
+    private val HTTP_ERROR_CODE = Regex("""HTTP error (\d{3})(?!\d)""")
+
     fun isRescuable(errorClassName: String, errorMessage: String?): Boolean {
         if (isCloudflareFailure(errorClassName, errorMessage)) return true
         if (errorClassName.endsWith("SocketTimeoutException")) return true
         if (errorMessage.orEmpty().contains("waiting for WebView", ignoreCase = true)) return true
+        if (isTransientGatewayFailure(errorClassName, errorMessage)) return true
         return false
     }
 
@@ -51,4 +64,16 @@ object SearchRescuePolicy {
     fun isCloudflareFailure(errorClassName: String, errorMessage: String?): Boolean =
         errorClassName.endsWith("CloudflareBypassException") ||
             errorMessage.orEmpty().contains("cloudflare", ignoreCase = true)
+
+    /**
+     * A transient gateway failure: the fork's HttpException (and only that class)
+     * carrying one of the [TRANSIENT_GATEWAY_CODES]. Any other code is the site's
+     * verdict; the same message on any other class is not this failure.
+     */
+    fun isTransientGatewayFailure(errorClassName: String, errorMessage: String?): Boolean {
+        if (!errorClassName.endsWith("HttpException")) return false
+        val code = HTTP_ERROR_CODE.find(errorMessage.orEmpty())
+            ?.groupValues?.get(1)?.toIntOrNull() ?: return false
+        return code in TRANSIENT_GATEWAY_CODES
+    }
 }

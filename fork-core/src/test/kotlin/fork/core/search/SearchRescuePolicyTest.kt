@@ -45,7 +45,7 @@ class SearchRescuePolicyTest {
     @Test
     fun `srp_2 failures that repeat in calm conditions are not rescuable`() {
         SearchRescuePolicy.isRescuable("eu.kanade.tachiyomi.network.HttpException", "HTTP error 404") shouldBe false
-        SearchRescuePolicy.isRescuable("eu.kanade.tachiyomi.network.HttpException", "HTTP error 503") shouldBe false
+        SearchRescuePolicy.isRescuable("eu.kanade.tachiyomi.network.HttpException", "HTTP error 500") shouldBe false
         SearchRescuePolicy.isRescuable(
             "java.net.UnknownHostException",
             "Unable to resolve host \"dead.example\"",
@@ -56,5 +56,26 @@ class SearchRescuePolicyTest {
         ) shouldBe false
         SearchRescuePolicy.isRescuable("java.lang.NullPointerException", null) shouldBe false
         SearchRescuePolicy.isRescuable("java.io.IOException", "Open webview to refresh token") shouldBe false
+    }
+
+    @Test
+    fun `srp_4 transient gateway failures are rescuable with one attempt`() {
+        SearchRescuePolicy.isRescuable("eu.kanade.tachiyomi.network.HttpException", "HTTP error 502") shouldBe true
+        SearchRescuePolicy.isRescuable("eu.kanade.tachiyomi.network.HttpException", "HTTP error 503") shouldBe true
+        SearchRescuePolicy.isRescuable("eu.kanade.tachiyomi.network.HttpException", "HTTP error 504") shouldBe true
+        SearchRescuePolicy.maxRescueAttempts("eu.kanade.tachiyomi.network.HttpException", "HTTP error 502") shouldBe 1
+        SearchRescuePolicy.maxRescueAttempts("eu.kanade.tachiyomi.network.HttpException", "HTTP error 503") shouldBe 1
+        SearchRescuePolicy.maxRescueAttempts("eu.kanade.tachiyomi.network.HttpException", "HTTP error 504") shouldBe 1
+    }
+
+    @Test
+    fun `srp_5 other http errors and other classes stay not rescuable`() {
+        SearchRescuePolicy.isRescuable("eu.kanade.tachiyomi.network.HttpException", "HTTP error 500") shouldBe false
+        SearchRescuePolicy.maxRescueAttempts("eu.kanade.tachiyomi.network.HttpException", "HTTP error 500") shouldBe 0
+        SearchRescuePolicy.maxRescueAttempts("eu.kanade.tachiyomi.network.HttpException", "HTTP error 404") shouldBe 0
+        SearchRescuePolicy.isRescuable("eu.kanade.tachiyomi.network.HttpException", null) shouldBe false
+        SearchRescuePolicy.isRescuable("eu.kanade.tachiyomi.network.HttpException", "Connection reset") shouldBe false
+        SearchRescuePolicy.isRescuable("java.io.IOException", "HTTP error 502") shouldBe false
+        SearchRescuePolicy.isRescuable("java.lang.IllegalStateException", "HTTP error 502") shouldBe false
     }
 }
