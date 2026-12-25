@@ -2,6 +2,7 @@ package fork.core.genres
 
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
+import java.util.Locale
 
 /**
  * Behavior tests of the library genre catalog (fork.78, the commission of
@@ -85,5 +86,22 @@ class GenreCatalogTest {
         // «Acción» (1345) beats «ACCIÓN» (1344); «Comedia» (1792) beats «comedia» (897).
         val genres = GenreCatalog.alphabeticalGenres(genresByTitle)
         genres shouldBe listOf("Acción", "Comedia")
+    }
+
+    @Test
+    fun `folding does not depend on the device language`() {
+        // Under a Turkish device language, a locale-free lowercase() turns «I»
+        // into the dotless «ı»: «Isekai», «isekai» and «ISEKAI» would fold to
+        // three different keys. The catalog folds with Locale.ROOT, so the
+        // device language cannot split a genre.
+        val previous = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.forLanguageTag("tr"))
+            GenreCatalog.alphabeticalGenres(
+                listOf(listOf("Isekai"), listOf("isekai"), listOf("ISEKAI")),
+            ) shouldBe listOf("Isekai")
+        } finally {
+            Locale.setDefault(previous)
+        }
     }
 }
