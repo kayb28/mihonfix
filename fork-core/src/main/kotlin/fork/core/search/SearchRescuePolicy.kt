@@ -12,7 +12,11 @@ package fork.core.search
  * The classifier reads the failure's class name and message (the search layer only
  * holds a [Throwable]):
  *  - the fork's own Cloudflare bypass exception (it carries no message);
- *  - a socket timeout (the request starved in the crowd's queues);
+ *  - a timeout (the request starved in the crowd's queues) — the transport does
+ *    not always raise a SocketTimeoutException for that: the owner's run of
+ *    2026-12-25 shows starved requests surfacing as a plain IOException or an
+ *    InterruptedIOException whose whole message is «timeout», and the failure
+ *    report already calls those AHOGO while this gate let them fall through;
  *  - any failure whose message names Cloudflare (the extensions' bypass helper
  *    reports «Fallo al evitar Cloudflare» / "Failed to bypass Cloudflare");
  *  - the WebView wait expiring ("Timed out waiting for WebView after 20s", thrown by
@@ -43,15 +47,31 @@ object SearchRescuePolicy {
     /** The gateway codes that mean a momentary stumble, never a verdict. */
     private val TRANSIENT_GATEWAY_CODES = setOf(502, 503, 504)
 
+    /** How a starved request names itself in a message when its class does not. */
+    private val TIMEOUT_HINTS = listOf("timeout", "timed out")
+
     /** The fork's HttpException message shape: «HTTP error <code>». */
     private val HTTP_ERROR_CODE = Regex("""HTTP error (\d{3})(?!\d)""")
 
     fun isRescuable(errorClassName: String, errorMessage: String?): Boolean {
         if (isCloudflareFailure(errorClassName, errorMessage)) return true
-        if (errorClassName.endsWith("SocketTimeoutException")) return true
+        if (isTimeoutFailure(errorClassName, errorMessage)) return true
         if (errorMessage.orEmpty().contains("waiting for WebView", ignoreCase = true)) return true
         if (isTransientGatewayFailure(errorClassName, errorMessage)) return true
         return false
+    }
+
+    /**
+     * A request that starved in the crowd: a socket timeout class, any class
+     * whose name says timeout, or a message that names one. The report's
+     * classifier reads this same test for its AHOGO kind, so what the report
+     * calls a drowned source is exactly what this gate rescues.
+     */
+    fun isTimeoutFailure(errorClassName: String, errorMessage: String?): Boolean {
+        if (errorClassName.endsWith("SocketTimeoutException")) return true
+        if (errorClassName.contains("Timeout", ignoreCase = true)) return true
+        val message = errorMessage.orEmpty()
+        return TIMEOUT_HINTS.any { message.contains(it, ignoreCase = true) }
     }
 
     /** How many calm retries a failure earns: 0 when it is not rescuable at all. */
