@@ -13,8 +13,8 @@ data class SourceProbeReportRow(
 
 /**
  * Probador de estatus de fuentes: the plain-text report of a probe run, built so the
- * user can hand it over (share sheet) and the per-source data — status, attempts and
- * the exact error of each door — can drive the web engines' adaptation. Pure text
+ * user can hand it over (share sheet) and the per-source data — status, attempts, the
+ * probe time and the exact error of each door — can drive the web engines' adaptation. Pure text
  * building, no Android: the app passes the rows and the run's timestamp as text.
  *
  * Every probed source gets one line; the failures get indented detail lines with the
@@ -34,7 +34,10 @@ object SourceProbeReport {
         appendLine()
         for (row in rows) {
             val disabledMark = if (row.disabled) " · desactivada" else ""
-            appendLine("${row.name} (${row.lang}) — ${statusLabel(row)}$disabledMark")
+            appendLine(
+                "${row.name} (${row.lang}) — ${statusLabel(row)}$disabledMark" +
+                    " · sondeo: ${durationLabel(row.elapsedMs)}",
+            )
             row.verdict.searchFailure?.let { failure ->
                 appendLine("  Búsqueda: ${kindLabel(failure.kind)} — ${failure.technicalMessage}")
             }
@@ -46,6 +49,15 @@ object SourceProbeReport {
             }
         }
     }
+
+    /** The probe time of one source: raw milliseconds under a second, one decimal of seconds above. */
+    private fun durationLabel(elapsedMs: Long): String =
+        if (elapsedMs < 1_000) {
+            "$elapsedMs ms"
+        } else {
+            val tenths = elapsedMs / 100
+            "${tenths / 10},${tenths % 10} s"
+        }
 
     private fun statusLabel(row: SourceProbeReportRow): String = when (row.verdict.status) {
         SourceProbeStatus.OK_FIRST_TRY -> "OK"
