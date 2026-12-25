@@ -92,7 +92,7 @@ class SelectionReportTest {
                         candidate(
                             title = "Sálvat - El Demonio de Arena",
                             sourceName = "GlobalComix",
-                            similarity = 1.0,
+                            similarity = 0.43,
                             isSingleResult = true,
                             chapterCount = 12,
                             isWinner = true,
@@ -105,6 +105,7 @@ class SelectionReportTest {
         )
 
         report shouldContain "· resultado único ·"
+        report shouldContain "similitud 0.43"
         report shouldContain "su similitud es la comparación real de su título"
         report shouldContain "un título exacto le gana a uno parcial"
     }
