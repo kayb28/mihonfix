@@ -59,8 +59,13 @@ object SourceFailureClassifier {
 
     // A bare code counts only when it stands alone: in «Failed to connect to
     // host/203.0.113.7:443» the 443 is the port, not a status — reading it as
-    // one classified a refused connection as an HTTP error (test sfr_5).
-    private val BARE_HTTP_CODE = Regex("""(?i)(?<![\d.:/])(4\d\d|5\d\d)(?![\d.:])""")
+    // one classified a refused connection as an HTTP error (test sfr_5). And a
+    // code right after a word names content, not a status: in «Chapter 404 not
+    // found» the 404 is the chapter — reading it as a status stole content
+    // failures (and a bare «Chapter 429» even stole the quota class, test
+    // sfr_10). A real bare status opens the message («503 Service
+    // Unavailable») or follows punctuation («error code: 522»).
+    private val BARE_HTTP_CODE = Regex("""(?i)(?<![\d.:/])(?<![A-Za-z]+ )(4\d\d|5\d\d)(?![\d.:])""")
 
     private val CONNECTION_HINTS = listOf(
         "unable to resolve",
