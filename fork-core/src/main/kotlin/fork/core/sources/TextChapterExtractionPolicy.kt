@@ -117,11 +117,11 @@ object TextChapterExtractionPolicy {
         setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
     )
     private val containerByIdOpenRegex = Regex(
-        "<(\\w+)\\b[^>]*\\bid\\s*=\\s*([\"'])$CONTAINER_ID\\2[^>]*>",
+        "<(\\w+)\\b[^>]*?(?<![\\w-])id\\s*=\\s*([\"'])$CONTAINER_ID\\2[^>]*>",
         RegexOption.IGNORE_CASE,
     )
     private val containerByClassOpenRegex = Regex(
-        "<(\\w+)\\b[^>]*\\bclass\\s*=\\s*(?:\"[^\"]*(?<![\\w-])$CONTAINER_CLASS(?![\\w-])[^\"]*\"|" +
+        "<(\\w+)\\b[^>]*?(?<![\\w-])class\\s*=\\s*(?:\"[^\"]*(?<![\\w-])$CONTAINER_CLASS(?![\\w-])[^\"]*\"|" +
             "'[^']*(?<![\\w-])$CONTAINER_CLASS(?![\\w-])[^']*')[^>]*>",
         RegexOption.IGNORE_CASE,
     )
