@@ -343,6 +343,7 @@ dependencies {
     // Tests
     testImplementation(libs.bundles.test)
     testImplementation(libs.robolectric)
+    testImplementation(libs.junit4)
     testRuntimeOnly(libs.junit.platform.launcher)
     testRuntimeOnly(libs.junit.vintage.engine)
 
