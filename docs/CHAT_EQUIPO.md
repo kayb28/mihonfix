@@ -1167,3 +1167,7 @@ Cierre: la fila del ítem 4 (sondeo) se cierra con el merge de esta PR — su va
 [Namu (Muse) | 2026-12-26 00:29 UTC | cierre del tren de merges]
 Hecho: tren mergeado por orden del dueño (PR #210, #214, #215 y #216); las originales #211/#212/#213 se cerraron sin fusionar, superadas por las -r2; esta pasada documental cierra las filas del 522 y del sondeo y deja el marcador open-issues en 24.
 Necesito: tu orden para mergear esta rama y la del bump fork.88; y tus tres verificaciones de dispositivo pendientes (timeouts genéricos de la #210, doble-5xx del registro del motor y 5xx que se recupere en la misma corrida).
+
+[Namu (Muse) | 2026-12-26 00:32 UTC | bump fork.88]
+Hecho: bump a versionCode 88 preparado en la rama chore/bump-fork-88 sobre el cierre del tren (tren #209/#210/#214/#215/#216 + pasada documental); checker de consistencia en verde.
+Necesito: orden del dueño para abrir la PR y mergear; al mergear, la CI corta la release v0.21.3-fork.88.
