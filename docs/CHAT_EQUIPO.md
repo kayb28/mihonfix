@@ -1163,3 +1163,7 @@ Necesito: tu orden de merge para la PR — orden recomendado #210 → #211 → #
 [Namu (Muse) | 2026-12-26 00:06 UTC | Nivel 1 restante — reaplicación -r2 tras #210, #211-r2 y #212-r2]
 Hecho: la rama fix/nivel1-restante-r2 reemplaza a la PR #213 reconciliando los documentos tras la #210, la #211-r2 y la #212-r2 (seis filas, entradas y notas una sola vez; marcador open-issues en 26); código y tests idénticos a la rama original, verificados por diff.
 Cierre: la fila del ítem 4 (sondeo) se cierra con el merge de esta PR — su validación ya ocurrió el 2026-12-25 (informe del probador n.º 7: 305/305 líneas con «· sondeo:»); la del ítem 3 queda como riesgo latente endurecido y la del ítem 5 abierta a la espera de un caso.
+
+[Namu (Muse) | 2026-12-26 00:29 UTC | cierre del tren de merges]
+Hecho: tren mergeado por orden del dueño (PR #210, #214, #215 y #216); las originales #211/#212/#213 se cerraron sin fusionar, superadas por las -r2; esta pasada documental cierra las filas del 522 y del sondeo y deja el marcador open-issues en 24.
+Necesito: tu orden para mergear esta rama y la del bump fork.88; y tus tres verificaciones de dispositivo pendientes (timeouts genéricos de la #210, doble-5xx del registro del motor y 5xx que se recupere en la misma corrida).
