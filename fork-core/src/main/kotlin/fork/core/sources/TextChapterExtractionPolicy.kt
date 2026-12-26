@@ -4,9 +4,10 @@ package fork.core.sources
  * The prose extracted from one text chapter, already paginated for the reader.
  *
  * [pages] is empty when the HTML held no prose worth rescuing ([hasProse] is then
- * false): the policy never invents pages. [container] is the id of the known
- * container the prose came from, or null when the generic path judged the document;
- * a present container is reported by its id even when its prose was rejected (see
+ * false): the policy never invents pages. [container] is the name of the known
+ * container the prose came from — its id or its class, whichever identified it —
+ * or null when the generic path judged the document;
+ * a present container is reported by that name even when its prose was rejected (see
  * [TextChapterExtractionPolicy]). [paragraphCount] and [charCount] count the
  * substantive paragraphs that were considered, after cleaning, whether or not they
  * reached the prose thresholds, so a rejection stays diagnosable.
@@ -29,10 +30,19 @@ data class TextChapterExtraction(
  * network, no Android (ADR-001): the verdict rules are unit-testable on the JVM.
  *
  * Where the prose may come from, in order:
- *  - Known container ([CONTAINER_ID], verified on Madara/BarManga): if the element
+ *  - Known container: an element identified by id ([CONTAINER_ID], verified on
+ *    Madara/BarManga) or by class ([CONTAINER_CLASS], verified on Ragna Scans,
+ *    which carries its prose in a `<div class="novela-content">`). If the element
  *    exists, prose comes ONLY from inside it — the rest of the document is page
  *    furniture and is never mixed in, not even as a fallback when the container
- *    itself stays below its thresholds (its id is still reported in that case).
+ *    itself stays below its thresholds (its name is still reported in that case).
+ *    A class match is by whole word inside the `class` attribute: the class may
+ *    sit among others, but a merely similar class (`novela-content-extra`) does
+ *    not count. When a document held BOTH known containers, the first one in
+ *    declaration order — the id container before the class container — wins,
+ *    regardless of document order: the id container is the originally verified
+ *    one, and a fixed precedence keeps the verdict independent of where each
+ *    source happens to place its furniture.
  *  - Generic path (no known container): the whole cleaned document, judged with a
  *    deliberately higher bar, because without the container's precision the count
  *    must outrun navigation, comments and recommendations.
@@ -72,6 +82,9 @@ object TextChapterExtractionPolicy {
     /** Id of the known text-chapter container (Madara/BarManga, verified on device). */
     const val CONTAINER_ID: String = "chapter-video-frame"
 
+    /** Class of the known text-chapter container (Ragna Scans, verified on the live site). */
+    const val CONTAINER_CLASS: String = "novela-content"
+
     /** Minimum cleaned length of one paragraph for it to count as prose. */
     const val SUBSTANTIVE_MIN_CHARS: Int = 40
 
@@ -103,9 +116,24 @@ object TextChapterExtractionPolicy {
         "<p\\b[^>]*>(.*?)</p>",
         setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
     )
-    private val containerOpenRegex = Regex(
+    private val containerByIdOpenRegex = Regex(
         "<(\\w+)\\b[^>]*\\bid\\s*=\\s*([\"'])$CONTAINER_ID\\2[^>]*>",
         RegexOption.IGNORE_CASE,
+    )
+    private val containerByClassOpenRegex = Regex(
+        "<(\\w+)\\b[^>]*\\bclass\\s*=\\s*(?:\"[^\"]*(?<![\\w-])$CONTAINER_CLASS(?![\\w-])[^\"]*\"|" +
+            "'[^']*(?<![\\w-])$CONTAINER_CLASS(?![\\w-])[^']*')[^>]*>",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /**
+     * The known containers in precedence order: the first one whose element exists
+     * in the document is the one prose comes from (see the policy KDoc for why the
+     * id container precedes the class container).
+     */
+    private val knownContainers: List<Pair<String, Regex>> = listOf(
+        CONTAINER_ID to containerByIdOpenRegex,
+        CONTAINER_CLASS to containerByClassOpenRegex,
     )
     private val tagRegex = Regex("<[^>]+>")
     private val whitespaceRegex = Regex("\\s+")
@@ -114,12 +142,13 @@ object TextChapterExtractionPolicy {
 
     fun extract(html: String): TextChapterExtraction {
         val cleaned = html.replace(scriptOrStyleRegex, " ")
-        val containerHtml = extractContainer(cleaned)
-        return if (containerHtml != null) {
+        val containerMatch = findKnownContainer(cleaned)
+        return if (containerMatch != null) {
+            val (containerName, containerHtml) = containerMatch
             val substantive = substantiveParagraphs(containerHtml)
             extraction(
                 paragraphs = substantive,
-                container = CONTAINER_ID,
+                container = containerName,
                 hasProse = meetsThresholds(
                     paragraphs = substantive,
                     minParagraphs = CONTAINER_MIN_PARAGRAPHS,
@@ -187,12 +216,24 @@ object TextChapterExtractionPolicy {
     }
 
     /**
-     * The inner HTML of the element with id [CONTAINER_ID], or null when the document
-     * has no such element. The matching close tag is found by counting nested tags of
-     * the same name, so a `<div>` inside the container does not end it early.
+     * The first known container present in [html], as its name paired with its inner
+     * HTML, or null when the document holds none of them. Containers are tried in
+     * the declaration order of [knownContainers], not in document order.
      */
-    private fun extractContainer(html: String): String? {
-        val open = containerOpenRegex.find(html) ?: return null
+    private fun findKnownContainer(html: String): Pair<String, String>? {
+        for ((name, openRegex) in knownContainers) {
+            val open = openRegex.find(html) ?: continue
+            return name to extractContainer(html, open)
+        }
+        return null
+    }
+
+    /**
+     * The inner HTML of the element whose opening tag [open] matched. The matching
+     * close tag is found by counting nested tags of the same name, so a `<div>`
+     * inside the container does not end it early.
+     */
+    private fun extractContainer(html: String, open: MatchResult): String {
         val tagName = open.groupValues[1]
         val contentStart = open.range.last + 1
         val tagTokenRegex = Regex("</?$tagName\\b[^>]*>", RegexOption.IGNORE_CASE)
