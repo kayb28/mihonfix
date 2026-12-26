@@ -257,6 +257,16 @@ class TextChapterProbeViewModel(
         }
 
         val summary = "con páginas: $withPages · vacíos sin prosa: $emptyNoProse · errores: $chapterErrors"
+        if (chaptersProbed == 0) {
+            // Every sampled chapter failed: that is a probe error for this
+            // source, not evidence of "no text" (review finding D1).
+            return errorResult(
+                source = source,
+                gate = gate,
+                candidate = candidate,
+                detail = "Los ${sampled.size} capítulos muestreados fallaron ($summary)",
+            )
+        }
         return TextProbeSourceResult(
             sourceName = source.name,
             outcome = if (chaptersWithText >= 1) TextProbeOutcome.CON_TEXTO else TextProbeOutcome.SIN_TEXTO,
