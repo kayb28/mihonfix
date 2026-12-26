@@ -22,10 +22,14 @@ package fork.core.search
  *  - the WebView wait expiring ("Timed out waiting for WebView after 20s", thrown by
  *    the extensions' WebView machinery when every solver is busy);
  *  - a transient gateway failure: the fork's HttpException carrying «HTTP error
- *    502», «HTTP error 503» or «HTTP error 504». Those three codes mean the site's
- *    gateway stumbled for a moment, not that the site is gone — the owner's
- *    Comico.moe capture (2026-12-25) failed the whole run on a single 502 while
- *    the site answered 200 minutes later.
+ *    502», «HTTP error 503», «HTTP error 504» or «HTTP error 522». Those four
+ *    codes mean the site's gateway stumbled for a moment, not that the site is
+ *    gone — the owner's Comico.moe capture (2026-12-25) failed the whole run on
+ *    a single 502 while the site answered 200 minutes later. The 522 is
+ *    Cloudflare declaring that the origin did not answer in time — the same
+ *    gateway stumble, not a verdict from the site — and the owner's run of
+ *    2026-12-25 16:36 left LectorTMO, MangaOni and Qtoon out on a single
+ *    attempt with that code.
  * Everything else — the remaining HTTP errors (a 404 or 403 is the site's verdict,
  * not a stumble), DNS failures, parse errors, extension bugs — is NOT rescuable
  * and keeps its first-pass verdict.
@@ -45,7 +49,7 @@ object SearchRescuePolicy {
     const val CLOUDFLARE_ATTEMPTS = 2
 
     /** The gateway codes that mean a momentary stumble, never a verdict. */
-    private val TRANSIENT_GATEWAY_CODES = setOf(502, 503, 504)
+    private val TRANSIENT_GATEWAY_CODES = setOf(502, 503, 504, 522)
 
     /** How a starved request names itself in a message when its class does not. */
     private val TIMEOUT_HINTS = listOf("timeout", "timed out")
