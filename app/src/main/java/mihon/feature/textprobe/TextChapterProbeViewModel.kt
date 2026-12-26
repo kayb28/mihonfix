@@ -315,8 +315,10 @@ class TextChapterProbeViewModel(
 
     private suspend fun probeChapterInner(source: HttpSource, chapter: SChapter): ChapterOutcome {
         val pages = try {
-            // The same call the reader makes: HttpPageLoader calls
-            // source.getPageList(chapter.toSChapter()) directly, with no cache in between.
+            // The call the reader makes (HttpPageLoader), but direct: the
+            // reader consults ChapterCache first and only falls back to the
+            // source on a cache miss; this probe always calls the source
+            // itself, never the cache (by spec).
             source.getPageList(chapter)
         } catch (e: CancellationException) {
             throw e

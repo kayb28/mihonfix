@@ -20,7 +20,9 @@ enum class TextProbeOutcome {
  * produced the candidate series and the candidate's title.
  *
  * [gate] is one of "busqueda-novela" (the «novela» search), "populares", "ultimos"
- * or "" when no gate produced a candidate (the ERROR_SONDEO / SIN_CAPITULOS rows).
+ * or "" when no gate produced a candidate. Rows that did get a candidate keep
+ * their gate even when the probe then fails (ERROR_SONDEO after the candidate
+ * was chosen, SIN_CAPITULOS).
  * The gate is data, not decoration: a CON_TEXTO found through the «novela» search
  * does not weigh the same as one found in popular series, and the report's per-gate
  * totals keep the two readings separate.
