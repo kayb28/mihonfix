@@ -16,13 +16,17 @@ data class SelectionCandidate(
     val sourceName: String,
     /** The candidate's title in that source. */
     val title: String,
-    /** The engine's title similarity in [0, 1] (1.0 by office for a single result). */
+    /**
+     * The engine's title similarity in [0, 1]: always the real comparison of
+     * the candidate's title against the library title.
+     */
     val similarity: Double,
     /** The strict exact-title pass accepted this candidate. */
     val isExactTitle: Boolean,
     /**
-     * The source returned exactly one result and it was accepted WITHOUT any
-     * title comparison: its 1.0 means "only result", not "same title".
+     * The source returned exactly one result. The mark records only that
+     * circumstance: the similarity is still the real title comparison, like
+     * any other candidate's.
      */
     val isSingleResult: Boolean,
     /** Exact title, but no author/genre evidence on either side to validate it. */

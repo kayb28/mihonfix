@@ -84,6 +84,18 @@ class WebViewFallbackReportTest {
     }
 
     @Test
+    fun `wfr_16 an HTTP error answered through the fallback is the site's answer, not a fetch failure`() {
+        FallbackOutcomeClassifier.classify(
+            facts(failureText = "fallback returned HTTP 502"),
+        ) shouldBe FallbackOutcomeKind.FALLBACK_HTTP_ERROR
+        // The site's answer wins even when a clearance was earned on the way:
+        // the wall is not the story when the fallback got a real HTTP error.
+        FallbackOutcomeClassifier.classify(
+            facts(clearanceEarned = true, failureText = "fallback returned HTTP 502"),
+        ) shouldBe FallbackOutcomeKind.FALLBACK_HTTP_ERROR
+    }
+
+    @Test
     fun `wfr_6 an empty record renders the no-activity statement`() {
         val text = WebViewFallbackReport.render(
             WebViewFallbackReportData(

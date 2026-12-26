@@ -45,7 +45,9 @@ data class SourceFailure(
  * [SearchRescuePolicy] this reads strings. First match wins:
  *  1. HTTP 429 in the message — CUOTA (before the generic HTTP rule).
  *  2. Cloudflare — the same signal [SearchRescuePolicy] rescues by.
- *  3. Timeout class/message or the WebView wait expiring — AHOGO.
+ *  3. Timeout (the policy's own [SearchRescuePolicy.isTimeoutFailure], so the
+ *     report and the rescue gate can never disagree) or the WebView wait
+ *     expiring — AHOGO.
  *  4. Any other HTTP code in the message — HTTP.
  *  5. DNS/TLS/connection class names and hints — CONEXION.
  *  6. Parser/serialization class names and hints — ILEGIBLE.
@@ -60,7 +62,6 @@ object SourceFailureClassifier {
     // one classified a refused connection as an HTTP error (test sfr_5).
     private val BARE_HTTP_CODE = Regex("""(?i)(?<![\d.:/])(4\d\d|5\d\d)(?![\d.:])""")
 
-    private val TIMEOUT_HINTS = listOf("timeout", "timed out")
     private val CONNECTION_HINTS = listOf(
         "unable to resolve",
         "no address associated",
@@ -77,9 +78,7 @@ object SourceFailureClassifier {
         val kind = when {
             code == 429 -> SourceFailureKind.CUOTA
             SearchRescuePolicy.isCloudflareFailure(errorClassName, message) -> SourceFailureKind.CLOUDFLARE
-            errorClassName.endsWith("SocketTimeoutException") ||
-                errorClassName.contains("Timeout", ignoreCase = true) ||
-                TIMEOUT_HINTS.any { message.contains(it, ignoreCase = true) } ||
+            SearchRescuePolicy.isTimeoutFailure(errorClassName, message) ||
                 message.contains("waiting for WebView", ignoreCase = true)
             -> SourceFailureKind.AHOGO
 
