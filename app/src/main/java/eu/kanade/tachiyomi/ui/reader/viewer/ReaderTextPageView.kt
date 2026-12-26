@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.ui.reader.viewer
 import android.content.Context
 import android.util.TypedValue
 import androidx.appcompat.widget.AppCompatTextView
+import androidx.core.content.ContextCompat
 import eu.kanade.tachiyomi.ui.reader.model.TextReaderPage
 import eu.kanade.tachiyomi.util.system.dpToPx
 
@@ -29,12 +30,29 @@ class ReaderTextPageView(context: Context) : AppCompatTextView(context) {
         text = page.text
     }
 
+    /**
+     * Resolves [android.R.attr.textColorPrimary] of the reader-themed context to a colour.
+     *
+     * In the app's Material3 themes that attribute is not a colour integer: it points to a
+     * ColorStateList resource, and the resolved [TypedValue] then carries the reference in
+     * [TypedValue.resourceId] while [TypedValue.data] is not a colour at all (the value even
+     * arrives as TYPE_STRING, so checking for TYPE_REFERENCE is not enough — the resource id
+     * is the reliable signal). Returning [TypedValue.data] blindly painted the text in a
+     * garbage, near-transparent colour: invisible prose on the reader's dark background.
+     * So a resource behind the value is read as the state list's default colour, [TypedValue.data]
+     * is only trusted when it is a plain colour integer, and anything else keeps the view's
+     * current text colour.
+     */
     private fun resolveThemeTextColor(): Int {
         val typedValue = TypedValue()
-        return if (context.theme.resolveAttribute(android.R.attr.textColorPrimary, typedValue, true)) {
-            typedValue.data
-        } else {
-            currentTextColor
+        if (!context.theme.resolveAttribute(android.R.attr.textColorPrimary, typedValue, true)) {
+            return currentTextColor
+        }
+        return when {
+            typedValue.resourceId != 0 ->
+                ContextCompat.getColorStateList(context, typedValue.resourceId)?.defaultColor ?: currentTextColor
+            typedValue.type in TypedValue.TYPE_FIRST_COLOR_INT..TypedValue.TYPE_LAST_COLOR_INT -> typedValue.data
+            else -> currentTextColor
         }
     }
 
