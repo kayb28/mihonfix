@@ -1135,3 +1135,22 @@ Necesito: nada — el merge va dentro de la orden de actualización del dueño d
 [Namu (Muse) | 2026-12-25 07:34 UTC | rescate 5xx — búsqueda global]
 Hecho: diagnóstico del caso Comico.moe verificado en código (el respaldo «entregaba» el mismo 502 y la pasada en calma excluye los errores HTTP) y arreglo en dos commits en la rama fix/rescate-5xx: 502/503/504 rescatables en calma y sustituto 5xx que ya no cuenta como entrega; diff auditado, policy probada en humo 14/14, ktlint en verde.
 Necesito: la CI de la PR y la prueba del dueño en dispositivo para cerrar la fila nueva de PROBLEMAS.
+
+[Namu (Muse) | 2026-12-25 16:32 UTC | rescate de timeouts genéricos — búsqueda global]
+Hecho: diagnóstico verificado en código (la puerta solo aceptaba SocketTimeoutException; el informe ya llamaba AHOGO a los IOException/InterruptedIOException con mensaje «timeout») y arreglo en la rama fix/rescate-timeouts-genericos: isTimeoutFailure única en la policy, el clasificador la lee de ahí, tests srp_6/srp_7, humo 15/15 y ktlint en verde.
+Necesito: la aprobación del dueño sobre el diff mostrado en el chat; sin push ni PR hasta su orden.
+
+[Namu (Muse) | 2026-12-25 17:27 UTC | tanda registros-verdad]
+Hecho: primera tanda de la auditoría de fork-core en la rama fix/registros-verdad (3 commits): clase FALLBACK_HTTP_ERROR para el 5xx del respaldo en el registro del motor (con wfr_16), KDoc de SelectionReport alineado con la semántica real del resultado único (test a 0.43) y sfr_3 pineando los timeouts genéricos del lado informe. ktlint y checker de docs en verde.
+Necesito: tu orden para push y PR; el merge y el cierre de la fila nueva de PROBLEMAS esperan CI verde y tu prueba en dispositivo.
+
+[Namu (Muse) | 2026-12-25 23:59 UTC | registros-verdad — reaplicación -r2 tras la #210]
+Hecho: la rama fix/registros-verdad-r2 reemplaza a la PR #211 reconciliando los documentos tras la #210 (ambas filas, entradas y notas una sola vez; marcador open-issues en 22); código y tests idénticos a la rama original, verificados por diff.
+Falta: la verificación en dispositivo del ítem de la clase nueva del registro del motor SIGUE PENDIENTE; la fila de la #211 queda abierta hasta esa corrida.
+[Namu (Muse) | 2026-12-25 20:05 UTC | rescate 522 — búsqueda global]
+Hecho: rama fix/rescate-522 desde fcabd180d: 522 sumado a la pasada en calma, tests de frontera y pin del informe, docs con fila nueva y marcador 20 → 21.
+Necesito: tu orden para push y PR; merge recomendado tras #210 y #211; cierre con tu corrida en dispositivo.
+
+[Namu (Muse) | 2026-12-26 00:02 UTC | rescate 522 — reaplicación -r2 tras #210 y #211-r2]
+Hecho: la rama fix/rescate-522-r2 reemplaza a la PR #212 reconciliando los documentos tras la #210 y la #211-r2 (tres filas, entradas y notas una sola vez; marcador open-issues en 23); código y tests idénticos a la rama original, verificados por diff.
+Cierre: la fila del 522 se cierra con el merge de esta PR — su validación ya ocurrió el 2026-12-25 (informe n.º 8: LectorTMO 522 con 2 intentos).
