@@ -56,6 +56,7 @@ import tachiyomi.domain.manga.interactor.ResetViewerFlags
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.storage.service.StoragePreferences
 import tachiyomi.domain.track.interactor.UpsertTrack
+import tachiyomi.presentation.widget.BaseUpdatesGridGlanceWidget
 import kotlin.reflect.KClass
 
 /**
@@ -109,6 +110,8 @@ class TestAppGraph : AppGraph {
     override fun inject(notificationReceiver: SecureActivityDelegateImpl): Unit = notAvailable()
 
     override fun inject(extensionInstallActivity: ExtensionInstallActivity): Unit = notAvailable()
+
+    override fun inject(widget: BaseUpdatesGridGlanceWidget): Unit = notAvailable()
 
     override val context: Context get() = notAvailable()
 
