@@ -273,4 +273,24 @@ class TextChapterExtractionPolicyTest {
         extraction.paragraphCount shouldBe 8
         extraction.charCount shouldBe 8 * proseParagraph.length
     }
+
+    @Test
+    fun `tce_14 data-id and data-class attributes do not trigger the known containers`() {
+        // The attribute NAME must be a real id/class attribute: a data-* attribute
+        // whose name merely ends in id or class is page furniture, not the container.
+        val html = """
+            <html><body>
+            <div data-id="chapter-video-frame">${paragraphs(4)}</div>
+            <div data-class="novela-content">${paragraphs(4)}</div>
+            </body></html>
+        """.trimIndent()
+        val extraction = TextChapterExtractionPolicy.extract(html)
+        extraction.container shouldBe null
+        extraction.hasProse shouldBe false
+        extraction.pages shouldBe emptyList()
+        // The generic path judged the whole document: all 8 paragraphs counted there,
+        // below its bar — neither data-* attribute rescued them as a container.
+        extraction.paragraphCount shouldBe 8
+        extraction.charCount shouldBe 8 * proseParagraph.length
+    }
 }
