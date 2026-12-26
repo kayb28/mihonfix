@@ -6,7 +6,8 @@ import org.junit.jupiter.api.Test
 /**
  * Tests of the text-chapter extraction policy: the known Madara container full of
  * prose (the BarManga shape — the owner's hybrid measured 73 and 146 paragraphs in
- * real text chapters), an image chapter (0 prose paragraphs there), login/challenge
+ * real text chapters), the known Ragna Scans container identified by class with
+ * the page furniture left outside it, an image chapter (0 prose paragraphs there), login/challenge
  * pages whose short `<p>` text must not pass as a novel, a single giant paragraph
  * kept intact on its own page, and the pagination boundary: joining the pages must
  * reproduce the prose exactly, with no paragraph lost or duplicated.
@@ -160,5 +161,116 @@ class TextChapterExtractionPolicyTest {
         extraction.paragraphCount shouldBe 6
         extraction.charCount shouldBe 6 * proseParagraph.length
         extraction.pages.size shouldBe 1
+    }
+
+    @Test
+    fun `tce_9 a Ragna-like class container is extracted alone and the furniture outside stays out`() {
+        // The shape measured on Ragna Scans: the prose lives in a div identified by
+        // CLASS, and outside it sit an adblock notice, a comment box and a footer —
+        // four paragraphs of 90–111 characters each, substantive by the generic
+        // path's own bar. The exact counts below (30 paragraphs, 30 × 97 characters,
+        // pages of 20 and 10) only hold if prose comes from the container alone:
+        // the generic path would count 34 paragraphs and 400 more characters.
+        val adblock =
+            "<p>Desactiva tu bloqueador de anuncios para seguir apoyando al sitio y disfrutar de la lectura sin interrupciones.</p>"
+        val comments =
+            "<div class=\"comments\">" +
+                "<p>Gracias por el capitulo, esta novela es de lo mejor que he leido en todo el anio, sigan asi.</p>" +
+                "<p>El protagonista por fin hizo lo que todos estabamos esperando desde hace veinte capitulos.</p>" +
+                "</div>"
+        val footer =
+            "<p>Todos los derechos reservados, queda prohibida la reproduccion total o parcial de este contenido publicado.</p>"
+        val html = """
+            <html><body>
+            $adblock
+            <div class="novela-content">${paragraphs(29)}<div class="inner">${paragraphs(1)}</div></div>
+            $comments
+            $footer
+            </body></html>
+        """.trimIndent()
+        val extraction = TextChapterExtractionPolicy.extract(html)
+        extraction.hasProse shouldBe true
+        extraction.container shouldBe "novela-content"
+        extraction.paragraphCount shouldBe 30
+        extraction.charCount shouldBe 30 * proseParagraph.length
+        extraction.pages.size shouldBe 2
+        extraction.pages.map { it.split("\n\n").size } shouldBe listOf(20, 10)
+        extraction.pages.map { it.length } shouldBe listOf(1978, 988)
+        val joined = extraction.pages.joinToString("\n\n")
+        joined.contains("bloqueador") shouldBe false
+        joined.contains("capitulo, esta novela") shouldBe false
+        joined.contains("derechos reservados") shouldBe false
+    }
+
+    @Test
+    fun `tce_10 the known class counts among other classes and with single quotes`() {
+        val amongOthers = """
+            <html><body>
+            <div class="chapter novela-content wide">${paragraphs(6)}</div>
+            </body></html>
+        """.trimIndent()
+        val fromAmongOthers = TextChapterExtractionPolicy.extract(amongOthers)
+        fromAmongOthers.hasProse shouldBe true
+        fromAmongOthers.container shouldBe "novela-content"
+        fromAmongOthers.paragraphCount shouldBe 6
+        fromAmongOthers.charCount shouldBe 6 * proseParagraph.length
+
+        val singleQuoted = "<html><body><div class='novela-content'>${paragraphs(6)}</div></body></html>"
+        val fromSingleQuoted = TextChapterExtractionPolicy.extract(singleQuoted)
+        fromSingleQuoted.hasProse shouldBe true
+        fromSingleQuoted.container shouldBe "novela-content"
+        fromSingleQuoted.paragraphCount shouldBe 6
+        fromSingleQuoted.charCount shouldBe 6 * proseParagraph.length
+    }
+
+    @Test
+    fun `tce_11 a similar but different class does not trigger the known container`() {
+        val html = """
+            <html><body>
+            <div class="novela-content-extra">${paragraphs(4)}</div>
+            </body></html>
+        """.trimIndent()
+        val extraction = TextChapterExtractionPolicy.extract(html)
+        extraction.container shouldBe null
+        extraction.hasProse shouldBe false
+        extraction.pages shouldBe emptyList()
+        // The generic path judged the whole document: the 4 paragraphs are counted
+        // there, below its bar — they were not rescued by a container match.
+        extraction.paragraphCount shouldBe 4
+        extraction.charCount shouldBe 4 * proseParagraph.length
+    }
+
+    @Test
+    fun `tce_12 without the known class the generic path judges the document as before`() {
+        val longParagraph =
+            "La caravana tardó tres días en cruzar el desierto y cada noche, junto al fuego, " +
+                "el anciano contaba una parte distinta de la historia del reino que habían dejado atrás."
+        val html = """
+            <html><body>
+            <div class="reading-content">${paragraphs(12, longParagraph)}</div>
+            </body></html>
+        """.trimIndent()
+        val extraction = TextChapterExtractionPolicy.extract(html)
+        extraction.hasProse shouldBe true
+        extraction.container shouldBe null
+        extraction.paragraphCount shouldBe 12
+        extraction.charCount shouldBe 12 * longParagraph.length
+    }
+
+    @Test
+    fun `tce_13 with both known containers the id container wins over the class container`() {
+        // Declaration order, not document order: the class container comes FIRST
+        // here and still loses — the id container is the originally verified one.
+        val html = """
+            <html><body>
+            <div class="novela-content">${paragraphs(6)}</div>
+            <div id="chapter-video-frame">${paragraphs(8)}</div>
+            </body></html>
+        """.trimIndent()
+        val extraction = TextChapterExtractionPolicy.extract(html)
+        extraction.hasProse shouldBe true
+        extraction.container shouldBe "chapter-video-frame"
+        extraction.paragraphCount shouldBe 8
+        extraction.charCount shouldBe 8 * proseParagraph.length
     }
 }
