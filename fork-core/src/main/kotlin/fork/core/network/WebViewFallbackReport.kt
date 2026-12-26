@@ -42,6 +42,9 @@ enum class FallbackOutcomeKind {
     /** The attempt produced neither a response nor a failure text within its time budget. */
     TIMEOUT,
 
+    /** The site answered an HTTP error through the fallback too. */
+    FALLBACK_HTTP_ERROR,
+
     /** The in-page fetch or the bridge protocol failed. */
     FETCH_ERROR,
 
@@ -112,9 +115,11 @@ data class ExtensionOutcomeFacts(
  * Classifies one attempt from its raw facts. First match wins, in an order
  * that keeps the narrative honest: a delivery beats everything; a final
  * challenge beats the failure text (the session may carry both signals, and
- * the wall is the story); no failure text at all means the clock ran out; a
- * clearance earned before the failure means the wall fell and the fork's own
- * re-issue is what failed, whatever its specific error was.
+ * the wall is the story); no failure text at all means the clock ran out; an
+ * HTTP error answered through the fallback is the site's answer, whether or
+ * not a clearance was earned on the way; a clearance earned before the
+ * failure means the wall fell and the fork's own re-issue is what failed,
+ * whatever its specific error was.
  */
 object FallbackOutcomeClassifier {
 
@@ -122,6 +127,7 @@ object FallbackOutcomeClassifier {
         facts.delivered -> FallbackOutcomeKind.DELIVERED
         facts.stillChallenged -> FallbackOutcomeKind.STILL_CHALLENGED
         facts.failureText == null -> FallbackOutcomeKind.TIMEOUT
+        facts.failureText.startsWith(FALLBACK_HTTP_PREFIX) -> FallbackOutcomeKind.FALLBACK_HTTP_ERROR
         facts.clearanceEarned -> FallbackOutcomeKind.CLEARED_BUT_FETCH_FAILED
         facts.failureText.startsWith(LOAD_ERROR_PREFIX) -> FallbackOutcomeKind.LOAD_ERROR
         facts.failureText == TOO_LARGE_TEXT -> FallbackOutcomeKind.TOO_LARGE
@@ -132,6 +138,7 @@ object FallbackOutcomeClassifier {
 
     // The controlled texts the fetch session/interceptor record; they are the
     // session protocol's own strings (FetchSession / WebViewFetchFallbackInterceptor).
+    private const val FALLBACK_HTTP_PREFIX = "fallback returned HTTP "
     private const val LOAD_ERROR_PREFIX = "load error:"
     private const val TOO_LARGE_TEXT = "response too large"
     private const val RENDERER_GONE_TEXT = "webview renderer gone"
@@ -304,6 +311,7 @@ object WebViewFallbackReport {
         FallbackOutcomeKind.CLEARED_BUT_FETCH_FAILED -> "el desafío cedió pero el fetch falló"
         FallbackOutcomeKind.LOAD_ERROR -> "error de carga de la página"
         FallbackOutcomeKind.TIMEOUT -> "timeout (sin respuesta en el plazo)"
+        FallbackOutcomeKind.FALLBACK_HTTP_ERROR -> "el sitio respondió un error HTTP también por el respaldo"
         FallbackOutcomeKind.FETCH_ERROR -> "error del fetch en el navegador"
         FallbackOutcomeKind.TOO_LARGE -> "respuesta demasiado grande"
         FallbackOutcomeKind.RENDERER_GONE -> "el renderizador WebView murió"
