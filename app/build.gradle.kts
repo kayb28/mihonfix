@@ -219,6 +219,19 @@ baselineProfile {
     mergeIntoMain = true
 }
 
+configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configureEach {
+    // Robolectric installs the Conscrypt provider before every test, and on a
+    // JVM the only variant that can load is the openjdk-uber one Robolectric
+    // 4.14.1 itself brings (org.conscrypt:conscrypt-openjdk-uber:2.5.2,
+    // runtime scope). The app's conscrypt-android (implementation, TLS 1.3 on
+    // Android < 10) also rides into the unit-test runtime and shadows those
+    // classes: its NativeCryptoJni does a bare
+    // System.loadLibrary("conscrypt_jni"), which is not on the test JVM's
+    // java.library.path (UnsatisfiedLinkError, PR #221). Keep the android
+    // variant out of unit-test runtimes only; production is untouched.
+    exclude(group = "org.conscrypt", module = "conscrypt-android")
+}
+
 dependencies {
     baselineProfile(projects.baselineProfile)
 
