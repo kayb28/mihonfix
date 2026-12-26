@@ -10,9 +10,11 @@ import androidx.core.view.updateMargins
 import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
+import eu.kanade.tachiyomi.ui.reader.model.TextReaderPage
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageErrorView
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageImageView
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderProgressIndicator
+import eu.kanade.tachiyomi.ui.reader.viewer.ReaderTextPageView
 import eu.kanade.tachiyomi.ui.reader.viewer.processStripImage
 import eu.kanade.tachiyomi.ui.reader.viewer.recoverFromImageDecodeFailure
 import eu.kanade.tachiyomi.util.system.dpToPx
@@ -57,6 +59,11 @@ class WebtoonPageHolder(
     private var errorLayout: ReaderPageErrorView? = null
 
     /**
+     * Text view shown instead of the image when the bound page is a [TextReaderPage].
+     */
+    private var textView: ReaderTextPageView? = null
+
+    /**
      * Getter to retrieve the height of the recycler view.
      */
     private val parentHeight
@@ -94,8 +101,39 @@ class WebtoonPageHolder(
         this.page = page
         frame.pageColorFilter = viewer.pageColorFilter
         loadJob?.cancel()
-        loadJob = scope.launch { loadPageAndProcessStatus() }
+        if (page is TextReaderPage) {
+            showTextPage(page)
+            // The loader still hears about the page (it drives the chapter's rolling
+            // loads), but no status is collected: the text is already in memory.
+            loadJob = scope.launch(Dispatchers.IO) { page.chapter.pageLoader?.loadPage(page) }
+        } else {
+            removeTextView()
+            loadJob = scope.launch { loadPageAndProcessStatus() }
+        }
         refreshLayoutParams()
+    }
+
+    /**
+     * Shows a text page's prose in the holder's frame. The text view wraps its content,
+     * so the strip grows by the text's height and the recycler's own scroll reads it
+     * like any other page of the chapter.
+     */
+    private fun showTextPage(page: TextReaderPage) {
+        removeTextView()
+        // The text needs no download or decode: the page is ready as it stands, which
+        // also lets the next-chapter preload (which waits for Ready/Error) proceed.
+        page.status = Page.State.Ready
+        progressContainer.isVisible = false
+        removeErrorLayout()
+        textView = ReaderTextPageView(context).also {
+            it.bind(page)
+            frame.addView(it, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+    }
+
+    private fun removeTextView() {
+        textView?.let { frame.removeView(it) }
+        textView = null
     }
 
     private fun refreshLayoutParams() {
@@ -116,6 +154,7 @@ class WebtoonPageHolder(
         loadJob?.cancel()
         loadJob = null
 
+        removeTextView()
         removeErrorLayout()
         frame.recycle()
         progressIndicator.setProgress(0)
