@@ -51,11 +51,24 @@ class ChapterLoader(
                 val loader = getPageLoader(chapter)
                 chapter.pageLoader = loader
 
-                val pages = loader.getPages()
+                val fetchedPages = loader.getPages()
                     .onEach { it.chapter = chapter }
 
-                if (pages.isEmpty()) {
-                    throw Exception(context.stringResource(MR.strings.page_list_empty_error))
+                // Text-chapter rescue (fork): an empty page list from an online source gets
+                // ONE rescue attempt — the chapter page's HTML through the fork-core policy
+                // (see TextChapterRescue). Only the HttpPageLoader path qualifies: downloaded
+                // and local chapters never reach it. A failed rescue throws exactly the usual
+                // error below, with no partial state and nothing marked as read.
+                val pages = if (fetchedPages.isNotEmpty()) {
+                    fetchedPages
+                } else {
+                    val rescued = if (source is HttpSource && loader is HttpPageLoader) {
+                        TextChapterRescue.tryRescue(source, chapter)
+                    } else {
+                        null
+                    }
+                    rescued?.onEach { it.chapter = chapter }
+                        ?: throw Exception(context.stringResource(MR.strings.page_list_empty_error))
                 }
 
                 // If the chapter is partially read, set the starting page to the last the user read
