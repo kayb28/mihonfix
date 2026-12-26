@@ -15,6 +15,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -42,9 +43,22 @@ import kotlin.math.pow
  *
  * JUnit 4 (`org.junit.Test` / `org.junit.Assert`) because [RobolectricTestRunner] is a
  * JUnit 4 runner, unlike the module's pure-JVM tests, which use JUnit Jupiter.
+ *
+ * Graphics mode is LEGACY on purpose (round 3 of PR #221). In NATIVE mode this test died
+ * in CI with `UnsatisfiedLinkError` while loading Robolectric's native runtime, before
+ * any assertion ran. Per the published POMs that runtime SHOULD already arrive
+ * transitively (`robolectric` -> `shadows-framework` compile -> `nativeruntime` compile
+ * -> `nativeruntime-dist-compat` runtime) and the prototype bench ran NATIVE green with
+ * those very jars on the classpath, so the failure is not a missing declared dependency;
+ * LEGACY removes the native library from this test's path entirely. The trade is
+ * accepted and bounded: this regression protects the colour resolution and the contrast
+ * safety net, NOT native layout — in LEGACY mode measurement runs on Robolectric's
+ * shadows, so "measured height > 0" remains a real assertion (the broken view measured
+ * fine too; it was the colour that was garbage), just not a native-rendering one.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = TestApplication::class, sdk = [35])
+@GraphicsMode(GraphicsMode.Mode.LEGACY)
 class ReaderTextPageViewTest {
 
     @Test
