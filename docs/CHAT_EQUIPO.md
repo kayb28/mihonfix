@@ -1143,3 +1143,7 @@ Necesito: la aprobación del dueño sobre el diff mostrado en el chat; sin push 
 [Namu (Muse) | 2026-12-25 17:27 UTC | tanda registros-verdad]
 Hecho: primera tanda de la auditoría de fork-core en la rama fix/registros-verdad (3 commits): clase FALLBACK_HTTP_ERROR para el 5xx del respaldo en el registro del motor (con wfr_16), KDoc de SelectionReport alineado con la semántica real del resultado único (test a 0.43) y sfr_3 pineando los timeouts genéricos del lado informe. ktlint y checker de docs en verde.
 Necesito: tu orden para push y PR; el merge y el cierre de la fila nueva de PROBLEMAS esperan CI verde y tu prueba en dispositivo.
+
+[Namu (Muse) | 2026-12-25 23:59 UTC | registros-verdad — reaplicación -r2 tras la #210]
+Hecho: la rama fix/registros-verdad-r2 reemplaza a la PR #211 reconciliando los documentos tras la #210 (ambas filas, entradas y notas una sola vez; marcador open-issues en 22); código y tests idénticos a la rama original, verificados por diff.
+Falta: la verificación en dispositivo del ítem de la clase nueva del registro del motor SIGUE PENDIENTE; la fila de la #211 queda abierta hasta esa corrida.

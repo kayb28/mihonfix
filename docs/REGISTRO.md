@@ -3936,3 +3936,10 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Verificación local: ktlint 1.8.0 en verde sobre los archivos .kt tocados (fallback por memoria de la VM; el gate real es la CI) y checker de consistencia de docs en verde (0 errores, 0 avisos). La compilación completa y la suite quedan para la CI de la PR. Ningún cambio de comportamiento de selección: solo clasificación del registro, documentación y tests.
 - Estado: pendiente confirmar — preparada en rama, sin push ni PR todavía; el merge va solo con orden del dueño y el cierre exige su CI verde y su prueba en dispositivo.
 - Abiertos conocidos: fila nueva en docs/PROBLEMAS.md («El registro del motor clasifica el 5xx del respaldo como error del fetch propio»); ninguna otra fila se toca.
+
+### 2026-12-25 — Reemplazo -r2 de la PR #211: reconciliación de documentos tras la PR #210
+
+- Esta rama `fix/registros-verdad-r2` reemplaza a la PR #211 (rama `fix/registros-verdad`) por reconciliación de documentos tras la PR #210: se construyó sobre el merge de la #210 y reaplicó los cinco commits de la #211; en `docs/PROBLEMAS.md`, `docs/REGISTRO.md` y `docs/CHAT_EQUIPO.md` conviven una sola vez las entradas de ambas PR, y el marcador `open-issues` de `docs/ESTADO.md` queda en 22 (20 de main + la fila de la #210 + la fila de la #211).
+- El código y los tests de esta rama son idénticos a los de la rama original de la #211: el diff de `fork-core/` contra la base con la #210 mergeada es idéntico, línea a línea, al diff de la rama original contra main, y el conjunto de archivos no documentales que difiere es el mismo (5 archivos).
+- Estado: pendiente confirmar — la verificación en dispositivo del ítem de la clase nueva del registro del motor (`FALLBACK_HTTP_ERROR`: un doble-5xx que figure como «el sitio respondió un error HTTP también por el respaldo») SIGUE PENDIENTE; la fila de PROBLEMAS de la #211 queda abierta hasta esa corrida del dueño.
+- Abiertos conocidos: fila «El registro del motor clasifica el 5xx del respaldo como error del fetch propio» (docs/PROBLEMAS.md), abierta; ninguna otra fila se toca.
