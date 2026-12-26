@@ -3960,6 +3960,7 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - La fila del 522 («El 522 queda fuera de la pasada en calma: la puerta rescata 502/503/504 y el 522 es el mismo tropiezo») se cierra con el merge de esta PR: su validación en dispositivo ya ocurrió el 2026-12-25 con el informe n.º 8 de búsqueda global del dueño — LectorTMO cayó con HTTP 522 y figuró con 2 intentos, la pasada en calma disparó. En esta rama la fila conserva el Estado empezando por «Abierto» (precedente de la PR #209) y lleva la nota de cierre; el pase a «Cerrado» es la pasada documental posterior sobre main.
 - Estado: pendiente confirmar — preparada en rama, sin push ni PR todavía; el merge va solo con orden del dueño dentro del tren autorizado.
 - Abiertos conocidos: fila «El 522 queda fuera de la pasada en calma: la puerta rescata 502/503/504 y el 522 es el mismo tropiezo» (docs/PROBLEMAS.md), con cierre declarado con el merge de esta PR; ninguna otra fila se toca.
+
 ### 2026-12-25 — Nivel 1 restante de la auditoría de fork-core: géneros con Locale.ROOT, sondeo en el reporte y código pelado que nombra contenido
 
 - Motivo: tanda «Nivel 1 restante» de la auditoría de fork-core (ítems 3, 4 y 5), en la rama `fix/nivel1-restante` sobre main `fcabd180d` (merge de la PR #209). Seis commits de código/tests, dos por ítem (arreglo + test que lo fija), citados por asunto abajo.
