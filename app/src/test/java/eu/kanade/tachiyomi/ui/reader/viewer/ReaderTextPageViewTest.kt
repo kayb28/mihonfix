@@ -44,17 +44,22 @@ import kotlin.math.pow
  * JUnit 4 (`org.junit.Test` / `org.junit.Assert`) because [RobolectricTestRunner] is a
  * JUnit 4 runner, unlike the module's pure-JVM tests, which use JUnit Jupiter.
  *
- * Graphics mode is LEGACY on purpose (round 3 of PR #221). In NATIVE mode this test died
- * in CI with `UnsatisfiedLinkError` while loading Robolectric's native runtime, before
- * any assertion ran. Per the published POMs that runtime SHOULD already arrive
- * transitively (`robolectric` -> `shadows-framework` compile -> `nativeruntime` compile
- * -> `nativeruntime-dist-compat` runtime) and the prototype bench ran NATIVE green with
- * those very jars on the classpath, so the failure is not a missing declared dependency;
- * LEGACY removes the native library from this test's path entirely. The trade is
- * accepted and bounded: this regression protects the colour resolution and the contrast
- * safety net, NOT native layout — in LEGACY mode measurement runs on Robolectric's
- * shadows, so "measured height > 0" remains a real assertion (the broken view measured
- * fine too; it was the colour that was garbage), just not a native-rendering one.
+ * Graphics mode is LEGACY on purpose. This regression's assertions — the bound text
+ * stuck, the measured height is positive, and the effective text colour contrasts
+ * with the reader background — do not need native layout, so the test does not depend
+ * on Robolectric's native graphics runtime. In LEGACY mode measurement runs on
+ * Robolectric's shadows, so "measured height > 0" remains a real assertion (the
+ * broken view measured fine too; it was the colour that was garbage), just not a
+ * native-rendering one.
+ *
+ * The red that held PR #221 was not graphics: the test died in CI with
+ * `UnsatisfiedLinkError: no conscrypt_jni in java.library.path` before any assertion,
+ * in BOTH graphics modes, because Robolectric installs the Conscrypt provider before
+ * each test and the app module's production `conscrypt-android` variant shadowed the
+ * `conscrypt-openjdk-uber` Robolectric brings (its native library does not load from
+ * a JVM test runtime). Round 5 fixed it by excluding `conscrypt-android` from the
+ * unit-test runtime only (production untouched); the full trace and mechanism live
+ * in `docs/REGISTRO.md` (round 5 entry, 2026-12-26).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = TestApplication::class, sdk = [35])
