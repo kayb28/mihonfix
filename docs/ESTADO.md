@@ -1,7 +1,9 @@
 # ESTADO.md — estado del repositorio
 
-## Estado vigente (actualizado 2026-12-26 UTC)
+## Estado vigente (actualizado 2026-12-27 UTC)
 
+> Actualización 2026-12-27 (fork.89, versionCode 89): mergeadas la PR #219 (sondeo de texto), la PR #220 (lectura de novelas, verificada en dispositivo), la PR #221 (infraestructura Robolectric) y la PR #222 (P1: revalidación del respaldo WebView dentro del lock por host), por orden del presidente. Este bump corta la release `v0.21.3-fork.89` sobre su merge.
+>
 > Actualización 2026-12-26 (fork.88, versionCode 88): mergeadas la PR #209 (merge `fcabd180d` — rescate de 5xx pasajeros en la búsqueda global y entrega honesta del respaldo WebView), la PR #210 (merge `7511bd283` — timeouts genéricos rescatables en la pasada en calma), la PR #214 (merge `4bf7495e9` — registros que dicen la verdad: el 5xx del respaldo ya no se clasifica como error del fetch propio, KDoc de selección y sfr_3; reaplicación -r2 de la #211), la PR #215 (merge `ee4565915` — el HTTP 522 entra a la pasada en calma; reaplicación -r2 de la #212) y la PR #216 (merge `722ba17aa` — Nivel 1 restante de la auditoría de fork-core: sondeo impreso en el reporte del probador, código pelado que nombra contenido y géneros con Locale.ROOT como endurecimiento; reaplicación -r2 de la #213), más la pasada documental de cierre del tren (cierre de las filas del 522 y del sondeo; marcador open-issues 26→24), por orden del dueño del 2026-12-25. Este bump corta la release `v0.21.3-fork.88` sobre su merge.
 >
 > Actualización 2026-12-16 (fork.87): mergeadas la PR #181 (merge `7f7c6c81e` — afinado de migrar uno: la descripción lidera y se fusiona con el título, piso de anclas con nombres, «Va N caps atrás» por último capítulo, migrar uno respetando el interruptor del filtro, «Ver opciones» fuera de las filas resueltas y el arreglo del fetcher de fichas) y la PR #182 (merge `f10c7a5a7` — probador de estatus de fuentes con registro compartible y «Aplicar resultados» en los dos sentidos, respaldo WebView ampliado con 401, desafío servido con 200 y detección por firma y por silueta, y segunda pasada tranquila con intento extra para los fallos de Cloudflare), por orden del dueño del 2026-12-16, que hará las pruebas restantes sobre esta release. Este bump corta la release `v0.21.3-fork.87` sobre su merge.
@@ -295,7 +297,7 @@ tabla abajo). Es el estado rojo esperado antes de los commits verdes.
 | W4 distinct hosts do not share the cooldown | 189 | esperaba `true` para otro host con código 500 | W4 |
 | W5 the aggregator summarizes attempts per host | 205 | esperaba informe de 2 hosts — baseline: informe vacío (tracker no-op) | W5 |
 
-<!-- build-state: versionCode=88 versionName=0.21.3 applicationId=app.mihonfix -->
+<!-- build-state: versionCode=89 versionName=0.21.3 applicationId=app.mihonfix -->
 
 <!-- open-issues: 24 -->
 <!-- limpieza docs fase 3 (2026-12-09): 28 = 26 + 1 (fila «Descargas de capítulos lentas en HQ», Estado «Abierta» → «Abierto»: PARADA R8, abierta de verdad) + 1 (fila «Fallo E», Estado «Corregido en código» → «Abierto»: corregido en código, pendiente de validación en dispositivo). El checker solo cuenta los Estados que empiezan por «Abierto» (Regla 4), por eso el marcador subcontaba. -->
