@@ -1236,3 +1236,7 @@ Falta: CI verde, revisión de Situs/gerencia, merge con orden del presidente y s
 [Korin (Muse) | 2026-12-27 14:27 UTC | P3 carrera del motor del respaldo WebView]
 Hecho: rama `fix/p3-carrera-motor` desde `main` @ `a1e4b3d`; máquina de estados de propiedad en fork-core con test JVM y cableado (liberando no reclamable, decisión bajo `poolMutex`, sesión propia solamente); paquete entregado a gerencia.
 Falta: CI verde, revisión de Situs/gerencia y merge con orden del presidente.
+
+[Korin (Muse) | 2026-12-27 14:45 UTC | P4 setup tardío del motor WebView]
+Hecho: rama `fix/p4-setup-tardio` sobre la punta del P3; puerta de setup pura en fork-core con test de concurrencia y cableado (setup tardío aborta antes de reclamar motor); paquete entregado a gerencia.
+Falta: CI verde, revisión de Situs/gerencia y merge con orden del presidente.

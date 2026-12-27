@@ -32,6 +32,7 @@ import fork.core.network.EngineOwnership
 import fork.core.network.FallbackCallGuard
 import fork.core.network.FallbackDeliveryPolicy
 import fork.core.network.FallbackRevalidationPolicy
+import fork.core.network.SetupGate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -439,6 +440,10 @@ class WebViewFetchFallbackInterceptor(
 
         var engine: Engine? = null
 
+        // P4: one-shot gate between the main-thread setup and the latch
+        // timeout below — exactly one of them wins.
+        val setupGate = SetupGate()
+
         fun startFetch() {
             if (session.fetchStarted || session.failed != null) return
             val e = engine ?: return
@@ -506,6 +511,9 @@ class WebViewFetchFallbackInterceptor(
         }
 
         mainHandler.post {
+            // P4: if the call already timed out, abort cleanly BEFORE
+            // claiming an engine — a late setup must not orphan one.
+            if (!setupGate.tryStart()) return@post
             try {
                 val e = obtainEngine(origin, userAgent) ?: run {
                     session.fail("no webview available")
@@ -543,8 +551,14 @@ class WebViewFetchFallbackInterceptor(
         var result: Response? = null
         try {
             try {
-                session.latch.await(OP_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                if (!session.latch.await(OP_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                    // P4: mark the gate before returning, so a setup still
+                    // queued on the main thread aborts instead of claiming
+                    // an engine for this dead session.
+                    setupGate.expire()
+                }
             } catch (_: InterruptedException) {
+                setupGate.expire()
                 // The OkHttp thread was cancelled mid-wait: put the session in a controlled
                 // failed state instead of propagating, and restore the interrupt flag so the
                 // surrounding call stack still sees the cancellation.
