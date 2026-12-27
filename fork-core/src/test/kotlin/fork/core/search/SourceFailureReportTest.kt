@@ -169,4 +169,19 @@ class SourceFailureReportTest {
             "Unexpected status line: HTTP/1.1 404 Not Found",
         ).kind shouldBe SourceFailureKind.HTTP
     }
+
+    @Test
+    fun `sfr_11 a content word of any length before the number is still not a code`() {
+        // FIX-REGEX-ICU-01: the word check left the regex (unbounded
+        // look-behind crashes Android's ICU engine), so it must keep working
+        // for words longer than any bound a regex could have declared.
+        SourceFailureClassifier.classify(
+            "java.io.IOException",
+            "Supercalifragilisticexpialidociouschapter 404 not found",
+        ).kind shouldBe SourceFailureKind.DESCONOCIDA
+        SourceFailureClassifier.classify(
+            "java.io.IOException",
+            "Supercalifragilisticexpialidociouschapter 429 not found",
+        ).kind shouldBe SourceFailureKind.DESCONOCIDA
+    }
 }
