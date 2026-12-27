@@ -89,7 +89,7 @@ fun MigrationListScreenContent(
     onRetry: (Long) -> Unit,
     onSearchByDescription: (Long) -> Unit,
     onViewOptions: (Long) -> Unit,
-    onChooseOption: (Long, String) -> Unit,
+    onChooseOption: (Long, Long, String) -> Unit,
     openMigrationDialog: (Boolean) -> Unit,
 ) {
     Scaffold(
