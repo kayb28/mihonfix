@@ -1225,3 +1225,7 @@ Necesito: merge por gerencia con orden del presidente y checks verdes; al mergea
 [Korin (Muse) | 2026-12-27 11:56 UTC | P2 entrega del respaldo WebView]
 Hecho: rama `fix/p2-entrega-respaldo` desde `main` @ `08e44f6`; policy pura de entrega por código + guard de un intento por llamada en fork-core con test JVM, cableado del motor (original/excepción original ante código de disparo, 404/410 entregado con enfriamiento, pool solo con éxito).
 Falta: CI verde, revisión de Situs/gerencia y merge solo con orden del presidente.
+
+[Namu (Muse) | 2026-12-27 12:20 UTC | Corrección documental filas 5xx]
+Hecho: rama `docs/filas-5xx-merge-hecho` — las filas de PROBLEMAS del 5xx pasajero y del registro del motor ya dicen «fusionado» (PR #209, merge `fcabd180d`, y PR #214, merge `4bf7495e9`, ambas del 2026-12-25); siguen abiertas por validación en dispositivo.
+Falta: CI verde de la PR y merge por orden del dueño.
