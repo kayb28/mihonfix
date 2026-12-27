@@ -18,8 +18,8 @@ import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.HttpSource
 import fork.core.migration.ChapterDifferencePolicy
 import fork.core.repair.RepairFailureReason
-import fork.core.repair.RepairPassDeadline
 import fork.core.repair.RepairFailureReasonPolicy
+import fork.core.repair.RepairPassDeadline
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
