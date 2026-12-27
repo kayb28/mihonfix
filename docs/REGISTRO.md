@@ -4126,3 +4126,12 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Cableado: al terminar el fetch el motor entra en «liberando» sin publicar «libre» y solo limpia su propia sesión; la decisión agrupar/destruir corre bajo `poolMutex` y es la que publica «agrupado libre» o «destruido»; `obtainEngine` reclama atómicamente solo agrupados libres; desalojo y expiración solo tocan agrupados libres. Sin cambio visible: mismo pool tibio y TTL.
 - Estado: pendiente confirmar — CI verde, revisión de Situs/gerencia y merge solo con orden del presidente; sin validación en dispositivo.
 - Abiertos conocidos: fila P3 de `docs/PROBLEMAS.md` creada y cerrada en la misma PR; marcador `open-issues` por reconteo sin cambio (24).
+
+### 2026-12-27 — P4: el setup tardío del motor WebView aborta sin huérfanos
+
+- Hallazgo media del bloque G de la auditoría de Situs, especificación verificada por gerencia; rama `fix/p4-setup-tardio` desde la punta de `fix/p3-carrera-motor`.
+- `SetupGate` pura en fork-core (ADR-001): pendiente/en marcha/expirada con CAS de un solo uso — exactamente un ganador entre el setup en el hilo principal y el timeout del latch (75 s, sin cambio).
+- Cableado: el post de setup consulta la puerta antes de `obtainEngine` y aborta limpio si expiró (no reclama motor ni navega); el timeout y la interrupción la marcan antes de retornar. Doble setup rechazado. Sin cambio de comportamiento visible.
+- Fuera de alcance, explícito: el #4442 upstream (pantalla WebView manual) es otro camino y no se tocó.
+- Estado: pendiente confirmar — CI verde, revisión de Situs/gerencia y merge solo con orden del presidente; sin validación en dispositivo.
+- Abiertos conocidos: fila P4 de `docs/PROBLEMAS.md` creada y cerrada en la misma PR; marcador `open-issues` por reconteo sin cambio (24).
