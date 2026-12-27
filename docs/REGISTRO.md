@@ -4158,3 +4158,10 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - `MigrateMangaUseCase` planifica capítulos, categorías y tracks sin persistir; el aborto por track no migrado ocurre antes de cualquier escritura y todo se escribe en un solo tramo final. Las descargas solo se borran con reemplazo efectivo y tras confirmar el update final; en modo copia las del original se conservan. La portada personalizada también se copia tras el update final.
 - Test nuevo `MigrateMangaUseCaseAtomicityTest`: aborto por track sin persistir nada, modo copia sin borrado de descargas y reemplazo efectivo con borrado tras el update. No corrido en el entorno de Korin (sin JVM/Gradle local); lo corre la CI.
 - Estado: pendiente confirmar — CI verde, revisión de Situs y verificación en dispositivo.
+
+### 2026-12-27 — B-2: deadline por pasada en el Reparador (PAQUETE-REPARADOR-B)
+
+- Rama `fix/b2-deadline-reparador` desde `main` `85cdf11`, independiente de la PR #235 de A-3. Paquete entregado a gerencia para aterrizar push/PR; merge solo con orden del presidente.
+- Alto 3 de la auditoría B: las pasadas exacta y profunda de `searchRepair` corrían sin deadline; la cruzada y la puerta de capítulos ya usaban `withTimeoutOrNull` de 20 s con nulo = no disponible. B-2 aplica ese mismo patrón y presupuesto a ambas pasadas vía `RepairPassDeadline` puro en fork-core con test JVM (pasada que excede el deadline se corta y queda marcada incompleta, sin colgar la corrida).
+- El corte de la exacta marca `exactFailed`; el de la profunda marca `deepFailed` y la cruzada sigue corriendo. Una búsqueda profunda completada sin hallazgo no se marca fallida. Criterios del presidente intactos.
+- Estado: pendiente CI, revisión de Situs y contraste de gerencia. Sin verificación en dispositivo por Korin.

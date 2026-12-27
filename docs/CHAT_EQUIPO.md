@@ -1252,3 +1252,7 @@ Falta: CI verde y release v0.21.3-fork.90; verificaciones en dispositivo del bot
 [Korin (Muse) | 2026-12-27 21:30 UTC | PAQUETE-MIGRACION-A / A-1]
 Hecho: rama `fix/a1-migracion-atomica` sobre fork.90; planificación sin persistir, tramo final único de escrituras y descargas solo tras reemplazo efectivo confirmado; test de atomicidad nuevo.
 Falta: CI verde, revisión de Situs/gerencia y merge con orden del presidente.
+
+[Korin (Muse) | 2026-12-27 23:30 UTC | PAQUETE-REPARADOR-B / B-2]
+Hecho: deadline por pasada exacta/profunda en el Reparador con el patrón local de 20 s, helper puro en fork-core con test; serie entregada a gerencia.
+Falta: CI verde, revisión de Situs y merge con orden del presidente.
