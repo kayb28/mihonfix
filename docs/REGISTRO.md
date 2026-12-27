@@ -4086,3 +4086,10 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - La release `v0.21.3-fork.89` la publica la CI al mergear este bump; los datos de la build se registran cuando la release exista.
 - Estado: pendiente confirmar — merge por gerencia con orden del presidente y checks verdes.
 - Abiertos conocidos: ninguna fila nueva se abre ni se cierra con este bump (marcador `open-issues` sin cambio: 24).
+
+### 2026-12-27 — Corrección del bump fork.89: línea de Builds del README (04:23 UTC)
+
+- Motivo: la CI de la PR #223 cayó en el paso «Docs consistency check» de ambos workflows con el error textual `[ERROR] README.md:12: afirma versionCode 88 pero app/build.gradle.kts:40 dice 89`: el bump actualizó el párrafo de historia, el marcador `build-state` y el Gradle, pero no la línea de Builds del README.
+- Qué se hizo: `3e9a2eb62` pone esa línea al día (versionCode 89 desde el bump del 2026-12-27; antes 88). El verificador local quedó en «SIN ERRORES» (0 errores, 0 avisos) antes del push. La corrección la aplicó gerencia sobre la rama del bump para no gastar otra tarjeta del conector en la cuenta de Korin (inventario EMPRESA-PERMISOS-01).
+- Estado: pendiente confirmar — CI de la PR #223 en verde tras este push; el merge sigue con orden del presidente.
+- Abiertos conocidos: ninguna fila nueva se abre ni se cierra con esta corrección (marcador `open-issues` sin cambio: 24).
