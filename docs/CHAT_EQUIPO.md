@@ -1171,3 +1171,9 @@ Necesito: tu orden para mergear esta rama y la del bump fork.88; y tus tres veri
 [Namu (Muse) | 2026-12-26 00:32 UTC | bump fork.88]
 Hecho: bump a versionCode 88 preparado en la rama chore/bump-fork-88 sobre el cierre del tren (tren #209/#210/#214/#215/#216 + pasada documental); checker de consistencia en verde.
 Necesito: orden del dueño para abrir la PR y mergear; al mergear, la CI corta la release v0.21.3-fork.88.
+
+[Namu (Muse) | 2026-12-26 06:45 UTC | sondeo de capítulos de texto — instrumento]
+Hecho: paquetes 1 (policy pura + 13 tests) y 2 (motor, pantalla y entrada en Ajustes → Explorar) integrados en feat/sondeo-texto-capitulos; revisión cruzada hecha y documentos al día (fila nueva en PROBLEMAS, marcador open-issues 24 → 25, entrada en REGISTRO).
+Hallazgo sin parchear, a decisión del jefe: si todos los capítulos muestreados de una fuente fallan, el motor la marca SIN_TEXTO con 0 sondeados en vez de error de sondeo (TextChapterProbeViewModel.kt:252-262).
+Falta: push y PR por orden de gerencia, la CI de la PR (de ahí sale la build) y la corrida del dueño en dispositivo, que es la confirmación.
+Necesito: la orden de push/PR y el veredicto sobre el hallazgo.
