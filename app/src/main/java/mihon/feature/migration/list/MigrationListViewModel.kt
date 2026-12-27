@@ -20,6 +20,7 @@ import eu.kanade.tachiyomi.source.getNameForMangaInfo
 import fork.core.migration.ChapterDifferencePolicy
 import fork.core.migration.ChapterPreferencePolicy
 import fork.core.migration.ManualSelectionPolicy
+import fork.core.migration.MigrationRunGate
 import fork.core.migration.MigrationRunLogEntry
 import fork.core.migration.SelectionCandidate
 import fork.core.migration.SelectionEntry
@@ -217,6 +218,11 @@ class MigrationListViewModel(
     val navigateBackEvent = navigateBackChannel.receiveAsFlow()
 
     private var migrateJob: Job? = null
+
+    // A-2: one bulk run at a time. Cancelling does not release the gate;
+    // only the run's own finally does, after it has fully unwound, so a
+    // new run can never overlap the cancelled one.
+    private val migrateGate = MigrationRunGate()
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -1288,7 +1294,9 @@ class MigrationListViewModel(
     private fun migrateMangas(replace: Boolean, includeNonExact: Boolean) {
         // Reentry guard: a double tap on the confirm button must not launch two overlapping
         // bulk runs over the same entries (the second would orphan the first's job handle).
-        if (migrateJob?.isActive == true) return
+        // A-2: the gate is CAS and survives cancellation — it is released only by the
+        // run's finally below, never by cancelMigrate().
+        if (!migrateGate.tryAcquire()) return
         // Progress dialog is shown synchronously so the button visually locks before the
         // coroutine even dispatches, closing the double-tap window entirely.
         state.update { it.copy(dialog = Dialog.Progress(0f)) }
@@ -1362,6 +1370,7 @@ class MigrationListViewModel(
             } finally {
                 state.update { it.copy(dialog = null) }
                 migrateJob = null
+                migrateGate.release()
             }
 
             if (failedCount > 0) {
@@ -1438,8 +1447,10 @@ class MigrationListViewModel(
                 ),
             )
         }
+        // A-2: do NOT null the handle or release the gate here. The cancelled
+        // run is still unwinding; its finally clears both once it is done, and
+        // until then migrateMangas() is refused by the gate.
         migrateJob?.cancel()
-        migrateJob = null
     }
 
     private suspend fun navigateBack() {
