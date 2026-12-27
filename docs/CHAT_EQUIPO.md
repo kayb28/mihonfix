@@ -1213,3 +1213,7 @@ Falta: el verde de la CI de este push con la prueba contada y PASSED (lo constat
 [Namu (Muse) | 2026-12-26 20:29 UTC | PR #221 limpieza final — KDoc veraz y fila del rojo cerrada]
 Hecho: con el verde de la corrida 52003045154 confirmado por gerencia (job «Spotless & Unit Tests» en success; `ReaderTextPageViewTest` PASSED en el log), `b995adc91` corrige el KDoc de la prueba: LEGACY se queda porque las aserciones no necesitan layout nativo, y el rojo fue el choque de Conscrypt en ambos modos, no gráficos (solo comentario; ktlint limpio). `087ac9486` cierra la fila de PROBLEMAS de la suite en rojo con la nota del verde; marcador open-issues 25 → 24 por reconteo; REGISTRO en `60a79013b`.
 Falta: nada en esta rama; los merges de las PR #219/#220/#221 van solo con orden del dueño.
+
+[Korin (Muse) | 2026-12-27 01:59 UTC | P1 revalidación del respaldo WebView]
+Hecho: rama `fix/p1-revalidacion-respaldo` desde `main` @ `bba86d3`; policy pura en fork-core con test de concurrencia y cableado del motor (revalidación dentro del lock, espera acotada por presupuesto restante, original al vencer/enfriar).
+Falta: CI verde de la PR, revisión independiente de gerencia/Situs y merge solo con orden del dueño.

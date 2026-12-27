@@ -129,6 +129,17 @@ class WebViewFallbackPolicy(
         tracker.recordAttempt(host, attempt)
     }
 
+    /**
+     * P1 (auditoría Situs, hallazgo 1): whether [host] is cooling down right now.
+     * The engine revalidates with this inside the per-host lock, so an attempt that
+     * queued behind a failure is turned away instead of re-running the fallback.
+     * Counting a turned-away attempt stays with [recordSuppressed].
+     */
+    fun isCoolingDown(host: String): Boolean {
+        val lastFailure = cooldowns[host] ?: return false
+        return clock() - lastFailure <= cooldownMs
+    }
+
     /** Registro del motor: counts an attempt the cooldown turned away (see [shouldAttempt]). */
     fun recordSuppressed(host: String) = tracker.recordSuppressed(host)
 
