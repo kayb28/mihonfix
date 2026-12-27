@@ -1232,3 +1232,7 @@ Falta: CI verde, revisión de Situs/gerencia, merge con orden del presidente y v
 [Korin (Muse) | 2026-12-27 12:54 UTC | FIX-REGEX-ICU-01 clasificador de fallos]
 Hecho: rama `fix/clasificador-regex-icu` desde `main` @ `59623e6`; fuera el look-behind no acotado que ICU rechaza, rechazo por palabra previa comprobado en código, test `sfr_11` agregado sin tocar expectativas existentes.
 Falta: CI verde, revisión de Situs/gerencia, merge con orden del presidente y su toque en dispositivo (ningún test JVM reproduce el rechazo de ICU).
+
+[Korin (Muse) | 2026-12-27 14:27 UTC | P3 carrera del motor del respaldo WebView]
+Hecho: rama `fix/p3-carrera-motor` desde `main` @ `a1e4b3d`; máquina de estados de propiedad en fork-core con test JVM y cableado (liberando no reclamable, decisión bajo `poolMutex`, sesión propia solamente); paquete entregado a gerencia.
+Falta: CI verde, revisión de Situs/gerencia y merge con orden del presidente.
