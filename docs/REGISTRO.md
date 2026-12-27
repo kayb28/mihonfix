@@ -4151,3 +4151,10 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Incluye: #227 identidad WebView upstream (7 cherry-picks: cookies de terceros, brand list y versión exacta en client hints, UA de la fuente en pantalla WebView, UA default del WebView instalado, host case-insensitive, eventos Cloudflare en hilo principal, device client hints); #228 arreglo del crash ICU del clasificador que dejaba sin respuesta el botón de fuentes que no respondieron; #229 P3 carrera del motor del respaldo WebView; #230 P4 setup tardío sin huérfanos; #231 P5 abort legacy con clave y bridge no falsificable. Con #229–#231 el bloque G del respaldo WebView queda cerrado (P1–P5).
 - Verificaciones en dispositivo que esta build habilita: el botón de fuentes que no respondieron responde sin crash (#228, ningún test JVM reproduce el rechazo de ICU) y la aceptación Cloudflare de la identidad WebView (#227, fuente que pedía verificación repetida entrega a la primera).
 - Estado: pendiente confirmar — CI verde, release `v0.21.3-fork.90` y verificación en dispositivo del presidente.
+
+### 2026-12-27 — PAQUETE-MIGRACION-A / A-1: atomicidad de la migración
+
+- Diseño aprobado por el presidente; rama `fix/a1-migracion-atomica` sobre `main` `53b2182` (fork.90), paquete entregado a gerencia para aterrizar push/PR.
+- `MigrateMangaUseCase` planifica capítulos, categorías y tracks sin persistir; el aborto por track no migrado ocurre antes de cualquier escritura y todo se escribe en un solo tramo final. Las descargas solo se borran con reemplazo efectivo y tras confirmar el update final; en modo copia las del original se conservan. La portada personalizada también se copia tras el update final.
+- Test nuevo `MigrateMangaUseCaseAtomicityTest`: aborto por track sin persistir nada, modo copia sin borrado de descargas y reemplazo efectivo con borrado tras el update. No corrido en el entorno de Korin (sin JVM/Gradle local); lo corre la CI.
+- Estado: pendiente confirmar — CI verde, revisión de Situs y verificación en dispositivo.

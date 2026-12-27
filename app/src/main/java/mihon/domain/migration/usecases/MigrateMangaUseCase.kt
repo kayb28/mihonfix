@@ -78,8 +78,13 @@ class MigrateMangaUseCase(
                 chapterCount = getChaptersByMangaId.await(target.id).size,
             )
 
-            // Update chapters read, bookmark and dateFetch
-            if (MigrationFlag.CHAPTER in flags) {
+            // A-1 (PAQUETE-MIGRACION-A): plan everything WITHOUT persisting. Chapters,
+            // categories and tracks used to be written before the unmigrated-track
+            // abort, so an aborted migration still left the target half-updated and
+            // some tracks re-pointed. Now every write happens in one final stretch,
+            // after the abort check below.
+            // Plan chapters read, bookmark and dateFetch
+            val chapterUpdates = if (MigrationFlag.CHAPTER in flags) {
                 val prevMangaChapters = getChaptersByMangaId.await(current.id)
                 val mangaChapters = getChaptersByMangaId.await(target.id)
 
@@ -92,7 +97,7 @@ class MigrateMangaUseCase(
                     prevMangaChapters.map { ChapterReadFacts(it.read, it.isRecognizedNumber, it.chapterNumber) },
                 )
 
-                val chapterUpdates = mangaChapters
+                mangaChapters
                     .filter { it.isRecognizedNumber }
                     .map { mangaChapter ->
                         val prevChapter = prevMangaChapters
@@ -109,13 +114,15 @@ class MigrateMangaUseCase(
                             }
                         }
                     }
-                updateChapter.awaitAll(chapterUpdates)
+            } else {
+                emptyList()
             }
 
-            // Update categories
-            if (MigrationFlag.CATEGORY in flags) {
-                val categoryIds = getCategories.await(current.id).map { it.id }
-                setMangaCategories.await(target.id, categoryIds)
+            // Plan categories
+            val categoryIds = if (MigrationFlag.CATEGORY in flags) {
+                getCategories.await(current.id).map { it.id }
+            } else {
+                null
             }
 
             // Update track
@@ -144,15 +151,14 @@ class MigrateMangaUseCase(
                         rePointed = updatedTrack,
                     )
                 }
-            trackOutcomes.forEach { outcome ->
-                when (outcome) {
-                    is MigrationGuardPolicy.TrackOutcome.Upsert -> upsertTrack.await(outcome.track)
-                    is MigrationGuardPolicy.TrackOutcome.KeptUnmigrated -> logcat(LogPriority.WARN) {
+            trackOutcomes
+                .filterIsInstance<MigrationGuardPolicy.TrackOutcome.KeptUnmigrated<Track>>()
+                .forEach { outcome ->
+                    logcat(LogPriority.WARN) {
                         "Track ${outcome.track.id} (${outcome.track.title}) could not be migrated " +
                             "to '${target.title}' (${target.id}) — kept on the original manga"
                     }
                 }
-            }
 
             // R6 (D-B): replace is only effective when EVERY track migrated. One failed
             // track aborts BEFORE the destructive step: the row is not replaced, the
@@ -168,36 +174,6 @@ class MigrateMangaUseCase(
                         "(${target.id}) left unmigrated track(s): $motivos — row NOT replaced, " +
                         "marked for review",
                 )
-            }
-
-            // Delete downloaded
-            if (MigrationFlag.REMOVE_DOWNLOAD in flags && currentSource != null) {
-                // Not awaited, so a slow storage delete doesn't hold up the migration.
-                // P0-1 (T-10.3): this runs fire-and-forget on AppScope — an uncaught
-                // IOException would hit the scope's handler, so it is contained here.
-                scope.launch {
-                    runCatching { downloadManager.deleteManga(current, currentSource) }
-                        .onFailure { e ->
-                            logcat(LogPriority.WARN, e) {
-                                "Could not delete downloads of '${current.title}' (${current.id}) after migration"
-                            }
-                        }
-                }
-            }
-
-            // Update custom cover (recheck if custom cover exists)
-            if (MigrationFlag.CUSTOM_COVER in flags && current.hasCustomCover()) {
-                // P0-1 (T-10.3): a missing/corrupt cover file (FileNotFoundException from
-                // inputStream()) must not fail the whole migration — the cover is cosmetic.
-                runCatching {
-                    coverCache.getCustomCoverFile(current.id).inputStream().use {
-                        coverCache.setCustomCoverToCache(target, it)
-                    }
-                }.onFailure { e ->
-                    logcat(LogPriority.WARN, e) {
-                        "Could not carry the custom cover of '${current.title}' (${current.id}) over to the target"
-                    }
-                }
             }
 
             val currentMangaUpdate = MangaUpdate(current.id) {
@@ -218,12 +194,57 @@ class MigrateMangaUseCase(
                 if (MigrationFlag.NOTES in flags) notes = current.notes
             }
 
+            // A-1: the single final write stretch. Everything above was planning;
+            // if the abort check threw, none of this ran and the library and the
+            // downloads are exactly as they were.
+            if (chapterUpdates.isNotEmpty()) {
+                updateChapter.awaitAll(chapterUpdates)
+            }
+            if (categoryIds != null) {
+                setMangaCategories.await(target.id, categoryIds)
+            }
+            trackOutcomes
+                .filterIsInstance<MigrationGuardPolicy.TrackOutcome.Upsert<Track>>()
+                .forEach { outcome -> upsertTrack.await(outcome.track) }
             updateManga.awaitAll(listOfNotNull(currentMangaUpdate, targetMangaUpdate))
+
+            // Update custom cover (recheck if custom cover exists), after the final
+            // update is confirmed.
+            if (MigrationFlag.CUSTOM_COVER in flags && current.hasCustomCover()) {
+                // P0-1 (T-10.3): a missing/corrupt cover file (FileNotFoundException from
+                // inputStream()) must not fail the whole migration — the cover is cosmetic.
+                runCatching {
+                    coverCache.getCustomCoverFile(current.id).inputStream().use {
+                        coverCache.setCustomCoverToCache(target, it)
+                    }
+                }.onFailure { e ->
+                    logcat(LogPriority.WARN, e) {
+                        "Could not carry the custom cover of '${current.title}' (${current.id}) over to the target"
+                    }
+                }
+            }
+
+            // A-1: downloads are deleted ONLY when the replace was effective (every
+            // track migrated) and AFTER the final update is confirmed. In copy mode
+            // the original stays in the library, so its downloads stay too.
+            if (MigrationFlag.REMOVE_DOWNLOAD in flags && replaceEfectivo && currentSource != null) {
+                // Not awaited, so a slow storage delete doesn't hold up the migration.
+                // P0-1 (T-10.3): this runs fire-and-forget on AppScope — an uncaught
+                // IOException would hit the scope's handler, so it is contained here.
+                scope.launch {
+                    runCatching { downloadManager.deleteManga(current, currentSource) }
+                        .onFailure { e ->
+                            logcat(LogPriority.WARN, e) {
+                                "Could not delete downloads of '${current.title}' (${current.id}) after migration"
+                            }
+                        }
+                }
+            }
 
             // Con reemplazo, el manga viejo sale de la biblioteca: su error de enlace roto
             // (si lo tenía) ya no tiene a quién describir — sin esto, el reparador de enlaces
             // seguía listando títulos que el usuario ya había migrado por fuera de la pantalla.
-            if (replace) {
+            if (replaceEfectivo) {
                 updateErrorStore.removeErrorsForManga(current.id)
             }
         } catch (e: CancellationException) {
