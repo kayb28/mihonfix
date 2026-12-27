@@ -4102,3 +4102,12 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - El pool tibio solo se alimenta de éxitos verdaderos. Retry-After del 429 y detección de challenge-200 quedan fuera, para paquetes posteriores.
 - Estado: pendiente confirmar — CI verde, revisión de Situs/gerencia y merge solo con orden del presidente; sin validación en dispositivo.
 - Abiertos conocidos: la fila P2 de `docs/PROBLEMAS.md` queda cerrada pendiente de merge; marcador `open-issues` sin cambio (24).
+
+### 2026-12-27 — UPSTREAM-WEBVIEW-01: identidad WebView alineada con Chrome (7 cherry-picks)
+
+- Paquete aprobado por el presidente, especificación de Situs verificada por gerencia; rama `feat/webview-identidad-upstream` desde `main` @ `59623e6`, cherry-picks en orden cronológico conservando mensaje y autoría de upstream, sin sus `CHANGELOG.md`: `e79a47ef5` cookies de terceros, `f61a205ed` brand list y versión exacta en client hints (con `WebViewUtilTest`), `32c9e5bd5` UA de la fuente en pantalla WebView, `da5817e23` UA default con la versión Chrome del WebView instalado (solo el default; el UA guardado no se pisa), `9d67e651f` host case-insensitive, `c57f8aa5f` eventos Cloudflare en hilo principal, `f6e731777` device client hints según el UA.
+- Adaptación declarada: `32c9e5bd5` no aplicó por una línea de contexto (`windowStack.find` upstream vs `windowStack.items.find` del fork); se aplicó sobre la línea idéntica conservando la del fork, confirmado por gerencia. Los otros seis aplicaron limpios.
+- P1/P2 intactos: ningún commit toca el interceptor de respaldo ni su policy.
+- Honestidad: los tests prueban la generación de hints, no la aceptación de Cloudflare; la verificación real es en dispositivo (fuente Cloudflare que pedía verificación repetida entrega a la primera, pantalla WebView sin doble desafío).
+- Estado: pendiente confirmar — CI verde, revisión de Situs, auditoría de gerencia, merge solo con orden del presidente y verificación en dispositivo.
+- Abiertos conocidos: fila nueva en `docs/PROBLEMAS.md` creada y cerrada en la misma PR; marcador `open-issues` por reconteo sin cambio (24).
