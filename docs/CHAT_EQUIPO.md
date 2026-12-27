@@ -1221,3 +1221,7 @@ Falta: CI verde de la PR, revisión independiente de gerencia/Situs y merge solo
 [Korin (Muse) | 2026-12-27 04:04 UTC | bump fork.89]
 Hecho: bump a versionCode 89 en la rama chore/bump-fork-89, patrón del bump fork.88 (PR #218), sobre main ya con la PR #222 mergeada.
 Necesito: merge por gerencia con orden del presidente y checks verdes; al mergear, la CI corta la release v0.21.3-fork.89.
+
+[Korin (Muse) | 2026-12-27 11:56 UTC | P2 entrega del respaldo WebView]
+Hecho: rama `fix/p2-entrega-respaldo` desde `main` @ `08e44f6`; policy pura de entrega por código + guard de un intento por llamada en fork-core con test JVM, cableado del motor (original/excepción original ante código de disparo, 404/410 entregado con enfriamiento, pool solo con éxito).
+Falta: CI verde, revisión de Situs/gerencia y merge solo con orden del presidente.
