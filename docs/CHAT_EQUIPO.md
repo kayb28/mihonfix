@@ -1244,3 +1244,7 @@ Falta: CI verde, revisión de Situs/gerencia y merge con orden del presidente.
 [Korin (Muse) | 2026-12-27 15:04 UTC | P5 abort legacy y bridge falsificable]
 Hecho: rama `fix/p5-abort-bridge` sobre la punta del P4; clasificador puro por dato/clave/origen en fork-core con test de tabla completa y origen identificado en cada bridge; paquete entregado a gerencia.
 Falta: CI verde, revisión de Situs/gerencia y merge con orden del presidente.
+
+[Korin (Muse) | 2026-12-27 18:00 UTC | BUMP-FORK-90]
+Hecho: serie de bump fork.90 preparada (versionCode 89→90, marcadores build-state, README y registro con merges #227–#231); paquete entregado a gerencia para aterrizar sobre el main post-#231.
+Falta: CI verde y release v0.21.3-fork.90; verificaciones en dispositivo del botón #228 y aceptación Cloudflare #227.
