@@ -1225,3 +1225,7 @@ Necesito: merge por gerencia con orden del presidente y checks verdes; al mergea
 [Korin (Muse) | 2026-12-27 11:56 UTC | P2 entrega del respaldo WebView]
 Hecho: rama `fix/p2-entrega-respaldo` desde `main` @ `08e44f6`; policy pura de entrega por código + guard de un intento por llamada en fork-core con test JVM, cableado del motor (original/excepción original ante código de disparo, 404/410 entregado con enfriamiento, pool solo con éxito).
 Falta: CI verde, revisión de Situs/gerencia y merge solo con orden del presidente.
+
+[Korin (Muse) | 2026-12-27 12:54 UTC | FIX-REGEX-ICU-01 clasificador de fallos]
+Hecho: rama `fix/clasificador-regex-icu` desde `main` @ `59623e6`; fuera el look-behind no acotado que ICU rechaza, rechazo por palabra previa comprobado en código, test `sfr_11` agregado sin tocar expectativas existentes.
+Falta: CI verde, revisión de Situs/gerencia, merge con orden del presidente y su toque en dispositivo (ningún test JVM reproduce el rechazo de ICU).

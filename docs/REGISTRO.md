@@ -4102,3 +4102,11 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - El pool tibio solo se alimenta de éxitos verdaderos. Retry-After del 429 y detección de challenge-200 quedan fuera, para paquetes posteriores.
 - Estado: pendiente confirmar — CI verde, revisión de Situs/gerencia y merge solo con orden del presidente; sin validación en dispositivo.
 - Abiertos conocidos: la fila P2 de `docs/PROBLEMAS.md` queda cerrada pendiente de merge; marcador `open-issues` sin cambio (24).
+
+### 2026-12-27 — FIX-REGEX-ICU-01: crash del clasificador de fallos por regex ilegal en Android
+
+- Crash en fork.89 en el dispositivo del presidente (2026-12-27 09:49 −03): `PatternSyntaxException` por el look-behind no acotado `(?<![A-Za-z]+ )` de `BARE_HTTP_CODE` en `SourceFailureClassifier` — la JVM lo acepta y el motor ICU de Android lo rechaza, así que CI pasó y la app murió al primer uso (migrar varios y búsqueda global comparten el clasificador).
+- Arreglo en la rama `fix/clasificador-regex-icu` desde `main` @ `59623e6`: el regex conserva solo el look-behind de 1 carácter (legal en ICU) y el rechazo «palabra + espacio antes del código» se comprueba en código sobre el texto previo a cada match; semántica exacta preservada (puerto 443 no es código, «Chapter 404/429» no es código, 503 inicial y «error code: 522» sí), con test nuevo `sfr_11` de palabra larga. Ningún otro patrón se tocó.
+- Honestidad: ningún test JVM ni Robolectric reproduce el rechazo de ICU; la red de seguridad es «sin look-behind no acotado + suite existente verde» y la verificación real es el toque del presidente en dispositivo.
+- Estado: pendiente confirmar — CI verde, revisión de Situs/gerencia, merge solo con orden del presidente y verificación en dispositivo.
+- Abiertos conocidos: fila nueva de este crash en `docs/PROBLEMAS.md` creada y cerrada en la misma PR; marcador `open-issues` por reconteo sin cambio (24).
