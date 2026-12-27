@@ -1240,3 +1240,7 @@ Falta: CI verde, revisión de Situs/gerencia y merge con orden del presidente.
 [Korin (Muse) | 2026-12-27 14:45 UTC | P4 setup tardío del motor WebView]
 Hecho: rama `fix/p4-setup-tardio` sobre la punta del P3; puerta de setup pura en fork-core con test de concurrencia y cableado (setup tardío aborta antes de reclamar motor); paquete entregado a gerencia.
 Falta: CI verde, revisión de Situs/gerencia y merge con orden del presidente.
+
+[Korin (Muse) | 2026-12-27 15:04 UTC | P5 abort legacy y bridge falsificable]
+Hecho: rama `fix/p5-abort-bridge` sobre la punta del P4; clasificador puro por dato/clave/origen en fork-core con test de tabla completa y origen identificado en cada bridge; paquete entregado a gerencia.
+Falta: CI verde, revisión de Situs/gerencia y merge con orden del presidente.

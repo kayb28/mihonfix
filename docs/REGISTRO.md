@@ -4135,3 +4135,12 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Fuera de alcance, explícito: el #4442 upstream (pantalla WebView manual) es otro camino y no se tocó.
 - Estado: pendiente confirmar — CI verde, revisión de Situs/gerencia y merge solo con orden del presidente; sin validación en dispositivo.
 - Abiertos conocidos: fila P4 de `docs/PROBLEMAS.md` creada y cerrada en la misma PR; marcador `open-issues` por reconteo sin cambio (24).
+
+### 2026-12-27 — P5: abort legacy vivo y «fail» falsificado rechazado
+
+- Hallazgo media del bloque G de la auditoría de Situs, especificación verificada por gerencia; rama `fix/p5-abort-bridge` desde la punta de `fix/p4-setup-tardio`. Con este paquete se cierra el bloque G.
+- `BridgeMessagePolicy` pura en fork-core (ADR-001): clasifica por dato × clave de sesión × origen del bridge (mundo de página / mundo aislado / legacy), parseando la clave primero.
+- Cableado: cada registro de bridge identifica su origen; «fail|<key>» legítimo aborta, «fail» pelado desde mundo de página o con clave equivocada nunca, el bridge aislado sigue como hoy y el JSON de fetch queda intacto.
+- Fuera de alcance: hallazgos 6–11 de la auditoría de Situs, registrados sin paquete.
+- Estado: pendiente confirmar — CI verde, revisión de Situs/gerencia y merge solo con orden del presidente; sin validación en dispositivo.
+- Abiertos conocidos: fila P5 de `docs/PROBLEMAS.md` creada y cerrada en la misma PR; marcador `open-issues` por reconteo sin cambio (24).
