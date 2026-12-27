@@ -40,6 +40,7 @@ import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.source.getNameForMangaInfo
+import fork.core.migration.MigrationRunGate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -168,6 +169,10 @@ class MigrateDialogViewModel(
     val state: StateFlow<MigrateDialogViewModel.State>
         field = MutableStateFlow<MigrateDialogViewModel.State>(State())
 
+    // A-2: CAS launch guard. isMigrating was set without a check, so a
+    // double tap launched two migrations; the second tryAcquire fails.
+    private val migrateGate = MigrationRunGate()
+
     fun init(current: Manga, target: Manga) {
         val applicableFlags = buildList {
             MigrationFlag.entries.forEach {
@@ -213,20 +218,26 @@ class MigrateDialogViewModel(
         val currentState = state.value
         val current = currentState.current ?: return false
         val target = currentState.target ?: return false
-        sourcePreference.migrationFlags.set(currentState.selectedFlags)
-        state.update { it.copy(isMigrating = true, migrationFailed = false) }
-        return try {
-            migrateManga(current, target, replace)
-            state.update { it.copy(isMigrating = false, isMigrated = true) }
-            true
-        } catch (e: CancellationException) {
-            state.update { it.copy(isMigrating = false) }
-            throw e
-        } catch (_: Exception) {
-            // MigrateMangaUseCase now propagates failures — show them in-dialog instead of
-            // crashing the calling scope or pretending the migration succeeded.
-            state.update { it.copy(isMigrating = false, migrationFailed = true) }
-            false
+        // A-2: exactly one launch wins; a double tap returns here.
+        if (!migrateGate.tryAcquire()) return false
+        try {
+            sourcePreference.migrationFlags.set(currentState.selectedFlags)
+            state.update { it.copy(isMigrating = true, migrationFailed = false) }
+            return try {
+                migrateManga(current, target, replace)
+                state.update { it.copy(isMigrating = false, isMigrated = true) }
+                true
+            } catch (e: CancellationException) {
+                state.update { it.copy(isMigrating = false) }
+                throw e
+            } catch (_: Exception) {
+                // MigrateMangaUseCase now propagates failures — show them in-dialog instead of
+                // crashing the calling scope or pretending the migration succeeded.
+                state.update { it.copy(isMigrating = false, migrationFailed = true) }
+                false
+            }
+        } finally {
+            migrateGate.release()
         }
     }
 
