@@ -343,7 +343,8 @@ abstract class SearchViewModel(
                             while (attemptsLeft > 0) {
                                 attemptsLeft--
                                 attemptsUsed++
-                                val failure = searchOneSource(source, outgoingQuery, query, force = true, runToken = runToken)
+                                val failure =
+                                    searchOneSource(source, outgoingQuery, query, force = true, runToken = runToken)
                                 if (failure == null) {
                                     resolved = true
                                     break
@@ -370,12 +371,16 @@ abstract class SearchViewModel(
             // outcome for the sources it retried. A source whose final error
             // is null answered — even with zero results.
             for ((source, error) in firstPass) {
-                searchOutcomes.put(runToken, source.id, rescueOutcomes[source.id] ?: SourceSearchOutcome(
-                    sourceName = source.name,
-                    attempts = 1,
-                    rescuedInCalmPass = false,
-                    finalError = error,
-                ))
+                searchOutcomes.put(
+                    runToken,
+                    source.id,
+                    rescueOutcomes[source.id] ?: SourceSearchOutcome(
+                        sourceName = source.name,
+                        attempts = 1,
+                        rescuedInCalmPass = false,
+                        finalError = error,
+                    ),
+                )
             }
             searchOutcomesConsulted = sources.size
             state.update {
@@ -434,16 +439,24 @@ abstract class SearchViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             updateItem(source, SearchItemResult.Loading)
             val failure = searchOneSource(
-                source, effectiveQuery(query), query, force = true,
-                runToken = runToken, healing = true,
+                source,
+                effectiveQuery(query),
+                query,
+                force = true,
+                runToken = runToken,
+                healing = true,
             )
             // The healed (or re-failed) retry is the source's final state:
             // the unresponsive report follows it, like the list does.
             searchOutcomes.get(source.id)?.let { previous ->
-                searchOutcomes.putHealing(runToken, source.id, previous.copy(
-                    attempts = previous.attempts + 1,
-                    finalError = failure,
-                ))
+                searchOutcomes.putHealing(
+                    runToken,
+                    source.id,
+                    previous.copy(
+                        attempts = previous.attempts + 1,
+                        finalError = failure,
+                    ),
+                )
                 state.update {
                     it.copy(
                         unresponsiveReportReady = searchOutcomes.values().any { outcome -> outcome.finalError != null },
@@ -661,8 +674,10 @@ abstract class SearchViewModel(
             // A-5: only the current, unsealed run writes its results (the
             // healing refresh may write into its own sealed run, never a
             // newer one).
-            if (isActive && (searchOutcomes.isWritable(runToken) ||
-                    (healing && runToken == searchOutcomes.currentToken()))
+            if (isActive && (
+                    searchOutcomes.isWritable(runToken) ||
+                        (healing && runToken == searchOutcomes.currentToken())
+                    )
             ) {
                 updateItem(
                     source,
@@ -678,8 +693,10 @@ abstract class SearchViewModel(
             // Registro del motor (tercera vuelta): the read ended in an
             // error — the engine log keeps its class next to the attempt.
             FallbackEngineLog.recordSearchOutcome(networkHelper, source, results = null, error = e)
-            if (isActive && (searchOutcomes.isWritable(runToken) ||
-                    (healing && runToken == searchOutcomes.currentToken()))
+            if (isActive && (
+                    searchOutcomes.isWritable(runToken) ||
+                        (healing && runToken == searchOutcomes.currentToken())
+                    )
             ) {
                 updateItem(source, SearchItemResult.Error(e))
             }
