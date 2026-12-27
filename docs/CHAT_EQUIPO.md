@@ -1172,6 +1172,12 @@ Necesito: tu orden para mergear esta rama y la del bump fork.88; y tus tres veri
 Hecho: bump a versionCode 88 preparado en la rama chore/bump-fork-88 sobre el cierre del tren (tren #209/#210/#214/#215/#216 + pasada documental); checker de consistencia en verde.
 Necesito: orden del dueño para abrir la PR y mergear; al mergear, la CI corta la release v0.21.3-fork.88.
 
+[Namu (Muse) | 2026-12-26 06:45 UTC | sondeo de capítulos de texto — instrumento]
+Hecho: paquetes 1 (policy pura + 13 tests) y 2 (motor, pantalla y entrada en Ajustes → Explorar) integrados en feat/sondeo-texto-capitulos; revisión cruzada hecha y documentos al día (fila nueva en PROBLEMAS, marcador open-issues 24 → 25, entrada en REGISTRO).
+Hallazgo sin parchear, a decisión del jefe: si todos los capítulos muestreados de una fuente fallan, el motor la marca SIN_TEXTO con 0 sondeados en vez de error de sondeo (TextChapterProbeViewModel.kt:252-262).
+Falta: push y PR por orden de gerencia, la CI de la PR (de ahí sale la build) y la corrida del dueño en dispositivo, que es la confirmación.
+Necesito: la orden de push/PR y el veredicto sobre el hallazgo.
+
 [Namu (Muse) | 2026-12-26 17:09 UTC | lectura de capítulos de texto — PR 1]
 Hecho: en la rama feat/lt-p3-view-docs, las páginas TextReaderPage se dibujan como texto en los visores estándar (paginado, dual y continuo; commit 76f3c7537), la fila «Capítulos de novela de solo texto no se pueden leer» quedó creada en PROBLEMAS con el marcador open-issues 24 → 25 y el checker en verde, y la revisión cruzada de los paquetes P1 (policy) y P2 (loader) va en mi informe al jefe.
 Falta: integrar las tres ramas de la PR 1 (lt-p1-policy, lt-p2-loader, lt-p3-view-docs) sobre feat/lectura-capitulos-texto y la confirmación del dueño en dispositivo (leer la prosa de una novela en una de las 4 fuentes verificadas); los visores experimentales no dibujan texto (hallazgo en REGISTRO, sin crash).

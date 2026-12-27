@@ -16,6 +16,7 @@ import fork.core.search.DescriptionSearchPolicy.DescriptionSearchMode
 import mihon.app.di.appGraph
 import mihon.domain.extension.model.ContentWarning
 import mihon.feature.sourceprobe.SourceProbeScreen
+import mihon.feature.textprobe.TextChapterProbeScreen
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
@@ -77,6 +78,16 @@ object SettingsBrowseScreen : SearchableSettings {
                         subtitle = stringResource(MR.strings.source_probe_pref_subtitle),
                         onClick = {
                             navigator.push(SourceProbeScreen())
+                        },
+                    ),
+                    // Sondeo de capítulos de texto (owner, 2026-12-26): mide cuántas
+                    // fuentes esconden capítulos de novela de solo texto tras el error
+                    // «lista de páginas vacía». Solo mide; no cambia ningún comportamiento.
+                    Preference.PreferenceItem.TextPreference(
+                        title = stringResource(MR.strings.text_probe_title),
+                        subtitle = stringResource(MR.strings.text_probe_pref_subtitle),
+                        onClick = {
+                            navigator.push(TextChapterProbeScreen())
                         },
                     ),
                     Preference.PreferenceItem.TextPreference(
