@@ -2,12 +2,17 @@ package eu.kanade.tachiyomi.ui.reader.viewer.pager
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import androidx.core.widget.NestedScrollView
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
+import eu.kanade.tachiyomi.ui.reader.model.TextReaderPage
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageErrorView
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageImageView
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderProgressIndicator
+import eu.kanade.tachiyomi.ui.reader.viewer.ReaderTextPageView
 import eu.kanade.tachiyomi.ui.reader.viewer.processPagedImage
 import eu.kanade.tachiyomi.ui.reader.viewer.recoverFromImageDecodeFailure
 import eu.kanade.tachiyomi.widget.ViewPagerAdapter
@@ -58,7 +63,30 @@ class PagerPageHolder(
 
     init {
         pageColorFilter = viewer.pageColorFilter
-        loadJob = scope.launch { loadPageAndProcessStatus() }
+        if (page is TextReaderPage) {
+            showTextPage(page)
+            // The loader still hears about the page (it drives the chapter's rolling
+            // loads), but no status is collected: the text is already in memory.
+            loadJob = scope.launch(Dispatchers.IO) { page.chapter.pageLoader?.loadPage(page) }
+        } else {
+            loadJob = scope.launch { loadPageAndProcessStatus() }
+        }
+    }
+
+    /**
+     * Shows a text page's prose in a vertically scrollable text view that fills the
+     * holder, so a page taller than the screen is read by scrolling inside it and the
+     * pager still turns pages horizontally as with any image page.
+     */
+    private fun showTextPage(page: TextReaderPage) {
+        // The text needs no download or decode: the page is ready as it stands, which
+        // also lets the next-chapter preload (which waits for Ready/Error) proceed.
+        page.status = Page.State.Ready
+        val textView = ReaderTextPageView(context).apply { bind(page) }
+        val scrollView = NestedScrollView(context).apply {
+            addView(textView, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        addView(scrollView, LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 
     /**

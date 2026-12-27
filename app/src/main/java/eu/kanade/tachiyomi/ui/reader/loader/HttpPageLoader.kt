@@ -5,6 +5,7 @@ import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
+import eu.kanade.tachiyomi.ui.reader.model.TextReaderPage
 import eu.kanade.tachiyomi.ui.reader.viewer.webgpu.ContinuousLoadOrderPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -68,6 +69,8 @@ internal class HttpPageLoader(
      * Loads a page through the queue. Handles re-enqueueing pages if they were evicted from the cache.
      */
     override suspend fun loadPage(page: ReaderPage) = withContext(Dispatchers.IO) {
+        // Text pages carry prose, not an image: never fetch or cache one as an image.
+        if (page is TextReaderPage) return@withContext
         val imageUrl = page.imageUrl
 
         // Check if the image has been deleted
@@ -137,6 +140,15 @@ internal class HttpPageLoader(
 
         // Cache current page list progress for online chapters to allow a faster reopen
         chapter.pages?.let { pages ->
+            // Text pages are never cached: a rescued text chapter (TextReaderPage, built by
+            // TextChapterRescue in ChapterLoader, outside this loader) has the chapter url
+            // and no image url, so saving it here would persist prose pages as if they were
+            // an image page list — and the next open would serve them from the cache as
+            // ordinary ReaderPages and try to load them as images. A list holding any text
+            // page is skipped whole; a rescued chapter simply re-runs its rescue on reopen.
+            if (pages.any { it is TextReaderPage }) {
+                return@let
+            }
             appScope.launch(Dispatchers.IO) {
                 try {
                     // Convert to pages without reader information

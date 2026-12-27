@@ -5,14 +5,18 @@ import android.content.Context
 import android.graphics.ColorFilter
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
+import androidx.core.widget.NestedScrollView
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.reader.model.ChapterTransition
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
+import eu.kanade.tachiyomi.ui.reader.model.TextReaderPage
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageErrorView
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageImageView
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderProgressIndicator
+import eu.kanade.tachiyomi.ui.reader.viewer.ReaderTextPageView
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderTransitionView
 import eu.kanade.tachiyomi.ui.reader.viewer.recoverFromImageDecodeFailure
 import eu.kanade.tachiyomi.ui.reader.viewer.transitionDownloadState
@@ -110,7 +114,30 @@ private class DualPageImageHolder(
 
     init {
         pageColorFilter = viewer.pageColorFilter
-        loadJob = scope.launch { loadPageAndProcessStatus() }
+        if (page is TextReaderPage) {
+            showTextPage(page)
+            // The loader still hears about the page (it drives the chapter's rolling
+            // loads), but no status is collected: the text is already in memory.
+            loadJob = scope.launch(Dispatchers.IO) { page.chapter.pageLoader?.loadPage(page) }
+        } else {
+            loadJob = scope.launch { loadPageAndProcessStatus() }
+        }
+    }
+
+    /**
+     * Shows a text page's prose in a vertically scrollable text view filling this half
+     * of the screen, mirroring the stock pager's text page. A text page reports no
+     * image aspect, so the pairing keeps it NORMAL and it pairs like a regular page.
+     */
+    private fun showTextPage(page: TextReaderPage) {
+        // The text needs no download or decode: the page is ready as it stands, which
+        // also lets the next-chapter preload (which waits for Ready/Error) proceed.
+        page.status = Page.State.Ready
+        val textView = ReaderTextPageView(context).apply { bind(page) }
+        val scrollView = NestedScrollView(context).apply {
+            addView(textView, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        addView(scrollView, LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 
     override fun onDetachedFromWindow() {

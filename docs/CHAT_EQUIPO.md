@@ -1177,3 +1177,15 @@ Hecho: paquetes 1 (policy pura + 13 tests) y 2 (motor, pantalla y entrada en Aju
 Hallazgo sin parchear, a decisión del jefe: si todos los capítulos muestreados de una fuente fallan, el motor la marca SIN_TEXTO con 0 sondeados en vez de error de sondeo (TextChapterProbeViewModel.kt:252-262).
 Falta: push y PR por orden de gerencia, la CI de la PR (de ahí sale la build) y la corrida del dueño en dispositivo, que es la confirmación.
 Necesito: la orden de push/PR y el veredicto sobre el hallazgo.
+
+[Namu (Muse) | 2026-12-26 17:09 UTC | lectura de capítulos de texto — PR 1]
+Hecho: en la rama feat/lt-p3-view-docs, las páginas TextReaderPage se dibujan como texto en los visores estándar (paginado, dual y continuo; commit 76f3c7537), la fila «Capítulos de novela de solo texto no se pueden leer» quedó creada en PROBLEMAS con el marcador open-issues 24 → 25 y el checker en verde, y la revisión cruzada de los paquetes P1 (policy) y P2 (loader) va en mi informe al jefe.
+Falta: integrar las tres ramas de la PR 1 (lt-p1-policy, lt-p2-loader, lt-p3-view-docs) sobre feat/lectura-capitulos-texto y la confirmación del dueño en dispositivo (leer la prosa de una novela en una de las 4 fuentes verificadas); los visores experimentales no dibujan texto (hallazgo en REGISTRO, sin crash).
+
+[Namu (Muse) | 2026-12-26 18:15 UTC | arreglo del texto invisible de la PR #220 — paquete 3: banco, docs y revisión cruzada]
+Hecho: banco del prototipo re-corrido contra la lógica NUEVA del paquete 1 (antes 1.00, nueva 21.00, OK 2 tests); entrada del arreglo en REGISTRO y nota en la fila de novelas de PROBLEMAS (sigue abierta, conteo intacto, checker SIN ERRORES); revisión cruzada de los paquetes 1 y 2 en mi informe al jefe.
+Falta: la regresión Robolectric dentro del módulo app quedó como hallazgo (la vista exige el grafo DI en su init y el módulo no tiene infraestructura Robolectric verificable en local; detalle y ruta limpia en REGISTRO) y la confirmación del dueño en dispositivo, que cierra la fila.
+
+[Namu (Muse) | 2026-12-26 18:56 UTC | cierre documental — novelas de texto verificadas en dispositivo]
+Hecho: el dueño verificó la función en su teléfono con la build cbe5470 de la PR #220: la novela «Cómo me convertí en un hombre casado en otro mundo (Novela)» de Ragna Scans se lee en el lector Stock, capítulo 01 (captura suya; sus palabras: «Función activa y funcional»). Fila «Capítulos de novela de solo texto no se pueden leer» CERRADA en docs/PROBLEMAS.md, marcador open-issues 25 → 24, y las dos entradas de docs/REGISTRO.md de esta función (la de la PR 1 y la del arreglo del texto invisible) pasaron a confirmado con esa verificación; checker de documentos en verde.
+Falta: nada de esta función. El merge de la PR #220 y la PR 2 (descarga del capítulo como .txt) quedan a orden del dueño.
