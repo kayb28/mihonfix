@@ -1,8 +1,8 @@
 package fork.core.repair
 
+import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
-import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 
 class RepairPassDeadlineTest {
