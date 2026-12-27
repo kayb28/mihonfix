@@ -4118,3 +4118,11 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Honestidad: ningún test JVM ni Robolectric reproduce el rechazo de ICU; la red de seguridad es «sin look-behind no acotado + suite existente verde» y la verificación real es el toque del presidente en dispositivo.
 - Estado: pendiente confirmar — CI verde, revisión de Situs/gerencia, merge solo con orden del presidente y verificación en dispositivo.
 - Abiertos conocidos: fila nueva de este crash en `docs/PROBLEMAS.md` creada y cerrada en la misma PR; marcador `open-issues` por reconteo sin cambio (24).
+
+### 2026-12-27 — P3: el motor del respaldo WebView no se reclama mientras se libera
+
+- Hallazgo media-alta del bloque G de la auditoría de Situs, especificación verificada por gerencia; rama `fix/p3-carrera-motor` desde `main` @ `a1e4b3d`.
+- `EngineOwnership` pura en fork-core (ADR-001): estados nuevo / en uso / liberando / agrupado libre / destruido con transiciones atómicas; solo se reclama desde nuevo o agrupado libre, y destruir se rechaza si el motor ya fue reutilizado.
+- Cableado: al terminar el fetch el motor entra en «liberando» sin publicar «libre» y solo limpia su propia sesión; la decisión agrupar/destruir corre bajo `poolMutex` y es la que publica «agrupado libre» o «destruido»; `obtainEngine` reclama atómicamente solo agrupados libres; desalojo y expiración solo tocan agrupados libres. Sin cambio visible: mismo pool tibio y TTL.
+- Estado: pendiente confirmar — CI verde, revisión de Situs/gerencia y merge solo con orden del presidente; sin validación en dispositivo.
+- Abiertos conocidos: fila P3 de `docs/PROBLEMAS.md` creada y cerrada en la misma PR; marcador `open-issues` por reconteo sin cambio (24).
