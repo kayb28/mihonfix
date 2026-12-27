@@ -4077,6 +4077,13 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Motivo: hallazgo 1 [alta] de la auditoría de Situs sobre el respaldo WebView en `core/common` — la decisión de intentar se tomaba antes del lock por host y nunca se revalidaba; una ráfaga contra un host caído ejecutaba N respaldos en serie, sin deadline de cola.
 - Qué se hizo: `61776f96c` suma la decisión como policy pura en `fork-core` (`FallbackRevalidationPolicy` + test JVM de concurrencia: dos intentos contra el mismo host producen una sola ejecución cuando el primero fracasa y enfría; éxito previo no bloquea al encolado). El commit de cableado revalida preferencia y enfriamiento dentro del lock (`WebViewFallbackPolicy.isCoolingDown`), acota la espera del lock por el presupuesto restante de la llamada desde su deadline y devuelve la respuesta original al vencer o con enfriamiento activo, sin error nuevo. Fila de PROBLEMAS creada y cerrada en esta misma PR (marcador `open-issues` sin cambio: 24).
 - Estado: pendiente confirmar — revisión independiente de gerencia y Situs, CI verde de la PR y merge solo con orden del dueño. Sin build nueva para instalar hasta ese merge.
+
+### 2026-12-27 — Corrección documental: las filas 5xx ya no dicen «pendiente merge» (12:20 UTC)
+
+- Motivo: el barrido semanal de la Filial Archivo y Registro (2026-12-27) cobró que dos filas de `docs/PROBLEMAS.md` decían «pendiente merge» con el arreglo ya fusionado; el dueño aprobó corregirlas con los datos verificados.
+- Qué se hizo: la fila «5xx pasajero en la búsqueda global: un solo intento y «entregó» falso del respaldo» pasa a «arreglo fusionado (PR #209, merge `fcabd180d`, 2026-12-25), pendiente validación en dispositivo»; la fila «El registro del motor clasifica el 5xx del respaldo como error del fetch propio» pasa a «arreglo fusionado (PR #214, merge `4bf7495e9`, 2026-12-25), pendiente validación en dispositivo». Ambas filas siguen en Abierto: lo que falta es la validación en dispositivo, no el merge. Marcador `open-issues` sin cambio (24).
+- Estado: pendiente confirmar — CI de esta PR y merge solo con orden del dueño. Sin build nueva para instalar.
+- Abiertos conocidos: «5xx pasajero en la búsqueda global: un solo intento y «entregó» falso del respaldo» y «El registro del motor clasifica el 5xx del respaldo como error del fetch propio» siguen abiertas por validación en dispositivo; ninguna otra fila se tocó.
 - Abiertos conocidos: ninguna fila nueva queda abierta por este trabajo; la fila «Bucle de amplificación del respaldo WebView: la decisión se toma antes del lock por host y nunca se revalida (P1, auditoría de Situs)» queda cerrada pendiente de merge.
 
 ### 2026-12-27 — Bump a versionCode 89 (fork.89)
