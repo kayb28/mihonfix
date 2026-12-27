@@ -27,6 +27,7 @@ import eu.kanade.tachiyomi.util.system.setDefaultSettings
 import eu.kanade.tachiyomi.util.system.setUserAgent
 import eu.kanade.tachiyomi.util.system.toWebViewHeaders
 import eu.kanade.tachiyomi.util.system.toast
+import fork.core.network.BridgeMessagePolicy
 import fork.core.network.DomainOverrideHelper
 import fork.core.network.EngineOwnership
 import fork.core.network.FallbackCallGuard
@@ -724,7 +725,11 @@ class WebViewFetchFallbackInterceptor(
                     origins,
                     pageWorld,
                 ) { _, message, _, isMainFrame, _ ->
-                    if (isMainFrame) dispatchMessage(engine, message.data)
+                    // P5: identify the origin — this delivery bridge lives in
+                    // the page world, reachable by page scripts.
+                    if (isMainFrame) {
+                        dispatchMessage(engine, message.data, BridgeMessagePolicy.Origin.PAGE_WORLD)
+                    }
                 }
                 // The challenge listener only forwards Cloudflare events; it stays in an
                 // isolated world so page scripts can't reach the native side through it,
@@ -736,7 +741,9 @@ class WebViewFetchFallbackInterceptor(
                     origins,
                     isolatedWorld,
                 ) { _, message, _, isMainFrame, _ ->
-                    if (isMainFrame) dispatchMessage(engine, message.data)
+                    if (isMainFrame) {
+                        dispatchMessage(engine, message.data, BridgeMessagePolicy.Origin.ISOLATED_WORLD)
+                    }
                 }
                 engine.listenerScriptHandler = WebViewCompat.addJavaScriptOnEvent(
                     webview,
@@ -750,7 +757,8 @@ class WebViewFetchFallbackInterceptor(
                     object {
                         @Suppress("unused")
                         @JavascriptInterface
-                        fun postMessage(event: String) = dispatchMessage(engine, event)
+                        fun postMessage(event: String) =
+                            dispatchMessage(engine, event, BridgeMessagePolicy.Origin.LEGACY)
                     },
                     BRIDGE_NAME,
                 )
@@ -764,22 +772,17 @@ class WebViewFetchFallbackInterceptor(
         }
     }
 
-    private fun dispatchMessage(engine: Engine, data: String?) {
+    private fun dispatchMessage(engine: Engine, data: String?, origin: BridgeMessagePolicy.Origin) {
         if (data.isNullOrBlank()) return
         val session = engine.sessionRef.get() ?: return
-        if (data == "interactiveBegin" || data == "fail") {
-            // T-10.9 (P1-9): the legacy addJavascriptInterface bridge is injected into ALL
-            // frames and cannot tell main frame from iframe — any frame could post a bare
-            // "fail" and abort the fallback. Challenge events MUST carry the session key.
-            if (engine.useIsolatedWorld) {
-                // Isolated-world bridge: main-frame only and unreachable from page code.
-                session.onChallengeAbort(data)
-            } else if (data.endsWith("|${session.key}")) {
-                session.onChallengeAbort(data.removeSuffix("|${session.key}"))
-            }
-            // No key (or wrong key) on the legacy route: ignored — never aborts.
-        } else {
-            session.onMessage(data)
+        // P5: classify by data × session key × bridge origin. The keyed
+        // legacy form «fail|<key>» now aborts (it used to fall through to
+        // the fetch handler and get lost), and a bare «fail» forged by page
+        // code through the delivery bridge never does.
+        when (val decision = BridgeMessagePolicy.classify(data, session.key, origin)) {
+            is BridgeMessagePolicy.Decision.Abort -> session.onChallengeAbort(decision.event)
+            BridgeMessagePolicy.Decision.Ignore -> Unit
+            BridgeMessagePolicy.Decision.Fetch -> session.onMessage(data)
         }
     }
 
