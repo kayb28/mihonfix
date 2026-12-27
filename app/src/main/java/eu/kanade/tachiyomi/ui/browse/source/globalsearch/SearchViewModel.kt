@@ -19,6 +19,7 @@ import fork.core.search.DescriptionSearchPolicy
 import fork.core.search.DescriptionSearchPolicy.DescriptionSearchMode
 import fork.core.search.SearchRelevancePolicy
 import fork.core.search.SearchRescuePolicy
+import fork.core.search.SearchRunStore
 import fork.core.search.SourceFailureClassifier
 import fork.core.search.UnresponsiveSource
 import fork.core.search.UnresponsiveSourcesData
@@ -55,7 +56,6 @@ import tachiyomi.source.local.isLocal
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
 
 abstract class SearchViewModel(
     initialState: State = State(),
@@ -101,7 +101,10 @@ abstract class SearchViewModel(
         val finalError: Throwable?,
     )
 
-    private val searchOutcomes = ConcurrentHashMap<Long, SourceSearchOutcome>()
+    // A-5: outcomes live in a per-run store — a new search empties it and
+    // issues a fresh token, sealing at the end; late writes from a
+    // cancelled run are refused instead of contaminating the next one.
+    private val searchOutcomes = SearchRunStore<Long, SourceSearchOutcome>()
 
     @Volatile
     private var searchOutcomesConsulted: Int = 0
@@ -280,6 +283,9 @@ abstract class SearchViewModel(
         engineRunStartMs = System.currentTimeMillis()
         updateState { it.copy(engineReportReady = false) }
 
+        // A-5: the store empties and the token rotates BEFORE the old job
+        // is cancelled, so anything it still tries to write is refused.
+        val runToken = searchOutcomes.beginRun()
         searchJob?.cancel()
 
         searchJob = viewModelScope.launch(Dispatchers.IO) {
@@ -299,13 +305,11 @@ abstract class SearchViewModel(
                 )
             }
 
-            // A new run replaces the previous run's recorded outcomes.
-            searchOutcomes.clear()
             searchOutcomesConsulted = 0
             state.update { it.copy(unresponsiveReportReady = false) }
 
             val firstPass = sources.map { source ->
-                async { source to searchOneSource(source, outgoingQuery, query, force = false) }
+                async { source to searchOneSource(source, outgoingQuery, query, force = false, runToken = runToken) }
             }.awaitAll()
 
             // Segunda pasada tranquila: the sources the mass pass drowned get calm
@@ -339,7 +343,7 @@ abstract class SearchViewModel(
                             while (attemptsLeft > 0) {
                                 attemptsLeft--
                                 attemptsUsed++
-                                val failure = searchOneSource(source, outgoingQuery, query, force = true)
+                                val failure = searchOneSource(source, outgoingQuery, query, force = true, runToken = runToken)
                                 if (failure == null) {
                                     resolved = true
                                     break
@@ -366,23 +370,25 @@ abstract class SearchViewModel(
             // outcome for the sources it retried. A source whose final error
             // is null answered — even with zero results.
             for ((source, error) in firstPass) {
-                searchOutcomes[source.id] = rescueOutcomes[source.id] ?: SourceSearchOutcome(
+                searchOutcomes.put(runToken, source.id, rescueOutcomes[source.id] ?: SourceSearchOutcome(
                     sourceName = source.name,
                     attempts = 1,
                     rescuedInCalmPass = false,
                     finalError = error,
-                )
+                ))
             }
             searchOutcomesConsulted = sources.size
             state.update {
                 it.copy(
-                    unresponsiveReportReady = searchOutcomes.values.any { outcome -> outcome.finalError != null },
+                    unresponsiveReportReady = searchOutcomes.values().any { outcome -> outcome.finalError != null },
                 )
             }
 
             // Registro del motor: the run (mass pass + calm rescue) has
             // settled — its engine log can be shared from the toolbar.
             updateState { it.copy(engineReportReady = true) }
+            // A-5: seal the run — nothing from it writes after this point.
+            searchOutcomes.seal(runToken)
         }
     }
 
@@ -424,19 +430,23 @@ abstract class SearchViewModel(
         val unresolved = current is SearchItemResult.Error ||
             (current as? SearchItemResult.Success)?.isEmpty == true
         if (!unresolved) return
+        val runToken = searchOutcomes.currentToken()
         viewModelScope.launch(Dispatchers.IO) {
             updateItem(source, SearchItemResult.Loading)
-            val failure = searchOneSource(source, effectiveQuery(query), query, force = true)
+            val failure = searchOneSource(
+                source, effectiveQuery(query), query, force = true,
+                runToken = runToken, healing = true,
+            )
             // The healed (or re-failed) retry is the source's final state:
             // the unresponsive report follows it, like the list does.
-            searchOutcomes[source.id]?.let { previous ->
-                searchOutcomes[source.id] = previous.copy(
+            searchOutcomes.get(source.id)?.let { previous ->
+                searchOutcomes.putHealing(runToken, source.id, previous.copy(
                     attempts = previous.attempts + 1,
                     finalError = failure,
-                )
+                ))
                 state.update {
                     it.copy(
-                        unresponsiveReportReady = searchOutcomes.values.any { outcome -> outcome.finalError != null },
+                        unresponsiveReportReady = searchOutcomes.values().any { outcome -> outcome.finalError != null },
                     )
                 }
             }
@@ -450,7 +460,7 @@ abstract class SearchViewModel(
      * at the very end.
      */
     fun buildUnresponsiveReport(): String {
-        val outcomes = searchOutcomes.values.toList()
+        val outcomes = searchOutcomes.values()
         val unresponsive = outcomes
             .filter { it.finalError != null }
             .sortedBy { it.sourceName }
@@ -497,6 +507,8 @@ abstract class SearchViewModel(
         outgoingQuery: String,
         rawQuery: String,
         force: Boolean,
+        runToken: Long,
+        healing: Boolean = false,
     ): Throwable? {
         if (!force && state.value.items[source] !is SearchItemResult.Loading) return null
         try {
@@ -646,20 +658,29 @@ abstract class SearchViewModel(
             FallbackEngineLog.recordSearchOutcome(networkHelper, source, results = page.mangas.size, error = null)
             sourceHealthStore.recordSuccess(source.id)
 
-            if (isActive) {
+            // A-5: only the current, unsealed run writes its results (the
+            // healing refresh may write into its own sealed run, never a
+            // newer one).
+            if (isActive && (searchOutcomes.isWritable(runToken) ||
+                    (healing && runToken == searchOutcomes.currentToken()))
+            ) {
                 updateItem(
                     source,
                     SearchItemResult.Success(titles, rescuedByDescription, chaptersBehindByUrl),
                 )
             }
+        } catch (e: CancellationException) {
+            // A-5: cancellation is not a source failure and must not run
+            // rescue/result logic for a run that no longer exists.
+            throw e
         } catch (e: Exception) {
-            if (e !is CancellationException) {
-                sourceHealthStore.recordFailure(source.id, e)
-                // Registro del motor (tercera vuelta): the read ended in an
-                // error — the engine log keeps its class next to the attempt.
-                FallbackEngineLog.recordSearchOutcome(networkHelper, source, results = null, error = e)
-            }
-            if (isActive) {
+            sourceHealthStore.recordFailure(source.id, e)
+            // Registro del motor (tercera vuelta): the read ended in an
+            // error — the engine log keeps its class next to the attempt.
+            FallbackEngineLog.recordSearchOutcome(networkHelper, source, results = null, error = e)
+            if (isActive && (searchOutcomes.isWritable(runToken) ||
+                    (healing && runToken == searchOutcomes.currentToken()))
+            ) {
                 updateItem(source, SearchItemResult.Error(e))
             }
             return e
