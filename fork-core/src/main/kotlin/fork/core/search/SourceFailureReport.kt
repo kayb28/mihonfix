@@ -65,7 +65,19 @@ object SourceFailureClassifier {
     // failures (and a bare «Chapter 429» even stole the quota class, test
     // sfr_10). A real bare status opens the message («503 Service
     // Unavailable») or follows punctuation («error code: 522»).
-    private val BARE_HTTP_CODE = Regex("""(?i)(?<![\d.:/])(?<![A-Za-z]+ )(4\d\d|5\d\d)(?![\d.:])""")
+    // FIX-REGEX-ICU-01: the word-before-code rejection used to be a second
+    // look-behind, (?<![A-Za-z]+ ) — unbounded, which the JVM accepts but
+    // Android's ICU regex engine rejects at compile time
+    // (PatternSyntaxException: look-behind matches must have a bounded
+    // maximum length), crashing the app at first use of this classifier on
+    // device while CI stayed green. The regex keeps only the one-character
+    // look-behind (legal in ICU); the word check moved to httpCode(), which
+    // inspects the text before each match — same semantics for a word of
+    // any length, no bounded approximation.
+    private val BARE_HTTP_CODE = Regex("""(?i)(?<![\d.:/])(4\d\d|5\d\d)(?![\d.:])""")
+
+    /** A word and one space, ending right where a bare code would start. */
+    private val WORD_BEFORE_CODE = Regex("""[A-Za-z]+ $""")
 
     private val CONNECTION_HINTS = listOf(
         "unable to resolve",
@@ -108,7 +120,9 @@ object SourceFailureClassifier {
     /** The HTTP code the message blames, preferring the explicit «HTTP error 404» form. */
     private fun httpCode(message: String): Int? {
         HTTP_CODE.find(message)?.groupValues?.get(1)?.toIntOrNull()?.let { return it }
-        return BARE_HTTP_CODE.find(message)?.value?.toIntOrNull()
+        return BARE_HTTP_CODE.findAll(message)
+            .firstOrNull { !WORD_BEFORE_CODE.containsMatchIn(message.substring(0, it.range.first)) }
+            ?.value?.toIntOrNull()
     }
 }
 
