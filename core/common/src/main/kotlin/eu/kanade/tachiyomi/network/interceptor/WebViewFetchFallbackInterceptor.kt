@@ -28,6 +28,7 @@ import eu.kanade.tachiyomi.util.system.setUserAgent
 import eu.kanade.tachiyomi.util.system.toWebViewHeaders
 import eu.kanade.tachiyomi.util.system.toast
 import fork.core.network.DomainOverrideHelper
+import fork.core.network.FallbackRevalidationPolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -187,6 +188,7 @@ class WebViewFetchFallbackInterceptor(
             triggerKind = FallbackTriggerKind.NETWORK_EXCEPTION,
             triggerCode = null,
             triggerErrorKind = cause::class.java.simpleName,
+            remainingBudgetMs = remainingBudgetMs(chain),
         )
     }
 
@@ -221,6 +223,7 @@ class WebViewFetchFallbackInterceptor(
             failureStatusCode = response.code,
             triggerKind = triggerKind,
             triggerCode = if (triggerKind == FallbackTriggerKind.HTTP_CODE) response.code else null,
+            remainingBudgetMs = remainingBudgetMs(chain),
         )
 
         return if (fallback != null) {
@@ -244,6 +247,7 @@ class WebViewFetchFallbackInterceptor(
         triggerKind: FallbackTriggerKind,
         triggerCode: Int?,
         triggerErrorKind: String? = null,
+        remainingBudgetMs: Long? = null,
     ): Response? {
         // D3: the WebView fetch follows the same domain move as the OkHttp path — the
         // helper is the single implementation, so both callers rewrite identically.
@@ -252,7 +256,38 @@ class WebViewFetchFallbackInterceptor(
         val lock = hostLocks.getOrPut(host) { ReentrantReadWriteLock() }
         var fallback: Response? = null
 
-        lock.write {
+        // P1 (auditoría Situs, hallazgo 1): the queue wait is bounded by the call's
+        // remaining budget — a burst against a downed host must not park dispatcher
+        // threads past the call deadline. On expiry the caller surfaces its original
+        // response/exception untouched; no new error is invented.
+        val waitStartMs = System.currentTimeMillis()
+        val acquired = if (remainingBudgetMs == null) {
+            lock.writeLock().lock()
+            true
+        } else {
+            runCatching {
+                lock.writeLock().tryLock(remainingBudgetMs.coerceAtLeast(0), TimeUnit.MILLISECONDS)
+            }.getOrDefault(false)
+        }
+        if (!acquired) return null
+        try {
+            // P1: revalidate inside the lock. The attempt decision was taken before
+            // queueing; if a previous attempt failed during the wait, the host is
+            // cooling down and this queued attempt must not pay a second full run.
+            // A previous success does not block it (another URL). The preference is
+            // re-read too, so turning the fallback off stops queued attempts.
+            syncCooldown()
+            val decision = FallbackRevalidationPolicy.decide(
+                enabled = preferences.webviewFallbackEnabled.get(),
+                coolingDown = policy.isCoolingDown(host),
+                remainingBudgetMs = remainingBudgetMs?.minus(System.currentTimeMillis() - waitStartMs),
+            )
+            if (decision != FallbackRevalidationPolicy.Decision.EXECUTE) {
+                if (decision == FallbackRevalidationPolicy.Decision.SKIP_COOLDOWN) {
+                    policy.recordSuppressed(host)
+                }
+                return null
+            }
             val trace = FallbackAttemptTrace()
             fallback = runCatching { fetchViaWebView(request, headersJson, bodyJson, trace) }
                 .onFailure {
@@ -302,9 +337,22 @@ class WebViewFetchFallbackInterceptor(
                 "WebView fallback host=$host ok=${fallback != null} " +
                     "attempts=${last?.attempts ?: 0} successes=${last?.successes ?: 0} failures=${last?.failures ?: 0}"
             }
+        } finally {
+            lock.writeLock().unlock()
         }
 
         return fallback
+    }
+
+    /**
+     * P1: the call's remaining budget in ms, from its deadline (the 2-minute
+     * callTimeout in NetworkHelper); null when the call carries no deadline, in
+     * which case the per-host queue wait stays unbounded, as before.
+     */
+    private fun remainingBudgetMs(chain: Interceptor.Chain): Long? {
+        val timeout = chain.call().timeout()
+        if (!timeout.hasDeadline()) return null
+        return (timeout.deadlineNanoTime() - System.nanoTime()) / 1_000_000
     }
 
     /**
