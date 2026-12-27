@@ -70,15 +70,27 @@ abstract class WebViewInterceptor(
         cause: IOException,
     ): Response? = null
 
+    /**
+     * P2 anti-reentry: whether this call already spent its one fallback
+     * attempt. When true, neither route fires again in the same call — the
+     * exception route's substitute does not fall through to [shouldIntercept]
+     * as a primary response, and an outer retry cannot re-execute it.
+     */
+    protected open fun alreadyAttempted(chain: Interceptor.Chain): Boolean = false
+
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         val response = try {
             chain.proceed(request)
         } catch (e: IOException) {
             // W2: network exceptions may get a WebView second try before propagating
+            if (alreadyAttempted(chain)) throw e
             if (!shouldInterceptException(request, e)) throw e
             if (!prepareWebView()) throw e
             interceptException(chain, request, e) ?: throw e
+        }
+        if (alreadyAttempted(chain)) {
+            return response
         }
         if (!shouldIntercept(response)) {
             return response

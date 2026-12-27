@@ -124,8 +124,15 @@ class WebViewFallbackPolicy(
      * cooldown, exactly as [recordResult] does; the interceptor now reports
      * through this richer door and [recordResult] stays for the simpler callers.
      */
-    fun recordAttempt(host: String, attempt: RecordedFallbackAttempt) {
-        if (!attempt.delivered) cooldowns[host] = clock()
+    fun recordAttempt(
+        host: String,
+        attempt: RecordedFallbackAttempt,
+        coolDown: Boolean = !attempt.delivered,
+    ) {
+        // P2: cooldown is its own verdict, not a synonym of !delivered — a
+        // neutral substitute (non-trigger 4xx) is delivered without success
+        // and without cooling the host down.
+        if (coolDown) cooldowns[host] = clock()
         tracker.recordAttempt(host, attempt)
     }
 

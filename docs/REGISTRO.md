@@ -4093,3 +4093,12 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Qué se hizo: `3e9a2eb62` pone esa línea al día (versionCode 89 desde el bump del 2026-12-27; antes 88). El verificador local quedó en «SIN ERRORES» (0 errores, 0 avisos) antes del push. La corrección la aplicó gerencia sobre la rama del bump para no gastar otra tarjeta del conector en la cuenta de Korin (inventario EMPRESA-PERMISOS-01).
 - Estado: pendiente confirmar — CI de la PR #223 en verde tras este push; el merge sigue con orden del presidente.
 - Abiertos conocidos: ninguna fila nueva se abre ni se cierra con esta corrección (marcador `open-issues` sin cambio: 24).
+
+### 2026-12-27 — P2: el sustituto WebView se juzga por código, un intento por llamada
+
+- Hallazgo 2 [alta] del bloque G de la auditoría de Situs, especificación aprobada por el presidente; rama `fix/p2-entrega-respaldo` desde `main` @ `08e44f6`.
+- `FallbackDeliveryPolicy` pura en fork-core (ADR-001): 2xx/3xx entrega con éxito (pool/toast); 404/410 entrega sin éxito y con enfriamiento; resto del conjunto de disparo (incl. 5xx) se cierra, el llamante recibe el original o la excepción original, registro no entregado con `resultCode` real y enfriamiento; 4xx fuera del conjunto se entrega neutro, sin éxito ni enfriamiento.
+- `FallbackCallGuard`: máximo un intento de respaldo por llamada en ambas rutas (la ruta de excepción ya no reentra por `shouldIntercept`; un reintento externo en la misma llamada tampoco re-ejecuta; POST como máximo dos veces en total).
+- El pool tibio solo se alimenta de éxitos verdaderos. Retry-After del 429 y detección de challenge-200 quedan fuera, para paquetes posteriores.
+- Estado: pendiente confirmar — CI verde, revisión de Situs/gerencia y merge solo con orden del presidente; sin validación en dispositivo.
+- Abiertos conocidos: la fila P2 de `docs/PROBLEMAS.md` queda cerrada pendiente de merge; marcador `open-issues` sin cambio (24).

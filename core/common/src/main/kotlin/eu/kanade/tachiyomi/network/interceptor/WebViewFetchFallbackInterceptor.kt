@@ -28,6 +28,8 @@ import eu.kanade.tachiyomi.util.system.setUserAgent
 import eu.kanade.tachiyomi.util.system.toWebViewHeaders
 import eu.kanade.tachiyomi.util.system.toast
 import fork.core.network.DomainOverrideHelper
+import fork.core.network.FallbackCallGuard
+import fork.core.network.FallbackDeliveryPolicy
 import fork.core.network.FallbackRevalidationPolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -112,6 +114,9 @@ class WebViewFetchFallbackInterceptor(
 
     private val firstSuccessShown = AtomicBoolean(false)
 
+    // P2: at most one fallback attempt per call, both routes (anti-reentry).
+    private val callGuard = FallbackCallGuard()
+
     // Pure decision layer (W1-W5): trigger rules and per-host cooldown bookkeeping live in
     // WebViewFallbackPolicy so they are unit-testable on the JVM. The interceptor only wires it.
     // Registro del motor (2026-12-18): the usage record persists to a file in
@@ -177,10 +182,14 @@ class WebViewFetchFallbackInterceptor(
         )
     }
 
+    override fun alreadyAttempted(chain: Interceptor.Chain): Boolean =
+        callGuard.hasAttempted(chain.call())
+
     override fun interceptException(chain: Interceptor.Chain, request: Request, cause: IOException): Response? {
         val headersJson = request.toFetchHeadersJson()
         val bodyJson = request.toFetchBodyJson() ?: return null
         return attemptFallback(
+            chain.call(),
             request,
             headersJson,
             bodyJson,
@@ -217,6 +226,7 @@ class WebViewFetchFallbackInterceptor(
             FallbackTriggerKind.HTTP_CODE
         }
         val fallback = attemptFallback(
+            chain.call(),
             request,
             headersJson,
             bodyJson,
@@ -240,6 +250,7 @@ class WebViewFetchFallbackInterceptor(
      * callers then surface the original response/exception untouched.
      */
     private fun attemptFallback(
+        call: Any,
         request: Request,
         headersJson: JSONObject,
         bodyJson: JSONObject,
@@ -251,6 +262,10 @@ class WebViewFetchFallbackInterceptor(
     ): Response? {
         // D3: the WebView fetch follows the same domain move as the OkHttp path — the
         // helper is the single implementation, so both callers rewrite identically.
+        // P2: mark the call before anything runs — whichever route got here
+        // first spends the call's one attempt; re-entries return null and the
+        // caller surfaces its original response/exception untouched.
+        if (!callGuard.tryMark(call)) return null
         val request = domainOverride.rewriteRequest(request)
         val host = request.url.host
         val lock = hostLocks.getOrPut(host) { ReentrantReadWriteLock() }
@@ -296,17 +311,25 @@ class WebViewFetchFallbackInterceptor(
                 }
                 .getOrNull()
 
-            // A substitute that itself carries a 5xx is no rescue: the site stumbled
-            // the same way through the browser. Count the attempt as not delivered
-            // (with the reason on the record) and let the caller surface its
-            // original response/exception untouched.
-            if (fallback != null && fallback.code in 500..599) {
+            // P2: the substitute is judged by its code, not its existence. A
+            // trigger code (403/429/5xx…) is the wall answering again: close
+            // it, count the attempt as not delivered with its real resultCode,
+            // cool the host down, and let the caller surface its original
+            // response/exception untouched. 404/410 are delivered without
+            // counting success, with cooldown; a non-trigger 4xx is delivered
+            // neutrally; only 2xx/3xx counts success (pool/toast).
+            val delivery = FallbackDeliveryPolicy.decide(
+                fallback?.code,
+                WebViewFallbackPolicy.FALLBACK_CODES,
+            )
+            val substituteCode = fallback?.code
+            if (delivery == FallbackDeliveryPolicy.Decision.REJECT_COOL && fallback != null) {
                 trace.failureText = "fallback returned HTTP ${fallback.code}"
                 fallback.close()
                 fallback = null
             }
 
-            if (fallback != null) {
+            if (delivery == FallbackDeliveryPolicy.Decision.DELIVER_SUCCESS) {
                 onFallbackSuccess()
             }
             // Registro del motor: the attempt's full record (trigger + facts) joins
@@ -323,18 +346,20 @@ class WebViewFetchFallbackInterceptor(
                     challengeSeen = trace.challengeSeen || triggerKind == FallbackTriggerKind.CHALLENGE_PAGE,
                     clearanceEarned = trace.clearanceEarned,
                     stillChallenged = trace.stillChallenged,
-                    delivered = fallback != null,
-                    resultCode = fallback?.code ?: failureStatusCode,
+                    delivered = delivery == FallbackDeliveryPolicy.Decision.DELIVER_SUCCESS,
+                    resultCode = substituteCode ?: failureStatusCode,
                     failureText = trace.failureText,
                     warmEngine = trace.warmEngine,
                     usedAtMs = System.currentTimeMillis(),
                 ),
+                coolDown = delivery == FallbackDeliveryPolicy.Decision.REJECT_COOL ||
+                    delivery == FallbackDeliveryPolicy.Decision.DELIVER_COOL,
             )
             // W5: per-host "fallback used / outcome" line for problem-source triage; the
             // aggregated view (usageReport) feeds the source reports.
             logcat(LogPriority.INFO) {
                 val last = policy.usageReport().firstOrNull { it.host == host }
-                "WebView fallback host=$host ok=${fallback != null} " +
+                "WebView fallback host=$host ok=${delivery == FallbackDeliveryPolicy.Decision.DELIVER_SUCCESS} " +
                     "attempts=${last?.attempts ?: 0} successes=${last?.successes ?: 0} failures=${last?.failures ?: 0}"
             }
         } finally {
@@ -539,7 +564,14 @@ class WebViewFetchFallbackInterceptor(
                 e.sessionRef.set(null)
                 e.inUse.set(false)
                 mainHandler.post {
-                    if (result != null) {
+                    // P2: only a true success feeds the warm pool — a substitute
+                    // carrying a trigger code must not keep the engine warm.
+                    val success = result != null &&
+                        FallbackDeliveryPolicy.decide(
+                            result.code,
+                            WebViewFallbackPolicy.FALLBACK_CODES,
+                        ) == FallbackDeliveryPolicy.Decision.DELIVER_SUCCESS
+                    if (success) {
                         if (recordActivation(host) || e.pooled) {
                             maybePool(origin, e)
                         } else {
