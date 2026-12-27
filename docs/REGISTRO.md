@@ -4078,3 +4078,11 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Qué se hizo: `61776f96c` suma la decisión como policy pura en `fork-core` (`FallbackRevalidationPolicy` + test JVM de concurrencia: dos intentos contra el mismo host producen una sola ejecución cuando el primero fracasa y enfría; éxito previo no bloquea al encolado). El commit de cableado revalida preferencia y enfriamiento dentro del lock (`WebViewFallbackPolicy.isCoolingDown`), acota la espera del lock por el presupuesto restante de la llamada desde su deadline y devuelve la respuesta original al vencer o con enfriamiento activo, sin error nuevo. Fila de PROBLEMAS creada y cerrada en esta misma PR (marcador `open-issues` sin cambio: 24).
 - Estado: pendiente confirmar — revisión independiente de gerencia y Situs, CI verde de la PR y merge solo con orden del dueño. Sin build nueva para instalar hasta ese merge.
 - Abiertos conocidos: ninguna fila nueva queda abierta por este trabajo; la fila «Bucle de amplificación del respaldo WebView: la decisión se toma antes del lock por host y nunca se revalida (P1, auditoría de Situs)» queda cerrada pendiente de merge.
+
+### 2026-12-27 — Bump a versionCode 89 (fork.89)
+
+- Bump a versionCode 89 (fork.89) por orden del presidente, en la rama `chore/bump-fork-89`, siguiendo el patrón del bump fork.88 (PR #218).
+- Contenido que corta: lo mergeado en main — PR #219 (sondeo de texto), PR #220 (lectura de novelas), PR #221 (infraestructura Robolectric) y PR #222 (P1 revalidación del respaldo WebView).
+- La release `v0.21.3-fork.89` la publica la CI al mergear este bump; los datos de la build se registran cuando la release exista.
+- Estado: pendiente confirmar — merge por gerencia con orden del presidente y checks verdes.
+- Abiertos conocidos: ninguna fila nueva se abre ni se cierra con este bump (marcador `open-issues` sin cambio: 24).

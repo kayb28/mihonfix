@@ -1217,3 +1217,7 @@ Falta: nada en esta rama; los merges de las PR #219/#220/#221 van solo con orden
 [Korin (Muse) | 2026-12-27 01:59 UTC | P1 revalidación del respaldo WebView]
 Hecho: rama `fix/p1-revalidacion-respaldo` desde `main` @ `bba86d3`; policy pura en fork-core con test de concurrencia y cableado del motor (revalidación dentro del lock, espera acotada por presupuesto restante, original al vencer/enfriar).
 Falta: CI verde de la PR, revisión independiente de gerencia/Situs y merge solo con orden del dueño.
+
+[Korin (Muse) | 2026-12-27 04:04 UTC | bump fork.89]
+Hecho: bump a versionCode 89 en la rama chore/bump-fork-89, patrón del bump fork.88 (PR #218), sobre main ya con la PR #222 mergeada.
+Necesito: merge por gerencia con orden del presidente y checks verdes; al mergear, la CI corta la release v0.21.3-fork.89.
