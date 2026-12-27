@@ -4144,3 +4144,10 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Fuera de alcance: hallazgos 6–11 de la auditoría de Situs, registrados sin paquete.
 - Estado: pendiente confirmar — CI verde, revisión de Situs/gerencia y merge solo con orden del presidente; sin validación en dispositivo.
 - Abiertos conocidos: fila P5 de `docs/PROBLEMAS.md` creada y cerrada en la misma PR; marcador `open-issues` por reconteo sin cambio (24).
+
+### 2026-12-27 — fork.90: versión correctiva (bump versionCode 89 → 90)
+
+- Bump ordenado por el presidente («construyan la versión correctiva») sobre el main con los merges #227–#231 dentro; rama `chore/bump-fork-90`, patrón del bump fork.89 (PR #223).
+- Incluye: #227 identidad WebView upstream (7 cherry-picks: cookies de terceros, brand list y versión exacta en client hints, UA de la fuente en pantalla WebView, UA default del WebView instalado, host case-insensitive, eventos Cloudflare en hilo principal, device client hints); #228 arreglo del crash ICU del clasificador que dejaba sin respuesta el botón de fuentes que no respondieron; #229 P3 carrera del motor del respaldo WebView; #230 P4 setup tardío sin huérfanos; #231 P5 abort legacy con clave y bridge no falsificable. Con #229–#231 el bloque G del respaldo WebView queda cerrado (P1–P5).
+- Verificaciones en dispositivo que esta build habilita: el botón de fuentes que no respondieron responde sin crash (#228, ningún test JVM reproduce el rechazo de ICU) y la aceptación Cloudflare de la identidad WebView (#227, fuente que pedía verificación repetida entrega a la primera).
+- Estado: pendiente confirmar — CI verde, release `v0.21.3-fork.90` y verificación en dispositivo del presidente.
