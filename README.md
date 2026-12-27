@@ -9,7 +9,7 @@
 > | [`CHANGELOG.md`](CHANGELOG.md) | Cambios por build (secciones «Mihon Fix») |
 > | [`docs/TRASPASO.md`](docs/TRASPASO.md) | Traspaso técnico detallado |
 >
-> **Builds**: artefactos de la CI «Build APK» — `MihonFix-0.21.3-build-<sha>-arm64.apk`, firma estable desde `ef0ece3` (se instalan encima sin desinstalar). La build de la punta de `main` instala encima (versionCode 88 desde el bump del 2026-12-26; antes 87).
+> **Builds**: artefactos de la CI «Build APK» — `MihonFix-0.21.3-build-<sha>-arm64.apk`, firma estable desde `ef0ece3` (se instalan encima sin desinstalar). La build de la punta de `main` instala encima (versionCode 89 desde el bump del 2026-12-27; antes 88).
 >
 > El texto a continuación es el README de upstream, conservado como referencia.
 
