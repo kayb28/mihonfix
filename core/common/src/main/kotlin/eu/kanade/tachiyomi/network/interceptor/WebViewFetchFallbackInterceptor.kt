@@ -28,6 +28,7 @@ import eu.kanade.tachiyomi.util.system.setUserAgent
 import eu.kanade.tachiyomi.util.system.toWebViewHeaders
 import eu.kanade.tachiyomi.util.system.toast
 import fork.core.network.DomainOverrideHelper
+import fork.core.network.EngineOwnership
 import fork.core.network.FallbackCallGuard
 import fork.core.network.FallbackDeliveryPolicy
 import fork.core.network.FallbackRevalidationPolicy
@@ -511,7 +512,6 @@ class WebViewFetchFallbackInterceptor(
                     return@post
                 }
                 engine = e
-                e.inUse.set(true)
                 e.lastUsed = System.currentTimeMillis()
                 e.sessionRef.set(session)
 
@@ -561,8 +561,12 @@ class WebViewFetchFallbackInterceptor(
             // Every exit path (success, failure, timeout, interruption) releases the engine;
             // without this an interrupted await would leave it marked inUse forever.
             engine?.let { e ->
-                e.sessionRef.set(null)
-                e.inUse.set(false)
+                // P3: enter RELEASING without publishing «free» — the engine
+                // stays unclaimable until the pool/destroy decision below
+                // runs under poolMutex. Only this fetch's own session is
+                // cleared, never a newer owner's.
+                e.ownership.beginRelease()
+                e.sessionRef.compareAndSet(session, null)
                 mainHandler.post {
                     // P2: only a true success feeds the warm pool — a substitute
                     // carrying a trigger code must not keep the engine warm.
@@ -571,17 +575,16 @@ class WebViewFetchFallbackInterceptor(
                             result.code,
                             WebViewFallbackPolicy.FALLBACK_CODES,
                         ) == FallbackDeliveryPolicy.Decision.DELIVER_SUCCESS
-                    if (success) {
-                        if (recordActivation(host) || e.pooled) {
-                            maybePool(origin, e)
-                        } else {
+                    if (success && (recordActivation(host) || e.pooled)) {
+                        if (!maybePool(origin, e)) {
                             destroyEngine(e, checkOutdated = false)
                         }
                     } else {
-                        if (e.pooled) {
-                            synchronized(poolMutex) { if (pool[origin] === e) pool.remove(origin) }
+                        synchronized(poolMutex) {
+                            if (pool[origin] === e) pool.remove(origin)
+                            e.pooled = false
                         }
-                        destroyEngine(e, checkOutdated = true)
+                        destroyEngine(e, checkOutdated = !success)
                     }
                 }
             }
@@ -649,21 +652,24 @@ class WebViewFetchFallbackInterceptor(
     private fun obtainEngine(origin: String, userAgent: String): Engine? {
         synchronized(poolMutex) {
             val pooled = pool[origin]
+            // P3: only a pooled-free engine is claimable, and claiming is
+            // atomic under poolMutex — a releasing engine is never handed out.
             if (
                 pooled != null &&
                 pooled.userAgent == userAgent &&
-                !pooled.inUse.get() &&
-                System.currentTimeMillis() - pooled.lastUsed < POOL_TTL_MS
+                System.currentTimeMillis() - pooled.lastUsed < POOL_TTL_MS &&
+                pooled.ownership.tryClaim()
             ) {
                 return pooled
             }
-            if (pooled != null && !pooled.inUse.get()) {
+            if (pooled != null && pooled.ownership.destroy()) {
                 pool.remove(origin)
+                pooled.pooled = false
                 pooled.destroy()
                 pooled.cancelNavTimeout(mainHandler)
             }
         }
-        return createEngine(origin, userAgent)
+        return createEngine(origin, userAgent)?.also { it.ownership.tryClaim() }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -763,35 +769,51 @@ class WebViewFetchFallbackInterceptor(
         }
     }
 
-    private fun maybePool(origin: String, engine: Engine) {
+    /**
+     * P3: the pool decision, under poolMutex. Publishes the engine free
+     * ([EngineOwnership.finishPool]) only once it is actually pooled;
+     * returns false when the pool could not take it, so the caller destroys
+     * it instead of leaving it releasing forever.
+     */
+    private fun maybePool(origin: String, engine: Engine): Boolean {
         val evicted = mutableListOf<Engine>()
+        var pooled = false
         synchronized(poolMutex) {
-            if (engine.pooled) {
+            if (engine.pooled && pool[origin] === engine) {
                 engine.lastUsed = System.currentTimeMillis()
-                return
-            }
-            pool[origin]?.let { existing ->
-                if (!existing.inUse.get()) {
-                    pool.remove(origin)
-                    evicted.add(existing)
+                pooled = engine.ownership.finishPool()
+            } else {
+                pool[origin]?.let { existing ->
+                    if (existing !== engine && existing.ownership.destroy()) {
+                        pool.remove(origin)
+                        existing.pooled = false
+                        evicted.add(existing)
+                    }
                 }
-            }
-            while (pool.size >= POOL_MAX) {
-                val lru = pool.entries.minByOrNull { it.value.lastUsed } ?: break
-                if (lru.value.inUse.get()) break
-                pool.remove(lru.key)
-                evicted.add(lru.value)
-            }
-            if (pool.size < POOL_MAX) {
-                engine.pooled = true
-                engine.lastUsed = System.currentTimeMillis()
-                pool[origin] = engine
+                while (pool.size >= POOL_MAX) {
+                    val lru = pool.entries.minByOrNull { it.value.lastUsed } ?: break
+                    if (!lru.value.ownership.destroy()) break
+                    pool.remove(lru.key)
+                    lru.value.pooled = false
+                    evicted.add(lru.value)
+                }
+                if (pool.size < POOL_MAX) {
+                    engine.pooled = true
+                    engine.lastUsed = System.currentTimeMillis()
+                    pool[origin] = engine
+                    pooled = engine.ownership.finishPool()
+                    if (!pooled) {
+                        pool.remove(origin)
+                        engine.pooled = false
+                    }
+                }
             }
         }
         evicted.forEach {
             it.destroy()
             it.cancelNavTimeout(mainHandler)
         }
+        return pooled
     }
 
     private fun evictIdleEngines() {
@@ -799,7 +821,10 @@ class WebViewFetchFallbackInterceptor(
         val toDestroy = mutableListOf<Engine>()
         synchronized(poolMutex) {
             pool.entries.removeIf { (_, engine) ->
-                if (!engine.inUse.get() && now - engine.lastUsed > POOL_TTL_MS) {
+                // P3: only pooled-free engines evict; destroy() refuses an
+                // engine in use or still releasing.
+                if (now - engine.lastUsed > POOL_TTL_MS && engine.ownership.destroy()) {
+                    engine.pooled = false
                     toDestroy.add(engine)
                     true
                 } else {
@@ -814,6 +839,9 @@ class WebViewFetchFallbackInterceptor(
     }
 
     private fun destroyEngine(engine: Engine, checkOutdated: Boolean) {
+        // P3: terminal transition first; if it refuses, the engine was
+        // already reused and this stale decision must not touch it.
+        if (!engine.ownership.destroy()) return
         if (checkOutdated && runCatching { engine.webview.isOutdated() }.getOrDefault(false)) {
             runCatching { context.toast(MR.strings.information_webview_outdated, Toast.LENGTH_LONG) }
         }
@@ -937,7 +965,9 @@ class WebViewFetchFallbackInterceptor(
         // T-10.8 (P1-3): the pending NAV-max-wait timer, cancellable before it fires
         @Volatile var navTimeoutRunnable: Runnable? = null,
     ) {
-        val inUse = AtomicBoolean(false)
+        // P3: ownership state machine (fork-core); replaces the old inUse
+        // flag that published «free» before the pool/destroy decision.
+        val ownership = EngineOwnership()
 
         fun destroy() {
             try {
