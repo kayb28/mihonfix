@@ -5,8 +5,8 @@ import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.library.UpdateErrorStore
+import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
-import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.source.Source
 import io.mockk.coEvery
@@ -135,7 +135,7 @@ class MigrateMangaUseCaseAtomicityTest {
             listOf(Category(id = 5L, name = "Categoría", order = 0L, flags = 0L))
         coEvery { getTracks.await(current.id) } returns listOf(track(31L), track(32L))
 
-        val enhanced = mockk<Tracker>(moreInterfaces = arrayOf(EnhancedTracker::class))
+        val enhanced = mockk<BaseTracker>(moreInterfaces = arrayOf(EnhancedTracker::class))
         every { trackerManager.trackers } returns listOf(enhanced)
         val service = enhanced as EnhancedTracker
         every { service.isTrackFrom(any(), current, currentSource) } returns true
