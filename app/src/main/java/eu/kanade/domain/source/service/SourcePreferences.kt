@@ -7,6 +7,7 @@ import eu.kanade.domain.source.interactor.SetMigrateSorting
 import eu.kanade.tachiyomi.util.system.LocaleHelper
 import fork.core.search.DescriptionSearchPolicy
 import fork.core.search.DescriptionSearchPolicy.DescriptionSearchMode
+import fork.core.source.PreferenceSanitize
 import mihon.domain.extension.model.ContentWarning
 import mihon.domain.migration.models.MigrationFlag
 import tachiyomi.core.common.preference.Preference
@@ -208,6 +209,13 @@ class SourcePreferences(
         "migration_metadata_fallback_to_title",
         false,
     )
+
+    /** Medio 12: thresholds are always read sanitized to 0..100. */
+    fun migrationSimilarityThresholdSanitized(): Int =
+        PreferenceSanitize.percent(migrationSimilarityThreshold.get())
+
+    fun migrationMetadataDescriptionThresholdSanitized(): Int =
+        PreferenceSanitize.percent(migrationMetadataDescriptionThreshold.get())
 
     fun sourceClassification(sourceId: Long): SourceClassification =
         sourceClassificationFor(sourceId, sourceClassifications.get())

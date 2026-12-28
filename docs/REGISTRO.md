@@ -4303,3 +4303,32 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - CI de la PR #250: la primera corrida cayó solo en formato (FIJO-250-01: línea en blanco en FetchSession.kt y argumentos en WebViewFallbackPolicyTest.kt; lo aterrizó gerencia con el OK del presidente porque sefos estaba frenado en una re-autenticación). La segunda corrida pasó formato y cayó en 2 tests: FIJO-250-02 corrigió un bug de producción (el estimado de tamaño del chunk contaba el padding y un cuerpo exactamente en el tope era rechazado; ahora el estimado es exacto) y una fecha mal puesta en el test de Retry-After (1_700_000_000_000 es Tue 14 Nov 2023 22:13:20 GMT; el parser estaba bien). Lo aterrizó gerencia (head `33d227ef0`) porque la red de sefos dio timeout tres veces al pedir su pase de la app; Spotless & Unit Tests verde sobre ese head.
 - Observaciones de la auditoría de Korin que quedan como abiertos conocidos: la guarda de replay solo cubre POST (no PUT/PATCH/DELETE), `originOf` pierde los corchetes IPv6 y `failureKind` clasifica por prefijo de texto. Los parciales declarados de los ítems 8, 10 y 11 se mantienen como están en esta entrada.
 - Re-aplicación r2 (2026-12-28): la PR #250 chocó en REGISTRO y CHAT_EQUIPO tras el merge de la #251 (main `f28db0d1`); se reaplicó como rama `fix/webview-6-11-r2` con el código idéntico y los documentos reconciliados por unión. La PR #250 queda cerrada como reemplazada al fusionarse esta.
+
+### 2026-12-28 — OLEADA2-KORIN-01 bloque F Fuentes (21 ítems)
+- Rama `fix/f-fuentes`, 7 commits por grupo (F-1 sonda segura, F-2 dominios, F-3 detener/fatales, F-4 listas, F-5 flujos de error, F-6 salud/preferencias, F-7 extensiones) + informes. Sin tocar UpdateErrorStore ni GlobalSearch.
+- Policies puras en fork-core (`fork.core.source`) con tests JVM: gate de sonda, dedupe/aplicación parcial, identidad de diálogo/host, validación URL, clasificación/poda de salud y saneo.
+- Estado: pendiente CI, revisión de Situs y dispositivo. Sin JVM local en el entorno de Korin: compilación y tests no verificados localmente.
+
+### 2026-12-28 — FIJO-248-01: corrección tras auditoría de sefos (PR #248)
+
+- Alto cancelación: `searchIsolated` corre el bloque bajo un job hijo del llamador; si el job del llamador se cancela, propaga; una CancellationException interna de la extensión es fallo de fuente. Distinción por origen, no por isActive.
+- Alto filtros: fail-closed — declarar opciones explota y propaga; juzgar un ítem explota y lo excluye; cancelación y Error siempre propagan.
+- Prune de salud descarta registros con fecha futura; host válido admite IDN, guión bajo, punto raíz e intranet de una etiqueta.
+- Docs: retiradas entradas ajenas E/G/H; marcador por reconteo sin cambio vs base.
+
+### 2026-12-28 — FIJO-248-02: documentos restaurados y LinkageError confinado
+
+- Documentos: entradas ajenas restauradas desde main (append-only); ESTADO incluido en el diff con marcador recontado.
+- Filtros: LinkageError de extensión queda confinado como fallo de fuente; CancellationException y el resto de Error propagan. Test que lo fija.
+- Resto del veredicto cerrado o declarado abierto con motivo en el informe a gerencia.
+
+### 2026-12-28 — FIJO-248-03: condiciones de sefos
+
+- Umbrales sanitizados con callers reales en MigrationListViewModel (similitud y descripción) y RepairLinksViewModel (similitud).
+- SourcesFilterViewModel: runCatching internos pasan por FilterFailurePolicy.
+- UrlValidation acepta autoridad IPv6 entre corchetes con puerto opcional.
+- REGISTRO contra main vigente: solo adiciones, entrada del bloque B completa.
+- Re-auditoría final de sefos (2026-12-28): APROBADA CON OBSERVACIONES — umbrales con callers reales verificados (MigrationListViewModel:183,883,1178; RepairLinksViewModel:215, sin lecturas crudas), SourcesFilterViewModel sin runCatching internos (FilterFailurePolicy :59/:76), UrlValidation con IPv6 entre corchetes y puerto (menor: el puerto no se valida y no hay test IPv6). Abiertos declarados aceptados: ítem 5 (flujos catch sin retry y tryEmit perdibles), 7 (allExtensions con duplicados y error pegado), 8 (sesgo done/total del probe y sanitizado incompleto) y 10 (carrera en editDomain).
+- Nota de migración de salud (ítem 6, la pone gerencia al integrar): los registros de salud guardados por versiones anteriores se conservan y pasan a leerse con la semántica nueva de esta serie; los registros con fecha futura se descartan en la primera pasada de prune (FIJO-248-01). No hay migración de formato ni borrado de historial válido.
+- CI de la rama original (head `b74d81fe`): roja por compilación — `RepairLinksViewModel.kt:22` referencia `RepairItemUpdate`, clase que no existe en la base vieja de la rama; Korin había tomado ese archivo del main vigente, donde la clase sí existe desde el bloque B. Artefacto de base, no defecto del paquete: en el main vigente la referencia resuelve.
+- Re-aplicación r2 (2026-12-28): la PR #248 chocó en los tres documentos y en UN archivo de código. Documentos reconciliados por unión. El código: `SourceSearchIsolationPolicy.kt` lo tocaron el bloque A (A-10, frontera única SearchFailureBoundary) y este bloque (FIJO-248, cancelación por origen) sobre la misma función; gerencia compuso ambas — el bloque corre bajo job hijo y la cancelación del llamador propaga mientras una CancellationException interna es fallo de fuente (FIJO-248), y todo otro Throwable pasa por SearchFailureBoundary.shouldRethrow (A-10), de modo que el «todo Error se relanza» de la versión de la rama queda sustituido por: errores graves de VM propagan y el linkage queda confinado. La composición queda sujeta a la re-auditoría focalizada de sefos y a la CI de esta r2. La PR #248 queda cerrada como reemplazada al fusionarse esta.

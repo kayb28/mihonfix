@@ -52,14 +52,35 @@ class SourcesFilterViewModel(
      * themselves (see [sourceClassificationFor] with a content-warning fallback).
      */
     private val sourceContentWarnings = extensionManager.loadedExtensionsFlow.map { extensions ->
-        extensions.flatMap { ext -> ext.sources.map { it.id to ext.contentWarning } }.toMap()
+        extensions.flatMap { ext ->
+            try {
+                ext.sources.map { it.id to ext.contentWarning }
+            } catch (e: Throwable) {
+                if (!fork.core.source.FilterFailurePolicy.shouldConfine(e)) throw e
+                emptyList()
+            }
+        }.toMap()
+    }.catch { e ->
+        if (!fork.core.source.FilterFailurePolicy.shouldConfine(e)) throw e
+        emit(emptyMap())
     }
 
     private val declaredContentFilters = sourceManager.sources.map { sources ->
-        sources.mapNotNull { source ->
+        // Medio 17: one defective extension must not take the screen down;
+        // duplicate source ids keep the first declaration.
+        sources.distinctBy { it.id }.mapNotNull { source ->
             val capability = source as? ContentFilterableSource ?: return@mapNotNull null
-            source.id to capability.getContentFilterOptions().filter { it.id.isNotBlank() && '|' !in it.id }
+            val options = try {
+                capability.getContentFilterOptions()
+            } catch (e: Throwable) {
+                if (!fork.core.source.FilterFailurePolicy.shouldConfine(e)) throw e
+                null
+            } ?: return@mapNotNull null
+            source.id to options.filter { it.id.isNotBlank() && '|' !in it.id }.distinctBy { it.id }
         }.toMap()
+    }.catch { e ->
+        if (!fork.core.source.FilterFailurePolicy.shouldConfine(e)) throw e
+        emit(emptyMap())
     }
 
     val state: StateFlow<State> = combine(
@@ -96,7 +117,10 @@ class SourcesFilterViewModel(
             enabledContentFilters = enabledContentFilters,
         )
     }
-        .catch<State> { throwable -> emit(State.Error(throwable = throwable)) }
+        .catch<State> { throwable ->
+            if (!fork.core.source.FilterFailurePolicy.shouldConfine(throwable)) throw throwable
+            emit(State.Error(throwable = throwable))
+        }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), State.Loading)
 

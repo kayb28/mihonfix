@@ -1,8 +1,17 @@
 package eu.kanade.tachiyomi.source
 
 import eu.kanade.tachiyomi.source.model.SManga
+import fork.core.source.FilterFailurePolicy
 
-/** Applies only IDs declared by the source; an empty or unsupported selection is a no-op. */
+/**
+ * Applies only IDs declared by the source; an empty or unsupported selection is a no-op.
+ *
+ * FIJO-248: filters fail CLOSED. An exploding filter is not "passes
+ * everything": if the source cannot declare its options, the failure
+ * propagates (the caller marks the source failed); if judging one item
+ * throws, that item is excluded. Cancellation and grave VM errors
+ * always propagate.
+ */
 fun Source.applyEnabledContentFilters(
     mangas: List<SManga>,
     selectedFilterIds: Set<String>,
@@ -17,5 +26,13 @@ fun Source.applyEnabledContentFilters(
         .toSet()
     val enabledIds = selectedFilterIds intersect declaredIds
     if (enabledIds.isEmpty()) return mangas
-    return mangas.filter { filterable.includeInSearch(it, enabledIds) }
+    return mangas.filter { manga ->
+        try {
+            filterable.includeInSearch(manga, enabledIds)
+        } catch (e: Throwable) {
+            // FIJO-248-02: linkage confined, cancellation/grave propagate.
+            if (!FilterFailurePolicy.shouldConfine(e)) throw e
+            false
+        }
+    }
 }
