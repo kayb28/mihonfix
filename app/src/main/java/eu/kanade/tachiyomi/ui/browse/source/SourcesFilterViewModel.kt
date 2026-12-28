@@ -52,15 +52,21 @@ class SourcesFilterViewModel(
      * themselves (see [sourceClassificationFor] with a content-warning fallback).
      */
     private val sourceContentWarnings = extensionManager.loadedExtensionsFlow.map { extensions ->
-        extensions.flatMap { ext -> ext.sources.map { it.id to ext.contentWarning } }.toMap()
-    }
+        extensions.flatMap { ext ->
+            runCatching { ext.sources.map { it.id to ext.contentWarning } }.getOrDefault(emptyList())
+        }.toMap()
+    }.catch { emit(emptyMap()) }
 
     private val declaredContentFilters = sourceManager.sources.map { sources ->
-        sources.mapNotNull { source ->
+        // Medio 17: one defective extension must not take the screen down;
+        // duplicate source ids keep the first declaration.
+        sources.distinctBy { it.id }.mapNotNull { source ->
             val capability = source as? ContentFilterableSource ?: return@mapNotNull null
-            source.id to capability.getContentFilterOptions().filter { it.id.isNotBlank() && '|' !in it.id }
+            val options = runCatching { capability.getContentFilterOptions() }.getOrNull()
+                ?: return@mapNotNull null
+            source.id to options.filter { it.id.isNotBlank() && '|' !in it.id }.distinctBy { it.id }
         }.toMap()
-    }
+    }.catch { emit(emptyMap()) }
 
     val state: StateFlow<State> = combine(
         getLanguagesWithSources.subscribe(),

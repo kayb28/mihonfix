@@ -109,14 +109,15 @@ fun Screen.sourcesTab(): TabContent {
                     activeRule = viewModel.activeDomainRule(host),
                     onDismissRequest = viewModel::closeEditDomainDialog,
                     onSave = { toHost ->
-                        viewModel.saveDomainRule(host, toHost)
+                        val saved = viewModel.saveDomainRule(host, toHost)
                         viewModel.closeEditDomainDialog()
-                        // P8-fix1 (auditoría PR #18): confirmación visible — el string existía
-                        // pero nunca se mostraba. Mismo patrón que onClickUpdateLibrary arriba.
-                        scope.launch {
-                            snackbarHostState.showSnackbar(
-                                context.stringResource(MR.strings.source_action_edit_domain_saved, host, toHost),
-                            )
+                        // Medio 16: confirmation only when the rule really saved.
+                        if (saved) {
+                            scope.launch {
+                                snackbarHostState.showSnackbar(
+                                    context.stringResource(MR.strings.source_action_edit_domain_saved, host, toHost),
+                                )
+                            }
                         }
                     },
                     onDelete = {
