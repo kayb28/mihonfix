@@ -5,6 +5,7 @@ import dev.icerock.moko.resources.StringResource
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import fork.core.migration.ViewerLegacyFlagsPolicy
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.getEnum
@@ -13,9 +14,16 @@ import tachiyomi.i18n.MR
 @Inject
 @SingleIn(AppScope::class)
 class BasePreferences(
-    val context: Context,
+    context: Context,
     preferenceStore: PreferenceStore,
 ) {
+
+    /**
+     * Always the application context (audit G-10): this singleton outlives every
+     * activity, so it must never retain one. Whatever context is injected, only
+     * its application context is kept and exposed.
+     */
+    val context: Context = context.applicationContext
 
     val downloadedOnly: Preference<Boolean> = preferenceStore.getBoolean(
         Preference.appStateKey("pref_downloaded_only"),
@@ -24,7 +32,7 @@ class BasePreferences(
 
     val incognitoMode: Preference<Boolean> = preferenceStore.getBoolean(Preference.appStateKey("incognito_mode"), false)
 
-    val extensionInstaller: ExtensionInstallerPreference = ExtensionInstallerPreference(context, preferenceStore)
+    val extensionInstaller: ExtensionInstallerPreference = ExtensionInstallerPreference(this.context, preferenceStore)
 
     val shownOnboardingFlow: Preference<Boolean> = preferenceStore.getBoolean(
         Preference.appStateKey("onboarding_complete"),
@@ -59,6 +67,16 @@ class BasePreferences(
     }
 
     /**
+     * Snapshot of the legacy viewer flags the one-shot migration consumed
+     * (audit G-9/G-16, decided by [ViewerLegacyFlagsPolicy]). App state, so it is
+     * never backed up: it describes THIS install's migration, not a user choice.
+     */
+    private val webGpuViewerModeLegacySnapshot: Preference<String> = preferenceStore.getString(
+        Preference.appStateKey("webgpu_viewer_mode_legacy_snapshot"),
+        "",
+    )
+
+    /**
      * Unified viewer mode for the reader.
      * STOCK = stock pager/webtoon viewers.
      * HQ = ca.mpreg WebGPU high-quality viewer.
@@ -69,16 +87,44 @@ class BasePreferences(
      * From then on the unified key is the only source of truth: the legacy keys no longer
      * govern behaviour on later launches (they stay readable for backup tools only).
      * A corrupt stored value degrades to STOCK (enum deserializer default), never throws.
+     *
+     * Audit G-9: if the legacy keys CHANGE after being consumed — a legacy-era
+     * backup restored over a migrated install is the realistic cause — the mode
+     * is re-derived from them (see [webGpuViewerModeLegacySnapshot]); before, the
+     * restore silently never took effect for the viewer mode.
      */
     val webGpuViewerMode: Preference<WebGpuViewerMode> = preferenceStore.getEnum(
         WebGpuViewerModeMigration.NEW_KEY,
         WebGpuViewerMode.STOCK,
     ).also {
-        WebGpuViewerModeMigration.migrateOnce(
-            it,
-            legacyExperimental = androidxWebGpuViewer.get(),
-            legacyHq = highQualityRenderer.get(),
-        )
+        val legacyExperimental = androidxWebGpuViewer.get()
+        val legacyHq = highQualityRenderer.get()
+        val newSnapshot = ViewerLegacyFlagsPolicy.snapshot(legacyExperimental, legacyHq)
+        val recordedSnapshot = webGpuViewerModeLegacySnapshot
+            .takeIf { snapshot -> snapshot.isSet() }
+            ?.get()
+        when (
+            ViewerLegacyFlagsPolicy.decide(
+                unifiedSet = it.isSet(),
+                recordedSnapshot = recordedSnapshot,
+                legacyExperimental = legacyExperimental,
+                legacyHq = legacyHq,
+            )
+        ) {
+            ViewerLegacyFlagsPolicy.Action.MIGRATE -> {
+                WebGpuViewerModeMigration.migrateOnce(it, legacyExperimental, legacyHq)
+                webGpuViewerModeLegacySnapshot.set(newSnapshot)
+            }
+            ViewerLegacyFlagsPolicy.Action.RECORD_SNAPSHOT -> {
+                webGpuViewerModeLegacySnapshot.set(newSnapshot)
+            }
+            ViewerLegacyFlagsPolicy.Action.REMIGRATE -> {
+                it.delete()
+                WebGpuViewerModeMigration.migrateOnce(it, legacyExperimental, legacyHq)
+                webGpuViewerModeLegacySnapshot.set(newSnapshot)
+            }
+            ViewerLegacyFlagsPolicy.Action.NONE -> Unit
+        }
     }
 
     /**
