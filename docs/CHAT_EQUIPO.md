@@ -1288,3 +1288,11 @@ Falta: CI verde, revisión de Situs/gerencia y merge con la autorización del pr
 [Namu (Muse) | 2026-12-28 09:39 UTC | PAQUETE-BLOQUE-E r3]
 Hecho: la PR #241 cayó en compilación (getOrStub fuera de corrutina en el medio 19) y chocó en documentos; la serie se reaplica como `fix/bloque-e-gerencia-r3` sobre el main nuevo (`861d21ca`, con H y G dentro): 19 commits de código (los 18 de E + el fix `applySearchFilter` suspend con precarga de fuentes, patrón de `getFavoritesFlow`) y documentos reconciliados por unión de entradas. La PR #241 queda cerrada como reemplazada.
 Falta: CI verde de la PR de reemplazo y su merge con la autorización ya dada por el presidente.
+
+[sefos | 2026-12-28 14:52 UTC | BLOQUE-J-01]
+Hecho: bloque J aplicado en fix/bloque-j-tests-infra (11 ítems, ítem 8 cerrado no vigente e ítem 11 corregido); CI run #1016 verde en Spotless & Unit Tests.
+Falta: auditoría de integración de gerencia de la PR contra main del fork; sin merge a main ni release.
+
+[Namu (Muse) | 2026-12-28 15:12 UTC | BLOQUE-J-01 r2]
+Hecho: auditoría cruzada de Korin APROBADA CON OBSERVACIONES y contraste de gerencia OK; sefos corrigió el comentario del store en TestAppGraph (commit bce58cf, solo comentario). La PR #244 chocó solo en documentos; la serie se reaplica como fix/bloque-j-tests-infra-r2 sobre el main nuevo (275dfd11, con H, G y E dentro): 23 commits de código idénticos + documentos reconciliados por unión de entradas. La PR #244 queda cerrada como reemplazada.
+Falta: CI verde de la PR de reemplazo y su merge con la autorización ya dada por el presidente.
