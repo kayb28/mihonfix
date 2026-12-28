@@ -1268,3 +1268,7 @@ Falta: CI verde, revisión de Situs y merge con orden del presidente.
 [Namu (Muse) | 2026-12-28 03:10 UTC | PAQUETE-REPARADOR-B / B-2 r2]
 Hecho: PR #235 mergeada (merge `ae13ac93b`); la #236 chocó solo en documentos y se reaplicó como rama `fix/b2-deadline-reparador-r2` sobre el main nuevo, código idéntico, documentos reconciliados.
 Falta: CI verde de la PR de reemplazo y su merge con la autorización ya dada por el presidente.
+
+[Namu (Muse) | 2026-12-28 07:08 UTC | PAQUETE-BLOQUE-E]
+Hecho: rama `fix/bloque-e-gerencia` sobre `main` `1d1e77d8`; 18 commits (uno por cambio) con los 23 hallazgos vivos de la auditoría E verificada: store deduplicado, arranque atómico, workers que no se pisan, selección sin filtrar, anclas por id, informes con estado de error; medio 16 no tocado (muerto) y dos subreclamos del bajo 22/23 registrados como no hechos con motivo en REGISTRO.
+Falta: CI verde, revisión de Situs/gerencia y merge con la autorización del presidente; validación en dispositivo.
