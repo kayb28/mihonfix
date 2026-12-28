@@ -2,6 +2,7 @@ package eu.kanade.presentation.more.settings.screen
 
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import android.webkit.WebStorage
@@ -220,22 +221,14 @@ object SettingsAdvancedScreen : SearchableSettings {
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(MR.strings.pref_clear_webview_data),
                     onClick = {
-                        try {
-                            WebView(context).run {
-                                setDefaultSettings()
-                                clearCache(true)
-                                clearFormData()
-                                clearHistory()
-                                clearSslPreferences()
+                        scope.launch {
+                            val deleted = clearWebViewData(context)
+                            val message = if (deleted) {
+                                MR.strings.webview_data_deleted
+                            } else {
+                                MR.strings.cache_delete_error
                             }
-                            WebStorage.getInstance().deleteAllData()
-                            scope.launch(Dispatchers.IO) {
-                                context.applicationInfo?.dataDir?.let { File("$it/app_webview/").deleteRecursively() }
-                                withContext(Dispatchers.Main) { context.toast(MR.strings.webview_data_deleted) }
-                            }
-                        } catch (e: Throwable) {
-                            logcat(LogPriority.ERROR, e)
-                            context.toast(MR.strings.cache_delete_error)
+                            context.toast(message)
                         }
                     },
                 ),
@@ -292,6 +285,37 @@ object SettingsAdvancedScreen : SearchableSettings {
                 ),
             ),
         )
+    }
+
+    /**
+     * Clears WebView data and reports whether the on-disk `app_webview` directory is
+     * really gone. The throwaway WebView is destroyed (it otherwise stays registered
+     * with the WebView provider), and any failure — including an IO error while
+     * deleting — returns false instead of letting the caller claim success.
+     */
+    private suspend fun clearWebViewData(context: Context): Boolean {
+        return try {
+            WebView(context).run {
+                setDefaultSettings()
+                clearCache(true)
+                clearFormData()
+                clearHistory()
+                clearSslPreferences()
+                destroy()
+            }
+            WebStorage.getInstance().deleteAllData()
+            withContext(Dispatchers.IO) {
+                val dataDir = context.applicationInfo?.dataDir ?: return@withContext false
+                val webViewDir = File("$dataDir/app_webview/")
+                if (webViewDir.exists()) {
+                    webViewDir.deleteRecursively()
+                }
+                !webViewDir.exists()
+            }
+        } catch (e: Throwable) {
+            logcat(LogPriority.ERROR, e)
+            false
+        }
     }
 
     @Composable
