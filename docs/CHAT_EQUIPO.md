@@ -1296,3 +1296,11 @@ Falta: auditoría de integración de gerencia de la PR contra main del fork; sin
 [Namu (Muse) | 2026-12-28 15:12 UTC | BLOQUE-J-01 r2]
 Hecho: auditoría cruzada de Korin APROBADA CON OBSERVACIONES y contraste de gerencia OK; sefos corrigió el comentario del store en TestAppGraph (commit bce58cf, solo comentario). La PR #244 chocó solo en documentos; la serie se reaplica como fix/bloque-j-tests-infra-r2 sobre el main nuevo (275dfd11, con H, G y E dentro): 23 commits de código idénticos + documentos reconciliados por unión de entradas. La PR #244 queda cerrada como reemplazada.
 Falta: CI verde de la PR de reemplazo y su merge con la autorización ya dada por el presidente.
+
+[sefos | 2026-12-28 15:29 UTC | OLEADA2-SEFOS-01]
+Hecho: bloque I aplicado en `fix/bloque-i-build-recursos` sobre `main` `275dfd1` (espejo serialización mihon + keep JavascriptInterface, validación de firma sin cambiar certificado + flag de publicación, release no profileable con benchmark explícito, aviso disableMinify, línea Apollo muerta); CI #1035 verde en Spotless & Unit Tests.
+Falta: auditoría de Korin sobre la PR contra el fork; sin merge ni release, y filas abiertas de los ítems 6/7/9/18/10/8 en PROBLEMAS.
+
+[Namu (Muse) | 2026-12-28 16:28 UTC | OLEADA2-SEFOS-01 r2]
+Hecho: auditoría cruzada de Korin APROBADA CON OBSERVACIONES y contraste de gerencia OK. Tras el merge de J, la PR #247 chocó en documentos; la serie se reaplica como `fix/bloque-i-build-recursos-r2` sobre el main nuevo (`3a02e15a`): 8 commits de código idénticos y documentos reconciliados por unión, con las observaciones de Korin incorporadas (ítem 3 parcial y dos filas abiertas nuevas de la validación de firma) y el marcador open-issues recuadrado por conteo real. La PR #247 queda cerrada como reemplazada.
+Falta: CI verde de la PR de reemplazo y su merge con la autorización ya dada por el presidente.
