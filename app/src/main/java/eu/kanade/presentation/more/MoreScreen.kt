@@ -42,7 +42,7 @@ fun MoreScreen(
     onClickCategories: () -> Unit,
     onClickStats: () -> Unit,
     onClickDataAndStorage: () -> Unit,
-    onClickUpdateErrors: () -> Unit = {},
+    onClickUpdateErrors: () -> Unit,
     onClickSettings: () -> Unit,
     onClickSupport: () -> Unit,
     onClickAbout: () -> Unit,
@@ -85,18 +85,16 @@ fun MoreScreen(
                     subtitle = when (downloadQueueState) {
                         DownloadQueueState.Stopped -> null
                         is DownloadQueueState.Paused -> {
+                            // The pending count is always shown: hiding it
+                            // when it was 0 made the row lie by omission (G-15).
                             val pending = downloadQueueState.pending
-                            if (pending == 0) {
-                                stringResource(MR.strings.paused)
-                            } else {
-                                "${stringResource(MR.strings.paused)} • ${
-                                    pluralStringResource(
-                                        MR.plurals.download_queue_summary,
-                                        count = pending,
-                                        pending,
-                                    )
-                                }"
-                            }
+                            "${stringResource(MR.strings.paused)} • ${
+                                pluralStringResource(
+                                    MR.plurals.download_queue_summary,
+                                    count = pending,
+                                    pending,
+                                )
+                            }"
                         }
                         is DownloadQueueState.Downloading -> {
                             val pending = downloadQueueState.pending
