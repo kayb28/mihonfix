@@ -16,7 +16,8 @@ import java.util.concurrent.atomic.AtomicReference
  * on the JVM (see FetchSessionProtocolTest).
  *
  * Message contract (every message carries the session's one-time key "k"):
- *  - {"t":"head","k":...,"s":status,"m":statusText,"u":url,"h":{headers}}
+ *  - {"t":"head","k":...,"s":status,"m":statusText,"u":finalUrl,"h":[[name,value],...]}
+ *    (the legacy object form of "h" is still accepted; pairs preserve repeated headers)
  *  - {"t":"data","k":...,"b":<base64 chunk>}
  *  - {"t":"end","k":...}
  *  - {"t":"err","k":...,"m":reason}
@@ -62,6 +63,16 @@ internal class FetchSession(
     private val receivedBytes = AtomicLong(0L)
 
     val headers = ConcurrentHashMap<String, String>()
+
+    // WEBVIEW-9: the real final URL after redirects (resp.url) and every header pair
+    // in arrival order, repeats included. The map above keeps the first value per
+    // name for quick lookups (cf-mitigated, content-type).
+    @Volatile var finalUrl: String? = null
+        private set
+
+    private val headerPairList = mutableListOf<Pair<String, String>>()
+
+    fun headerPairs(): List<Pair<String, String>> = synchronized(bufferLock) { headerPairList.toList() }
     val latch = CountDownLatch(1)
 
     @Volatile private var buffer: ByteArray? = null
@@ -111,9 +122,31 @@ internal class FetchSession(
                 }
                 status = s
                 statusText = obj.optString("m")
-                val h = obj.optJSONObject("h")
-                if (h != null) {
-                    for (k in h.keys()) headers[k.lowercase()] = h.optString(k)
+                finalUrl = obj.optString("u").ifBlank { null }
+                val pairs = obj.optJSONArray("h")
+                if (pairs != null) {
+                    synchronized(bufferLock) {
+                        for (i in 0 until pairs.length()) {
+                            val pair = pairs.optJSONArray(i) ?: continue
+                            val name = pair.optString(0).lowercase()
+                            val value = pair.optString(1)
+                            if (name.isBlank()) continue
+                            headerPairList.add(name to value)
+                            headers.putIfAbsent(name, value)
+                        }
+                    }
+                } else {
+                    val h = obj.optJSONObject("h")
+                    if (h != null) {
+                        synchronized(bufferLock) {
+                            for (k in h.keys()) {
+                                val name = k.lowercase()
+                                val value = h.optString(k)
+                                headerPairList.add(name to value)
+                                headers.putIfAbsent(name, value)
+                            }
+                        }
+                    }
                 }
             }
             "data" -> {

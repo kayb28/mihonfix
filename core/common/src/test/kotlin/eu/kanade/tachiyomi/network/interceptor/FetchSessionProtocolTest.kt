@@ -227,4 +227,20 @@ class FetchSessionProtocolTest {
         s.body() shouldBe payload
         s.receivedByteCount() shouldBe 1024L
     }
+
+    @Test
+    fun `WEBVIEW-9 head keeps final url and repeated headers`() {
+        val s = session()
+        val head = "{\"t\":\"head\",\"k\":\"test-key\",\"s\":200,\"m\":\"OK\"," +
+            "\"u\":\"https://a.example/final\"," +
+            "\"h\":[[\"x-tag\",\"one\"],[\"x-tag\",\"two\"],[\"set-cookie\",\"a=1\"]]}"
+        s.onMessage(head) shouldBe true
+        s.finalUrl shouldBe "https://a.example/final"
+        s.headerPairs() shouldBe listOf(
+            "x-tag" to "one",
+            "x-tag" to "two",
+            "set-cookie" to "a=1",
+        )
+        s.headers["x-tag"] shouldBe "one"
+    }
 }

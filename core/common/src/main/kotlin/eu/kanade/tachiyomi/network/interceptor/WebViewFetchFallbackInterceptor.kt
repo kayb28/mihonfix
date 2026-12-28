@@ -594,7 +594,7 @@ class WebViewFetchFallbackInterceptor(
                 session.fail("interrupted")
                 Thread.currentThread().interrupt()
             }
-            result = assembleResponse(request, session)
+            result = assembleResponse(request, session, trace)
             // Registro del motor: what the session settled with — the controlled
             // failure text (null on a silent timeout) and whether the browser's
             // own answer was still a challenge page.
@@ -636,7 +636,11 @@ class WebViewFetchFallbackInterceptor(
         return result
     }
 
-    private fun assembleResponse(request: Request, session: FetchSession): Response? {
+    private fun assembleResponse(
+        request: Request,
+        session: FetchSession,
+        trace: FallbackAttemptTrace,
+    ): Response? {
         val failed = session.failed
         if (failed != null) {
             logcat(LogPriority.INFO) { "WebView fallback did not complete: $failed" }
@@ -655,14 +659,24 @@ class WebViewFetchFallbackInterceptor(
         val bytes = session.body() ?: return null
 
         val headers = Headers.Builder()
-        for ((name, value) in session.headers) {
+        // WEBVIEW-9: every header pair, repeats included; set-cookie is not forwarded
+        // to the caller (decision C) but its discard is counted for telemetry.
+        for ((name, value) in session.headerPairs()) {
+            if (name == "set-cookie") trace.setCookieDropped++
             if (name in STRIPPED_RESPONSE_HEADERS) continue
             runCatching { headers.add(name, value) }
         }
         headers.add(FALLBACK_HEADER, "1")
 
+        // WEBVIEW-9 (decision C): the substitute carries the real final URL after
+        // redirects, even when it differs from the requested one.
+        trace.finalUrl = session.finalUrl
+        val finalRequest = session.finalUrl
+            ?.let { runCatching { request.newBuilder().url(it).build() }.getOrNull() }
+            ?: request
+
         return Response.Builder()
-            .request(request)
+            .request(finalRequest)
             .protocol(Protocol.HTTP_1_1)
             .code(session.status)
             .message(session.statusText.take(64))
@@ -996,6 +1010,11 @@ class WebViewFetchFallbackInterceptor(
         @Volatile var stillChallenged: Boolean = false
 
         @Volatile var failureText: String? = null
+
+        // WEBVIEW-9/10: set-cookie pairs stripped from the substitute, counted for telemetry.
+        @Volatile var setCookieDropped: Int = 0
+
+        @Volatile var finalUrl: String? = null
     }
 
     private class Engine(
@@ -1138,8 +1157,11 @@ private val fetchScriptTemplate = """
                     init.body = P.body;
                 }
                 var resp = await fetch(P.url, init);
-                var h = {};
-                resp.headers.forEach(function(v, k) { h[k] = v; });
+                var h = [];
+                resp.headers.forEach(function(v, k) { if (k !== "set-cookie") h.push([k, v]); });
+                if (resp.headers.getSetCookie) {
+                    resp.headers.getSetCookie().forEach(function(v) { h.push(["set-cookie", v]); });
+                }
                 send({ t: "head", k: P.k, s: resp.status, m: resp.statusText || "", u: resp.url, h: h });
                 if (!resp.body) {
                     send({ t: "end", k: P.k });
