@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -30,7 +31,6 @@ import eu.kanade.presentation.util.LocalBackPress
 import eu.kanade.presentation.util.Screen
 import eu.kanade.presentation.util.rememberIs24HourSystem
 import eu.kanade.tachiyomi.BuildConfig
-import eu.kanade.tachiyomi.data.updater.RELEASE_URL
 import eu.kanade.tachiyomi.ui.more.NewUpdateScreen
 import eu.kanade.tachiyomi.util.lang.toDateTimestampString
 import eu.kanade.tachiyomi.util.system.copyToClipboard
@@ -38,6 +38,7 @@ import eu.kanade.tachiyomi.util.system.isFossBuildType
 import eu.kanade.tachiyomi.util.system.isNightlyBuildType
 import eu.kanade.tachiyomi.util.system.toast
 import eu.kanade.tachiyomi.util.system.updaterEnabled
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -68,6 +69,12 @@ import kotlin.time.Instant
 
 object AboutScreen : Screen() {
 
+    // This fork ships its own builds: its repo and releases are the honest
+    // destinations for the GitHub and "What's new" entries (audit G-13). The
+    // upstream RELEASE_URL names a changelog for builds the user does not run.
+    private const val FORK_GITHUB_URL = "https://github.com/kayb28/mihonfix"
+    private const val FORK_RELEASES_URL = "$FORK_GITHUB_URL/releases"
+
     @Composable
     override fun Content() {
         val scope = rememberCoroutineScope()
@@ -75,7 +82,7 @@ object AboutScreen : Screen() {
         val uriHandler = LocalUriHandler.current
         val handleBack = LocalBackPress.current
         val navigator = LocalNavigator.currentOrThrow
-        var isCheckingUpdates by remember { mutableStateOf(false) }
+        var isCheckingUpdates by rememberSaveable { mutableStateOf(false) }
         val crashLogUtil = remember { context.appGraph.crashLogUtil }
         val is24HourSystem = rememberIs24HourSystem()
 
@@ -106,6 +113,7 @@ object AboutScreen : Screen() {
                         onPreferenceClick = {
                             val deviceInfo = crashLogUtil.getDebugInfo()
                             context.copyToClipboard("Debug information", deviceInfo)
+                            context.toast(MR.strings.copied_to_clipboard_plain)
                         },
                     )
                 }
@@ -155,7 +163,7 @@ object AboutScreen : Screen() {
                             title = stringResource(MR.strings.whats_new),
                             onPreferenceClick = {
                                 try {
-                                    uriHandler.openUri(RELEASE_URL)
+                                    uriHandler.openUri(FORK_RELEASES_URL)
                                 } catch (e: IllegalArgumentException) {
                                     logcat(LogPriority.ERROR, e)
                                     context.toast(MR.strings.open_link_failed)
@@ -221,7 +229,7 @@ object AboutScreen : Screen() {
                         LinkIcon(
                             label = "GitHub",
                             icon = SimpleIcons.Github,
-                            url = "https://github.com/mihonapp",
+                            url = FORK_GITHUB_URL,
                         )
                     }
                 }
@@ -257,6 +265,10 @@ object AboutScreen : Screen() {
                         context.toast(MR.strings.update_check_eol)
                     }
                 }
+            } catch (e: CancellationException) {
+                // Not a failed check: the screen went away. Never toast it, and
+                // never let the late result navigate from a dead composition.
+                throw e
             } catch (e: Exception) {
                 context.toast(e.message)
                 logcat(LogPriority.ERROR, e)
