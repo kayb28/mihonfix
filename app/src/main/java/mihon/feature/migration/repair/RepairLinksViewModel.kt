@@ -19,6 +19,7 @@ import eu.kanade.tachiyomi.source.online.HttpSource
 import fork.core.migration.ChapterDifferencePolicy
 import fork.core.repair.RepairFailureReason
 import fork.core.repair.RepairFailureReasonPolicy
+import fork.core.repair.RepairPassDeadline
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -648,10 +649,23 @@ class RepairLinksViewModel(
         val exactResult = if (source != null) {
             searchSemaphore.withPermit {
                 try {
-                    val results = withContext(Dispatchers.IO) {
-                        source.getSearchManga(1, manga.title, source.getFilterList()).mangas
+                    // B-2 (audit B, alto 3): per-pass deadline, same pattern
+                    // and budget as the cross pass and the chapter gate.
+                    // Null = timed out: the pass is marked failed/incomplete
+                    // below, never a clean no-match.
+                    val results = RepairPassDeadline.run {
+                        withContext(Dispatchers.IO) {
+                            source.getSearchManga(1, manga.title, source.getFilterList()).mangas
+                        }
                     }
-                    TitleMatcher.findMatch(manga.title, manga.url, results)
+                    if (results == null) {
+                        exactFailed = true
+                        TitleMatcher.MatchResult.NeedsReview(
+                            TitleMatcher.MatchResult.NeedsReview.Reason.NO_MATCH,
+                        )
+                    } else {
+                        TitleMatcher.findMatch(manga.title, manga.url, results)
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -688,17 +702,26 @@ class RepairLinksViewModel(
             exactResult.reason == TitleMatcher.MatchResult.NeedsReview.Reason.NO_MATCH &&
             source != null
         ) {
-            val fuzzy = try {
+            // Boxed so a deadline cut (outer null) is distinguishable from
+            // a completed search that found nothing (inner null): only the
+            // cut marks the pass incomplete.
+            val deepBoxed = try {
                 searchSemaphore.withPermit {
-                    smartSearchEngine.deepSearch(source, manga.title, manga.url)
+                    RepairPassDeadline.run {
+                        listOf(smartSearchEngine.deepSearch(source, manga.title, manga.url))
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 deepFailed = true
                 deepError = e
-                null
+                listOf(null)
             }
+            if (deepBoxed == null) {
+                deepFailed = true
+            }
+            val fuzzy = deepBoxed?.firstOrNull()
             deepResult = fuzzy?.let {
                 RepairOutcomePolicy.DeepPick(isExactTitle = it.isExactTitle, similarity = it.similarity)
             }

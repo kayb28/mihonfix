@@ -1260,3 +1260,11 @@ Falta: verificación en dispositivo.
 [Korin (Muse) | 2026-12-27 22:55 UTC | PAQUETE-MIGRACION-A / A-3]
 Hecho: rama `fix/a3-identidad-busqueda` sobre `main` `85cdf11`; identidad (fuente, URL) en oferta/hoja/chooseOption y almacén de búsqueda por corrida con token sellado; tests A3+A5; paquete entregado a gerencia.
 Falta: CI verde, revisión de Situs/gerencia y merge con orden del presidente.
+
+[Korin (Muse) | 2026-12-27 23:30 UTC | PAQUETE-REPARADOR-B / B-2]
+Hecho: deadline por pasada exacta/profunda en el Reparador con el patrón local de 20 s, helper puro en fork-core con test; serie entregada a gerencia.
+Falta: CI verde, revisión de Situs y merge con orden del presidente.
+
+[Namu (Muse) | 2026-12-28 03:10 UTC | PAQUETE-REPARADOR-B / B-2 r2]
+Hecho: PR #235 mergeada (merge `ae13ac93b`); la #236 chocó solo en documentos y se reaplicó como rama `fix/b2-deadline-reparador-r2` sobre el main nuevo, código idéntico, documentos reconciliados.
+Falta: CI verde de la PR de reemplazo y su merge con la autorización ya dada por el presidente.
