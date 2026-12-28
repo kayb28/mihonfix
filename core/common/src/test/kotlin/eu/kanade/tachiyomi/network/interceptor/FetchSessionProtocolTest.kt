@@ -204,4 +204,27 @@ class FetchSessionProtocolTest {
         val b = FetchSession(maxBytes = 1024)
         a.key shouldNotBe b.key
     }
+
+    @Test
+    fun `WEBVIEW-8 oversized chunk is refused by estimate before decoding`() {
+        val s = session()
+        s.onMessage(head()) shouldBe true
+        // Valid base64 alphabet but far over the 1024 cap: refused as too large,
+        // not as a decode failure, and the session fails in a controlled way.
+        val huge = "A".repeat(8192)
+        s.onMessage("{\"t\":\"data\",\"k\":\"test-key\",\"b\":\"$huge\"}") shouldBe false
+        s.failed shouldBe "response too large"
+    }
+
+    @Test
+    fun `WEBVIEW-8 body at the cap boundary round-trips byte exact`() {
+        val s = session()
+        val payload = ByteArray(1024) { (it % 251).toByte() }
+        s.onMessage(head()) shouldBe true
+        s.onMessage(data(payload.copyOfRange(0, 512))) shouldBe true
+        s.onMessage(data(payload.copyOfRange(512, 1024))) shouldBe true
+        s.onMessage(end()) shouldBe true
+        s.body() shouldBe payload
+        s.receivedByteCount() shouldBe 1024L
+    }
 }

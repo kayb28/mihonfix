@@ -66,7 +66,11 @@ internal class FetchSession(
 
     @Volatile private var buffer: ByteArray? = null
     private val bufferLock = Any()
-    private val assembled = java.io.ByteArrayOutputStream()
+    // WEBVIEW-8: chunks are kept as-is and joined once at "end" into a single
+    // allocation, instead of ByteArrayOutputStream growth copies plus a final
+    // toByteArray() copy of a body that can reach the 25 MiB cap.
+    private val chunks = mutableListOf<ByteArray>()
+    private var chunkBytes = 0L
 
     fun fail(reason: String) {
         if (failure.compareAndSet(null, reason)) {
@@ -117,7 +121,16 @@ internal class FetchSession(
                     fail("data before head")
                     return false
                 }
-                val bytes = runCatching { Base64.getDecoder().decode(obj.optString("b")) }.getOrNull()
+                val encoded = obj.optString("b")
+                // WEBVIEW-8: estimate the decoded size from the base64 length BEFORE
+                // decoding, so an oversized chunk is refused without allocating it.
+                // The estimate is an upper bound (padding only shrinks the result).
+                val estimated = (encoded.length.toLong() / 4) * 3 + 3
+                if (receivedBytes.get() + estimated > maxBytes + 3) {
+                    fail("response too large")
+                    return false
+                }
+                val bytes = runCatching { Base64.getDecoder().decode(encoded) }.getOrNull()
                 if (bytes == null) {
                     fail("chunk decode failed")
                     return false
@@ -126,7 +139,10 @@ internal class FetchSession(
                     fail("response too large")
                     return false
                 }
-                synchronized(bufferLock) { assembled.write(bytes) }
+                synchronized(bufferLock) {
+                    chunks.add(bytes)
+                    chunkBytes += bytes.size
+                }
             }
             "end" -> {
                 if (status == 0) {
@@ -135,7 +151,16 @@ internal class FetchSession(
                 }
                 // buffer first, then done: once done is visible, body() is guaranteed
                 // non-null without relying on the latch's happens-before edge
-                synchronized(bufferLock) { buffer = assembled.toByteArray() }
+                synchronized(bufferLock) {
+                    val joined = ByteArray(chunkBytes.toInt())
+                    var offset = 0
+                    for (chunk in chunks) {
+                        chunk.copyInto(joined, offset)
+                        offset += chunk.size
+                    }
+                    chunks.clear()
+                    buffer = joined
+                }
                 done = true
                 latch.countDown()
             }
@@ -146,4 +171,7 @@ internal class FetchSession(
 
     /** The assembled response body; only complete after [done]. */
     fun body(): ByteArray? = buffer
+
+    /** Bytes accepted so far (telemetry, WEBVIEW-10). */
+    fun receivedByteCount(): Long = receivedBytes.get()
 }
