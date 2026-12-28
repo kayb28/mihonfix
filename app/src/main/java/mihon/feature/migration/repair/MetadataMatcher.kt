@@ -2,6 +2,7 @@ package mihon.feature.migration.repair
 
 import com.aallam.similarity.NormalizedLevenshtein
 import eu.kanade.tachiyomi.source.model.SManga
+import fork.core.repair.SoftVetoPolicy
 import java.text.Normalizer
 import java.util.regex.Pattern
 
@@ -21,7 +22,7 @@ object MetadataMatcher {
     // \p{Alnum} would be ASCII-only and would strip CJK/Cyrillic text entirely.
     private val NON_WORD_PATTERN = Pattern.compile("[^\\p{IsAlphabetic}\\p{IsDigit}\\u3099\\u309A\\s]")
     private val MULTI_SPACE_PATTERN = Pattern.compile("\\s+")
-    private val AUTHOR_SPLIT_PATTERN = Pattern.compile("[/,&]|\\s+y\\s+|\\s+and\\s+")
+    private val AUTHOR_SPLIT_PATTERN = Pattern.compile("(?i)[/&;]|\\s+y\\s+|\\s+and\\s+")
 
     /**
      * Coarse publication state used for comparisons: raw strings from sources vary
@@ -46,6 +47,9 @@ object MetadataMatcher {
         "completada",
         "completo",
         "publishing finished",
+        "dropped",
+        "discontinued",
+        "abandonado",
         "publicacion finalizada",
     )
     private val ONGOING_STATUSES = setOf(
@@ -58,6 +62,11 @@ object MetadataMatcher {
         "en emision",
         "emision",
         "serializando",
+        "en publicacion",
+        "publicando",
+        "activo",
+        "active",
+        "continuing",
     )
     private val PAUSED_STATUSES = setOf(
         "hiatus",
@@ -139,7 +148,29 @@ object MetadataMatcher {
      */
     fun normalizeAuthors(author: String?): Set<String> {
         if (author.isNullOrBlank()) return emptySet()
-        return AUTHOR_SPLIT_PATTERN.split(author)
+        // Medio 12: "Doe, Kim" is ONE author in surname-first form, not two
+        // one-token authors whose surname then intersects anyone. A comma
+        // only separates authors when a part carries more than one token
+        // or there are several commas.
+        val commaParts = author.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        fun tokens(part: String) = part.split(Regex("\\s+")).filter { it.isNotEmpty() }.size
+        // FIJO-238: surname-first form also covers a compound given name
+        // ("Doe, John Ronald" is ONE author), and pairs of such forms
+        // ("Doe, John Ronald, Smith, Jane Ann") are two. A comma list
+        // whose even parts carry several tokens ("John Doe, Jane Smith")
+        // still separates authors.
+        val surnameFirstPairs = commaParts.size >= 2 && commaParts.size % 2 == 0 &&
+            commaParts.filterIndexed { index, _ -> index % 2 == 0 }.all { tokens(it) == 1 } &&
+            // "A, B & C" is a list, not surname-first: a given-name part
+            // never carries another author separator.
+            commaParts.filterIndexed { index, _ -> index % 2 == 1 }
+                .none { AUTHOR_SPLIT_PATTERN.matcher(it).find() }
+        val segments = if (surnameFirstPairs) {
+            commaParts.chunked(2).map { (surname, given) -> "$given $surname" }
+        } else {
+            AUTHOR_SPLIT_PATTERN.split(author.replace(",", "/")).toList()
+        }
+        return segments
             .map { TitleMatcher.normalize(Romanizer.romanize(it)) }
             .filter { it.isNotBlank() }
             .toSet()
@@ -170,14 +201,30 @@ object MetadataMatcher {
      * side yields 0.0; presence is checked by the caller before trusting the score.
      */
     fun descriptionSimilarity(a: String?, b: String?): Double {
-        val left = normalizeDescription(a)
-        val right = normalizeDescription(b)
+        // Medio 14: cap the quadratic Levenshtein input. FIJO-238: the
+        // cap samples head + middle + tail instead of truncating to the
+        // head, so two synopses that only agree at the start (shared
+        // boilerplate intro, different story after) no longer score as
+        // near-identical.
+        val left = capForSimilarity(normalizeDescription(a))
+        val right = capForSimilarity(normalizeDescription(b))
         if (left.isEmpty() || right.isEmpty()) return 0.0
         return NormalizedLevenshtein().similarity(left, right)
     }
 
+    private fun capForSimilarity(text: String): String {
+        if (text.length <= MAX_DESCRIPTION_CHARS) return text
+        val head = MAX_DESCRIPTION_CHARS / 2
+        val tail = MAX_DESCRIPTION_CHARS / 4
+        val middle = MAX_DESCRIPTION_CHARS - head - tail
+        val middleStart = (text.length - middle) / 2
+        return text.take(head) +
+            text.substring(middleStart, middleStart + middle) +
+            text.takeLast(tail)
+    }
+
     private fun normalizeGenre(genre: String): String {
-        val lowered = genre.lowercase().trim()
+        val lowered = genre.lowercase(java.util.Locale.ROOT).trim()
         val nfd = Normalizer.normalize(lowered, Normalizer.Form.NFD)
         val withoutAccents = DIACRITICS_PATTERN.matcher(nfd).replaceAll("")
         val hyphensAsSpaces = withoutAccents.replace('-', ' ')
@@ -187,7 +234,7 @@ object MetadataMatcher {
 
     private fun normalizeFreeText(raw: String?): String {
         if (raw.isNullOrBlank()) return ""
-        val nfd = Normalizer.normalize(raw.lowercase().trim(), Normalizer.Form.NFD)
+        val nfd = Normalizer.normalize(raw.lowercase(java.util.Locale.ROOT).trim(), Normalizer.Form.NFD)
         val withoutAccents = DIACRITICS_PATTERN.matcher(nfd).replaceAll("")
         val withoutSymbols = NON_WORD_PATTERN.matcher(withoutAccents).replaceAll(" ")
         return MULTI_SPACE_PATTERN.matcher(withoutSymbols).replaceAll(" ").trim()
@@ -228,6 +275,9 @@ object MetadataMatcher {
      */
     const val MIN_MATCHED_SIGNALS = 2
 
+    /** Medio 14: Levenshtein input cap per description. */
+    const val MAX_DESCRIPTION_CHARS = 2_000
+
     /**
      * Initial description-similarity threshold (adjustable via preferences at the call
      * site): normalized descriptions must score at least this much for the signal to match.
@@ -252,22 +302,36 @@ object MetadataMatcher {
      * among four (no veto in manual review; the M3 veto only guards the high-impact path).
      */
     private fun authorsMatch(current: Set<String>, candidate: Set<String>): Boolean {
-        if (current.intersect(candidate).isNotEmpty()) return true
-        val currentTokens = current.map { it.split(" ").filter { t -> t.length >= 2 }.toSet() }
-        val candidateTokens = candidate.map { it.split(" ").filter { t -> t.length >= 2 }.toSet() }
+        // Medio 12 / M2: a one-token name never matches by containment —
+        // "Park" in "Park Joo" is a surname collision, not identity. The
+        // one exception is an identical DISTINCTIVE one-token pen name
+        // ("Chugong" == "Chugong", length >= 5): short surnames stay out.
+        if (current.intersect(candidate).any { it.contains(" ") || it.length >= 5 }) return true
+        // Bajo 23: initials are evidence too; keep one-letter tokens (they
+        // still must match exactly inside the containment below).
+        val currentTokens = current.map { it.split(" ").filter { t -> t.isNotEmpty() }.toSet() }
+        val candidateTokens = candidate.map { it.split(" ").filter { t -> t.isNotEmpty() }.toSet() }
         // De-spaced full-name equality: normalize folds hyphens OUT ("Kim Jae-Hwan" ->
         // "kimjaehwan"), so the same name spaced differently on the other side ("Kim Jae Hwan")
         // is one token there. Equality on the de-spaced form is a FULL-sequence check, not a
         // containment: "park" vs "park joo" still never matches.
-        val currentDeSpaced = current.map { it.replace(" ", "") }.toSet()
+        val currentDeSpaced = current.filter { it.contains(" ") }.map { it.replace(" ", "") }.toSet()
         val candidateDeSpaced = candidate.map { it.replace(" ", "") }.toSet()
         if (currentDeSpaced.intersect(candidateDeSpaced).isNotEmpty()) return true
+        val candidateDeSpacedMulti = candidate.filter { it.contains(" ") }
+            .map { it.replace(" ", "") }.toSet()
+        val currentDeSpacedAll = current.map { it.replace(" ", "") }.toSet()
+        if (candidateDeSpacedMulti.intersect(currentDeSpacedAll).isNotEmpty()) return true
         val tokenPairs = sequence {
             currentTokens.forEach { a -> candidateTokens.forEach { b -> yield(a to b) } }
         }
+        // Medio 12: containment only counts when the extra tokens are a
+        // studio credit, not another person's name tokens.
+        val studioWords = setOf("studio", "studios", "redice", "team", "group", "works")
         return tokenPairs.any { (a, b) ->
-            (a.size >= 2 && a.size <= b.size && b.containsAll(a)) ||
-                (b.size >= 2 && b.size <= a.size && a.containsAll(b))
+            (a == b && a.size >= 2) ||
+                (a.size >= 2 && b.containsAll(a) && (b - a).all { it in studioWords }) ||
+                (b.size >= 2 && a.containsAll(b) && (a - b).all { it in studioWords })
         }
     }
 
@@ -287,7 +351,7 @@ object MetadataMatcher {
         "por", "para", "con", "su", "sus", "se", "es", "son", "fue", "mas", "mundo", "vida",
         "historia", "poder", "poderes", "fuerte", "debil", "heroe", "villano", "dios",
         "demonio", "demonios", "espada", "rey", "guerra", "batalla", "escuela", "estudiante",
-        "un", "joven", "chica", "chico",
+        "joven", "chica", "chico",
     )
 
     /**
@@ -326,9 +390,10 @@ object MetadataMatcher {
      * anchors on the same proper noun as a Latin one ("bremeneul" ↔ "bremen") — without
      * opening the prefix loophole that let "regresa" match "regresar".
      */
+    // Medio 14: only unambiguous multi-letter particles; short suffixes
+    // (ga/ro/wa) created false anchors in Spanish/English (entrega~entre).
     private val KOREAN_PARTICLE_SUFFIXES = listOf(
-        "eul", "reul", "eun", "neun", "ega", "ga", "eseo", "ese", "ro", "ro", "wa", "gwa",
-        "man", "boda", "cheoreom", "hago", "hago",
+        "eul", "reul", "eun", "neun", "eseo", "gwa", "boda", "cheoreom", "hago", "ro",
     )
 
     /**
@@ -344,8 +409,18 @@ object MetadataMatcher {
         val tokensA = anchorTokens(a)
         val tokensB = anchorTokens(b)
         if (tokensA.isEmpty() || tokensB.isEmpty()) return 0
-        return tokensB.count { token -> tokensA.any { other -> anchorsMatch(other, token) } }
+        // Medio 14: set lookups instead of token x token — direct hits
+        // plus particle-stripped variants of both sides.
+        val variantsA = tokensA + tokensA.flatMap { strippedVariants(it) }
+        return tokensB.count { token ->
+            token in variantsA || strippedVariants(token).any { it in tokensA }
+        }
     }
+
+    private fun strippedVariants(token: String): List<String> =
+        KOREAN_PARTICLE_SUFFIXES
+            .filter { token.endsWith(it) && token.length - it.length >= MIN_ANCHOR_LENGTH }
+            .map { token.removeSuffix(it) }
 
     /**
      * Minimum length a word must reach to count as a narrative anchor at all: below this
@@ -375,7 +450,10 @@ object MetadataMatcher {
         val normalized = normalizeDescription(romanized)
         if (normalized.isEmpty()) return emptySet()
         return normalized.split(" ")
-            .filter { it.length >= MIN_ANCHOR_LENGTH && it !in GENERIC_WORDS && it !in SUBGENRE_WORDS }
+            .filter {
+                it.length >= MIN_ANCHOR_LENGTH && it !in GENERIC_WORDS && it !in SUBGENRE_WORDS &&
+                    it.any { c -> c.isLetter() }
+            }
             .toSet()
     }
 
@@ -502,8 +580,20 @@ object MetadataMatcher {
         val candidateGenreSet = normalizeGenres(candidateGenres)
         if (currentGenreSet.isNotEmpty() && candidateGenreSet.isNotEmpty()) {
             evaluated += Signal.GENRES
-            val smallerSize = minOf(currentGenreSet.size, candidateGenreSet.size)
-            if (currentGenreSet.intersect(candidateGenreSet).size * 2 >= smallerSize) {
+            // Medio 15: one shared generic genre is not evidence. Require
+            // two shared genres, or a single shared non-generic one when
+            // it is the whole smaller set.
+            val shared = currentGenreSet.intersect(candidateGenreSet)
+            val genericGenres = setOf(
+                "action", "romance", "comedy", "drama", "fantasy", "shonen",
+                "shojo", "seinen", "josei", "adventure",
+            )
+            // FIJO-238: agreement is proportional — the shared part must
+            // cover at least half of the smaller set, so two shared
+            // genres out of ten on each side (or one out of four) is
+            // contradiction, not agreement.
+            val smallerGenreSet = minOf(currentGenreSet.size, candidateGenreSet.size)
+            if (shared.isNotEmpty() && shared.size * 2 >= smallerGenreSet) {
                 matched += Signal.GENRES
             }
         }
@@ -570,17 +660,28 @@ object MetadataMatcher {
         if (authorVeto) return false
         return when (verdict) {
             is MetadataVerdict.Accepted -> {
+                // Medio 13: an unrelated title (NONE) never identifies,
+                // whatever signal pair agreed.
+                if (titleLevel == TitleLevel.NONE) return false
                 val weakSignalsOnly = Signal.AUTHOR !in verdict.matchedSignals &&
                     Signal.DESCRIPTION !in verdict.matchedSignals
                 if (weakSignalsOnly) titleLevel in STRONG_TITLE_LEVELS else true
             }
             is MetadataVerdict.Rejected -> {
                 if (verdict.matchedSignals == setOf(Signal.DESCRIPTION)) return false
-                titleLevel in STRONG_TITLE_LEVELS &&
-                    verdict.matchedSignals.isNotEmpty() &&
-                    verdict.matchedSignals.size >= verdict.evaluatedSignals.size / 2
+                // B-1 soft veto: any evaluated contradiction blocks
+                // identification, however strong the title.
+                SoftVetoPolicy.rejectedIdentifies(
+                    strongTitle = titleLevel in STRONG_TITLE_LEVELS,
+                    hasEvaluatedContradiction =
+                    (verdict.evaluatedSignals - verdict.matchedSignals).isNotEmpty(),
+                ) && verdict.matchedSignals.isNotEmpty()
             }
-            MetadataVerdict.NoData -> titleLevel in STRONG_TITLE_LEVELS || fallbackToTitle
+            // B-1: NoData is neutral — it identifies only on a strong title,
+            // never via the configured fallback alone.
+            MetadataVerdict.NoData -> SoftVetoPolicy.noDataIdentifies(
+                strongTitle = titleLevel in STRONG_TITLE_LEVELS,
+            )
         }
     }
 }

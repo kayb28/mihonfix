@@ -33,7 +33,7 @@ object Romanizer {
     // 레벨업 into "rebeleol".
     private val TRAILS = arrayOf(
         "", "k", "kk", "ks", "n", "n", "n", "t", "l", "k", "m", "l", "l", "l", "p", "l",
-        "m", "p", "p", "t", "t", "ng", "t", "t", "k", "t", "p", "n",
+        "m", "p", "p", "t", "t", "ng", "t", "t", "k", "t", "p", "t",
     )
 
     /**
@@ -124,42 +124,88 @@ object Romanizer {
      */
     fun romanize(text: String): String {
         if (text.isEmpty()) return text
+        // Bajo 22: NFD input (decomposed kana/hangul) recomposes first.
+        val text = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFC)
         val out = StringBuilder()
         var i = 0
+        // FIJO-238: 々 repeats the previous character's ROMANIZATION,
+        // not the raw character, so track the last emitted segment.
+        var lastSegment = ""
         while (i < text.length) {
             val c = text[i]
+            val segmentStart = out.length
             when {
                 isHangulSyllable(c) -> {
                     val idx = c.code - HANGUL_BASE
                     val lead = LEADS[idx / (21 * 28)]
                     val vowel = VOWELS[(idx % (21 * 28)) / 28]
                     val trail = TRAILS[idx % 28]
-                    out.append(SURNAME_SYLLABLES[c] ?: (lead + vowel + trail))
+                    // Medio 16: surname overrides only in surname position
+                    // (word start), so 이 mid-name no longer collides with 리.
+                    val surnamePosition = i == 0 || text[i - 1].isWhitespace()
+                    out.append(
+                        if (surnamePosition) {
+                            SURNAME_SYLLABLES[c] ?: (lead + vowel + trail)
+                        } else {
+                            lead + vowel + trail
+                        },
+                    )
                 }
                 c in SOKUON && i + 1 < text.length -> {
                     // っ doubles the next consonant: さっぽろ -> sapporo. The next character is
                     // kana in practice; if it is not, the sokuon is simply dropped.
                     val next = KANA[text[i + 1]] ?: ""
-                    val consonant = next.takeWhile { it !in "aiueoy" }
+                    // Medio 16: Hepburn sokuon before chi/tsu is "t"
+                    // (matcha, not maccha); before shi it doubles the s.
+                    val consonant = when {
+                        next.startsWith("ch") || next.startsWith("ts") -> "t"
+                        // FIJO-238: っし is "sshi", not "shshi".
+                        next.startsWith("sh") -> "s"
+                        else -> next.takeWhile { it !in "aiueoy" }
+                    }
                     out.append(consonant)
                 }
                 c in KANA -> {
                     val mapped = KANA.getValue(c)
-                    // Yōon contraction: き + ょ should read "kyo", not "kiyeo" — when a kana ending
-                    // in "i" is followed by a small y-kana, the "i" is dropped.
+                    // Yōon contraction incl. shi/chi/ji (medio 16):
+                    // しゃ = sha, ちゃ = cha, じゃ = ja, きょ = kyo.
                     val nextIsSmallY = i + 1 < text.length && text[i + 1] in SMALL_Y_KANA
-                    if (nextIsSmallY && mapped.length == 2 && mapped.endsWith("i")) {
-                        out.append(mapped[0])
+                    if (nextIsSmallY && mapped.endsWith("i") && mapped.length >= 2) {
+                        val smallVowel = KANA.getValue(text[i + 1]).removePrefix("y")
+                        // FIJO-238: two-letter bases keep the y (きょ = kyo,
+                        // にゃ = nya); only shi/chi/ji drop it (しゃ = sha).
+                        val stem = mapped.dropLast(1)
+                        out.append(stem)
+                        if (stem !in setOf("sh", "ch", "j")) out.append('y')
+                        out.append(smallVowel)
+                        i++
+                    } else if ((c == 'は' || c == 'へ') && i > 0 &&
+                        (
+                            text[i - 1] in KANA || isHangulSyllable(text[i - 1]) ||
+                                text[i - 1].code in 0x4E00..0x9FFF
+                            )
+                    ) {
+                        // Bajo 22: particles は/へ read wa/e mid-phrase.
+                        out.append(if (c == 'は') "wa" else "e")
+                    } else if ((c == 'ん' || c == 'ン') && i + 1 < text.length &&
+                        (KANA[text[i + 1]]?.firstOrNull() in listOf('b', 'p', 'm'))
+                    ) {
+                        out.append("m")
                     } else {
                         out.append(mapped)
                     }
                 }
+                c == '々' && lastSegment.isNotEmpty() -> out.append(lastSegment)
+                c == 'ヶ' -> out.append("ka")
                 c == LONG_VOWEL && out.isNotEmpty() -> {
                     // ー repeats the previous vowel: コーヒー -> koohii
                     val prev = out[out.length - 1]
                     if (prev in "aiueo") out.append(prev) else out.append('-')
                 }
                 else -> out.append(c)
+            }
+            if (c != '々' && out.length > segmentStart) {
+                lastSegment = out.substring(segmentStart)
             }
             i++
         }

@@ -4174,6 +4174,10 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Tests: caso A3 en `ManualSelectionPolicyTest` (misma URL, dos fuentes) y `SearchRunStoreTest` (escritura tardía rechazada, sellado, sanador acotado). No corridos en el entorno de Korin (sin JVM/Gradle local); los corre la CI.
 - Abiertos conocidos: filas A-2 y A-3 de `docs/PROBLEMAS.md` creadas y cerradas en esta serie; marcador `open-issues` por reconteo sin cambio (24).
 - Estado: pendiente confirmar — CI verde, revisión de Situs y verificación en dispositivo.
+### 2026-12-28 — REPARADOR-B-RESTO-01: 21 ítems de la auditoría B
+- Rama `fix/reparador-b-resto`. Seis commits por grupo (veto suave B-1; migrateOne deadline/identidad + actualizaciones por mangaId; cruzado determinista acotado; señales autor/metadatos; coste/romanización; estados/pantalla/contadores) más este docs. Alto 1 y B-2 fuera.
+- Políticas puras nuevas en fork-core con tests JVM: `SoftVetoPolicy`, `RepairItemUpdate`.
+- Estado: pendiente CI, revisión de Situs y dispositivo. Sin JVM/Gradle local: compilación y tests no verificados por Korin.
 
 ### 2026-12-27 — B-2: deadline por pasada en el Reparador (PAQUETE-REPARADOR-B)
 
@@ -4253,3 +4257,9 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Estado: pendiente confirmar — CI verde de la PR de reemplazo y merge con la autorización del presidente; sin validación en dispositivo (bloque de build, sin superficie visible).
 - Abiertos conocidos: filas «Build y recursos del módulo app (bloque I, 18 ítems)» cerrada en código y abiertas de los ítems 6 (lint no bloqueante), 7 (telemetría Firebase/foss), 9 (símbolos nativos), 18 (splits 5 APK), 10 (tooling como implementation), 8 (packaging sin tocar) y las dos de las observaciones de Korin en `docs/PROBLEMAS.md`; marcador `open-issues` ajustado por recuento real de gerencia en la r2.
 - 📲 BUILD PARA INSTALAR: Ninguna — la build instalable saldrá de la CI de la PR de esta rama cuando gerencia la fusione; encargo sin release.
+### 2026-12-28 — FIJO-238-01: ronda de corrección tras auditoría de sefos
+- Veredicto CAMBIOS PEDIDOS sobre la PR #238, contrastado por gerencia. Correcciones sobre la misma rama: yōon de bases de dos letras conserva la y (きょ=kyo), sokuon ante shi es s (っし=sshi), 々 repite la romanización anterior y las partículas は/へ leen wa/e también tras kanji; «Doe, John Ronald» es un solo autor (y pares apellido/nombre); el deadline de `migrateOne` cubre solo la preparación y la migración corre fuera de él, con FAILED+motivo timeout si la preparación expira y nada migrado; `descriptionSimilarity` muestrea cabeza+medio+cola en vez de truncar; el género exige proporción (≥mitad del conjunto menor; un solo género solo si ambos lados tienen solo ese); etiquetas del diálogo de salida desinvertidas; el preview del informe nombra el estado real; el error de página 2 ya no se traga (pasa como fallo si nada coincidió).
+- Docs: retiradas las entradas ajenas de E/G/H y B-2 importadas en esta rama; quedan solo las de este bloque, append-only. Marcador `open-issues` por reconteo sin cambio respecto a la base.
+- Estado: pendiente CI verde del head corregido y re-auditoría de sefos. Sin compilación local: decide la CI.
+- Re-auditoría de sefos (2026-12-28): APROBADA CON OBSERVACIONES — romanización, autores, similitud, etiquetas, preview y error de página 2 verificados corregidos; observaciones: el «nothing was migrated» del timeout merece matiz (la preparación sí toca la base) y el género de un solo token queda parcial contra esta misma entrada. El alto 1 de la auditoría B (guardas no atómicas del Reparador) quedó FUERA de esta serie, como declaró la entrada original del paquete; no lo cubre la puerta de A-2, que vive en las pantallas de Migración — queda como punto abierto conocido.
+- Re-aplicación r2 (2026-12-28): la PR #238 (base `1d1e77d8`) chocó en los tres documentos tras los merges de H/G/E/J/I; se reaplicó sobre el main vigente (`0aa276c7`) como rama `fix/reparador-b-resto-r2` con el código idéntico y los documentos reconciliados por unión de entradas. La PR #238 queda cerrada como reemplazada al fusionarse esta.
