@@ -44,7 +44,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
@@ -1062,11 +1064,20 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
             }
         }
 
+        /**
+         * Auditoría E, alto 2: el chequeo de «¿ya corre?» y el enqueue forman una
+         * sola sección crítica dentro del proceso. Sin ella, dos arranques casi
+         * simultáneos veían «libre» a la vez, uno era descartado por KEEP y AMBOS
+         * devolvían Started (y el segundo sobrescribía el archivo de alcance del
+         * primero antes de que su worker lo leyera).
+         */
+        private val startMutex = Mutex()
+
         suspend fun startNow(
             workManager: WorkManager,
             category: Category? = null,
             sourceId: Long? = null,
-        ): StartResult {
+        ): StartResult = startMutex.withLock {
             require(category == null || sourceId == null) {
                 "A library update cannot target both a category and a source"
             }
@@ -1081,8 +1092,8 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                 WorkInfo.State.BLOCKED,
             )
             when (ManualStart.decide(scopeSize = 1, running = running, enqueuedOrBlocked = enqueuedOrBlocked)) {
-                StartDecision.ALREADY_RUNNING -> return StartResult.AlreadyRunning
-                StartDecision.EMPTY_SCOPE -> return StartResult.EmptyScope
+                StartDecision.ALREADY_RUNNING -> return@withLock StartResult.AlreadyRunning
+                StartDecision.EMPTY_SCOPE -> return@withLock StartResult.EmptyScope
                 StartDecision.START -> Unit
             }
 
@@ -1097,7 +1108,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                 .build()
             workManager.enqueueUniqueWork(WORK_NAME_MANUAL, ExistingWorkPolicy.KEEP, request)
 
-            return StartResult.Started
+            StartResult.Started
         }
 
         /**
@@ -1110,7 +1121,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
             context: Context,
             workManager: WorkManager,
             mangaIds: List<Long>,
-        ): StartResult {
+        ): StartResult = startMutex.withLock {
             // T-X8: the verdict includes ENQUEUED/BLOCKED states of the unique manual
             // work (same helper as the category/source variant), and the returned result
             // is TRUTHFUL — the old Boolean could not distinguish "it started with this
@@ -1122,8 +1133,8 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                 WorkInfo.State.BLOCKED,
             )
             when (ManualStart.decide(mangaIds.size, running, enqueuedOrBlocked)) {
-                StartDecision.ALREADY_RUNNING -> return StartResult.AlreadyRunning
-                StartDecision.EMPTY_SCOPE -> return StartResult.EmptyScope
+                StartDecision.ALREADY_RUNNING -> return@withLock StartResult.AlreadyRunning
+                StartDecision.EMPTY_SCOPE -> return@withLock StartResult.EmptyScope
                 StartDecision.START -> Unit
             }
 
@@ -1131,10 +1142,13 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
             // ~1.270 ids would throw IllegalStateException at enqueue time (exactly the
             // large-library case). The oversized batch is persisted to a cacheDir file
             // and only the PATH travels in Data (same pattern as writeErrorFile).
+            // Auditoría E, alto 2: el nombre lleva un sufijo único por arranque — con
+            // el nombre fijo, un arranque aceptado justo tras terminar el anterior
+            // podía sobrescribir el archivo que el worker encolado aún no había leído.
             val inputData = when (ScopeTransport.transportFor(mangaIds)) {
                 ScopeTransportKind.DATA -> workDataOf(KEY_MANGA_IDS to mangaIds.toLongArray())
                 ScopeTransportKind.CACHE_FILE -> {
-                    val file = context.createFileInCacheDir(SCOPE_FILE_NAME)
+                    val file = context.createFileInCacheDir(scopeFileName())
                     file.bufferedWriter().use { out ->
                         mangaIds.forEach {
                             out.write(it.toString())
@@ -1151,8 +1165,12 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                 .build()
             workManager.enqueueUniqueWork(WORK_NAME_MANUAL, ExistingWorkPolicy.KEEP, request)
 
-            return StartResult.Started
+            StartResult.Started
         }
+
+        /** Nombre del archivo de alcance de UN arranque concreto (ver startNow). */
+        private fun scopeFileName(): String =
+            SCOPE_FILE_NAME.replace(".txt", "-${System.nanoTime()}.txt")
 
         suspend fun stop(context: Context) {
             val workManager = context.workManager
