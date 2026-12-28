@@ -116,6 +116,15 @@ android {
 
     val disableMinify = project.findProperty("disableMinify")?.toString()?.toBoolean() == true
 
+    if (disableMinify) {
+        val message = "disableMinify is true: release minification and resource " +
+            "shrinking are DISABLED for this build."
+        if (requireReleaseSigning) {
+            throw GradleException(message + " requireReleaseSigning is true.")
+        }
+        logger.warn(message)
+    }
+
     buildTypes {
         val debug = getByName("debug") {
             applicationIdSuffix = ".dev"
