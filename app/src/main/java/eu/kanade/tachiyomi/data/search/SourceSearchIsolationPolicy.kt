@@ -1,8 +1,9 @@
 package eu.kanade.tachiyomi.data.search
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 
 /**
  * Pure isolation layer for DIRECT per-source getSearchManga calls (Fallo J, ORDEN FALLO J
@@ -55,18 +56,24 @@ object SourceSearchIsolationPolicy {
      *    the caller counts the source as unavailable — the timeout path is NOT duplicated
      *    here (§2: «mantener withTimeoutOrNull para timeout — eso sí lo cubre»).
      */
-    suspend fun <T> searchIsolated(block: suspend () -> T): SourceSearchOutcome<T> = try {
-        SourceSearchOutcome.Success(block())
-    } catch (e: CancellationException) {
-        // Medio 10: an extension's INTERNAL timeout cancels only itself; if
-        // our job is still active that is a source failure, not batch
-        // cancellation. Only a real caller cancellation propagates.
-        if (currentCoroutineContext().isActive) SourceSearchOutcome.SourceFailed(e) else throw e
-    } catch (e: Error) {
-        // Fatal (OOM and friends) is not a down source: never swallow it
-        // and keep the batch running on a dying process.
-        throw e
-    } catch (e: Throwable) {
-        SourceSearchOutcome.SourceFailed(e)
+    suspend fun <T> searchIsolated(block: suspend () -> T): SourceSearchOutcome<T> {
+        // FIJO-248: distinguish cancellation BY ORIGIN. The block runs
+        // under a child job of the caller's: if the CALLER's job is
+        // cancelled, that cancellation propagates; a CancellationException
+        // raised inside the block while the caller's job lives (an
+        // extension's internal timeout/scope) is a source failure.
+        val callerJob = currentCoroutineContext()[Job]
+        return try {
+            SourceSearchOutcome.Success(withContext(Job(callerJob)) { block() })
+        } catch (e: CancellationException) {
+            if (callerJob?.isCancelled == true) throw e
+            SourceSearchOutcome.SourceFailed(e)
+        } catch (e: Error) {
+            // Fatal (OOM and friends) is not a down source: never swallow it
+            // and keep the batch running on a dying process.
+            throw e
+        } catch (e: Throwable) {
+            SourceSearchOutcome.SourceFailed(e)
+        }
     }
 }

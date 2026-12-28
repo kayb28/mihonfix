@@ -5,9 +5,12 @@ object DialogIdentity {
     fun shouldApply(currentSourceId: Long?, resolvedForSourceId: Long): Boolean =
         currentSourceId != null && currentSourceId == resolvedForSourceId
 
-    private val HOST = Regex("^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$")
+    // FIJO-248: legitimate hosts include underscores in labels, IDN
+    // unicode, a trailing root dot and single-label intranet names.
+    private val HOST = Regex("^[\\p{L}0-9]([\\p{L}0-9._-]*[\\p{L}0-9])?$")
     fun isValidHost(host: String): Boolean {
-        val h = host.trim().lowercase()
-        return h.isNotEmpty() && h.length <= 253 && '.' in h && HOST.matches(h) && ".." !in h
+        val h = host.trim().lowercase().removeSuffix(".")
+        return h.isNotEmpty() && h.length <= 253 && HOST.matches(h) && ".." !in h &&
+            h.split('.').all { it.isNotEmpty() && it.length <= 63 }
     }
 }

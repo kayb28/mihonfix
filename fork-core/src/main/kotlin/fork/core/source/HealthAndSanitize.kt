@@ -21,7 +21,8 @@ object HealthClassification {
         maxAgeMs: Long = 90L * 24 * 3600 *
             1000,
     ): List<T> =
-        items.filter { now - checkedAt(it) <= maxAgeMs }.sortedByDescending(checkedAt).take(cap)
+        // FIJO-248: future-dated records are corrupt, not fresh.
+        items.filter { checkedAt(it) <= now && now - checkedAt(it) <= maxAgeMs }.sortedByDescending(checkedAt).take(cap)
 
     /** Cause chain with cycle guard. */
     fun causeChain(error: Throwable, limit: Int = 32): List<Throwable> {
