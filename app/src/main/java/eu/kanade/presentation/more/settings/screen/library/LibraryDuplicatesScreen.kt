@@ -41,11 +41,14 @@ import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import fork.core.library.LibraryDuplicatesPolicy
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import logcat.LogPriority
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChapterSummaryByMangaId
 import tachiyomi.domain.manga.interactor.GetFavorites
 import tachiyomi.domain.manga.model.Manga
@@ -78,6 +81,9 @@ class LibraryDuplicatesScreen : Screen() {
 
         when (val s = state) {
             is LibraryDuplicatesViewModel.State.Loading -> LoadingScreen()
+            is LibraryDuplicatesViewModel.State.Error -> EmptyScreen(
+                message = stringResource(MR.strings.unknown_error),
+            )
             is LibraryDuplicatesViewModel.State.Ready -> {
                 Scaffold(
                     topBar = { scrollBehavior ->
@@ -294,28 +300,37 @@ class LibraryDuplicatesViewModel(
         // never freeze the UI (same discipline as fork.78's genre catalog),
         // and NO network: only the saved sheets are read.
         viewModelScope.launch(Dispatchers.IO) {
-            val favorites = getFavorites.await()
-            val groups = LibraryDuplicatesPolicy.groups(
-                favorites.map { manga ->
-                    LibraryDuplicatesPolicy.Entry(
-                        mangaId = manga.id,
-                        title = manga.title,
-                        sourceId = manga.source,
-                        description = manga.description,
-                        chapterCount = getChapterSummaryByMangaId.await(manga.id).chapterCount.toInt(),
-                    )
-                },
-            )
-            state.update {
-                State.Ready(
-                    groups = groups,
-                    libraryIsEmpty = favorites.isEmpty(),
-                    rowsById = favorites.associateBy { it.id },
-                    sourceNames = favorites
-                        .map { it.source }
-                        .distinct()
-                        .associateWith { sourceId -> sourceManager.getOrStub(sourceId).name },
+            // Auditoría E, medio 17: una lectura fallida dejaba el estado en
+            // Loading para siempre (spinner eterno); ahora cae a State.Error.
+            try {
+                val favorites = getFavorites.await()
+                val groups = LibraryDuplicatesPolicy.groups(
+                    favorites.map { manga ->
+                        LibraryDuplicatesPolicy.Entry(
+                            mangaId = manga.id,
+                            title = manga.title,
+                            sourceId = manga.source,
+                            description = manga.description,
+                            chapterCount = getChapterSummaryByMangaId.await(manga.id).chapterCount.toInt(),
+                        )
+                    },
                 )
+                state.update {
+                    State.Ready(
+                        groups = groups,
+                        libraryIsEmpty = favorites.isEmpty(),
+                        rowsById = favorites.associateBy { it.id },
+                        sourceNames = favorites
+                            .map { it.source }
+                            .distinct()
+                            .associateWith { sourceId -> sourceManager.getOrStub(sourceId).name },
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e) { "Failed to load the library duplicates report" }
+                state.update { State.Error }
             }
         }
     }
@@ -333,6 +348,20 @@ class LibraryDuplicatesViewModel(
                 if (!manga.isLocal()) {
                     coverCache.deleteFromCache(manga, true)
                 }
+                // Auditoría E, medio 17: la copia retirada desaparece del informe
+                // al momento — antes el State no se tocaba y la copia seguía
+                // visible (y re-borrable) hasta salir y volver a entrar. Un grupo
+                // que queda con una sola copia ya no es un duplicado y sale.
+                state.update { current ->
+                    if (current !is State.Ready) return@update current
+                    val groups = current.groups
+                        .map { group -> group.copy(entries = group.entries.filterNot { it.mangaId == manga.id }) }
+                        .filter { it.entries.size > 1 }
+                    current.copy(
+                        groups = groups,
+                        rowsById = current.rowsById - manga.id,
+                    )
+                }
             }
         }
     }
@@ -341,6 +370,9 @@ class LibraryDuplicatesViewModel(
 
         @Immutable
         data object Loading : State
+
+        @Immutable
+        data object Error : State
 
         @Immutable
         data class Ready(
