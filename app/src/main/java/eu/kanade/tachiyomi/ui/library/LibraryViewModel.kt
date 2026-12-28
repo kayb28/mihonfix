@@ -731,7 +731,83 @@ class LibraryViewModel(
         // Shared with the automatic pass (LibraryUpdateWorker): both scopes read the
         // screen's facts the same way, so they cannot drift apart.
         val entries = LibraryUpdateScope.entries(libraryManga, downloadCounts)
-        return LibraryUpdateScope.ids(entries, filters, errorMangaIds)
+        var ids = LibraryUpdateScope.ids(entries, filters, errorMangaIds)
+
+        // Auditoría E, medio 19: la acción promete «según los filtros ACTUALES» y
+        // los seis de arriba no son todos — faltaban el de tracking, el de
+        // intervalo y la búsqueda en curso, que la pantalla sí aplica. Se aplican
+        // aquí con la misma semántica que applyFilters.
+        ids = applyTrackingFilter(ids, libraryManga)
+        ids = applyIntervalFilter(ids, libraryManga)
+        ids = applySearchFilter(ids, libraryManga, downloadCounts)
+        return ids
+    }
+
+    /** El filtro de tracking de la pantalla (por servicio, TriState) sobre el alcance ya calculado. */
+    private suspend fun applyTrackingFilter(ids: List<Long>, libraryManga: List<LibraryManga>): List<Long> {
+        val loggedInTrackers = trackerManager.loggedInTrackers()
+        if (loggedInTrackers.isEmpty()) return ids
+        val trackingFilters = loggedInTrackers.associate { tracker ->
+            tracker.id to libraryPreferences.filterTracking(tracker.id.toInt()).get()
+        }
+        val excluded = trackingFilters.filterValues { it == TriState.ENABLED_NOT }.keys
+        val included = trackingFilters.filterValues { it == TriState.ENABLED_IS }.keys
+        if (excluded.isEmpty() && included.isEmpty()) return ids
+        val tracksMap = getTracksPerManga.await()
+        return ids.filter { mangaId ->
+            val mangaTracks = tracksMap[mangaId].orEmpty().map { it.trackerId }
+            val isExcluded = excluded.isNotEmpty() && mangaTracks.fastAny { it in excluded }
+            val isIncluded = included.isEmpty() || mangaTracks.fastAny { it in included }
+            !isExcluded && isIncluded
+        }
+    }
+
+    /** El filtro de intervalo personalizado, con la misma condición que la pantalla. */
+    private fun applyIntervalFilter(ids: List<Long>, libraryManga: List<LibraryManga>): List<Long> {
+        val skipOutsideReleasePeriod = LibraryPreferences.MANGA_OUTSIDE_RELEASE_PERIOD in
+            libraryPreferences.autoUpdateMangaRestrictions.get()
+        if (!skipOutsideReleasePeriod) return ids
+        val filterIntervalCustom = libraryPreferences.filterIntervalCustom.get()
+        if (filterIntervalCustom == TriState.DISABLED) return ids
+        val byId = libraryManga.associateBy { it.id }
+        return ids.filter { mangaId ->
+            applyFilter(filterIntervalCustom) { byId[mangaId]?.manga?.fetchInterval?.let { it < 0 } == true }
+        }
+    }
+
+    /** La búsqueda en curso de la pantalla (QueryNode) sobre el alcance ya calculado. */
+    private fun applySearchFilter(
+        ids: List<Long>,
+        libraryManga: List<LibraryManga>,
+        downloadCounts: Map<Long, Int>,
+    ): List<Long> {
+        val query = searchQuery.value
+        if (query.isNullOrEmpty()) return ids
+        val queryNode = QueryNode.from(query)
+        val byId = libraryManga.associateBy { it.id }
+        return ids.filter { mangaId ->
+            val libraryItem = byId[mangaId]?.let { libraryMangaItem(it, downloadCounts) }
+            libraryItem != null && queryNode.matches(libraryItem)
+        }
+    }
+
+    /** El LibraryItem mínimo que QueryNode.matches lee (la búsqueda no usa los badges). */
+    private fun libraryMangaItem(libraryManga: LibraryManga, downloadCounts: Map<Long, Int>): LibraryItem {
+        val source = sourceManager.getOrStub(libraryManga.manga.source)
+        return LibraryItem(
+            libraryManga = libraryManga,
+            downloadCount = downloadCounts[libraryManga.id] ?: 0,
+            unreadCount = libraryManga.unreadCount,
+            isLocal = libraryManga.manga.isLocal(),
+            sourceName = source.name.lowercase(),
+            sourceLanguage = source.lang,
+            badges = LibraryItem.Badges(
+                downloadCount = 0,
+                unreadCount = 0,
+                isLocal = false,
+                sourceLanguage = "",
+            ),
+        )
     }
 
     fun showSettingsDialog() {
