@@ -138,6 +138,14 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
     private var isFullPass = true
 
     /**
+     * Auditoría E, alto 3: ids que las restricciones de actualización automática
+     * excluyeron de ESTA pasada en [addMangaToQueue]. No se intentaron, así que la
+     * pasada completa no debe borrar su error guardado: se conserva vía retainErrors
+     * igual que los no intentados por presupuesto de la calma.
+     */
+    private var restrictionSkippedIds: Set<Long> = emptySet()
+
+    /**
      * Camino 2: the active library filters the automatic pass is respecting, as
      * a display string («Descargados, Con capítulos sin leer», …) — null for any
      * other pass. Set by [computeAutoScope]; read by [withUpdateNotification]
@@ -343,6 +351,8 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
             .sortedBy { it.manga.title }
 
         notifier.showQueueSizeWarningNotificationIfNeeded(mangaToUpdate)
+
+        restrictionSkippedIds = skippedUpdates.mapTo(HashSet()) { it.first.id }
 
         if (skippedUpdates.isNotEmpty()) {
             // TODO: surface skipped reasons to user?
@@ -664,11 +674,15 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
             // Pasada completa: la lista de errores pasa a ser exactamente la de esta corrida.
             // Los títulos que ya no fallan dejan de aparecer (antes el merge los arrastraba
             // para siempre y el filtro/reparador acumulaban errores viejos).
-            val carried = if (skippedNoAttempt.isEmpty()) {
+            // Los que ninguna pasada llegó a intentar conservan su error anterior:
+            // los cortados por el presupuesto de la calma Y los excluidos por las
+            // restricciones automáticas (auditoría E, alto 3 — antes setErrors los
+            // borraba sin reintento aunque la pasada nunca los tocó).
+            val unattemptedIds = skippedNoAttempt.toSet() + restrictionSkippedIds
+            val carried = if (unattemptedIds.isEmpty()) {
                 emptyList()
             } else {
-                // Los que ninguna pasada llegó a intentar conservan su error anterior.
-                updateErrorStore.getErrors().filter { it.mangaId in skippedNoAttempt }
+                updateErrorStore.getErrors().filter { it.mangaId in unattemptedIds }
             }
             updateErrorStore.setErrors(updateErrors.toList())
             updateErrorStore.retainErrors(carried)
