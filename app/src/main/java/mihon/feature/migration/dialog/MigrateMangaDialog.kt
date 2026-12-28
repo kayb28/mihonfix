@@ -46,7 +46,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.withContext
 import mihon.domain.migration.models.MigrationFlag
 import mihon.domain.migration.usecases.MigrateMangaUseCase
@@ -173,7 +175,15 @@ class MigrateDialogViewModel(
     // double tap launched two migrations; the second tryAcquire fails.
     private val migrateGate = MigrationRunGate()
 
+    // A-17: generation per init — a late source-name resolution from a
+    // previous init must not label this dialog, and init must not reset
+    // a migration already in flight.
+    private val initGeneration = AtomicLong(0)
+    private var namesJob: Job? = null
+
     fun init(current: Manga, target: Manga) {
+        val generation = initGeneration.incrementAndGet()
+        namesJob?.cancel()
         val applicableFlags = buildList {
             MigrationFlag.entries.forEach {
                 val applicable = when (it) {
@@ -190,18 +200,24 @@ class MigrateDialogViewModel(
         // Source names are resolved off the main thread (SourceManager.getOrStub is suspend).
         // Publish the manga + flags synchronously so the dialog renders immediately; the names
         // arrive a beat later and fill in the "From / To" header.
-        state.update {
+        state.update { previous ->
             State(
                 current = current,
                 target = target,
                 applicableFlags = applicableFlags,
                 selectedFlags = selectedFlags,
+                // A-17: never reset an in-flight (or finished) migration.
+                isMigrating = previous.isMigrating,
+                isMigrated = previous.isMigrated,
+                migrationFailed = previous.migrationFailed,
             )
         }
-        viewModelScope.launch(Dispatchers.IO) {
+        namesJob = viewModelScope.launch(Dispatchers.IO) {
             val currentSource = sourceManager.getOrStub(current.source).getNameForMangaInfo()
             val targetSource = sourceManager.getOrStub(target.source).getNameForMangaInfo()
-            state.update { it.copy(currentSource = currentSource, targetSource = targetSource) }
+            if (initGeneration.get() == generation) {
+                state.update { it.copy(currentSource = currentSource, targetSource = targetSource) }
+            }
         }
     }
 
