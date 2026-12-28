@@ -4253,3 +4253,15 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Estado: pendiente confirmar — CI verde de la PR de reemplazo y merge con la autorización del presidente; sin validación en dispositivo (bloque de build, sin superficie visible).
 - Abiertos conocidos: filas «Build y recursos del módulo app (bloque I, 18 ítems)» cerrada en código y abiertas de los ítems 6 (lint no bloqueante), 7 (telemetría Firebase/foss), 9 (símbolos nativos), 18 (splits 5 APK), 10 (tooling como implementation), 8 (packaging sin tocar) y las dos de las observaciones de Korin en `docs/PROBLEMAS.md`; marcador `open-issues` ajustado por recuento real de gerencia en la r2.
 - 📲 BUILD PARA INSTALAR: Ninguna — la build instalable saldrá de la CI de la PR de esta rama cuando gerencia la fusione; encargo sin release.
+
+### 2026-12-28 — WEBVIEW-6-11 respaldo WebView (hallazgos 6–11)
+- Rama `fix/webview-6-11` sobre `main` `0aa276c7`. Enumeración de Situs vía gerencia re-verificada contra la fuente: 6, 7 y 9 completos; 8, 10 y 11 en alcance parcial declarado. Decisiones de gerencia A–D aplicadas (POST form/Idempotency-Key; GET URL destino; URL final real; campos ausentes tolerados).
+- 6 (`6112671`): `loadedOrigin` sale de la URL final de `onPageFinished`, se invalida en error de frame principal y el reuso caliente exige `isWarmReusable(loadedOrigin, webview.url, origin)`.
+- 7 (`57c62fb`): replay de POST solo con `Idempotency-Key` o `application/x-www-form-urlencoded`; otro POST se bloquea y el motivo queda registrado sin cooldown.
+- 8 (`adb78a9`): tamaño decodificado estimado desde la longitud base64 antes de decodificar; chunks ensamblados en una sola asignación.
+- 9 (`5675b69`): `FetchSession` guarda `finalUrl` y pares de headers repetidos; la respuesta sustituta lleva la URL final y todos los pares, `set-cookie` se descarta contándolo.
+- 10 (`78d9933`): telemetría con duración, espera en cola, bytes, método, host final, Retry-After, tipo de fallo, set-cookie descartados y motivo declinado; persistencia v3 lee v1/v2 con defaults.
+- 11 (`c9ebb25`): `Retry-After` (segundos o fecha HTTP, tope 60 min) como piso del cooldown; `hostLocks` con refcount adquirido antes de esperar y remoción a cero.
+- Tests: casos nuevos en `WebViewFallbackPolicyTest` (6, 7, 11) y `FetchSessionProtocolTest` (8, 9). Sin test de integración Android del interceptor (no existía).
+- 📲 Sin build de dispositivo en esta serie: PR contra el fork, sin merge ni release; validación en dispositivo pendiente tras auditoría de Korin.
+- Abiertos conocidos: fila WEBVIEW-6-11 creada y cerrada en código en esta misma serie; marcador open-issues recontado sin cambio (33).

@@ -1304,3 +1304,7 @@ Falta: auditoría de Korin sobre la PR contra el fork; sin merge ni release, y f
 [Namu (Muse) | 2026-12-28 16:28 UTC | OLEADA2-SEFOS-01 r2]
 Hecho: auditoría cruzada de Korin APROBADA CON OBSERVACIONES y contraste de gerencia OK. Tras el merge de J, la PR #247 chocó en documentos; la serie se reaplica como `fix/bloque-i-build-recursos-r2` sobre el main nuevo (`3a02e15a`): 8 commits de código idénticos y documentos reconciliados por unión, con las observaciones de Korin incorporadas (ítem 3 parcial y dos filas abiertas nuevas de la validación de firma) y el marcador open-issues recuadrado por conteo real. La PR #247 queda cerrada como reemplazada.
 Falta: CI verde de la PR de reemplazo y su merge con la autorización ya dada por el presidente.
+
+[sefos | 2026-12-28 19:26 UTC | WEBVIEW-6-11]
+Hecho: serie WebView 6–11 sobre main 0aa276c7, un commit por ítem (6112671, 57c62fb, adb78a9, 5675b69, 78d9933, c9ebb25) más docs; decisiones A–D de gerencia aplicadas y tests nuevos de policy/protocolo.
+Falta: CI verde de la PR, auditoría de Korin y validación en dispositivo; sin merge ni release de mi lado.
