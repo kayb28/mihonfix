@@ -1359,6 +1359,7 @@
     <string name="about_diagnostic_copied">Diagnostic line copied</string>
     <string name="about_diagnostic_unavailable">unavailable</string>
     <string name="about_diagnostic_not_calculated">not calculated</string>
+    <string name="about_diagnostic_apk_sha_base_only">base APK only, %d split(s) not included</string>
 
     <string name="pref_library_genre_catalog">Library genres</string>
     <string name="pref_library_genre_catalog_summary">Read-only list of the genres saved across your library titles; never queries the sources</string>

@@ -2,6 +2,7 @@ package eu.kanade.presentation.more.settings.screen.about
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -43,10 +44,13 @@ import java.security.MessageDigest
  * 3. Build SHA — `BuildConfig.COMMIT_SHA`, injected by `mihon.gradle.getLatestCommitSha()`
  *    (`git rev-parse --short HEAD`, see `gradle/build-logic/.../BuildInfo.kt`) — the same
  *    short sha that names the CI artifact `MihonFix-0.21.3-build-<sha>-...-arm64.apk`.
- * 4. Signing certificate SHA-256 — from the APK signature block at runtime; the stable
- *    fork certificate is `DE7889F34D731EF961794F0837B78B86D025387F20E036F357C94742D1296AD0`.
+ * 4. Signing certificate SHA-256 — from the APK signature block at runtime, for every
+ *    signer (not just the first); the stable fork certificate is
+ *    `DE7889F34D731EF961794F0837B78B86D025387F20E036F357C94742D1296AD0`.
  * 5. sha256 of the installed APK file — computed ONLY on explicit tap (the file is
- *    ~35 MB; hashing at startup would waste time and battery).
+ *    ~35 MB; hashing at startup would waste time and battery). It covers the base APK
+ *    only; when split APKs are installed the UI says so instead of implying full
+ *    coverage.
  */
 internal data class AboutDiagnostics(
     val packageName: String,
@@ -56,6 +60,7 @@ internal data class AboutDiagnostics(
     val buildTime: String,
     val certSha256: String?,
     val sourceDir: String?,
+    val splitCount: Int,
 )
 
 /** The one actionable diagnostic line (T-15.9), pure so it can be unit-tested. */
@@ -86,22 +91,39 @@ object AboutDiagnosticsLine {
     }
 }
 
+private fun sha256Hex(bytes: ByteArray): String =
+    MessageDigest.getInstance("SHA-256").digest(bytes)
+        .joinToString(separator = "") { byte -> "%02X".format(byte.toInt() and 0xFF) }
+
 /** Reads the four cheap data points; the APK hash is NOT computed here (explicit tap). */
 @Suppress("DEPRECATION")
 internal fun collectAboutDiagnostics(context: Context): AboutDiagnostics {
-    val packageInfo = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES)
-    val certSha256 = packageInfo.signatures?.firstOrNull()?.let { signature ->
-        MessageDigest.getInstance("SHA-256").digest(signature.toByteArray())
-            .joinToString(separator = "") { byte -> "%02X".format(byte.toInt() and 0xFF) }
-    }
+    val useSigningInfo = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+    val packageInfo = context.packageManager.getPackageInfo(
+        context.packageName,
+        if (useSigningInfo) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES,
+    )
+    // All signers, not just the first: a multi-signed APK must not be reported
+    // as if only its first certificate existed.
+    val signers = if (useSigningInfo) {
+        packageInfo.signingInfo?.apkContentsSigners?.toList()
+    } else {
+        packageInfo.signatures?.toList()
+    } ?: emptyList()
+    val certSha256 = signers.map { sha256Hex(it.toByteArray()) }
+        .distinct()
+        .joinToString(", ")
+        .ifEmpty { null }
+    val versionCode = if (useSigningInfo) packageInfo.longVersionCode else packageInfo.versionCode.toLong()
     return AboutDiagnostics(
         packageName = context.packageName,
         versionName = packageInfo.versionName ?: "unknown",
-        versionCode = packageInfo.versionCode.toLong(),
+        versionCode = versionCode,
         buildSha = BuildConfig.COMMIT_SHA,
         buildTime = BuildConfig.BUILD_TIME,
         certSha256 = certSha256,
         sourceDir = packageInfo.applicationInfo?.sourceDir,
+        splitCount = packageInfo.applicationInfo?.splitSourceDirs?.size ?: 0,
     )
 }
 
@@ -164,7 +186,18 @@ internal fun AboutDiagnosticsSection(modifier: Modifier = Modifier) {
             )
             TextPreferenceWidget(
                 title = stringResource(MR.strings.about_diagnostic_apk_sha),
-                subtitle = apkSha256 ?: stringResource(MR.strings.about_diagnostic_not_calculated),
+                subtitle = buildString {
+                    append(apkSha256 ?: stringResource(MR.strings.about_diagnostic_not_calculated))
+                    if (diagnostics.splitCount > 0) {
+                        append(" · ")
+                        append(
+                            stringResource(
+                                MR.strings.about_diagnostic_apk_sha_base_only,
+                                diagnostics.splitCount,
+                            ),
+                        )
+                    }
+                },
             )
             if (hashing) {
                 LinearProgressIndicator(
