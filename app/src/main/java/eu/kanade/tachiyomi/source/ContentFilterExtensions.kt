@@ -10,12 +10,12 @@ fun Source.applyEnabledContentFilters(
     val filterable = this as? ContentFilterableSource ?: return mangas
     if (selectedFilterIds.isEmpty()) return mangas
 
-    val declaredIds = filterable.getContentFilterOptions()
+    val declaredIds = runCatching { filterable.getContentFilterOptions() }.getOrDefault(emptyList())
         .asSequence()
         .map { it.id }
         .filter { it.isNotBlank() && '|' !in it }
         .toSet()
     val enabledIds = selectedFilterIds intersect declaredIds
     if (enabledIds.isEmpty()) return mangas
-    return mangas.filter { filterable.includeInSearch(it, enabledIds) }
+    return mangas.filter { runCatching { filterable.includeInSearch(it, enabledIds) }.getOrDefault(true) }
 }
