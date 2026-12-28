@@ -131,6 +131,15 @@ class TrackersRefreshPlanPolicy(
      */
     fun isExhausted(consecutiveFailures: Int): Boolean = consecutiveFailures > retryBudgetPerTracker
 
+    /**
+     * Nuevo contador de fallos consecutivos tras un fallo de clase [kind]: un fallo
+     * de AUTH agota el tracker de inmediato (reintentar sin sesión es inútil);
+     * cualquier otro suma uno.
+     */
+    fun registerFailure(current: Int, kind: RefreshFailureKind): Int {
+        return if (kind == RefreshFailureKind.AUTH) retryBudgetPerTracker + 1 else current + 1
+    }
+
     companion object {
         /** Techo del backoff: ningún tracker espera más de 5 minutos entre items. */
         const val DEFAULT_MAX_BACKOFF_MS = 300_000L

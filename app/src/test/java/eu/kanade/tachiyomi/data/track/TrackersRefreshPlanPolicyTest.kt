@@ -139,3 +139,21 @@ class TrackersRefreshPlanPolicyBloqueHTest {
         assertEquals(policy.backoffMs(2), policy.failureDelayMs(2, RefreshFailureKind.TRANSIENT, null))
     }
 }
+
+/** Bloque H (medio 7): el registro de fallos clasificado agota al tracker sin sesión. */
+class TrackersRefreshRegisterFailureTest {
+
+    @Test
+    fun `un fallo de auth agota el tracker de inmediato`() {
+        val policy = TrackersRefreshPlanPolicy(retryBudgetPerTracker = 2)
+        val after = policy.registerFailure(current = 0, kind = RefreshFailureKind.AUTH)
+        assertTrue(policy.isExhausted(after))
+    }
+
+    @Test
+    fun `un fallo transitorio solo suma uno`() {
+        val policy = TrackersRefreshPlanPolicy(retryBudgetPerTracker = 2)
+        assertEquals(1, policy.registerFailure(0, RefreshFailureKind.TRANSIENT))
+        assertEquals(1, policy.registerFailure(0, RefreshFailureKind.RATE_LIMITED))
+    }
+}
