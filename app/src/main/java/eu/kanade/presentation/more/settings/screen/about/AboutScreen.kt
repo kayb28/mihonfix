@@ -153,7 +153,14 @@ object AboutScreen : Screen() {
                     item {
                         TextPreferenceWidget(
                             title = stringResource(MR.strings.whats_new),
-                            onPreferenceClick = { uriHandler.openUri(RELEASE_URL) },
+                            onPreferenceClick = {
+                                try {
+                                    uriHandler.openUri(RELEASE_URL)
+                                } catch (e: IllegalArgumentException) {
+                                    logcat(LogPriority.ERROR, e)
+                                    context.toast(MR.strings.open_link_failed)
+                                }
+                            },
                         )
                     }
                 }
@@ -168,7 +175,14 @@ object AboutScreen : Screen() {
                 item {
                     TextPreferenceWidget(
                         title = stringResource(MR.strings.privacy_policy),
-                        onPreferenceClick = { uriHandler.openUri("https://mihon.app/privacy/") },
+                        onPreferenceClick = {
+                            try {
+                                uriHandler.openUri("https://mihon.app/privacy/")
+                            } catch (e: IllegalArgumentException) {
+                                logcat(LogPriority.ERROR, e)
+                                context.toast(MR.strings.open_link_failed)
+                            }
+                        },
                     )
                 }
 
