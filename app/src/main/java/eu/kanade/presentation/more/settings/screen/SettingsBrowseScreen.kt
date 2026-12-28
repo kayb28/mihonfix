@@ -1,12 +1,14 @@
 package eu.kanade.presentation.more.settings.screen
 
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.more.settings.Preference
@@ -36,7 +38,9 @@ object SettingsBrowseScreen : SearchableSettings {
         val sourcePreferences = remember { context.appGraph.sourcePreferences }
         val getExtensionStoreCountAsFlow = remember { context.appGraph.getExtensionStoreCountAsFlow }
 
-        val reposCount by getExtensionStoreCountAsFlow().collectAsState(0)
+        // Null until the first count arrives: an initial 0 flashed
+        // "0 repos" on every visit (audit G-14).
+        val reposCount by getExtensionStoreCountAsFlow().collectAsStateWithLifecycle(initialValue = null)
 
         return listOf(
             Preference.PreferenceGroup(
@@ -92,7 +96,12 @@ object SettingsBrowseScreen : SearchableSettings {
                     ),
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(MR.strings.extensionStores),
-                        subtitle = pluralStringResource(MR.plurals.num_repos, reposCount.toInt(), reposCount),
+                        subtitle = reposCount?.let { count ->
+                            // The plural API takes an Int; an unbounded Long
+                            // count would wrap instead of saturating (G-14).
+                            val boundedCount = count.coerceAtMost(Int.MAX_VALUE.toLong())
+                            pluralStringResource(MR.plurals.num_repos, boundedCount.toInt(), boundedCount)
+                        },
                         onClick = {
                             navigator.push(ExtensionStoresScreen())
                         },
@@ -111,16 +120,16 @@ object SettingsBrowseScreen : SearchableSettings {
                         ),
                         title = stringResource(MR.strings.pref_allowed_content_warnings),
                         subtitleProvider = { value, entries ->
-                            remember(value, entries) {
-                                entries.filterKeys { it in value }.values.joinToString()
-                            }
+                            // No remember here: subtitleProvider is not a
+                            // composable scope of its own (audit G-14).
+                            entries.filterKeys { it in value }.values.joinToString()
                                 .takeUnless { it.isBlank() }
                                 ?: stringResource(MR.strings.none)
                         },
                         onValueChanged = { newValue ->
                             val added = newValue - sourcePreferences.enabledContentWarnings.get()
                             if (added.any { it != ContentWarning.SAFE }) {
-                                (context as FragmentActivity).authenticate(
+                                context.authenticateIfActivity(
                                     title = context.stringResource(MR.strings.pref_allowed_content_warnings),
                                 )
                             } else {
@@ -136,7 +145,7 @@ object SettingsBrowseScreen : SearchableSettings {
                             if (newValue) {
                                 true
                             } else {
-                                (context as FragmentActivity).authenticate(
+                                context.authenticateIfActivity(
                                     title = context.stringResource(
                                         MR.strings.pref_apply_content_warnings_to_installed,
                                     ),
@@ -149,4 +158,25 @@ object SettingsBrowseScreen : SearchableSettings {
             ),
         )
     }
+}
+
+/**
+ * Authenticates with the hosting activity, resolved by unwrapping instead of
+ * the previous hard cast (audit G-7): a wrapped context crashed the settings
+ * screen with a ClassCastException. When no FragmentActivity hosts this
+ * composition, authentication cannot run and the change is refused (false)
+ * rather than applied unguarded.
+ */
+private suspend fun Context.authenticateIfActivity(title: String): Boolean {
+    val activity = findFragmentActivity() ?: return false
+    return activity.authenticate(title = title)
+}
+
+private fun Context.findFragmentActivity(): FragmentActivity? {
+    var current: Context? = this
+    while (current is ContextWrapper) {
+        if (current is FragmentActivity) return current
+        current = current.baseContext
+    }
+    return null
 }
