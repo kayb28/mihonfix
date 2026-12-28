@@ -132,9 +132,9 @@ abstract class SearchViewModel(
 
     // A-11: preferences are read live, not captured at construction —
     // a change between searches must change the next search.
-    private val enabledLanguages get() = sourcePreferences.enabledLanguages.get()
-    private val disabledSources get() = sourcePreferences.disabledSources.get()
-    protected val pinnedSources get() = sourcePreferences.pinnedSources.get()
+    private val enabledLanguages: Set<String> get() = preferences.enabledLanguages.get()
+    private val disabledSources: Set<String> get() = preferences.disabledSources.get()
+    protected val pinnedSources: Set<String> get() = preferences.pinnedSources.get()
 
     private var lastQuery: String? = null
     private var lastSourceFilter: SourceFilter? = null
@@ -153,6 +153,9 @@ abstract class SearchViewModel(
         disabledSources.sorted().joinToString(","),
         pinnedSources.sorted().joinToString(","),
         preferences.filterIrrelevantSearchResults.get().toString(),
+        preferences.descriptionSearchMode.get().toString(),
+        preferences.globalSearchFilterState.get().toString(),
+        state.value.onlyShowHasResults.toString(),
         extensionFilter.orEmpty(),
     ).joinToString("|")
 
@@ -441,7 +444,13 @@ abstract class SearchViewModel(
             updateState { it.copy(engineReportReady = true) }
             // A-5: seal the run — nothing from it writes after this point.
             searchOutcomes.seal(runToken)
-            lastSearchCompleted = true
+            // FIJO-245: a run where every source failed is not
+            // "completed" — the same query must be allowed to retry.
+            lastSearchCompleted = sources.isNotEmpty() &&
+                (
+                    firstPass.any { it.second == null } ||
+                        rescueOutcomes.values.any { it.finalError == null }
+                    )
         }
     }
 
@@ -604,26 +613,34 @@ abstract class SearchViewModel(
             var sourceQuery = outgoingQuery
             var page = fetchSearchPage(source, sourceQuery)
             sourceAnswered = true
-            sourceHealthStore.recordSuccess(source.id)
 
-            var searchResults = source.applyEnabledContentFilters(
-                page.mangas,
-                preferences.enabledContentFilterIds(source.id),
-            )
+            // FIJO-245: the deadline covers the extension filter code
+            // too, not only getSearchManga.
+            var searchResults = withTimeoutOrNull(SOURCE_SEARCH_TIMEOUT_MS) {
+                source.applyEnabledContentFilters(
+                    page.mangas,
+                    preferences.enabledContentFilterIds(source.id),
+                )
+            } ?: throw TimeoutException("Source ${source.id} content filters timed out")
 
             // fork.86 raw fallback (single-title migration only — the hook
             // is null on Explorar, which stays bit a bit): a source that
             // answered the outgoing query with ZERO results gets ONE retry
             // with the raw query, and that answer replaces the empty one
             // before the criterion below judges it like any other answer.
+            // FIJO-245: health success only once the source's answer
+            // survived the local filter pipeline, not on raw arrival.
+            sourceHealthStore.recordSuccess(source.id)
             val rawFallback = rawQueryFallback(rawQuery)
             if (searchResults.isEmpty() && rawFallback != null && rawFallback != sourceQuery) {
                 sourceQuery = rawFallback
                 page = fetchSearchPage(source, sourceQuery)
-                searchResults = source.applyEnabledContentFilters(
-                    page.mangas,
-                    preferences.enabledContentFilterIds(source.id),
-                )
+                searchResults = withTimeoutOrNull(SOURCE_SEARCH_TIMEOUT_MS) {
+                    source.applyEnabledContentFilters(
+                        page.mangas,
+                        preferences.enabledContentFilterIds(source.id),
+                    )
+                } ?: throw TimeoutException("Source ${source.id} content filters timed out")
             }
 
             // P6: the global and migration searches call source.getSearchManga
