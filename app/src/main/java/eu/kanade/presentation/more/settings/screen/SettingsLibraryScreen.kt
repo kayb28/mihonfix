@@ -1,12 +1,12 @@
 package eu.kanade.presentation.more.settings.screen
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -26,7 +26,6 @@ import eu.kanade.tachiyomi.data.library.LibraryUpdateFilters
 import eu.kanade.tachiyomi.data.library.LibraryUpdateScope
 import eu.kanade.tachiyomi.data.library.LibraryUpdateWorker
 import eu.kanade.tachiyomi.ui.category.CategoryScreen
-import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.domain.category.model.Category
@@ -72,14 +71,35 @@ object SettingsLibraryScreen : SearchableSettings {
         libraryPreferences: LibraryPreferences,
     ): Preference.PreferenceGroup {
         val context = LocalContext.current
-        val scope = rememberCoroutineScope()
         val userCategoriesCount = allCategories.filterNot(Category::isSystemCategory).size
 
+        // Auditoría E, medio 18: el reseteo de flags corre cuando la preferencia
+        // YA cambió a false (efecto sobre el valor persistido), no lanzado desde
+        // onValueChanged — aquella corrutina competía con una reactivación
+        // inmediata y podía borrar los flags con el ajuste ya encendido otra vez.
+        // Solo en la transición true→false observada en esta pantalla.
+        val categorizedDisplay by libraryPreferences.categorizedDisplaySettings.collectAsState()
+        val resetCategoryFlags = remember { context.appGraph.resetCategoryFlags }
+        var previousCategorized by remember { mutableStateOf<Boolean?>(null) }
+        LaunchedEffect(categorizedDisplay) {
+            val previous = previousCategorized
+            previousCategorized = categorizedDisplay
+            if (previous == true && !categorizedDisplay) {
+                resetCategoryFlags.await()
+            }
+        }
+
         // For default category
+        // Auditoría E, bajo 23: la preferencia guarda un Int; una categoría cuyo
+        // id Long no quepa en Int se omite de la lista en vez de truncarse a otro
+        // id que podría ser el de otra categoría.
+        val intIdCategories = allCategories.filter {
+            it.id in Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong()
+        }
         val ids = listOf(libraryPreferences.defaultCategory.defaultValue()) +
-            allCategories.fastMap { it.id.toInt() }
+            intIdCategories.fastMap { it.id.toInt() }
         val labels = listOf(stringResource(MR.strings.default_category_summary)) +
-            allCategories.fastMap { it.visualName }
+            intIdCategories.fastMap { it.visualName }
 
         return Preference.PreferenceGroup(
             title = stringResource(MR.strings.categories),
@@ -101,14 +121,9 @@ object SettingsLibraryScreen : SearchableSettings {
                 Preference.PreferenceItem.SwitchPreference(
                     preference = libraryPreferences.categorizedDisplaySettings,
                     title = stringResource(MR.strings.categorized_display_settings),
-                    onValueChanged = {
-                        if (!it) {
-                            scope.launch {
-                                context.appGraph.resetCategoryFlags.await()
-                            }
-                        }
-                        true
-                    },
+                    // El reseteo de flags vive en el LaunchedEffect de arriba,
+                    // atado al valor ya persistido (medio 18).
+                    onValueChanged = { true },
                 ),
                 // The library genre catalog (fork.78): a read-only report of the
                 // distinct genres saved across every title's sheet.
@@ -192,7 +207,12 @@ object SettingsLibraryScreen : SearchableSettings {
                 message = stringResource(MR.strings.pref_library_update_categories_details),
                 items = allCategories,
                 initialChecked = included.mapNotNull { id -> allCategories.find { it.id.toString() == id } },
-                initialInversed = excluded.mapNotNull { id -> allCategories.find { it.id.toString() == id } },
+                // Bajo 23: una categoría presente en ambas preferencias se muestra
+                // solo como incluida — antes el diálogo la abría marcada como
+                // incluida Y excluida a la vez.
+                initialInversed = excluded
+                    .filter { it !in included }
+                    .mapNotNull { id -> allCategories.find { it.id.toString() == id } },
                 itemLabel = { it.visualName },
                 onDismissRequest = { showCategoriesDialog = false },
                 onValueChanged = { newIncluded, newExcluded ->
@@ -260,7 +280,10 @@ object SettingsLibraryScreen : SearchableSettings {
                         included = included,
                         excluded = excluded,
                     ),
-                    onClick = { showCategoriesDialog = true },
+                    // Auditoría E, medio 18: sin categorías cargadas el diálogo
+                    // abriría vacío y confirmar guardaría conjuntos vacíos sobre
+                    // las preferencias. Hasta que cargan, la fila no abre nada.
+                    onClick = { if (allCategories.isNotEmpty()) showCategoriesDialog = true },
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = libraryPreferences.autoUpdateMetadata,

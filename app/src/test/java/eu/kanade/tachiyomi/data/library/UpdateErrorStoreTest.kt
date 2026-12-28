@@ -26,7 +26,8 @@ import java.io.File
  *  - [replaceForManga] swaps exactly the processed titles and is a no-op when the
  *    processed set is empty (partial pass; nothing was attempted).
  *  - [retainErrors] appends verbatim, with NO merge, so an unattempted title keeps
- *    its previous error when the calm-pass budget cuts the queue.
+ *    its previous error when the calm-pass budget cuts the queue — but it never
+ *    duplicates a manga already stored (audit E, altos 3/6).
  *  - incrementRetryCount / removeErrorsForManga / clear do exactly what the repair
  *    flow needs after a migration attempt (retry bookkeeping and cleanup).
  *  - the JSON file round-trips: a new store instance over the same directory reads
@@ -108,17 +109,62 @@ class UpdateErrorStoreTest {
     }
 
     @Test
-    fun `retainErrors appends verbatim without merging`() {
+    fun `retainErrors appends new ids verbatim without merging`() {
         store.setErrors(listOf(error(1, retryCount = 1, brokenLinkStreak = 2)))
-        // The calm-pass budget cut the queue before title 1 was attempted: the worker
-        // re-adds its carried error. Even if the incoming copy carried different
-        // counters, the store must not merge — the KDoc contract says the caller does
-        // not pass ids that are already present, and this test documents the append.
-        store.retainErrors(listOf(error(1, retryCount = 9)))
+        // The calm-pass budget cut the queue before title 2 was attempted: the worker
+        // re-adds its carried error. The store must not merge it with anything — the
+        // entry lands exactly as carried.
+        store.retainErrors(listOf(error(2, retryCount = 9)))
         val errors = store.getErrors()
         errors.size shouldBe 2
         errors[0].retryCount shouldBe 1
         errors[1].retryCount shouldBe 9
+    }
+
+    @Test
+    fun `retainErrors never duplicates a manga already in the store`() {
+        // Audit E (altos 3/6): the worker calls setErrors with this run's failures and
+        // then retainErrors with the carried ones — a title present in both lists used
+        // to be stored twice, and the duplicated LazyColumn keys crashed the errors
+        // screen. The stored (fresh) entry wins; the carried copy is dropped.
+        store.setErrors(listOf(error(1, retryCount = 1)))
+        store.retainErrors(listOf(error(1, retryCount = 9), error(2)))
+        val errors = store.getErrors()
+        errors.map { it.mangaId } shouldContainExactly listOf(1L, 2L)
+        errors.first { it.mangaId == 1L }.retryCount shouldBe 1
+    }
+
+    @Test
+    fun `setErrors dedupes duplicate manga ids keeping the last entry`() {
+        store.setErrors(
+            listOf(
+                error(1, httpCode = 500),
+                error(2),
+                error(1, httpCode = 503),
+            ),
+        )
+        val errors = store.getErrors()
+        errors.map { it.mangaId } shouldContainExactly listOf(1L, 2L)
+        errors.first { it.mangaId == 1L }.httpCode shouldBe 503
+    }
+
+    @Test
+    fun `a partially corrupt errors file keeps its readable entries`() {
+        // Audit E (medio 15): one damaged element used to discard the whole history.
+        val good = """{"mangaId":1,"sourceId":1,"httpCode":503,"message":"manga 1",""" +
+            """"type":"TEMPORARY","timestamp":1001,"retryCount":0,"brokenLinkStreak":0}"""
+        File(tempDir, "update_errors.json").writeText("""[$good,{"mangaId":"oops"}]""")
+        val reloaded = storeOver(tempDir)
+        reloaded.getErrors().map { it.mangaId } shouldContainExactly listOf(1L)
+    }
+
+    @Test
+    fun `duplicated ids in the persisted file load deduped`() {
+        val entry = """{"mangaId":1,"sourceId":1,"httpCode":503,"message":"manga 1",""" +
+            """"type":"TEMPORARY","timestamp":1001,"retryCount":0,"brokenLinkStreak":0}"""
+        File(tempDir, "update_errors.json").writeText("""[$entry,$entry]""")
+        val reloaded = storeOver(tempDir)
+        reloaded.getErrors().size shouldBe 1
     }
 
     @Test

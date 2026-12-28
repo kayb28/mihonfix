@@ -260,7 +260,14 @@ data object LibraryTab : Tab {
                 LibrarySettingsDialog(
                     onDismissRequest = onDismissRequest,
                     viewModel = settingsViewModel,
-                    category = state.activeCategory,
+                    // Auditoría E, alto 8: con el agrupamiento por fuente la pestaña
+                    // activa es una categoría VIRTUAL (su id es el de la fuente) y no
+                    // debe llegar al diálogo de ordenación: SetSortModeForCategory
+                    // escribiría los flags sobre la categoría real que comparta ese
+                    // id. La guarda sale del MISMO State que produjo la categoría —
+                    // la del diálogo leía el flow de agrupamiento por su cuenta y
+                    // ambos podían discrepar en la ventana del cambio.
+                    category = state.activeCategory.takeIf { !state.isGroupedBySource },
                 )
             }
             is LibraryViewModel.Dialog.ChangeCategory -> {
@@ -316,10 +323,13 @@ data object LibraryTab : Tab {
     }
 
     // For invoking search from other screen
-    private val queryEvent = Channel<String>()
+    // Auditoría E, medio 20: canal con búfer — el rendezvous (capacidad 0) dejaba
+    // al emisor colgado hasta que el colector del LaunchedEffect recogía, y una
+    // búsqueda lanzada antes de que la pestaña compusiera se perdía esperando.
+    private val queryEvent = Channel<String>(Channel.BUFFERED)
     suspend fun search(query: String) = queryEvent.send(query)
 
     // For opening settings sheet in LibraryController
-    private val requestSettingsSheetEvent = Channel<Unit>()
+    private val requestSettingsSheetEvent = Channel<Unit>(Channel.BUFFERED)
     private suspend fun requestOpenSettingsSheet() = requestSettingsSheetEvent.send(Unit)
 }

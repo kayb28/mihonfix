@@ -25,10 +25,12 @@ import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.library.LibraryUpdateFilters
 import eu.kanade.tachiyomi.data.library.LibraryUpdateScope
 import eu.kanade.tachiyomi.data.track.TrackerManager
+import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.util.chapter.getNextUnread
 import eu.kanade.tachiyomi.util.removeCovers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -48,6 +50,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
+import logcat.LogPriority
 import mihon.core.common.utils.mutate
 import mihon.core.metro.AppCoroutineScope
 import mihon.domain.library.model.search.QueryNode
@@ -57,6 +60,7 @@ import tachiyomi.core.common.preference.TriState
 import tachiyomi.core.common.util.lang.SubscriberGate
 import tachiyomi.core.common.util.lang.compareToWithCollator
 import tachiyomi.core.common.util.lang.pausedWhileUnsubscribed
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.category.interactor.SetMangaCategories
 import tachiyomi.domain.category.model.Category
@@ -107,6 +111,27 @@ class LibraryViewModel(
 ) : ViewModel() {
 
     private val subscriberGate = SubscriberGate()
+
+    init {
+        // Auditoría E, bajo 24: con el orden aleatorio activo, una semilla nueva
+        // por creación del ViewModel — antes la semilla solo cambiaba al volver a
+        // fijar el modo de orden y cada visita a la biblioteca mostraba el mismo
+        // «aleatorio».
+        if (libraryPreferences.sortingMode.get().type == LibrarySort.Type.Random) {
+            libraryPreferences.randomSortSeed.set(Random.nextInt())
+        }
+    }
+
+    /**
+     * Auditoría E, alto 7: TODOS los favoritos por id, sin filtrar. Las acciones de
+     * la selección se resuelven contra este mapa — el de [LibraryData] lleva los
+     * favoritos YA filtrados (filtros de vista + búsqueda), y un título
+     * seleccionado que el filtro ocultaba quedaba fuera de la acción en silencio
+     * mientras el contador de selección lo seguía contando.
+     */
+    private val allFavoritesById: StateFlow<Map<Long, LibraryManga>> = getLibraryManga.subscribe()
+        .map { list -> list.associateBy { it.manga.id } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     private val searchQuery = MutableStateFlow<String?>(null)
 
@@ -379,9 +404,14 @@ class LibraryViewModel(
                 when {
                     entry.value.isEmpty() -> null
                     else ->
+                        // Auditoría E, bajo 24: si ningún track tiene puntuación, la
+                        // lista queda vacía y average() devuelve NaN — que no es
+                        // null y se colaba al comparador ordenando primero. Sin
+                        // puntuaciones, el título no tiene media: null.
                         entry.value
                             .mapNotNull { trackerMap[it.trackerId]?.get10PointScore(it) }
-                            .average()
+                            .takeIf { it.isNotEmpty() }
+                            ?.average()
                 }
             }
         }
@@ -584,12 +614,20 @@ class LibraryViewModel(
     private fun downloadNextChapters(amount: Int?) {
         val mangas = selectedManga
         appScope.launch {
+            // Auditoría E, medio 20: el lote va aislado por título — una excepción
+            // con uno ya no aborta el resto en silencio.
             mangas.forEach { manga ->
-                val chapters = getNextChapters.await(manga.id)
-                    .filterNotQueuedOrDownloaded(manga)
-                    .let { if (amount != null) it.take(amount) else it }
+                try {
+                    val chapters = getNextChapters.await(manga.id)
+                        .filterNotQueuedOrDownloaded(manga)
+                        .let { if (amount != null) it.take(amount) else it }
 
-                downloadManager.downloadChapters(manga, chapters)
+                    downloadManager.downloadChapters(manga, chapters)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    logcat(LogPriority.ERROR, e) { "Failed to queue the next chapters of manga ${manga.id}" }
+                }
             }
         }
     }
@@ -598,9 +636,15 @@ class LibraryViewModel(
         val mangas = selectedManga
         appScope.launch {
             mangas.forEach { manga ->
-                val chapters = getBookmarkedChaptersByMangaId.await(manga.id)
-                    .filterNotQueuedOrDownloaded(manga)
-                downloadManager.downloadChapters(manga, chapters)
+                try {
+                    val chapters = getBookmarkedChaptersByMangaId.await(manga.id)
+                        .filterNotQueuedOrDownloaded(manga)
+                    downloadManager.downloadChapters(manga, chapters)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    logcat(LogPriority.ERROR, e) { "Failed to queue the bookmarked chapters of manga ${manga.id}" }
+                }
             }
         }
     }
@@ -677,13 +721,27 @@ class LibraryViewModel(
         }
     }
 
+    // Auditoría E, bajo 25: los estados de preferencia se crean UNA vez — antes
+    // cada llamada a estos getters construía un asState nuevo y la pantalla
+    // recibía una instancia distinta en cada recomposición.
+    private val displayModeState by lazy {
+        libraryPreferences.displayMode.asState(viewModelScope)
+    }
+
+    private val landscapeColumnsState by lazy {
+        libraryPreferences.landscapeColumns.asState(viewModelScope)
+    }
+
+    private val portraitColumnsState by lazy {
+        libraryPreferences.portraitColumns.asState(viewModelScope)
+    }
+
     fun getDisplayMode(): PreferenceMutableState<LibraryDisplayMode> {
-        return libraryPreferences.displayMode.asState(viewModelScope)
+        return displayModeState
     }
 
     fun getColumnsForOrientation(isLandscape: Boolean): PreferenceMutableState<Int> {
-        return (if (isLandscape) libraryPreferences.landscapeColumns else libraryPreferences.portraitColumns)
-            .asState(viewModelScope)
+        return if (isLandscape) landscapeColumnsState else portraitColumnsState
     }
 
     fun getRandomLibraryItemForCurrentCategory(): LibraryItem? {
@@ -720,7 +778,91 @@ class LibraryViewModel(
         // Shared with the automatic pass (LibraryUpdateWorker): both scopes read the
         // screen's facts the same way, so they cannot drift apart.
         val entries = LibraryUpdateScope.entries(libraryManga, downloadCounts)
-        return LibraryUpdateScope.ids(entries, filters, errorMangaIds)
+        var ids = LibraryUpdateScope.ids(entries, filters, errorMangaIds)
+
+        // Auditoría E, medio 19: la acción promete «según los filtros ACTUALES» y
+        // los seis de arriba no son todos — faltaban el de tracking, el de
+        // intervalo y la búsqueda en curso, que la pantalla sí aplica. Se aplican
+        // aquí con la misma semántica que applyFilters.
+        ids = applyTrackingFilter(ids, libraryManga)
+        ids = applyIntervalFilter(ids, libraryManga)
+        ids = applySearchFilter(ids, libraryManga, downloadCounts)
+        return ids
+    }
+
+    /** El filtro de tracking de la pantalla (por servicio, TriState) sobre el alcance ya calculado. */
+    private suspend fun applyTrackingFilter(ids: List<Long>, libraryManga: List<LibraryManga>): List<Long> {
+        val loggedInTrackers = trackerManager.loggedInTrackers()
+        if (loggedInTrackers.isEmpty()) return ids
+        val trackingFilters = loggedInTrackers.associate { tracker ->
+            tracker.id to libraryPreferences.filterTracking(tracker.id.toInt()).get()
+        }
+        val excluded = trackingFilters.filterValues { it == TriState.ENABLED_NOT }.keys
+        val included = trackingFilters.filterValues { it == TriState.ENABLED_IS }.keys
+        if (excluded.isEmpty() && included.isEmpty()) return ids
+        val tracksMap = getTracksPerManga.await()
+        return ids.filter { mangaId ->
+            val mangaTracks = tracksMap[mangaId].orEmpty().map { it.trackerId }
+            val isExcluded = excluded.isNotEmpty() && mangaTracks.fastAny { it in excluded }
+            val isIncluded = included.isEmpty() || mangaTracks.fastAny { it in included }
+            !isExcluded && isIncluded
+        }
+    }
+
+    /** El filtro de intervalo personalizado, con la misma condición que la pantalla. */
+    private fun applyIntervalFilter(ids: List<Long>, libraryManga: List<LibraryManga>): List<Long> {
+        val skipOutsideReleasePeriod = LibraryPreferences.MANGA_OUTSIDE_RELEASE_PERIOD in
+            libraryPreferences.autoUpdateMangaRestrictions.get()
+        if (!skipOutsideReleasePeriod) return ids
+        val filterIntervalCustom = libraryPreferences.filterIntervalCustom.get()
+        if (filterIntervalCustom == TriState.DISABLED) return ids
+        val byId = libraryManga.associateBy { it.id }
+        return ids.filter { mangaId ->
+            applyFilter(filterIntervalCustom) { byId[mangaId]?.manga?.fetchInterval?.let { it < 0 } == true }
+        }
+    }
+
+    /** La búsqueda en curso de la pantalla (QueryNode) sobre el alcance ya calculado. */
+    private suspend fun applySearchFilter(
+        ids: List<Long>,
+        libraryManga: List<LibraryManga>,
+        downloadCounts: Map<Long, Int>,
+    ): List<Long> {
+        val query = searchQuery.value
+        if (query.isNullOrEmpty()) return ids
+        val queryNode = QueryNode.from(query)
+        val byId = libraryManga.associateBy { it.id }
+        val sources = libraryManga
+            .mapTo(mutableSetOf()) { it.manga.source }
+            .associateWith { sourceManager.getOrStub(it) }
+        return ids.filter { mangaId ->
+            val libraryItem = byId[mangaId]?.let {
+                libraryMangaItem(it, downloadCounts, sources.getValue(it.manga.source))
+            }
+            libraryItem != null && queryNode.matches(libraryItem)
+        }
+    }
+
+    /** El LibraryItem mínimo que QueryNode.matches lee (la búsqueda no usa los badges). */
+    private fun libraryMangaItem(
+        libraryManga: LibraryManga,
+        downloadCounts: Map<Long, Int>,
+        source: Source,
+    ): LibraryItem {
+        return LibraryItem(
+            libraryManga = libraryManga,
+            downloadCount = downloadCounts[libraryManga.id] ?: 0,
+            unreadCount = libraryManga.unreadCount,
+            isLocal = libraryManga.manga.isLocal(),
+            sourceName = source.name.lowercase(),
+            sourceLanguage = source.lang,
+            badges = LibraryItem.Badges(
+                downloadCount = 0,
+                unreadCount = 0,
+                isLocal = false,
+                sourceLanguage = "",
+            ),
+        )
     }
 
     fun showSettingsDialog() {
@@ -736,10 +878,7 @@ class LibraryViewModel(
      * hold the previous selection immediately after a toggle.
      */
     private val selectedManga: List<Manga>
-        get() {
-            val favoritesById = state.value.libraryData.favoritesById
-            return selection.value.mapNotNull { favoritesById[it]?.libraryManga?.manga }
-        }
+        get() = selection.value.mapNotNull { allFavoritesById.value[it]?.manga }
 
     fun clearSelection() {
         lastSelection = null

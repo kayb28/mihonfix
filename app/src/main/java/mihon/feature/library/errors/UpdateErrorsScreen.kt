@@ -212,7 +212,7 @@ class UpdateErrorsScreen : Screen() {
                 }
 
                 state.groups.forEach { group ->
-                    item(key = "header_${group.sourceName}") {
+                    item(key = "header_${group.sourceId}") {
                         Text(
                             text = group.sourceName,
                             style = MaterialTheme.typography.titleMedium,
@@ -228,7 +228,7 @@ class UpdateErrorsScreen : Screen() {
                     }
 
                     if (group.brokenLinkErrors.isNotEmpty()) {
-                        item(key = "broken_header_${group.sourceName}") {
+                        item(key = "broken_header_${group.sourceId}") {
                             Text(
                                 text = stringResource(
                                     MR.strings.update_errors_broken_links,
@@ -278,7 +278,7 @@ class UpdateErrorsScreen : Screen() {
                     }
 
                     if (group.temporaryErrors.isNotEmpty()) {
-                        item(key = "temp_header_${group.sourceName}") {
+                        item(key = "temp_header_${group.sourceId}") {
                             Text(
                                 text = stringResource(
                                     MR.strings.update_errors_temporary,

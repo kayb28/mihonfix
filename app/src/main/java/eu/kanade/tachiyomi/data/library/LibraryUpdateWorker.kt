@@ -44,7 +44,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
@@ -80,6 +82,7 @@ import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.i18n.MR
 import java.io.BufferedWriter
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
@@ -138,12 +141,28 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
     private var isFullPass = true
 
     /**
+     * Auditoría E, alto 3: ids que las restricciones de actualización automática
+     * excluyeron de ESTA pasada en [addMangaToQueue]. No se intentaron, así que la
+     * pasada completa no debe borrar su error guardado: se conserva vía retainErrors
+     * igual que los no intentados por presupuesto de la calma.
+     */
+    private var restrictionSkippedIds: Set<Long> = emptySet()
+
+    /**
      * Camino 2: the active library filters the automatic pass is respecting, as
      * a display string («Descargados, Con capítulos sin leer», …) — null for any
      * other pass. Set by [computeAutoScope]; read by [withUpdateNotification]
      * for the progress notification.
      */
     private var autoScopeLabel: String? = null
+
+    /**
+     * Auditoría E, bajo 21: la ventana de fetch se calcula UNA vez, en
+     * [addMangaToQueue] (la necesita para la restricción de periodo), y
+     * [updateChapterList] reutiliza esa misma en vez de recalcularla — dos
+     * cálculos a ambos lados de la medianoche podían discrepar.
+     */
+    private var queuedFetchWindow: ClosedRange<Instant>? = null
 
     override suspend fun doWork(): Result {
         graph.inject(this)
@@ -163,9 +182,15 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
             }
         }
 
-        setForegroundSafely()
+        // Auditoría E, alto 1: la pasada de metadatos comparte con esta el
+        // notificador de progreso (mismo id) y el almacén de errores — si está
+        // corriendo, esta espera en vez de pisarla. Antes cada worker solo se
+        // miraba a sí mismo y las dos pasadas podían correr a la vez.
+        if (context.workManager.isRunning(MetadataUpdateWorker.TAG)) {
+            return Result.retry()
+        }
 
-        libraryPreferences.lastUpdatedTimestamp.set(Clock.System.now().toEpochMilliseconds())
+        setForegroundSafely()
 
         val categoryId = inputData.getLong(KEY_CATEGORY, -1L)
         val sourceId = inputData.getLong(KEY_SOURCE_ID, -1L)
@@ -192,14 +217,22 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
         // saved library filters — the manual global pass keeps today's full pass.
         addMangaToQueue(categoryId, sourceId, mangaIds, applyAutoFilters = isFullPass && isAutoWork)
 
+        // Auditoría E, medio 14: el timestamp de «última actualización» se escribe
+        // DESPUÉS de construir la cola — antes iba antes de addMangaToQueue, que
+        // queda fuera del try, y un fallo ahí mataba el worker con el timestamp ya
+        // actualizado (la biblioteca figuraba actualizada sin haberse intentado).
+        libraryPreferences.lastUpdatedTimestamp.set(Clock.System.now().toEpochMilliseconds())
+
         return withContext(Dispatchers.IO) {
             try {
                 updateChapterList()
                 Result.success()
             } catch (e: Exception) {
                 if (e is CancellationException) {
-                    // Assume success although cancelled
-                    Result.success()
+                    // Auditoría E, medio 14: una pasada cancelada no es un éxito;
+                    // devolver success() la disfrazaba de completada.
+                    logcat(LogPriority.WARN, e) { "Library update cancelled" }
+                    Result.failure()
                 } else {
                     logcat(LogPriority.ERROR, e)
                     Result.failure()
@@ -289,10 +322,12 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
         val restrictions = libraryPreferences.autoUpdateMangaRestrictions.get()
         val skippedUpdates = mutableListOf<Pair<Manga, String?>>()
         val timeZone = TimeZone.currentSystemDefault()
-        val fetchWindowUpperBound = fetchInterval.getWindow(
+        val window = fetchInterval.getWindow(
             Clock.System.now().toLocalDateTime(timeZone).date,
             timeZone,
-        ).endInclusive
+        )
+        queuedFetchWindow = window
+        val fetchWindowUpperBound = window.endInclusive
 
         mangaToUpdate = listToUpdate
             .filter {
@@ -343,6 +378,8 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
             .sortedBy { it.manga.title }
 
         notifier.showQueueSizeWarningNotificationIfNeeded(mangaToUpdate)
+
+        restrictionSkippedIds = skippedUpdates.mapTo(HashSet()) { it.first.id }
 
         if (skippedUpdates.isNotEmpty()) {
             // TODO: surface skipped reasons to user?
@@ -425,7 +462,12 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
         val sourceStats = CopyOnWriteArrayList<SourceUpdateStat>()
         val hasDownloads = AtomicBoolean(false)
         val timeZone = TimeZone.currentSystemDefault()
-        val fetchWindow = fetchInterval.getWindow(Clock.System.now().toLocalDateTime(timeZone).date, timeZone)
+        // Bajo 21: la ventana ya la calculó addMangaToQueue; solo se recalcula si
+        // esta función corriera sin pasar por ella.
+        val fetchWindow = queuedFetchWindow ?: fetchInterval.getWindow(
+            Clock.System.now().toLocalDateTime(timeZone).date,
+            timeZone,
+        )
 
         // Fallos transitorios que esperan la segunda pasada en calma: no se registran como
         // error hasta que también falle la calma (el ritmo individual los suele recuperar).
@@ -444,6 +486,10 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                         semaphore.withPermit {
                             var attemptedUpdate = false
                             var lastFailure: Throwable? = null
+                            // Auditoría E, medios 12/14: la salud de la fuente se decide
+                            // por el CONTEO de fallos, no por el último título — hace
+                            // falta un fallo representativo aunque el último salga bien.
+                            var anyFailure: Throwable? = null
                             var attemptedCount = 0
                             var failureCount = 0
                             val outageCutoff = CalmPassPolicy.CutoffState()
@@ -461,6 +507,11 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
 
                                 // Don't continue to update if manga is not in library
                                 if (getManga.await(manga.id)?.favorite != true) {
+                                    // Bajo 21: un título saltado también reinicia la
+                                    // racha de caída (el KDoc de CalmPassPolicy ya lo
+                                    // prometía; el cableado no lo hacía).
+                                    outageCutoff.reset()
+                                    countTitleWithoutAttempt(currentlyUpdatingManga, mainProgressCount)
                                     return@forEachIndexed
                                 }
 
@@ -490,6 +541,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                                         // nunca persista errores espurios en el almacén.
                                         if (e is CancellationException) throw e
                                         lastFailure = e
+                                        anyFailure = e
                                         failureCount++
                                         if (CalmPassPolicy.shouldRetryInCalmPass(
                                                 isCancellation = false,
@@ -522,11 +574,13 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                             if (attemptedUpdate && sourceId != null && lastFailure !is CancellationException) {
                                 if (calmRetries.any { it.source == sourceId }) {
                                     // Con candidatos en calma, la salud se decide tras la calma.
-                                    lastFailure?.let { pendingHealth[sourceId] = it }
-                                } else if (lastFailure == null) {
+                                    anyFailure?.let { pendingHealth[sourceId] = it }
+                                } else if (failureCount == 0) {
                                     sourceHealthStore.recordSuccess(sourceId)
                                 } else {
-                                    sourceHealthStore.recordFailure(sourceId, lastFailure!!)
+                                    // Éxito parcial NO es éxito: hubo fallos aunque el
+                                    // último título saliera bien (medios 12/14).
+                                    anyFailure?.let { sourceHealthStore.recordFailure(sourceId, it) }
                                 }
 
                                 if (isFullPass) {
@@ -551,7 +605,9 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
         // presupuesto máximo por fuente. Solo lo que también falle aquí se registra
         // como error; lo recuperado desaparece del filtro y del log de errores.
         val calmStats = ConcurrentHashMap<Long, LongArray>()
-        val calmLastFailures = ConcurrentHashMap<Long, Throwable>()
+        // Fallo representativo por fuente en la calma (aunque su último título salga
+        // bien): la salud se decide por conteos, no por el último resultado.
+        val calmAnyFailures = ConcurrentHashMap<Long, Throwable>()
         if (calmRetries.isNotEmpty()) {
             // P4: the calm pass counts its OWN queue — the notification shows its «X de
             // C» (calmPhaseCount) instead of the main pass's frozen «Y de Y».
@@ -570,18 +626,22 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                                 val sourceId = queue.first().source
                                 var attemptedCount = 0
                                 var failureCount = 0
-                                var lastFailure: Throwable? = null
+                                var anyFailure: Throwable? = null
                                 var budgetExhausted = false
                                 val startedAt = SystemClock.elapsedRealtime()
                                 queue.forEachIndexed { queueIndex, manga ->
                                     ensureActive()
-                                    if (queueIndex > 0) delay(CALM_PASS_PACING_MS)
+                                    // Auditoría E, medio 12: el presupuesto se comprueba
+                                    // ANTES de la pausa entre títulos, no solo tras ella.
                                     if (CalmPassPolicy.budgetExhausted(startedAt, SystemClock.elapsedRealtime())) {
                                         budgetExhausted = true
                                         skippedNoAttempt.add(manga.id)
+                                        countTitleWithoutAttempt(calmCurrentlyUpdating, calmProgressCount)
                                         return@forEachIndexed
                                     }
+                                    if (queueIndex > 0) delay(CALM_PASS_PACING_MS)
                                     if (getManga.await(manga.id)?.favorite != true) {
+                                        countTitleWithoutAttempt(calmCurrentlyUpdating, calmProgressCount)
                                         return@forEachIndexed
                                     }
                                     withUpdateNotification(calmCurrentlyUpdating, calmProgressCount, manga) {
@@ -594,12 +654,11 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                                                 transientRetryMs = CALM_PASS_RETRY_MS,
                                             ).sortedByDescending { it.sourceOrder }
                                             handleUpdateSuccess(manga, newChapters, newUpdates, hasDownloads)
-                                            lastFailure = null
                                         } catch (e: CancellationException) {
                                             throw e
                                         } catch (e: Throwable) {
                                             failureCount++
-                                            lastFailure = e
+                                            anyFailure = e
                                             failedUpdates.add(manga to errorMessageFor(e))
                                             updateErrors.add(updateErrorFor(manga, e))
                                         }
@@ -616,7 +675,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                                     failureCount.toLong(),
                                     SystemClock.elapsedRealtime() - startedAt,
                                 )
-                                lastFailure?.let { calmLastFailures[sourceId] = it }
+                                anyFailure?.let { calmAnyFailures[sourceId] = it }
                             }
                         }
                     }
@@ -629,9 +688,15 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                     val existing = sourceStats.indexOfFirst { it.sourceId == sourceId }
                     if (existing >= 0) {
                         val s = sourceStats[existing]
+                        // Auditoría E, medio 12: los títulos de la calma ya contaron
+                        // como intentados (y como fallos) en la pasada principal —
+                        // sumarlos otra vez duplicaba ambos conteos. La fusión
+                        // correcta: attempted no cambia y failures pasa a ser el
+                        // resultado FINAL (se resta lo que la calma reintentó y se
+                        // suma lo que volvió a fallar).
                         sourceStats[existing] = s.copy(
-                            attempted = s.attempted + acc[0].toInt(),
-                            failures = s.failures + acc[1].toInt(),
+                            attempted = s.attempted,
+                            failures = (s.failures - acc[0].toInt() + acc[1].toInt()).coerceAtLeast(0),
                             durationMs = s.durationMs + acc[2],
                         )
                         sourceHealthStore.recordUpdateStat(sourceStats[existing])
@@ -646,10 +711,13 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                         sourceHealthStore.recordUpdateStat(stat)
                     }
                 }
-                val healthFailure = calmLastFailures[sourceId] ?: pendingHealth[sourceId]
+                val healthFailure = calmAnyFailures[sourceId] ?: pendingHealth[sourceId]
                 when {
-                    acc[1] > 0L && healthFailure != null ->
-                        sourceHealthStore.recordFailure(sourceId, healthFailure)
+                    // Hubo fallos en la calma: no es éxito aunque otros títulos
+                    // se recuperaran (medios 12/14).
+                    acc[1] > 0L -> healthFailure?.let {
+                        sourceHealthStore.recordFailure(sourceId, it)
+                    }
                     acc[0] > 0L -> sourceHealthStore.recordSuccess(sourceId)
                     else -> pendingHealth[sourceId]?.let {
                         sourceHealthStore.recordFailure(sourceId, it)
@@ -664,11 +732,15 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
             // Pasada completa: la lista de errores pasa a ser exactamente la de esta corrida.
             // Los títulos que ya no fallan dejan de aparecer (antes el merge los arrastraba
             // para siempre y el filtro/reparador acumulaban errores viejos).
-            val carried = if (skippedNoAttempt.isEmpty()) {
+            // Los que ninguna pasada llegó a intentar conservan su error anterior:
+            // los cortados por el presupuesto de la calma Y los excluidos por las
+            // restricciones automáticas (auditoría E, alto 3 — antes setErrors los
+            // borraba sin reintento aunque la pasada nunca los tocó).
+            val unattemptedIds = skippedNoAttempt.toSet() + restrictionSkippedIds
+            val carried = if (unattemptedIds.isEmpty()) {
                 emptyList()
             } else {
-                // Los que ninguna pasada llegó a intentar conservan su error anterior.
-                updateErrorStore.getErrors().filter { it.mangaId in skippedNoAttempt }
+                updateErrorStore.getErrors().filter { it.mangaId in unattemptedIds }
             }
             updateErrorStore.setErrors(updateErrors.toList())
             updateErrorStore.retainErrors(carried)
@@ -765,14 +837,31 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
         }
     }
 
-    private fun Throwable.httpExceptionOrNull(): eu.kanade.tachiyomi.network.HttpException? =
-        (this as? eu.kanade.tachiyomi.network.HttpException)
-            ?: (cause as? eu.kanade.tachiyomi.network.HttpException)
+    /**
+     * Auditoría E, medio 11: la HttpException puede venir envuelta a más de un
+     * nivel (la fuente envuelve el fallo de red y la capa de actualización lo
+     * vuelve a envolver); mirar solo `this` y `cause` la perdía y el fallo se
+     * clasificaba como si no tuviera código.
+     */
+    private fun Throwable.httpExceptionOrNull(): eu.kanade.tachiyomi.network.HttpException? {
+        var current: Throwable? = this
+        while (current != null) {
+            if (current is eu.kanade.tachiyomi.network.HttpException) return current
+            current = current.cause
+        }
+        return null
+    }
 
     private fun Throwable.isTransientUpdateFailure(): Boolean {
         if (this is CancellationException || cause is CancellationException) return false
         if (this is SourceNotInstalledException || cause is SourceNotInstalledException) return false
-        return httpExceptionOrNull()?.code?.let { it !in BROKEN_LINK_HTTP_CODES } ?: true
+        val httpException = httpExceptionOrNull()
+        if (httpException != null) return httpException.code !in BROKEN_LINK_HTTP_CODES
+        // Auditoría E, medio 11: sin código HTTP solo lo de red es transitorio.
+        // Antes todo fallo sin HttpException reintentaba (3 intentos + 2 de la
+        // calma), incluidos los deterministas — parseo, datos corruptos — que
+        // reintentar no arregla.
+        return this is IOException || cause is IOException
     }
 
     private fun Throwable.isRateLimitFailure(): Boolean = httpExceptionOrNull()?.code == 429
@@ -816,8 +905,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
     }
 
     private suspend fun updateErrorFor(manga: Manga, e: Throwable): UpdateError {
-        val httpException = (e as? eu.kanade.tachiyomi.network.HttpException)
-            ?: (e.cause as? eu.kanade.tachiyomi.network.HttpException)
+        val httpException = e.httpExceptionOrNull()
         val errorType = if (
             e is SourceNotInstalledException || e.cause is SourceNotInstalledException
         ) {
@@ -835,6 +923,39 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
         )
     }
 
+    // P4 (ORDEN COMPLEMENTARIA §1, Prioridad 4 — checklist §2 V10): which pass the
+    // notification counts — with calm retries queued the label follows the CALM
+    // pass's own «X de C»; the old shared counter froze the label at the main pass's
+    // «Y de Y» while the calm pass still worked (read as «the counter never completes
+    // to the last item»). One wire: calmPhaseCount over both passes' counters.
+    private fun visiblePhase(): LibraryUpdateProgressPolicy.Count =
+        LibraryUpdateProgressPolicy.calmPhaseCount(
+            mainCurrent = mainProgressCount.load(),
+            mainTotal = mangaToUpdate.size,
+            calmCurrent = calmProgressCount.load(),
+            calmTotal = calmQueueSize,
+        )
+
+    /**
+     * Auditoría E, medio 12: un título que la pasada descarta sin intentarlo (ya no
+     * es favorito, presupuesto de la calma agotado) también cuenta en el progreso —
+     * antes el contador solo avanzaba dentro de withUpdateNotification y el «X de Y»
+     * nunca llegaba al total cuando había descartes.
+     */
+    private fun countTitleWithoutAttempt(
+        updatingManga: CopyOnWriteArrayList<Manga>,
+        completed: AtomicInt,
+    ) {
+        completed.incrementAndFetch()
+        val phase = visiblePhase()
+        notifier.showProgressNotification(
+            updatingManga,
+            phase.current,
+            phase.total,
+            scopeLabel = autoScopeLabel,
+        )
+    }
+
     private suspend fun withUpdateNotification(
         updatingManga: CopyOnWriteArrayList<Manga>,
         completed: AtomicInt,
@@ -842,19 +963,6 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
         block: suspend () -> Unit,
     ) = coroutineScope {
         ensureActive()
-
-        // P4 (ORDEN COMPLEMENTARIA §1, Prioridad 4 — checklist §2 V10): which pass the
-        // notification counts — with calm retries queued the label follows the CALM
-        // pass's own «X de C»; the old shared counter froze the label at the main pass's
-        // «Y de Y» while the calm pass still worked (read as «the counter never completes
-        // to the last item»). One wire: calmPhaseCount over both passes' counters.
-        fun visiblePhase(): LibraryUpdateProgressPolicy.Count =
-            LibraryUpdateProgressPolicy.calmPhaseCount(
-                mainCurrent = mainProgressCount.load(),
-                mainTotal = mangaToUpdate.size,
-                calmCurrent = calmProgressCount.load(),
-                calmTotal = calmQueueSize,
-            )
 
         updatingManga.add(manga)
         // P4: ONE snapshot per call — each visiblePhase() call re-reads the pass counters,
@@ -953,7 +1061,8 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
     }
 
     companion object {
-        private const val TAG = "LibraryUpdate"
+        /** Visible en el paquete: MetadataUpdateWorker comprueba esta pasada antes de correr (alto 1). */
+        const val TAG = "LibraryUpdate"
         private const val WORK_NAME_AUTO = "LibraryUpdate-auto"
         private const val WORK_NAME_MANUAL = "LibraryUpdate-manual"
 
@@ -1003,6 +1112,10 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
             val preferences = context.appGraph.libraryPreferences
             val interval = prefInterval ?: preferences.autoUpdateInterval.get()
             if (interval > 0) {
+                // Auditoría E, bajo 21: suelo en código — un intervalo de 0 o
+                // negativo colándose por un llamante no debe llegar tal cual a
+                // WorkManager (su mínimo periódico es de 15 minutos).
+                val effectiveInterval = interval.coerceAtLeast(1)
                 val restrictions = preferences.autoUpdateDeviceRestrictions.get()
                 val networkType = if (DEVICE_NETWORK_NOT_METERED in restrictions) {
                     NetworkType.UNMETERED
@@ -1027,7 +1140,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                     .build()
 
                 val request = PeriodicWorkRequestBuilder<LibraryUpdateWorker>(
-                    interval.toLong(),
+                    effectiveInterval.toLong(),
                     TimeUnit.HOURS,
                     10,
                     TimeUnit.MINUTES,
@@ -1038,21 +1151,37 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                     .setBackoffCriteria(BackoffPolicy.LINEAR, 10, TimeUnit.MINUTES)
                     .build()
 
-                context.workManager.enqueueUniquePeriodicWork(
-                    WORK_NAME_AUTO,
-                    ExistingPeriodicWorkPolicy.UPDATE,
-                    request,
-                )
+                // Bajo 21: un fallo al programar la pasada automática no debe ser
+                // silencioso — setupTask no devuelve veredicto a sus llamantes, así
+                // que al menos queda en el log.
+                try {
+                    context.workManager.enqueueUniquePeriodicWork(
+                        WORK_NAME_AUTO,
+                        ExistingPeriodicWorkPolicy.UPDATE,
+                        request,
+                    )
+                } catch (e: Exception) {
+                    logcat(LogPriority.ERROR, e) { "Failed to schedule the automatic library update" }
+                }
             } else {
                 context.workManager.cancelUniqueWork(WORK_NAME_AUTO)
             }
         }
 
+        /**
+         * Auditoría E, alto 2: el chequeo de «¿ya corre?» y el enqueue forman una
+         * sola sección crítica dentro del proceso. Sin ella, dos arranques casi
+         * simultáneos veían «libre» a la vez, uno era descartado por KEEP y AMBOS
+         * devolvían Started (y el segundo sobrescribía el archivo de alcance del
+         * primero antes de que su worker lo leyera).
+         */
+        private val startMutex = Mutex()
+
         suspend fun startNow(
             workManager: WorkManager,
             category: Category? = null,
             sourceId: Long? = null,
-        ): StartResult {
+        ): StartResult = startMutex.withLock {
             require(category == null || sourceId == null) {
                 "A library update cannot target both a category and a source"
             }
@@ -1067,8 +1196,8 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                 WorkInfo.State.BLOCKED,
             )
             when (ManualStart.decide(scopeSize = 1, running = running, enqueuedOrBlocked = enqueuedOrBlocked)) {
-                StartDecision.ALREADY_RUNNING -> return StartResult.AlreadyRunning
-                StartDecision.EMPTY_SCOPE -> return StartResult.EmptyScope
+                StartDecision.ALREADY_RUNNING -> return@withLock StartResult.AlreadyRunning
+                StartDecision.EMPTY_SCOPE -> return@withLock StartResult.EmptyScope
                 StartDecision.START -> Unit
             }
 
@@ -1083,7 +1212,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                 .build()
             workManager.enqueueUniqueWork(WORK_NAME_MANUAL, ExistingWorkPolicy.KEEP, request)
 
-            return StartResult.Started
+            StartResult.Started
         }
 
         /**
@@ -1096,7 +1225,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
             context: Context,
             workManager: WorkManager,
             mangaIds: List<Long>,
-        ): StartResult {
+        ): StartResult = startMutex.withLock {
             // T-X8: the verdict includes ENQUEUED/BLOCKED states of the unique manual
             // work (same helper as the category/source variant), and the returned result
             // is TRUTHFUL — the old Boolean could not distinguish "it started with this
@@ -1108,8 +1237,8 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                 WorkInfo.State.BLOCKED,
             )
             when (ManualStart.decide(mangaIds.size, running, enqueuedOrBlocked)) {
-                StartDecision.ALREADY_RUNNING -> return StartResult.AlreadyRunning
-                StartDecision.EMPTY_SCOPE -> return StartResult.EmptyScope
+                StartDecision.ALREADY_RUNNING -> return@withLock StartResult.AlreadyRunning
+                StartDecision.EMPTY_SCOPE -> return@withLock StartResult.EmptyScope
                 StartDecision.START -> Unit
             }
 
@@ -1117,10 +1246,13 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
             // ~1.270 ids would throw IllegalStateException at enqueue time (exactly the
             // large-library case). The oversized batch is persisted to a cacheDir file
             // and only the PATH travels in Data (same pattern as writeErrorFile).
+            // Auditoría E, alto 2: el nombre lleva un sufijo único por arranque — con
+            // el nombre fijo, un arranque aceptado justo tras terminar el anterior
+            // podía sobrescribir el archivo que el worker encolado aún no había leído.
             val inputData = when (ScopeTransport.transportFor(mangaIds)) {
                 ScopeTransportKind.DATA -> workDataOf(KEY_MANGA_IDS to mangaIds.toLongArray())
                 ScopeTransportKind.CACHE_FILE -> {
-                    val file = context.createFileInCacheDir(SCOPE_FILE_NAME)
+                    val file = context.createFileInCacheDir(scopeFileName())
                     file.bufferedWriter().use { out ->
                         mangaIds.forEach {
                             out.write(it.toString())
@@ -1137,13 +1269,26 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                 .build()
             workManager.enqueueUniqueWork(WORK_NAME_MANUAL, ExistingWorkPolicy.KEEP, request)
 
-            return StartResult.Started
+            StartResult.Started
         }
+
+        /** Nombre del archivo de alcance de UN arranque concreto (ver startNow). */
+        private fun scopeFileName(): String =
+            SCOPE_FILE_NAME.replace(".txt", "-${System.nanoTime()}.txt")
 
         suspend fun stop(context: Context) {
             val workManager = context.workManager
+            // Auditoría E, medio 14: stop() también cancela lo encolado o bloqueado,
+            // no solo lo que ya corre — una pasada ENQUEUED sobrevivía a la parada
+            // y arrancaba después como si nada.
             val workQuery = WorkQuery.Builder.fromTags(listOf(TAG))
-                .addStates(listOf(WorkInfo.State.RUNNING))
+                .addStates(
+                    listOf(
+                        WorkInfo.State.RUNNING,
+                        WorkInfo.State.ENQUEUED,
+                        WorkInfo.State.BLOCKED,
+                    ),
+                )
                 .build()
             workManager.getWorkInfosFlow(workQuery).first()
                 // Should only return one work but just in case

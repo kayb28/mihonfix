@@ -175,7 +175,10 @@ private fun ColumnScope.SortPage(
     val groupType by viewModel.libraryPreferences.groupLibraryBy.collectAsState()
     val globalSort by viewModel.libraryPreferences.sortingMode.collectAsState()
     // Virtual source tabs don't store sort flags; use the global library sort.
-    val activeSort = if (groupType == LibraryGroup.BY_DEFAULT) {
+    // Auditoría E, alto 8: sin categoría real (agrupando por fuente, el llamante
+    // ya no pasa la virtual) manda el orden global, aunque el flow de
+    // agrupamiento aún no haya reflejado el cambio.
+    val activeSort = if (groupType == LibraryGroup.BY_DEFAULT && category != null) {
         category.sort
     } else {
         globalSort
@@ -268,7 +271,10 @@ private fun ColumnScope.DisplayPage(
 
     if (displayMode != LibraryDisplayMode.List) {
         val configuration = LocalConfiguration.current
-        val columnPreference = remember {
+        // Auditoría E, medio 20: remember SIN claves — al rotar con el diálogo
+        // abierto, el slider seguía atado a la preferencia de la orientación
+        // anterior y escribía las columnas en la que no tocaba.
+        val columnPreference = remember(configuration.orientation) {
             if (configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
                 viewModel.libraryPreferences.landscapeColumns
             } else {

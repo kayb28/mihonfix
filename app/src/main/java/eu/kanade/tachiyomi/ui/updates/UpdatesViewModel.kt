@@ -29,6 +29,7 @@ import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -37,6 +38,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -64,6 +66,7 @@ import tachiyomi.domain.updates.interactor.GetUpdates
 import tachiyomi.domain.updates.model.UpdatesWithRelations
 import tachiyomi.domain.updates.service.UpdatesPreferences
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.seconds
 
 @Inject
@@ -93,8 +96,13 @@ class UpdatesViewModel(
 
     val lastUpdated by libraryPreferences.lastUpdatedTimestamp.asState(viewModelScope)
 
-    // First and last selected index in list
-    private val selectedPositions: Array<Int> = arrayOf(-1, -1)
+    // Auditoría E, alto 9: las anclas del rango se guardan por ID de capítulo, no
+    // por posición. Antes eran índices contra la lista del momento: si la lista
+    // cambiaba entre el ancla y el cierre del rango (llega una actualización, un
+    // filtro se mueve), los índices resolvían a capítulos DISTINTOS y se
+    // seleccionaba lo que el usuario no tocó. Las posiciones se derivan de los
+    // ids contra la lista actual en cada toque.
+    private val selectedAnchorIds: Array<Long?> = arrayOf(null, null)
     private val selectedChapterIds = MutableStateFlow(emptySet<Long>())
 
     private val dialog = MutableStateFlow<Dialog?>(null)
@@ -161,19 +169,30 @@ class UpdatesViewModel(
         }
         .distinctUntilChanged()
 
+    // Auditoría E, bajo 25: el inicio de la ventana de 3 meses se recalcula cada
+    // día — antes se fijaba al suscribir el flujo y no avanzaba mientras la
+    // suscripción vivía (la ventana se quedaba congelada en el día de apertura).
+    private val updatesWindowStart = flow {
+        while (true) {
+            emit(Clock.System.now().minus(3, DateTimeUnit.MONTH, TimeZone.currentSystemDefault()))
+            delay(1.days)
+        }
+    }
+
     private val updateItems = combine(
         // needed for SQL filters (unread, started, bookmarked, etc)
-        getUpdatesItemPreferenceFlow()
-            .distinctUntilChanged()
-            .flatMapLatest {
+        combine(getUpdatesItemPreferenceFlow().distinctUntilChanged(), updatesWindowStart) { prefs, start ->
+            prefs to start
+        }
+            .flatMapLatest { (prefs, windowStart) ->
                 getUpdates.subscribe(
-                    Clock.System.now().minus(3, DateTimeUnit.MONTH, TimeZone.currentSystemDefault()),
-                    unread = it.filterUnread.toBooleanOrNull(),
-                    started = it.filterStarted.toBooleanOrNull(),
-                    bookmarked = it.filterBookmarked.toBooleanOrNull(),
-                    hideExcludedScanlators = it.filterExcludedScanlators,
-                    includedCategories = it.filterIncludedCategories,
-                    excludedCategories = it.filterExcludedCategories,
+                    windowStart,
+                    unread = prefs.filterUnread.toBooleanOrNull(),
+                    started = prefs.filterStarted.toBooleanOrNull(),
+                    bookmarked = prefs.filterBookmarked.toBooleanOrNull(),
+                    hideExcludedScanlators = prefs.filterExcludedScanlators,
+                    includedCategories = prefs.filterIncludedCategories,
+                    excludedCategories = prefs.filterExcludedCategories,
                 ).distinctUntilChanged()
             },
         downloadCache.changes.pausedWhileUnsubscribed(),
@@ -337,17 +356,20 @@ class UpdatesViewModel(
      * Downloads the given list of chapters with the manager.
      * @param updatesItem the list of chapters to download.
      */
-    private fun downloadChapters(updatesItem: List<UpdatesItem>) {
-        appScope.launch {
-            val groupedUpdates = updatesItem.groupBy { it.update.mangaId }.values
-            for (updates in groupedUpdates) {
-                val mangaId = updates.first().update.mangaId
-                val manga = getManga.await(mangaId) ?: continue
-                // Don't download if source isn't available
-                sourceManager.get(manga.source) ?: continue
-                val chapters = updates.mapNotNull { getChapter.await(it.update.chapterId) }
-                downloadManager.downloadChapters(manga, chapters)
-            }
+    private suspend fun downloadChapters(updatesItem: List<UpdatesItem>) {
+        // Auditoría E, medio 20: antes esto lanzaba su propia corrutina en
+        // appScope y el llamante seguía sin esperar — en la acción START,
+        // startDownloads() podía correr ANTES de que los capítulos en error se
+        // re-encolaran, leyendo el estado previo. Al ser suspend, el llamante
+        // espera a que la cola quede re-encolada.
+        val groupedUpdates = updatesItem.groupBy { it.update.mangaId }.values
+        for (updates in groupedUpdates) {
+            val mangaId = updates.first().update.mangaId
+            val manga = getManga.await(mangaId) ?: continue
+            // Don't download if source isn't available
+            sourceManager.get(manga.source) ?: continue
+            val chapters = updates.mapNotNull { getChapter.await(it.update.chapterId) }
+            downloadManager.downloadChapters(manga, chapters)
         }
     }
 
@@ -393,19 +415,28 @@ class UpdatesViewModel(
         val newSelection = currentSelection.toHashSet()
         newSelection.addOrRemove(item.update.chapterId, selected)
 
+        // Anchor positions resolved from their ids against the CURRENT list; an
+        // anchor whose chapter left the list counts as no anchor (-1).
+        var anchorStart = selectedAnchorIds[0]?.let { id ->
+            items.indexOfFirst { it.update.chapterId == id }
+        } ?: -1
+        var anchorEnd = selectedAnchorIds[1]?.let { id ->
+            items.indexOfFirst { it.update.chapterId == id }
+        } ?: -1
+
         if (selected && fromLongPress) {
             if (firstSelection) {
-                selectedPositions[0] = selectedIndex
-                selectedPositions[1] = selectedIndex
+                anchorStart = selectedIndex
+                anchorEnd = selectedIndex
             } else {
                 // Try to select the items in-between when possible
                 val range: IntRange
-                if (selectedIndex < selectedPositions[0]) {
-                    range = selectedIndex + 1..<selectedPositions[0]
-                    selectedPositions[0] = selectedIndex
-                } else if (selectedIndex > selectedPositions[1]) {
-                    range = (selectedPositions[1] + 1)..<selectedIndex
-                    selectedPositions[1] = selectedIndex
+                if (selectedIndex < anchorStart) {
+                    range = selectedIndex + 1..<anchorStart
+                    anchorStart = selectedIndex
+                } else if (selectedIndex > anchorEnd) {
+                    range = (anchorEnd + 1)..<selectedIndex
+                    anchorEnd = selectedIndex
                 } else {
                     // Just select itself
                     range = IntRange.EMPTY
@@ -415,20 +446,22 @@ class UpdatesViewModel(
             }
         } else if (!fromLongPress) {
             if (!selected) {
-                if (selectedIndex == selectedPositions[0]) {
-                    selectedPositions[0] = items.indexOfFirst { it.update.chapterId in newSelection }
-                } else if (selectedIndex == selectedPositions[1]) {
-                    selectedPositions[1] = items.indexOfLast { it.update.chapterId in newSelection }
+                if (selectedIndex == anchorStart) {
+                    anchorStart = items.indexOfFirst { it.update.chapterId in newSelection }
+                } else if (selectedIndex == anchorEnd) {
+                    anchorEnd = items.indexOfLast { it.update.chapterId in newSelection }
                 }
             } else {
-                if (selectedIndex < selectedPositions[0]) {
-                    selectedPositions[0] = selectedIndex
-                } else if (selectedIndex > selectedPositions[1]) {
-                    selectedPositions[1] = selectedIndex
+                if (selectedIndex < anchorStart) {
+                    anchorStart = selectedIndex
+                } else if (selectedIndex > anchorEnd) {
+                    anchorEnd = selectedIndex
                 }
             }
         }
 
+        selectedAnchorIds[0] = items.getOrNull(anchorStart)?.update?.chapterId
+        selectedAnchorIds[1] = items.getOrNull(anchorEnd)?.update?.chapterId
         selectedChapterIds.update { newSelection }
     }
 
@@ -436,8 +469,8 @@ class UpdatesViewModel(
         val ids = if (selected) state.value.items.map { it.update.chapterId }.toSet() else emptySet()
         selectedChapterIds.update { ids }
 
-        selectedPositions[0] = -1
-        selectedPositions[1] = -1
+        selectedAnchorIds[0] = null
+        selectedAnchorIds[1] = null
     }
 
     fun invertSelection() {
@@ -448,8 +481,8 @@ class UpdatesViewModel(
             .toSet()
         selectedChapterIds.update { ids }
 
-        selectedPositions[0] = -1
-        selectedPositions[1] = -1
+        selectedAnchorIds[0] = null
+        selectedAnchorIds[1] = null
     }
 
     fun setDialog(dialog: Dialog?) {
