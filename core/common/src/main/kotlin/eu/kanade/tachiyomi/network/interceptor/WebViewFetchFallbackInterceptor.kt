@@ -291,6 +291,9 @@ class WebViewFetchFallbackInterceptor(
                         resultCode = failureStatusCode,
                         failureText = blockReason,
                         usedAtMs = System.currentTimeMillis(),
+                        method = request.method,
+                        failureKind = "declined",
+                        declinedReason = blockReason,
                     ),
                     coolDown = false,
                 )
@@ -333,6 +336,7 @@ class WebViewFetchFallbackInterceptor(
                 return null
             }
             val trace = FallbackAttemptTrace()
+            val attemptStartMs = System.currentTimeMillis()
             fallback = runCatching { fetchViaWebView(request, headersJson, bodyJson, trace) }
                 .onFailure {
                     logcat(LogPriority.WARN, it) { "WebView fallback failed for $host" }
@@ -380,6 +384,13 @@ class WebViewFetchFallbackInterceptor(
                     failureText = trace.failureText,
                     warmEngine = trace.warmEngine,
                     usedAtMs = System.currentTimeMillis(),
+                    durationMs = System.currentTimeMillis() - attemptStartMs,
+                    queueWaitMs = attemptStartMs - waitStartMs,
+                    bytesTransferred = trace.bytesTransferred,
+                    method = request.method,
+                    finalHost = trace.finalUrl?.let { WebViewFallbackPolicy.originOf(it) },
+                    failureKind = trace.failureText?.substringBefore(':')?.trim(),
+                    setCookieDropped = trace.setCookieDropped,
                 ),
                 coolDown = delivery == FallbackDeliveryPolicy.Decision.REJECT_COOL ||
                     delivery == FallbackDeliveryPolicy.Decision.DELIVER_COOL,
@@ -599,6 +610,7 @@ class WebViewFetchFallbackInterceptor(
             // failure text (null on a silent timeout) and whether the browser's
             // own answer was still a challenge page.
             trace.failureText = session.failed
+            trace.bytesTransferred = session.receivedByteCount()
             trace.stillChallenged = result == null && session.headers["cf-mitigated"] == "challenge"
         } finally {
             // Every exit path (success, failure, timeout, interruption) releases the engine;
@@ -1015,6 +1027,8 @@ class WebViewFetchFallbackInterceptor(
         @Volatile var setCookieDropped: Int = 0
 
         @Volatile var finalUrl: String? = null
+
+        @Volatile var bytesTransferred: Long = 0L
     }
 
     private class Engine(

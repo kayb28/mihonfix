@@ -366,6 +366,19 @@ data class RecordedFallbackAttempt(
     /** The attempt reused a warm pooled WebView instead of loading the page cold. */
     val warmEngine: Boolean = false,
     val usedAtMs: Long = 0L,
+    // WEBVIEW-10: facts that were missing from the record. All defaulted: persisted
+    // records from older versions load with these defaults (decision D — diagnostic
+    // data, an old record must never break new code; a field whose semantics change
+    // gets a new key, the old one is never reinterpreted).
+    val durationMs: Long = 0L,
+    val queueWaitMs: Long = 0L,
+    val bytesTransferred: Long = 0L,
+    val method: String? = null,
+    val finalHost: String? = null,
+    val retryAfterMs: Long? = null,
+    val failureKind: String? = null,
+    val setCookieDropped: Int = 0,
+    val declinedReason: String? = null,
 )
 
 /**
@@ -657,6 +670,16 @@ class FileFallbackUsageStore(private val file: File) : FallbackUsageStore {
         out.writeNullableUtf(attempt.failureText)
         out.writeBoolean(attempt.warmEngine)
         out.writeLong(attempt.usedAtMs)
+        // v3 (WEBVIEW-10) block
+        out.writeLong(attempt.durationMs)
+        out.writeLong(attempt.queueWaitMs)
+        out.writeLong(attempt.bytesTransferred)
+        out.writeNullableUtf(attempt.method)
+        out.writeNullableUtf(attempt.finalHost)
+        out.writeNullableLong(attempt.retryAfterMs)
+        out.writeNullableUtf(attempt.failureKind)
+        out.writeInt(attempt.setCookieDropped)
+        out.writeNullableUtf(attempt.declinedReason)
     }
 
     private fun readFrom(raw: InputStream): StoredFallbackUsage? {
@@ -679,7 +702,7 @@ class FileFallbackUsageStore(private val file: File) : FallbackUsageStore {
             val lastStatusCode = input.readNullableInt()
             val lastErrorKind = input.readNullableUtf()
             val suppressedByCooldown = input.readInt()
-            val lastAttempt = if (input.readBoolean()) readAttempt(input) else null
+            val lastAttempt = if (input.readBoolean()) readAttempt(input, version) else null
             val lastSearchOutcome = if (version >= 2 && input.readBoolean()) {
                 RecordedSearchOutcome(
                     results = input.readNullableInt(),
@@ -706,9 +729,9 @@ class FileFallbackUsageStore(private val file: File) : FallbackUsageStore {
         return StoredFallbackUsage(periodStartMs, hosts)
     }
 
-    private fun readAttempt(input: DataInputStream): RecordedFallbackAttempt {
+    private fun readAttempt(input: DataInputStream, version: Int): RecordedFallbackAttempt {
         val kind = FallbackTriggerKind.entries.getOrElse(input.readInt()) { FallbackTriggerKind.NETWORK_EXCEPTION }
-        return RecordedFallbackAttempt(
+        val base = RecordedFallbackAttempt(
             triggerKind = kind,
             triggerCode = input.readNullableInt(),
             triggerErrorKind = input.readNullableUtf(),
@@ -720,6 +743,19 @@ class FileFallbackUsageStore(private val file: File) : FallbackUsageStore {
             failureText = input.readNullableUtf(),
             warmEngine = input.readBoolean(),
             usedAtMs = input.readLong(),
+        )
+        // Decision D: pre-v3 records load with defaults for the WEBVIEW-10 fields.
+        if (version < 3) return base
+        return base.copy(
+            durationMs = input.readLong(),
+            queueWaitMs = input.readLong(),
+            bytesTransferred = input.readLong(),
+            method = input.readNullableUtf(),
+            finalHost = input.readNullableUtf(),
+            retryAfterMs = input.readNullableLong(),
+            failureKind = input.readNullableUtf(),
+            setCookieDropped = input.readInt(),
+            declinedReason = input.readNullableUtf(),
         )
     }
 
@@ -753,7 +789,7 @@ class FileFallbackUsageStore(private val file: File) : FallbackUsageStore {
 
     private companion object {
         const val MAGIC = 0x4D465542 // "MFUB"
-        const val VERSION = 2
+        const val VERSION = 3
 
         /** A stored record never holds more hosts than the tracker's own bound. */
         const val MAX_STORED_HOSTS = 1_024
