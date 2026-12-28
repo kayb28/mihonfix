@@ -159,6 +159,7 @@ android {
         }
         create("benchmark") {
             initWith(release)
+            isProfileable = true
 
             versionNameSuffix = "-benchmark"
             applicationIdSuffix = ".benchmark"
