@@ -25,6 +25,7 @@ import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.library.LibraryUpdateFilters
 import eu.kanade.tachiyomi.data.library.LibraryUpdateScope
 import eu.kanade.tachiyomi.data.track.TrackerManager
+import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.util.chapter.getNextUnread
@@ -822,7 +823,7 @@ class LibraryViewModel(
     }
 
     /** La búsqueda en curso de la pantalla (QueryNode) sobre el alcance ya calculado. */
-    private fun applySearchFilter(
+    private suspend fun applySearchFilter(
         ids: List<Long>,
         libraryManga: List<LibraryManga>,
         downloadCounts: Map<Long, Int>,
@@ -831,15 +832,23 @@ class LibraryViewModel(
         if (query.isNullOrEmpty()) return ids
         val queryNode = QueryNode.from(query)
         val byId = libraryManga.associateBy { it.id }
+        val sources = libraryManga
+            .mapTo(mutableSetOf()) { it.manga.source }
+            .associateWith { sourceManager.getOrStub(it) }
         return ids.filter { mangaId ->
-            val libraryItem = byId[mangaId]?.let { libraryMangaItem(it, downloadCounts) }
+            val libraryItem = byId[mangaId]?.let {
+                libraryMangaItem(it, downloadCounts, sources.getValue(it.manga.source))
+            }
             libraryItem != null && queryNode.matches(libraryItem)
         }
     }
 
     /** El LibraryItem mínimo que QueryNode.matches lee (la búsqueda no usa los badges). */
-    private fun libraryMangaItem(libraryManga: LibraryManga, downloadCounts: Map<Long, Int>): LibraryItem {
-        val source = sourceManager.getOrStub(libraryManga.manga.source)
+    private fun libraryMangaItem(
+        libraryManga: LibraryManga,
+        downloadCounts: Map<Long, Int>,
+        source: Source,
+    ): LibraryItem {
         return LibraryItem(
             libraryManga = libraryManga,
             downloadCount = downloadCounts[libraryManga.id] ?: 0,
