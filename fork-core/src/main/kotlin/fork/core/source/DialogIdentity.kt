@@ -10,6 +10,11 @@ object DialogIdentity {
     private val HOST = Regex("^[\\p{L}0-9]([\\p{L}0-9._-]*[\\p{L}0-9])?$")
     fun isValidHost(host: String): Boolean {
         val h = host.trim().lowercase().removeSuffix(".")
+        // FIJO-248-02: bracketed or bare IPv6 literals are valid hosts.
+        val ipv6 = h.removeSurrounding("[", "]")
+        if (':' in ipv6) {
+            return ipv6.all { it in "0123456789abcdef:." } && ipv6.count { it == ':' } >= 2
+        }
         return h.isNotEmpty() && h.length <= 253 && HOST.matches(h) && ".." !in h &&
             h.split('.').all { it.isNotEmpty() && it.length <= 63 }
     }

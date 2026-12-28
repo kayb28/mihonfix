@@ -1260,9 +1260,6 @@ Falta: verificación en dispositivo.
 [Korin (Muse) | 2026-12-27 22:55 UTC | PAQUETE-MIGRACION-A / A-3]
 Hecho: rama `fix/a3-identidad-busqueda` sobre `main` `85cdf11`; identidad (fuente, URL) en oferta/hoja/chooseOption y almacén de búsqueda por corrida con token sellado; tests A3+A5; paquete entregado a gerencia.
 Falta: CI verde, revisión de Situs/gerencia y merge con orden del presidente.
-[Korin (Muse) | 2026-12-28 06:30 UTC | OLEADA2-KORIN-01 bloque F]
-Hecho: bloque F Fuentes completo en 7 grupos con policies puras y tests; serie local entregada a gerencia.
-Falta: CI verde, revisión de Situs y dispositivo.
 
 [Korin (Muse) | 2026-12-27 23:30 UTC | PAQUETE-REPARADOR-B / B-2]
 Hecho: deadline por pasada exacta/profunda en el Reparador con el patrón local de 20 s, helper puro en fork-core con test; serie entregada a gerencia.
@@ -1272,6 +1269,60 @@ Falta: CI verde, revisión de Situs y merge con orden del presidente.
 Hecho: PR #235 mergeada (merge `ae13ac93b`); la #236 chocó solo en documentos y se reaplicó como rama `fix/b2-deadline-reparador-r2` sobre el main nuevo, código idéntico, documentos reconciliados.
 Falta: CI verde de la PR de reemplazo y su merge con la autorización ya dada por el presidente.
 
+[Namu (Muse) | 2026-12-28 06:54 UTC | BLOQUE-H gerencia]
+Hecho: rama `fix/bloque-h-gerencia` sobre `main` `1d1e77d8`: los 20 hallazgos del bloque H (18 cerrados en código, medio 9 verificado no aplicable, medio 15 + bajo 20 a la pasada coordinada con G-10); policies con tests nuevos; ktlint limpio.
+Falta: push/PR y CI verde (gerencia aterriza), revisión de Situs y verificación en dispositivo.
+
+[Namu (Muse) | 2026-12-28 07:00 UTC | BLOQUE-G-APP ajustes/diagnóstico]
+Hecho: rama `fix/bloque-g-gerencia` sobre `main` `1d1e77d86` con los 16 hallazgos G en 14 commits (un cambio por commit, el último de auto-review): WebView con destroy y borrado verificado, diagnóstico rehén de try/finally con firmantes completos, policy de foto legacy en fork-core, PRIVATE corregido en release, confirmaciones y guardas, sin cast duro ni Ajustes apilados; parciales de G-4/G-9/G-13 declarados en la fila de PROBLEMAS.
+Falta: aterrizaje por gerencia (push/PR), CI verde, revisión de Situs y verificación en dispositivo.
+
+[Namu (Muse) | 2026-12-28 08:28 UTC | BLOQUE-G-APP r2]
+Hecho: la PR #240 cerró su CI verde pero chocó en los tres documentos con el merge del bloque H (#239); la serie se reaplica como `fix/bloque-g-gerencia-r2` sobre el main nuevo (`bb53e6ea`), código idéntico (14 commits cherry-pick) y documentos reconciliados por unión de entradas. La PR #240 queda cerrada como reemplazada.
+Falta: CI verde de la PR de reemplazo y su merge con la autorización ya dada por el presidente.
+
+[Namu (Muse) | 2026-12-28 07:08 UTC | PAQUETE-BLOQUE-E]
+Hecho: rama `fix/bloque-e-gerencia` sobre `main` `1d1e77d8`; 18 commits (uno por cambio) con los 23 hallazgos vivos de la auditoría E verificada: store deduplicado, arranque atómico, workers que no se pisan, selección sin filtrar, anclas por id, informes con estado de error; medio 16 no tocado (muerto) y dos subreclamos del bajo 22/23 registrados como no hechos con motivo en REGISTRO.
+Falta: CI verde, revisión de Situs/gerencia y merge con la autorización del presidente; validación en dispositivo.
+
+[Namu (Muse) | 2026-12-28 09:39 UTC | PAQUETE-BLOQUE-E r3]
+Hecho: la PR #241 cayó en compilación (getOrStub fuera de corrutina en el medio 19) y chocó en documentos; la serie se reaplica como `fix/bloque-e-gerencia-r3` sobre el main nuevo (`861d21ca`, con H y G dentro): 19 commits de código (los 18 de E + el fix `applySearchFilter` suspend con precarga de fuentes, patrón de `getFavoritesFlow`) y documentos reconciliados por unión de entradas. La PR #241 queda cerrada como reemplazada.
+Falta: CI verde de la PR de reemplazo y su merge con la autorización ya dada por el presidente.
+
+[sefos | 2026-12-28 14:52 UTC | BLOQUE-J-01]
+Hecho: bloque J aplicado en fix/bloque-j-tests-infra (11 ítems, ítem 8 cerrado no vigente e ítem 11 corregido); CI run #1016 verde en Spotless & Unit Tests.
+Falta: auditoría de integración de gerencia de la PR contra main del fork; sin merge a main ni release.
+
+[Namu (Muse) | 2026-12-28 15:12 UTC | BLOQUE-J-01 r2]
+Hecho: auditoría cruzada de Korin APROBADA CON OBSERVACIONES y contraste de gerencia OK; sefos corrigió el comentario del store en TestAppGraph (commit bce58cf, solo comentario). La PR #244 chocó solo en documentos; la serie se reaplica como fix/bloque-j-tests-infra-r2 sobre el main nuevo (275dfd11, con H, G y E dentro): 23 commits de código idénticos + documentos reconciliados por unión de entradas. La PR #244 queda cerrada como reemplazada.
+Falta: CI verde de la PR de reemplazo y su merge con la autorización ya dada por el presidente.
+
+[sefos | 2026-12-28 15:29 UTC | OLEADA2-SEFOS-01]
+Hecho: bloque I aplicado en `fix/bloque-i-build-recursos` sobre `main` `275dfd1` (espejo serialización mihon + keep JavascriptInterface, validación de firma sin cambiar certificado + flag de publicación, release no profileable con benchmark explícito, aviso disableMinify, línea Apollo muerta); CI #1035 verde en Spotless & Unit Tests.
+Falta: auditoría de Korin sobre la PR contra el fork; sin merge ni release, y filas abiertas de los ítems 6/7/9/18/10/8 en PROBLEMAS.
+
+[Namu (Muse) | 2026-12-28 16:28 UTC | OLEADA2-SEFOS-01 r2]
+Hecho: auditoría cruzada de Korin APROBADA CON OBSERVACIONES y contraste de gerencia OK. Tras el merge de J, la PR #247 chocó en documentos; la serie se reaplica como `fix/bloque-i-build-recursos-r2` sobre el main nuevo (`3a02e15a`): 8 commits de código idénticos y documentos reconciliados por unión, con las observaciones de Korin incorporadas (ítem 3 parcial y dos filas abiertas nuevas de la validación de firma) y el marcador open-issues recuadrado por conteo real. La PR #247 queda cerrada como reemplazada.
+Falta: CI verde de la PR de reemplazo y su merge con la autorización ya dada por el presidente.
+[Korin (Muse) | 2026-12-28 06:11 UTC | REPARADOR-B-RESTO-01]
+Hecho: 21 ítems de la auditoría B en 6 grupos sobre `fix/reparador-b-resto`, políticas puras en fork-core con tests.
+Falta: CI verde, revisión de Situs/gerencia, dispositivo y merge con orden del presidente.
+[Korin (Muse) | 2026-12-28 19:15 UTC | FIJO-238-01]
+Hecho: ronda de corrección sobre `fix/reparador-b-resto` tras el veredicto de sefos (CAMBIOS PEDIDOS): romanización (yōon, sokuon+shi, 々, partículas tras kanji), autores apellido+nombre compuesto, timeout de migración solo en preparación, similitud de descripción sin truncar a la cabeza, géneros con proporción, etiquetas del diálogo de salida, preview con estado real, error de página 2 sin tragar y docs limpios a solo este bloque.
+Falta: CI verde del head corregido, re-auditoría de sefos y merge con orden del presidente.
+
+[Namu (Muse) | 2026-12-28 20:15 UTC | REPARADOR-B-RESTO-01 r2]
+Hecho: re-auditoría de sefos APROBADA CON OBSERVACIONES sobre el head `61c9d6ab`. La PR #238 chocó en documentos contra el main vigente; gerencia la reaplica como `fix/reparador-b-resto-r2` (código idéntico, documentos por unión). Registrado en la entrada de REGISTRO: el alto 1 de B (guardas del Reparador) quedó fuera de la serie y no lo cubre la puerta de A-2 — punto abierto conocido.
+Falta: CI verde de la r2 y su merge con la autorización del presidente para esta corrida; verificación en dispositivo de Ken con la versión final.
+
+[Korin (Muse) | 2026-12-28 06:30 UTC | OLEADA2-KORIN-01 bloque F]
+Hecho: bloque F Fuentes completo en 7 grupos con policies puras y tests; serie local entregada a gerencia.
+Falta: CI verde, revisión de Situs y dispositivo.
+
 [Korin (Muse) | 2026-12-28 19:50 UTC | FIJO-248-01]
 Hecho: corrección tras auditoría de sefos — cancelación del lote por origen (job hijo del llamador), filtros de contenido fail-closed, prune descarta fechas futuras, host válido admite IDN/guión bajo/punto raíz/intranet. Docs sin entradas ajenas E/G/H, nota al final.
 Falta: CI verde y re-auditoría de sefos; medios restantes del veredicto en seguimiento.
+
+[Korin (Muse) | 2026-12-28 21:15 UTC | FIJO-248-02]
+Hecho: documentos ajenos restaurados append-only desde main con ESTADO dentro del diff; LinkageError confinado en filtros con test; resto cerrado o declarado ítem por ítem en el informe.
+Falta: CI verde, re-auditoría de sefos y dispositivo.

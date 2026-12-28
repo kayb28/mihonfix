@@ -55,7 +55,10 @@ class SourcesFilterViewModel(
         extensions.flatMap { ext ->
             runCatching { ext.sources.map { it.id to ext.contentWarning } }.getOrDefault(emptyList())
         }.toMap()
-    }.catch { emit(emptyMap()) }
+    }.catch { e ->
+        if (!fork.core.source.FilterFailurePolicy.shouldConfine(e)) throw e
+        emit(emptyMap())
+    }
 
     private val declaredContentFilters = sourceManager.sources.map { sources ->
         // Medio 17: one defective extension must not take the screen down;
@@ -66,7 +69,10 @@ class SourcesFilterViewModel(
                 ?: return@mapNotNull null
             source.id to options.filter { it.id.isNotBlank() && '|' !in it.id }.distinctBy { it.id }
         }.toMap()
-    }.catch { emit(emptyMap()) }
+    }.catch { e ->
+        if (!fork.core.source.FilterFailurePolicy.shouldConfine(e)) throw e
+        emit(emptyMap())
+    }
 
     val state: StateFlow<State> = combine(
         getLanguagesWithSources.subscribe(),
@@ -102,7 +108,10 @@ class SourcesFilterViewModel(
             enabledContentFilters = enabledContentFilters,
         )
     }
-        .catch<State> { throwable -> emit(State.Error(throwable = throwable)) }
+        .catch<State> { throwable ->
+            if (!fork.core.source.FilterFailurePolicy.shouldConfine(throwable)) throw throwable
+            emit(State.Error(throwable = throwable))
+        }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), State.Loading)
 

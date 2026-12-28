@@ -1,7 +1,7 @@
 package eu.kanade.tachiyomi.source
 
 import eu.kanade.tachiyomi.source.model.SManga
-import kotlinx.coroutines.CancellationException
+import fork.core.source.FilterFailurePolicy
 
 /**
  * Applies only IDs declared by the source; an empty or unsupported selection is a no-op.
@@ -29,11 +29,9 @@ fun Source.applyEnabledContentFilters(
     return mangas.filter { manga ->
         try {
             filterable.includeInSearch(manga, enabledIds)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Error) {
-            throw e
-        } catch (_: Exception) {
+        } catch (e: Throwable) {
+            // FIJO-248-02: linkage confined, cancellation/grave propagate.
+            if (!FilterFailurePolicy.shouldConfine(e)) throw e
             false
         }
     }

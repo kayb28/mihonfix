@@ -63,10 +63,13 @@ class SourcesViewModel(
 
     /** D6: save (create/edit) the rule for [fromHost]. */
     fun saveDomainRule(fromHost: String, toHost: String): Boolean {
-        if (!DialogIdentity.isValidHost(fromHost) || !DialogIdentity.isValidHost(toHost)) return false
+        // FIJO-248-02: hosts are case-insensitive — store lowercase.
+        val from = fromHost.trim().lowercase()
+        val to = toHost.trim().lowercase()
+        if (!DialogIdentity.isValidHost(from) || !DialogIdentity.isValidHost(to)) return false
         return runCatching {
             domainOverrideStore.upsert(
-                fork.core.network.DomainOverrideRule(fromHost = fromHost, toHost = toHost),
+                fork.core.network.DomainOverrideRule(fromHost = from, toHost = to),
             )
         }.isSuccess
     }
