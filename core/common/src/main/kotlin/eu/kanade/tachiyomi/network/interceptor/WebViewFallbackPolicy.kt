@@ -6,6 +6,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.net.URI
 import java.net.UnknownHostException
 
 /**
@@ -85,8 +86,10 @@ class WebViewFallbackPolicy(
         // attempt is skipped to save battery. If the user vetoes W3 this check goes away and
         // every failure triggers again. Lazy (T-10.6): only evaluated on real failures.
         if (!hasConnectivity()) return false
-        val lastFailure = cooldowns[host] ?: return true
-        val allowed = clock() - lastFailure > cooldownMs
+        // WEBVIEW-11: cooldowns store the until-timestamp (failure + effective
+        // cooldown, which Retry-After can extend), not the failure time.
+        val cooldownUntil = cooldowns[host] ?: return true
+        val allowed = clock() > cooldownUntil
         // Registro del motor (2026-12-17): an attempt the cooldown turns away is
         // COUNTED, so the engine log can tell «the fallback failed» from «the
         // fallback was barely allowed to act». Counting only — the decision and
@@ -104,7 +107,7 @@ class WebViewFallbackPolicy(
         statusCode: Int? = null,
         cause: Throwable? = null,
     ) {
-        if (!success) cooldowns[host] = clock()
+        if (!success) cooldowns[host] = clock() + cooldownMs
         tracker.record(host, success, statusCode, cause, usedAt = clock())
     }
 
@@ -132,7 +135,11 @@ class WebViewFallbackPolicy(
         // P2: cooldown is its own verdict, not a synonym of !delivered — a
         // neutral substitute (non-trigger 4xx) is delivered without success
         // and without cooling the host down.
-        if (coolDown) cooldowns[host] = clock()
+        if (coolDown) {
+            // WEBVIEW-11: Retry-After is a floor, never a reduction.
+            val effective = maxOf(cooldownMs, attempt.retryAfterMs ?: 0L)
+            cooldowns[host] = clock() + effective
+        }
         tracker.recordAttempt(host, attempt)
     }
 
@@ -143,8 +150,8 @@ class WebViewFallbackPolicy(
      * Counting a turned-away attempt stays with [recordSuppressed].
      */
     fun isCoolingDown(host: String): Boolean {
-        val lastFailure = cooldowns[host] ?: return false
-        return clock() - lastFailure <= cooldownMs
+        val cooldownUntil = cooldowns[host] ?: return false
+        return clock() <= cooldownUntil
     }
 
     /** Registro del motor: counts an attempt the cooldown turned away (see [shouldAttempt]). */
@@ -243,6 +250,75 @@ class WebViewFallbackPolicy(
         private val TAG = Regex("<[^>]*>")
         private val WHITESPACE_RUN = Regex("\\s+")
 
+        /**
+         * WEBVIEW-6: origin (scheme://host[:port], default port omitted) of a finished
+         * page URL, or null when it cannot be parsed. Warm reuse must trust the URL the
+         * WebView actually shows, never the origin that was requested: a cross-origin
+         * redirect, SPA navigation or error page otherwise leaves a warm engine marked
+         * as the requested origin.
+         */
+        fun originOf(url: String?): String? {
+            val uri = runCatching { URI(url) }.getOrNull() ?: return null
+            val scheme = uri.scheme?.lowercase() ?: return null
+            val host = uri.host?.lowercase() ?: return null
+            val defaultPort = if (scheme == "https") 443 else 80
+            return if (uri.port == -1 || uri.port == defaultPort) {
+                "$scheme://$host"
+            } else {
+                "$scheme://$host:${uri.port}"
+            }
+        }
+
+        /** WEBVIEW-6: a warm engine is reusable only if its current URL is on [requestedOrigin]. */
+        fun isWarmReusable(loadedOrigin: String?, currentUrl: String?, requestedOrigin: String): Boolean =
+            loadedOrigin == requestedOrigin && originOf(currentUrl) == requestedOrigin
+
+        /**
+         * WEBVIEW-7 (decision A): the original request already went out on the OkHttp
+         * path, so replaying a POST through fetch() is a second submission. It is only
+         * allowed with an Idempotency-Key, or for a form-encoded search POST
+         * (application/x-www-form-urlencoded), which in sources is a query without
+         * effects. Any other POST is blocked; [postReplayBlockReason] names why so the
+         * block is recorded instead of silent. GET always loads the destination URL
+         * (decision B); the origin root is only a prior warm-up, never delivered content.
+         */
+        fun postReplayAllowed(hasIdempotencyKey: Boolean, contentType: String?): Boolean =
+            hasIdempotencyKey ||
+                contentType?.substringBefore(';')?.trim()?.lowercase() ==
+                "application/x-www-form-urlencoded"
+
+        fun postReplayBlockReason(hasIdempotencyKey: Boolean, contentType: String?): String? =
+            if (postReplayAllowed(hasIdempotencyKey, contentType)) {
+                null
+            } else {
+                "post replay blocked: no Idempotency-Key and not a form-encoded search " +
+                    "(content-type=" + (contentType ?: "none") + ")"
+            }
+
+        /**
+         * WEBVIEW-11: parse a Retry-After header (delta-seconds or HTTP-date) into a
+         * cooldown floor in ms, capped at 60 minutes. Null when absent/unparseable;
+         * a past date means no floor.
+         */
+        fun parseRetryAfterMs(value: String?, nowMs: Long): Long? {
+            val raw = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            val seconds = raw.toLongOrNull()
+            val ms = if (seconds != null) {
+                seconds * 1_000L
+            } else {
+                val dateMs = runCatching {
+                    java.time.ZonedDateTime.parse(
+                        raw,
+                        java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME,
+                    ).toInstant().toEpochMilli()
+                }.getOrNull() ?: return null
+                dateMs - nowMs
+            }
+            return ms.coerceIn(0L, MAX_RETRY_AFTER_MS)
+        }
+
+        const val MAX_RETRY_AFTER_MS = 60L * 60_000L
+
         /** P1-6 (T-10.11): every per-host map is LRU-bounded to this many entries. */
         const val MAX_HOST_ENTRIES = 128
     }
@@ -320,6 +396,19 @@ data class RecordedFallbackAttempt(
     /** The attempt reused a warm pooled WebView instead of loading the page cold. */
     val warmEngine: Boolean = false,
     val usedAtMs: Long = 0L,
+    // WEBVIEW-10: facts that were missing from the record. All defaulted: persisted
+    // records from older versions load with these defaults (decision D — diagnostic
+    // data, an old record must never break new code; a field whose semantics change
+    // gets a new key, the old one is never reinterpreted).
+    val durationMs: Long = 0L,
+    val queueWaitMs: Long = 0L,
+    val bytesTransferred: Long = 0L,
+    val method: String? = null,
+    val finalHost: String? = null,
+    val retryAfterMs: Long? = null,
+    val failureKind: String? = null,
+    val setCookieDropped: Int = 0,
+    val declinedReason: String? = null,
 )
 
 /**
@@ -611,6 +700,16 @@ class FileFallbackUsageStore(private val file: File) : FallbackUsageStore {
         out.writeNullableUtf(attempt.failureText)
         out.writeBoolean(attempt.warmEngine)
         out.writeLong(attempt.usedAtMs)
+        // v3 (WEBVIEW-10) block
+        out.writeLong(attempt.durationMs)
+        out.writeLong(attempt.queueWaitMs)
+        out.writeLong(attempt.bytesTransferred)
+        out.writeNullableUtf(attempt.method)
+        out.writeNullableUtf(attempt.finalHost)
+        out.writeNullableLong(attempt.retryAfterMs)
+        out.writeNullableUtf(attempt.failureKind)
+        out.writeInt(attempt.setCookieDropped)
+        out.writeNullableUtf(attempt.declinedReason)
     }
 
     private fun readFrom(raw: InputStream): StoredFallbackUsage? {
@@ -633,7 +732,7 @@ class FileFallbackUsageStore(private val file: File) : FallbackUsageStore {
             val lastStatusCode = input.readNullableInt()
             val lastErrorKind = input.readNullableUtf()
             val suppressedByCooldown = input.readInt()
-            val lastAttempt = if (input.readBoolean()) readAttempt(input) else null
+            val lastAttempt = if (input.readBoolean()) readAttempt(input, version) else null
             val lastSearchOutcome = if (version >= 2 && input.readBoolean()) {
                 RecordedSearchOutcome(
                     results = input.readNullableInt(),
@@ -660,9 +759,9 @@ class FileFallbackUsageStore(private val file: File) : FallbackUsageStore {
         return StoredFallbackUsage(periodStartMs, hosts)
     }
 
-    private fun readAttempt(input: DataInputStream): RecordedFallbackAttempt {
+    private fun readAttempt(input: DataInputStream, version: Int): RecordedFallbackAttempt {
         val kind = FallbackTriggerKind.entries.getOrElse(input.readInt()) { FallbackTriggerKind.NETWORK_EXCEPTION }
-        return RecordedFallbackAttempt(
+        val base = RecordedFallbackAttempt(
             triggerKind = kind,
             triggerCode = input.readNullableInt(),
             triggerErrorKind = input.readNullableUtf(),
@@ -674,6 +773,19 @@ class FileFallbackUsageStore(private val file: File) : FallbackUsageStore {
             failureText = input.readNullableUtf(),
             warmEngine = input.readBoolean(),
             usedAtMs = input.readLong(),
+        )
+        // Decision D: pre-v3 records load with defaults for the WEBVIEW-10 fields.
+        if (version < 3) return base
+        return base.copy(
+            durationMs = input.readLong(),
+            queueWaitMs = input.readLong(),
+            bytesTransferred = input.readLong(),
+            method = input.readNullableUtf(),
+            finalHost = input.readNullableUtf(),
+            retryAfterMs = input.readNullableLong(),
+            failureKind = input.readNullableUtf(),
+            setCookieDropped = input.readInt(),
+            declinedReason = input.readNullableUtf(),
         )
     }
 
@@ -707,7 +819,7 @@ class FileFallbackUsageStore(private val file: File) : FallbackUsageStore {
 
     private companion object {
         const val MAGIC = 0x4D465542 // "MFUB"
-        const val VERSION = 2
+        const val VERSION = 3
 
         /** A stored record never holds more hosts than the tracker's own bound. */
         const val MAX_STORED_HOSTS = 1_024
