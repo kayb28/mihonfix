@@ -184,8 +184,13 @@ object SettingsAdvancedScreen : SearchableSettings {
                     title = stringResource(MR.strings.pref_invalidate_download_cache),
                     subtitle = stringResource(MR.strings.pref_invalidate_download_cache_summary),
                     onClick = {
-                        context.appGraph.downloadCache.invalidateCache()
-                        context.toast(MR.strings.download_cache_invalidated)
+                        try {
+                            context.appGraph.downloadCache.invalidateCache()
+                            context.toast(MR.strings.download_cache_invalidated)
+                        } catch (e: Throwable) {
+                            logcat(LogPriority.ERROR, e)
+                            context.toast(MR.strings.cache_delete_error)
+                        }
                     },
                 ),
                 Preference.PreferenceItem.TextPreference(
@@ -214,8 +219,13 @@ object SettingsAdvancedScreen : SearchableSettings {
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(MR.strings.pref_clear_cookies),
                     onClick = {
-                        networkHelper.cookieJar.removeAll()
-                        context.toast(MR.strings.cookies_cleared)
+                        try {
+                            networkHelper.cookieJar.removeAll()
+                            context.toast(MR.strings.cookies_cleared)
+                        } catch (e: Throwable) {
+                            logcat(LogPriority.ERROR, e)
+                            context.toast(MR.strings.cache_delete_error)
+                        }
                     },
                 ),
                 Preference.PreferenceItem.TextPreference(
@@ -330,7 +340,14 @@ object SettingsAdvancedScreen : SearchableSettings {
             preferenceItems = listOf(
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(MR.strings.pref_refresh_library_covers),
-                    onClick = { scope.launch { MetadataUpdateWorker.startNow(context.workManager) } },
+                    onClick = {
+                        scope.launch {
+                            val started = MetadataUpdateWorker.startNow(context.workManager)
+                            if (!started) {
+                                context.toast(MR.strings.update_already_running)
+                            }
+                        }
+                    },
                 ),
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(MR.strings.pref_reset_viewer_flags),
@@ -407,7 +424,33 @@ object SettingsAdvancedScreen : SearchableSettings {
         val uriHandler = LocalUriHandler.current
         val extensionInstallerPref = basePreferences.extensionInstaller
         var shizukuMissing by rememberSaveable { mutableStateOf(false) }
+        var revokeTrustConfirm by rememberSaveable { mutableStateOf(false) }
         val trustExtension = remember { context.appGraph.trustExtension }
+
+        if (revokeTrustConfirm) {
+            val dismiss = { revokeTrustConfirm = false }
+            AlertDialog(
+                onDismissRequest = dismiss,
+                title = { Text(text = stringResource(MR.strings.ext_revoke_trust)) },
+                text = { Text(text = stringResource(MR.strings.ext_revoke_trust_dialog_message)) },
+                dismissButton = {
+                    TextButton(onClick = dismiss) {
+                        Text(text = stringResource(MR.strings.action_cancel))
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            dismiss()
+                            trustExtension.revokeAll()
+                            context.toast(MR.strings.ext_trust_revoked)
+                        },
+                    ) {
+                        Text(text = stringResource(MR.strings.action_ok))
+                    }
+                },
+            )
+        }
 
         if (shizukuMissing) {
             val dismiss = { shizukuMissing = false }
@@ -461,7 +504,7 @@ object SettingsAdvancedScreen : SearchableSettings {
                 ),
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(MR.strings.ext_revoke_trust),
-                    onClick = { trustExtension.revokeAll() },
+                    onClick = { revokeTrustConfirm = true },
                 ),
             ),
         )

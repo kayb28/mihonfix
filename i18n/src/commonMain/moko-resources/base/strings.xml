@@ -477,6 +477,8 @@
     <string name="ext_installer_shizuku_stopped">Shizuku is not running</string>
     <string name="ext_installer_shizuku_unavailable_dialog">Install and start Shizuku to use Shizuku as extension installer.</string>
     <string name="ext_revoke_trust">Revoke trusted unknown extensions</string>
+    <string name="ext_revoke_trust_dialog_message">Are you sure you want to revoke trust for all unknown extensions? They will ask for trust again before they can be used.</string>
+    <string name="ext_trust_revoked">Trust revoked for unknown extensions</string>
     <string name="downloading_with_progress">Downloading… (%d%%)</string>
 
     <!-- Extension repos -->
