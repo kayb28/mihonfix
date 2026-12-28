@@ -127,7 +127,7 @@ android {
 
             signingConfig = debug.signingConfig
 
-            isProfileable = true
+            isProfileable = false
 
             proguardFiles("proguard-android-optimize.txt", "proguard-rules.pro")
         }
