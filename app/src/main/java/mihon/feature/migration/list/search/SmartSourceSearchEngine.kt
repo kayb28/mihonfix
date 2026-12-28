@@ -282,7 +282,10 @@ open class SmartSourceSearchEngine(
                             fetchDescription?.invoke(source, candidate.url)
                                 ?.takeIf { it.isNotBlank() }
                                 ?.also { fetchedDescriptions[candidate.url] = it }
-                                ?: run { fetchFailedUrls.add(candidate.url); null }
+                                ?: run {
+                                    fetchFailedUrls.add(candidate.url)
+                                    null
+                                }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
