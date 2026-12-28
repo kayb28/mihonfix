@@ -62,6 +62,8 @@ class ExtensionsViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), 0)
 
     private val isRefreshing = MutableStateFlow(false)
+    private val allExtensions = MutableStateFlow<List<Extension>>(emptyList())
+    private val installsInFlight = mutableSetOf<String>()
 
     private fun extensionMapper(map: Map<String, InstallStep>): (Extension) -> ExtensionUiModel.Item = {
         ExtensionUiModel.Item(it, map[it.pkgName] ?: InstallStep.Idle)
@@ -127,8 +129,12 @@ class ExtensionsViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), State())
 
     init {
-
         viewModelScope.launch(Dispatchers.IO) { findAvailableExtensions() }
+        viewModelScope.launch {
+            getExtensions.subscribe().collect { (updates, loaded, available, notLoaded) ->
+                allExtensions.update { updates + loaded + available + notLoaded }
+            }
+        }
     }
 
     fun searchQueryPredicate(query: String): (Extension) -> Boolean {
@@ -166,25 +172,43 @@ class ExtensionsViewModel(
     }
 
     fun updateAllExtensions() {
+        // Medio 13: bulk acts on the whole set, not the search-filtered view.
         viewModelScope.launch(Dispatchers.IO) {
-            state.value.items.values.flatten()
-                .map { it.extension }
+            allExtensions.value
                 .filterIsInstance<Extension.Installed>()
                 .filter { it.hasUpdate }
+                .distinctBy { it.pkgName }
                 .forEach(::updateExtension)
         }
     }
 
     fun installExtension(extension: Extension.Available) {
+        if (!claimInstall(extension.pkgName)) return
         viewModelScope.launch(Dispatchers.IO) {
-            extensionManager.installExtension(extension).collectToInstallUpdate(extension)
+            try {
+                extensionManager.installExtension(extension).collectToInstallUpdate(extension)
+            } finally {
+                releaseInstall(extension.pkgName)
+            }
         }
     }
 
     fun updateExtension(extension: Extension.Installed) {
+        if (!claimInstall(extension.pkgName)) return
         viewModelScope.launch(Dispatchers.IO) {
-            extensionManager.updateExtension(extension).collectToInstallUpdate(extension)
+            try {
+                extensionManager.updateExtension(extension).collectToInstallUpdate(extension)
+            } finally {
+                releaseInstall(extension.pkgName)
+            }
         }
+    }
+
+    private fun claimInstall(pkgName: String): Boolean =
+        synchronized(installsInFlight) { installsInFlight.add(pkgName) }
+
+    private fun releaseInstall(pkgName: String) {
+        synchronized(installsInFlight) { installsInFlight.remove(pkgName) }
     }
 
     fun cancelInstallUpdateExtension(extension: Extension) {
@@ -200,12 +224,19 @@ class ExtensionsViewModel(
         currentDownloads.update { it - extension.pkgName }
     }
 
-    private suspend fun Flow<InstallStep>.collectToInstallUpdate(extension: Extension) =
+    private suspend fun Flow<InstallStep>.collectToInstallUpdate(extension: Extension) {
+        var failed = false
         this
-            .onEach { installStep -> addDownloadState(extension, installStep) }
+            .onEach { installStep ->
+                addDownloadState(extension, installStep)
+                if (installStep == InstallStep.Error) failed = true
+            }
             .takeWhile { installStep -> installStep != InstallStep.Installed }
-            .onCompletion { removeDownloadState(extension) }
+            // Medio 13: an Error step stays visible instead of being
+            // wiped by completion before the user can see it.
+            .onCompletion { if (!failed) removeDownloadState(extension) }
             .collect()
+    }
 
     fun uninstallExtension(extension: Extension.Installed) {
         extensionManager.uninstallExtension(extension)
@@ -214,13 +245,12 @@ class ExtensionsViewModel(
     fun findAvailableExtensions() {
         viewModelScope.launch(Dispatchers.IO) {
             isRefreshing.update { true }
-
-            extensionManager.findAvailableExtensions()
-
-            // Fake slower refresh so it doesn't seem like it's not doing anything
-            delay(1.seconds)
-
-            isRefreshing.update { false }
+            try {
+                extensionManager.findAvailableExtensions()
+                delay(1.seconds)
+            } finally {
+                isRefreshing.update { false }
+            }
         }
     }
 
@@ -229,8 +259,7 @@ class ExtensionsViewModel(
     }
 
     fun trustAllUntrusted() {
-        val untrusted = state.value.items.values.flatten()
-            .map { it.extension }
+        val untrusted = allExtensions.value
             .filterIsInstance<Extension.NotLoaded>()
             .filter { it.reason is Extension.NotLoaded.Reason.Untrusted }
 
