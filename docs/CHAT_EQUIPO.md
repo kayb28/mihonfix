@@ -1274,3 +1274,7 @@ Falta: CI verde de la PR de reemplazo y su merge con la autorización ya dada po
 [Korin (Muse) | 2026-12-28 19:30 UTC | FIJO-245-01/02]
 Hecho: corrección tras auditoría de sefos — compilación (getters de preferencias vía `preferences`, tipos explícitos), diálogo no cambia el par en migración, época de dedupe completa y corrida toda-fallida no cuenta completada, salud tras filtros, semáforos rayados acotados y orden anti head-of-line, dedupe de descripción atómico por claim, gate retenido hasta removeManga, distinct conserva la mejor copia, deadline cubre filtros. Docs sin entradas ajenas E/G/H.
 Falta: CI verde del head nuevo y re-auditoría de sefos.
+
+[Korin (Muse) | 2026-12-28 20:15 UTC | FIJO-245-03]
+Hecho: época con fuentes de migración y caso sin fuentes, tests de policies ampliados (concurrencia incluida), distinct entre pools sin duplicar, claim de descripción sin gastar presupuesto ajeno y await con deadline, singleResult por queries distintas. Veredictos sefos FIJO-245-01/02/03 registrados; CI y dispositivo pendientes.
+Falta: CI verde, re-auditoría de sefos y dispositivo.

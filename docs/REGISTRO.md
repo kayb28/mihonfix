@@ -4196,3 +4196,12 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Dedupe: época con modo descripción, filtro global y onlyShowHasResults; una corrida donde toda fuente falló no marca completada.
 - Medios: salud registrada tras el pipeline de filtros; semáforos por fuente rayados (64, acotados) adquiridos antes del global; claim atómico por URL para fetch de descripción; fila removida con el gate aún retenido; distinct conserva la copia de mejor score; deadline de 20 s también sobre los filtros de contenido.
 - Docs: retiradas entradas ajenas E/G/H de los tres documentos; marcador open-issues por reconteo sin cambio vs base.
+
+### 2026-12-28 — FIJO-245-03: segunda corrección tras re-auditoría de sefos
+
+- Época de dedupe incluye selección de fuentes de migración y conjunto de fuentes presentes; sin fuentes la corrida no marca completada.
+- Tests ampliados: SearchFailureBoundary (cancelación, VM, confinados, linkage) y RowMigrationGate (independencia, release inocuo, concurrencia 16 hilos admite uno).
+- Distinct entre pools: un candidato en entries no aparece también en rescued.
+- Claim de descripción: presupuesto solo del dueño del claim; await con deadline de 20 s.
+- singleResult cuenta queries distintas.
+- Marcador open-issues recontado contra esta rama; descripción con veredictos FIJO-245-01/02/03, CI y dispositivo pendientes.

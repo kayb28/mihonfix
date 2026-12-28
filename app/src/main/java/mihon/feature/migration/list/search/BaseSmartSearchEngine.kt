@@ -60,7 +60,7 @@ abstract class BaseSmartSearchEngine<T>(
                         // calculateDistance like every other candidate (fix of 2026-12-17 —
                         // the legacy auto-accept kept it at distance 1.0 unscored); the flag
                         // only records WHY it stands alone, so the UI can say "only result".
-                        val singleResult = queries.size <= 1 && candidates.size <= 1
+                        val singleResult = queries.distinct().size <= 1 && candidates.size <= 1
                         val entries = candidates
                             .map {
                                 SearchEntry(it, calculateDistance(it), isSingleResult = singleResult)
@@ -152,7 +152,8 @@ abstract class BaseSmartSearchEngine<T>(
                     )
                     // A-13: single-result counts RAW results, not P6
                     // survivors — 30 fichas -> 1 survivor is not «only result».
-                    val singleResult = queries.size <= 1 && rawCandidates.size <= 1
+                    // FIJO-245-03: distinct queries, not the raw list with repeats.
+                    val singleResult = queries.distinct().size <= 1 && rawCandidates.size <= 1
                     val entries = outcome.relevant
                         .map {
                             SearchEntry(it, calculateDistance(it), isSingleResult = singleResult)
@@ -176,10 +177,15 @@ abstract class BaseSmartSearchEngine<T>(
             .map { it.await() }
         // A-15: same candidate from several queries enters once, so it
         // cannot repeat score/fetch work or consume budget twice.
+        val dedupedEntries = perQuery.flatMap { it.first }
+            .groupBy { it.entry }.values.map { it.maxBy { e -> e.distance } }
+        val entrySet = dedupedEntries.map { it.entry }.toSet()
         RankedPool(
-            entries = perQuery.flatMap { it.first }
-                .groupBy { it.entry }.values.map { it.maxBy { e -> e.distance } },
+            entries = dedupedEntries,
+            // FIJO-245-03: a candidate already in entries never also
+            // appears in rescued — one pool per candidate.
             rescued = perQuery.flatMap { it.second }
+                .filter { it.entry !in entrySet }
                 .groupBy { it.entry }.values.map { it.maxBy { e -> e.descriptionScore } },
         )
     }

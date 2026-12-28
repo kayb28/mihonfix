@@ -154,6 +154,11 @@ abstract class SearchViewModel(
         pinnedSources.sorted().joinToString(","),
         preferences.filterIrrelevantSearchResults.get().toString(),
         preferences.descriptionSearchMode.get().toString(),
+        // FIJO-245-03: migration source selection and the no-sources
+        // case are part of the epoch — installing/selecting a source
+        // after an empty run must re-run the same query.
+        preferences.migrationSources.get().joinToString(","),
+        state.value.items.keys.map { it.id }.sorted().joinToString(","),
         preferences.globalSearchFilterState.get().toString(),
         state.value.onlyShowHasResults.toString(),
         extensionFilter.orEmpty(),

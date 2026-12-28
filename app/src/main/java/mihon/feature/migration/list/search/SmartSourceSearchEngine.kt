@@ -278,11 +278,16 @@ open class SmartSourceSearchEngine(
                     ?: fetchedDescriptions[candidate.url]
                     ?: if (candidate.url in fetchFailedUrls) {
                         null
-                    } else if (titleSim < eligibleThreshold && fetchBudget.getAndDecrement() > 0) {
+                    } else if (titleSim < eligibleThreshold) {
                         val claim = kotlinx.coroutines.CompletableDeferred<String?>()
                         val existing = descriptionClaims.putIfAbsent(candidate.url, claim)
                         if (existing != null) {
-                            existing.await()
+                            // FIJO-245-03: waiting on another fetch is
+                            // deadline-bounded and spends no budget.
+                            kotlinx.coroutines.withTimeoutOrNull(20_000L) { existing.await() }
+                        } else if (fetchBudget.getAndDecrement() <= 0) {
+                            claim.complete(null)
+                            null
                         } else {
                             // A-14: a failed description fetch is an absent
                             // description for THIS candidate, never the loss
