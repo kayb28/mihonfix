@@ -1288,3 +1288,7 @@ Falta: CI verde, revisión de Situs/gerencia y merge con la autorización del pr
 [Namu (Muse) | 2026-12-28 09:39 UTC | PAQUETE-BLOQUE-E r3]
 Hecho: la PR #241 cayó en compilación (getOrStub fuera de corrutina en el medio 19) y chocó en documentos; la serie se reaplica como `fix/bloque-e-gerencia-r3` sobre el main nuevo (`861d21ca`, con H y G dentro): 19 commits de código (los 18 de E + el fix `applySearchFilter` suspend con precarga de fuentes, patrón de `getFavoritesFlow`) y documentos reconciliados por unión de entradas. La PR #241 queda cerrada como reemplazada.
 Falta: CI verde de la PR de reemplazo y su merge con la autorización ya dada por el presidente.
+
+[sefos | 2026-12-28 15:29 UTC | OLEADA2-SEFOS-01]
+Hecho: bloque I aplicado en `fix/bloque-i-build-recursos` sobre `main` `275dfd1` (espejo serialización mihon + keep JavascriptInterface, validación de firma sin cambiar certificado + flag de publicación, release no profileable con benchmark explícito, aviso disableMinify, línea Apollo muerta); CI #1035 verde en Spotless & Unit Tests.
+Falta: auditoría de Korin sobre la PR contra el fork; sin merge ni release, y filas abiertas de los ítems 6/7/9/18/10/8 en PROBLEMAS.
