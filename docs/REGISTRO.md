@@ -4182,3 +4182,10 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - El corte de la exacta marca `exactFailed`; el de la profunda marca `deepFailed` y la cruzada sigue corriendo. Una búsqueda profunda completada sin hallazgo no se marca fallida. Criterios del presidente intactos.
 - Estado: pendiente CI, revisión de Situs y contraste de gerencia. Sin verificación en dispositivo por Korin.
 - Re-aplicación r2 (2026-12-28): tras el merge de la PR #235 (A-3, merge `ae13ac93b`), la serie original (PR #236) chocó en `docs/CHAT_EQUIPO.md` y `docs/REGISTRO.md`; se reaplicó sobre el main nuevo como rama `fix/b2-deadline-reparador-r2` con el código idéntico (+97/−6) y los documentos reconciliados por unión de entradas. La PR #236 queda cerrada como reemplazada.
+### 2026-12-28 — OLEADA2-KORIN-01 bloque A resto (medios 6-17, bajos 18-21, deadline)
+
+- Rama `fix/a-resto`, un commit por grupo (7) + docs. Vigencia al empezar: 0 cerrados, parciales 7 y 21, resto vigente.
+- Grupos: 1) plan congelado + exclusión por fila y generación de diálogo; 2) scope por fila, cancelación relanzada, flags atómicos; 3) frontera única de fallos (`SearchFailureBoundary` fork-core) y deadline 20 s por fuente patrón B-2; 4) semáforo global (10) y por fuente (2); 5) marcas `manualFrom`, conteo bruto, fetch de descripción aislado, dedupe URL/presupuesto; 6) época de dedupe, NPE/query pisada; 7) clamp de score, query vacía, salud/informe por peticiones.
+- Tests JVM nuevos: `RowMigrationGateTest`, `SearchFailureBoundaryTest`. No corridos en el entorno de Korin (sin JVM/Gradle local); los corre la CI. Sin verificación en dispositivo.
+- Criterios del presidente intactos (título, descripción, diferencia de capítulos máx. 6, mapa de búsquedas).
+- Estado: pendiente CI, revisión de Situs y merge con orden del presidente.
