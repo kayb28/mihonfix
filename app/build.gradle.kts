@@ -7,6 +7,7 @@ import mihon.gradle.getLatestCommitCount
 import mihon.gradle.getLatestCommitSha
 import mihon.gradle.getLatestCommitTime
 import mihon.gradle.tasks.ReplaceShortcutsPlaceholderTask
+import java.io.File
 import java.io.FileInputStream
 import java.util.Properties
 
@@ -44,7 +45,7 @@ fun validateReleaseSigning(source: String, values: Map<String, String?>) {
         )
     }
     val storeFilePath = values.getValue("storeFile")!!
-    val storeFile = java.io.File(storeFilePath).let {
+    val storeFile = File(storeFilePath).let {
         if (it.isAbsolute) it else layout.settingsDirectory.file(storeFilePath).asFile
     }
     if (!storeFile.exists()) {
