@@ -155,12 +155,17 @@ class MangaCoverFetcher(
                 // Read from cover cache after library manga cover updated
                 val responseCoverCache = writeResponseToCoverCache(response, libraryCoverCacheFile)
                 if (responseCoverCache != null) {
+                    // The body was fully consumed into the cover cache: close it
+                    // here — on this success path nothing else ever would.
+                    response.close()
                     return fileLoader(responseCoverCache)
                 }
 
                 // Read from disk cache
                 snapshot = writeToDiskCache(response)
                 if (snapshot != null) {
+                    // Same: the body was fully consumed into the disk cache.
+                    response.close()
                     return SourceFetchResult(
                         source = snapshot.toImageSource(),
                         mimeType = "image/*",
@@ -242,8 +247,13 @@ class MangaCoverFetcher(
 
     private fun writeResponseToCoverCache(response: Response, cacheFile: File?): File? {
         if (cacheFile == null || !options.diskCachePolicy.writeEnabled) return null
+        // peekBody copies the whole body into memory, so only peek when the length
+        // is known and bounded. Larger or unknown-length bodies skip the cover
+        // cache here and are still streamed into Coil's disk cache below.
+        val bodyLength = response.body?.contentLength() ?: return null
+        if (bodyLength !in 1..MAX_COVER_CACHE_PEEK_BYTES) return null
         return try {
-            response.peekBody(Long.MAX_VALUE).source().use { input ->
+            response.peekBody(bodyLength).source().use { input ->
                 writeSourceToCoverCache(input, cacheFile)
             }
             cacheFile.takeIf { it.exists() }
@@ -377,6 +387,9 @@ class MangaCoverFetcher(
         private const val HTTP_NOT_MODIFIED = 304
 
         private const val TEMP_SUFFIX = ".tmp"
+
+        /** Upper bound for copying a network body into memory to fill the cover cache. */
+        private const val MAX_COVER_CACHE_PEEK_BYTES = 20L * 1024 * 1024
 
         private val concurrentRequests = DeDupeConcurrentRequests<FetchResult>()
     }
