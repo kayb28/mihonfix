@@ -105,7 +105,28 @@ class WebViewFetchFallbackInterceptor(
     // the same downed host in parallel. An unbounded ReentrantReadWriteLock per touched host
     // is tiny (bounded in practice by unique hosts with in-flight fallbacks); the LRU cap
     // stays on activations/cooldowns/tracker, which hold no synchronization invariant.
-    private val hostLocks = ConcurrentHashMap<String, ReentrantReadWriteLock>()
+    // WEBVIEW-11: reference-counted so entries are removed at zero instead of growing
+    // by one per host ever attempted. The refcount is taken under [hostLocksMutex]
+    // BEFORE waiting on the lock, so a held or queued lock is never evicted (the E2
+    // invariant above): removal only happens when nobody holds or waits for it.
+    private class HostLockEntry {
+        val lock = ReentrantReadWriteLock()
+        var refs = 0
+    }
+
+    private val hostLocks = ConcurrentHashMap<String, HostLockEntry>()
+    private val hostLocksMutex = Any()
+
+    private fun acquireHostLock(host: String): HostLockEntry = synchronized(hostLocksMutex) {
+        hostLocks.getOrPut(host) { HostLockEntry() }.also { it.refs++ }
+    }
+
+    private fun releaseHostLock(host: String, entry: HostLockEntry) {
+        synchronized(hostLocksMutex) {
+            entry.refs--
+            if (entry.refs <= 0) hostLocks.remove(host, entry)
+        }
+    }
 
     // Fallback activations per host, used to decide when to keep a warm WebView (level 2).
     // P1-6 (T-10.11): bounded like every per-host map.
@@ -237,6 +258,10 @@ class WebViewFetchFallbackInterceptor(
             triggerKind = triggerKind,
             triggerCode = if (triggerKind == FallbackTriggerKind.HTTP_CODE) response.code else null,
             remainingBudgetMs = remainingBudgetMs(chain),
+            retryAfterMs = WebViewFallbackPolicy.parseRetryAfterMs(
+                response.header("Retry-After"),
+                System.currentTimeMillis(),
+            ),
         )
 
         return if (fallback != null) {
@@ -262,6 +287,7 @@ class WebViewFetchFallbackInterceptor(
         triggerCode: Int?,
         triggerErrorKind: String? = null,
         remainingBudgetMs: Long? = null,
+        retryAfterMs: Long? = null,
     ): Response? {
         // D3: the WebView fetch follows the same domain move as the OkHttp path — the
         // helper is the single implementation, so both callers rewrite identically.
@@ -300,7 +326,8 @@ class WebViewFetchFallbackInterceptor(
                 return null
             }
         }
-        val lock = hostLocks.getOrPut(host) { ReentrantReadWriteLock() }
+        val lockEntry = acquireHostLock(host)
+        val lock = lockEntry.lock
         var fallback: Response? = null
 
         // P1 (auditoría Situs, hallazgo 1): the queue wait is bounded by the call's
@@ -316,7 +343,10 @@ class WebViewFetchFallbackInterceptor(
                 lock.writeLock().tryLock(remainingBudgetMs.coerceAtLeast(0), TimeUnit.MILLISECONDS)
             }.getOrDefault(false)
         }
-        if (!acquired) return null
+        if (!acquired) {
+            releaseHostLock(host, lockEntry)
+            return null
+        }
         try {
             // P1: revalidate inside the lock. The attempt decision was taken before
             // queueing; if a previous attempt failed during the wait, the host is
@@ -389,6 +419,7 @@ class WebViewFetchFallbackInterceptor(
                     bytesTransferred = trace.bytesTransferred,
                     method = request.method,
                     finalHost = trace.finalUrl?.let { WebViewFallbackPolicy.originOf(it) },
+                    retryAfterMs = retryAfterMs,
                     failureKind = trace.failureText?.substringBefore(':')?.trim(),
                     setCookieDropped = trace.setCookieDropped,
                 ),
@@ -404,6 +435,7 @@ class WebViewFetchFallbackInterceptor(
             }
         } finally {
             lock.writeLock().unlock()
+            releaseHostLock(host, lockEntry)
         }
 
         return fallback

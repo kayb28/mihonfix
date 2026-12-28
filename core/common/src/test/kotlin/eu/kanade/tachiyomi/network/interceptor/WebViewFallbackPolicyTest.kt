@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.network.interceptor
 
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import org.junit.jupiter.api.Test
 import java.io.IOException
@@ -715,5 +716,39 @@ class WebViewFallbackPolicyTest {
         WebViewFallbackPolicy.postReplayAllowed(false, null) shouldBe false
         WebViewFallbackPolicy.postReplayBlockReason(false, "application/json") shouldNotBe null
         WebViewFallbackPolicy.postReplayBlockReason(true, "application/json") shouldBe null
+    }
+
+    @Test
+    fun `WEBVIEW-11 Retry-After parses seconds and HTTP-date, capped at 60 minutes`() {
+        val now = 1_700_000_000_000L
+        WebViewFallbackPolicy.parseRetryAfterMs("120", now) shouldBe 120_000L
+        WebViewFallbackPolicy.parseRetryAfterMs("999999", now) shouldBe
+            WebViewFallbackPolicy.MAX_RETRY_AFTER_MS
+        WebViewFallbackPolicy.parseRetryAfterMs(null, now) shouldBe null
+        WebViewFallbackPolicy.parseRetryAfterMs("garbage", now) shouldBe null
+        // Wed, 15 Nov 2023 00:13:20 GMT == 1_700_000_000_000; +60s date:
+        WebViewFallbackPolicy.parseRetryAfterMs("Wed, 15 Nov 2023 00:14:20 GMT", now) shouldBe 60_000L
+        WebViewFallbackPolicy.parseRetryAfterMs("Wed, 15 Nov 2023 00:12:20 GMT", now) shouldBe 0L
+    }
+
+    @Test
+    fun `WEBVIEW-11 Retry-After extends the cooldown as a floor`() {
+        val c = ControlledClock()
+        val p = policy(c)
+        p.recordAttempt(
+            "dead.example",
+            RecordedFallbackAttempt(
+                triggerKind = FallbackTriggerKind.HTTP_CODE,
+                triggerCode = 429,
+                delivered = false,
+                resultCode = 429,
+                retryAfterMs = 30L * 60_000L,
+                usedAtMs = c.now,
+            ),
+        )
+        c.tick(p.cooldownMs + 1)
+        p.shouldAttempt("dead.example", "GET", statusCode = 429) shouldBe false
+        c.tick(20L * 60_000L)
+        p.shouldAttempt("dead.example", "GET", statusCode = 429) shouldBe true
     }
 }

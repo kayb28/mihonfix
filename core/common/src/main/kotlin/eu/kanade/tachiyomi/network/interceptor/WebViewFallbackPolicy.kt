@@ -86,8 +86,10 @@ class WebViewFallbackPolicy(
         // attempt is skipped to save battery. If the user vetoes W3 this check goes away and
         // every failure triggers again. Lazy (T-10.6): only evaluated on real failures.
         if (!hasConnectivity()) return false
-        val lastFailure = cooldowns[host] ?: return true
-        val allowed = clock() - lastFailure > cooldownMs
+        // WEBVIEW-11: cooldowns store the until-timestamp (failure + effective
+        // cooldown, which Retry-After can extend), not the failure time.
+        val cooldownUntil = cooldowns[host] ?: return true
+        val allowed = clock() > cooldownUntil
         // Registro del motor (2026-12-17): an attempt the cooldown turns away is
         // COUNTED, so the engine log can tell «the fallback failed» from «the
         // fallback was barely allowed to act». Counting only — the decision and
@@ -105,7 +107,7 @@ class WebViewFallbackPolicy(
         statusCode: Int? = null,
         cause: Throwable? = null,
     ) {
-        if (!success) cooldowns[host] = clock()
+        if (!success) cooldowns[host] = clock() + cooldownMs
         tracker.record(host, success, statusCode, cause, usedAt = clock())
     }
 
@@ -133,7 +135,11 @@ class WebViewFallbackPolicy(
         // P2: cooldown is its own verdict, not a synonym of !delivered — a
         // neutral substitute (non-trigger 4xx) is delivered without success
         // and without cooling the host down.
-        if (coolDown) cooldowns[host] = clock()
+        if (coolDown) {
+            // WEBVIEW-11: Retry-After is a floor, never a reduction.
+            val effective = maxOf(cooldownMs, attempt.retryAfterMs ?: 0L)
+            cooldowns[host] = clock() + effective
+        }
         tracker.recordAttempt(host, attempt)
     }
 
@@ -144,8 +150,8 @@ class WebViewFallbackPolicy(
      * Counting a turned-away attempt stays with [recordSuppressed].
      */
     fun isCoolingDown(host: String): Boolean {
-        val lastFailure = cooldowns[host] ?: return false
-        return clock() - lastFailure <= cooldownMs
+        val cooldownUntil = cooldowns[host] ?: return false
+        return clock() <= cooldownUntil
     }
 
     /** Registro del motor: counts an attempt the cooldown turned away (see [shouldAttempt]). */
@@ -288,6 +294,30 @@ class WebViewFallbackPolicy(
                 "post replay blocked: no Idempotency-Key and not a form-encoded search " +
                     "(content-type=" + (contentType ?: "none") + ")"
             }
+
+        /**
+         * WEBVIEW-11: parse a Retry-After header (delta-seconds or HTTP-date) into a
+         * cooldown floor in ms, capped at 60 minutes. Null when absent/unparseable;
+         * a past date means no floor.
+         */
+        fun parseRetryAfterMs(value: String?, nowMs: Long): Long? {
+            val raw = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            val seconds = raw.toLongOrNull()
+            val ms = if (seconds != null) {
+                seconds * 1_000L
+            } else {
+                val dateMs = runCatching {
+                    java.time.ZonedDateTime.parse(
+                        raw,
+                        java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME,
+                    ).toInstant().toEpochMilli()
+                }.getOrNull() ?: return null
+                dateMs - nowMs
+            }
+            return ms.coerceIn(0L, MAX_RETRY_AFTER_MS)
+        }
+
+        const val MAX_RETRY_AFTER_MS = 60L * 60_000L
 
         /** P1-6 (T-10.11): every per-host map is LRU-bounded to this many entries. */
         const val MAX_HOST_ENTRIES = 128
