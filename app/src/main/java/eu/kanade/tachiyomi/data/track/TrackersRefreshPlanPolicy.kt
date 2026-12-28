@@ -20,6 +20,20 @@ data class TrackerRefreshBatch(
 data class TrackersRefreshPlan(val batches: List<TrackerRefreshBatch>)
 
 /**
+ * Clase de un fallo de refresco: decide si el tracker se reintenta o se agota.
+ */
+enum class RefreshFailureKind {
+    /** 429: el servicio pide freno; se respeta su Retry-After si llegó. */
+    RATE_LIMITED,
+
+    /** 401/403: sin sesión válida reintentar es inútil; el tracker se agota ya. */
+    AUTH,
+
+    /** Todo lo demás (red, 5xx, parseo): backoff exponencial normal. */
+    TRANSIENT,
+}
+
+/**
  * Política pura de planificación del refresco de trackers por lotes, con pacing y
  * backoff anti-ráfaga.
  *
@@ -34,18 +48,6 @@ data class TrackersRefreshPlan(val batches: List<TrackerRefreshBatch>)
  * más fallos que el presupuesto de reintentos el tracker queda EXHAUSTO y el resto de
  * sus items se salta en vez de martillear el servicio.
  */
-
-/** Clase de un fallo de refresco: decide si el tracker se reintenta o se agota. */
-enum class RefreshFailureKind {
-    /** 429: el servicio pide freno; se respeta su Retry-After si llegó. */
-    RATE_LIMITED,
-
-    /** 401/403: sin sesión válida reintentar es inútil; el tracker se agota ya. */
-    AUTH,
-
-    /** Todo lo demás (red, 5xx, parseo): backoff exponencial normal. */
-    TRANSIENT,
-}
 
 class TrackersRefreshPlanPolicy(
     private val batchSize: Int = 10,
