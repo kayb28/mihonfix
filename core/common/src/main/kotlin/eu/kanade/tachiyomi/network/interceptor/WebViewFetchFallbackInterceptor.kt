@@ -465,7 +465,8 @@ class WebViewFetchFallbackInterceptor(
             var listenerInjected = false
             e.webview.webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, url: String) {
-                    e.loadedOrigin = origin
+                    // WEBVIEW-6: record where the page actually landed, not what was asked for.
+                    e.loadedOrigin = WebViewFallbackPolicy.originOf(url)
                     if (!e.useIsolatedWorld && !listenerInjected && url == challengeUrl) {
                         listenerInjected = true
                         // Legacy route: only the mihonfix interface exists in the page.
@@ -495,6 +496,7 @@ class WebViewFetchFallbackInterceptor(
                 }
 
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                    if (request.isForMainFrame) e.loadedOrigin = null
                     if (request.isForMainFrame && !session.fetchStarted) {
                         session.fail("load error: ${error.description}")
                     }
@@ -529,7 +531,7 @@ class WebViewFetchFallbackInterceptor(
                 // request (with it, up to MAX_RESPONSE_BYTES of buffer) and could act on
                 // them when the engine was reused without a navigation.
                 installClient(e)
-                if (e.loadedOrigin != origin) {
+                if (!WebViewFallbackPolicy.isWarmReusable(e.loadedOrigin, e.webview.url, origin)) {
                     e.webview.loadUrl(challengeUrl, loadHeaders)
                     // If no clearance ever shows up (non-Cloudflare WAF) or the challenge takes
                     // too long, run the fetch anyway; its result tells the truth.

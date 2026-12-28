@@ -683,4 +683,24 @@ class WebViewFallbackPolicyTest {
     }
 
     // endregion
+
+    @Test
+    fun `WEBVIEW-6 warm reuse trusts the current URL, not the requested origin`() {
+        WebViewFallbackPolicy.originOf("https://a.example/path?q=1") shouldBe "https://a.example"
+        WebViewFallbackPolicy.originOf("https://a.example:443/") shouldBe "https://a.example"
+        WebViewFallbackPolicy.originOf("http://a.example:8080/") shouldBe "http://a.example:8080"
+        WebViewFallbackPolicy.originOf("about:blank") shouldBe null
+        WebViewFallbackPolicy.originOf(null) shouldBe null
+        // Same origin, still on it: reusable.
+        WebViewFallbackPolicy.isWarmReusable(
+            "https://a.example", "https://a.example/other", "https://a.example",
+        ) shouldBe true
+        // Cross-origin redirect / SPA navigation away: not reusable.
+        WebViewFallbackPolicy.isWarmReusable(
+            "https://a.example", "https://b.example/", "https://a.example",
+        ) shouldBe false
+        // Error page / unknown current URL: not reusable.
+        WebViewFallbackPolicy.isWarmReusable("https://a.example", "about:blank", "https://a.example") shouldBe false
+        WebViewFallbackPolicy.isWarmReusable(null, "https://a.example/", "https://a.example") shouldBe false
+    }
 }

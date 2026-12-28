@@ -6,6 +6,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.net.URI
 import java.net.UnknownHostException
 
 /**
@@ -242,6 +243,29 @@ class WebViewFallbackPolicy(
         private val STYLE_BLOCK = Regex("(?is)<style.*?</style>")
         private val TAG = Regex("<[^>]*>")
         private val WHITESPACE_RUN = Regex("\\s+")
+
+        /**
+         * WEBVIEW-6: origin (scheme://host[:port], default port omitted) of a finished
+         * page URL, or null when it cannot be parsed. Warm reuse must trust the URL the
+         * WebView actually shows, never the origin that was requested: a cross-origin
+         * redirect, SPA navigation or error page otherwise leaves a warm engine marked
+         * as the requested origin.
+         */
+        fun originOf(url: String?): String? {
+            val uri = runCatching { URI(url) }.getOrNull() ?: return null
+            val scheme = uri.scheme?.lowercase() ?: return null
+            val host = uri.host?.lowercase() ?: return null
+            val defaultPort = if (scheme == "https") 443 else 80
+            return if (uri.port == -1 || uri.port == defaultPort) {
+                "$scheme://$host"
+            } else {
+                "$scheme://$host:${uri.port}"
+            }
+        }
+
+        /** WEBVIEW-6: a warm engine is reusable only if its current URL is on [requestedOrigin]. */
+        fun isWarmReusable(loadedOrigin: String?, currentUrl: String?, requestedOrigin: String): Boolean =
+            loadedOrigin == requestedOrigin && originOf(currentUrl) == requestedOrigin
 
         /** P1-6 (T-10.11): every per-host map is LRU-bounded to this many entries. */
         const val MAX_HOST_ENTRIES = 128
