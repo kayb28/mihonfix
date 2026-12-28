@@ -89,7 +89,6 @@ class TestAppGraph(
 
     private val appContext: Context? = context?.applicationContext
 
-
     override val readerPreferences: ReaderPreferences by lazy {
         ReaderPreferences(preferenceStore)
     }
