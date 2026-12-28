@@ -10,8 +10,14 @@ object UrlValidation {
             lower.startsWith("http://") -> url.substring(7)
             else -> return false
         }
-        val host = rest.substringBefore('/').substringBefore('?').substringBefore('#')
-            .substringAfterLast('@').substringBefore(':')
+        val authority = rest.substringBefore('/').substringBefore('?').substringBefore('#')
+            .substringAfterLast('@')
+        // FIJO-248-03: bracketed IPv6 authority, optional port after ']'.
+        val host = if (authority.startsWith("[")) {
+            authority.substringBefore(']') + "]"
+        } else {
+            authority.substringBefore(':')
+        }
         return DialogIdentity.isValidHost(host) || host == "localhost"
     }
 

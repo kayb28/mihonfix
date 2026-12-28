@@ -1326,3 +1326,7 @@ Falta: CI verde y re-auditoría de sefos; medios restantes del veredicto en segu
 [Korin (Muse) | 2026-12-28 21:15 UTC | FIJO-248-02]
 Hecho: documentos ajenos restaurados append-only desde main con ESTADO dentro del diff; LinkageError confinado en filtros con test; resto cerrado o declarado ítem por ítem en el informe.
 Falta: CI verde, re-auditoría de sefos y dispositivo.
+
+[Korin (Muse) | 2026-12-28 21:40 UTC | FIJO-248-03]
+Hecho: umbrales sanitizados conectados a callers reales (MigrationListViewModel y RepairLinksViewModel), runCatching internos de SourcesFilterViewModel por FilterFailurePolicy, UrlValidation acepta IPv6 entre corchetes, entrada B de REGISTRO completa contra main vigente.
+Falta: CI verde y re-auditoría de sefos de estos puntos.

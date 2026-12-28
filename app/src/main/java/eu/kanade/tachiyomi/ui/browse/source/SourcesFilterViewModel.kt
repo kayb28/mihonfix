@@ -53,7 +53,12 @@ class SourcesFilterViewModel(
      */
     private val sourceContentWarnings = extensionManager.loadedExtensionsFlow.map { extensions ->
         extensions.flatMap { ext ->
-            runCatching { ext.sources.map { it.id to ext.contentWarning } }.getOrDefault(emptyList())
+            try {
+                ext.sources.map { it.id to ext.contentWarning }
+            } catch (e: Throwable) {
+                if (!fork.core.source.FilterFailurePolicy.shouldConfine(e)) throw e
+                emptyList()
+            }
         }.toMap()
     }.catch { e ->
         if (!fork.core.source.FilterFailurePolicy.shouldConfine(e)) throw e
@@ -65,8 +70,12 @@ class SourcesFilterViewModel(
         // duplicate source ids keep the first declaration.
         sources.distinctBy { it.id }.mapNotNull { source ->
             val capability = source as? ContentFilterableSource ?: return@mapNotNull null
-            val options = runCatching { capability.getContentFilterOptions() }.getOrNull()
-                ?: return@mapNotNull null
+            val options = try {
+                capability.getContentFilterOptions()
+            } catch (e: Throwable) {
+                if (!fork.core.source.FilterFailurePolicy.shouldConfine(e)) throw e
+                null
+            } ?: return@mapNotNull null
             source.id to options.filter { it.id.isNotBlank() && '|' !in it.id }.distinctBy { it.id }
         }.toMap()
     }.catch { e ->

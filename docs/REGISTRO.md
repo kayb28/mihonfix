@@ -4281,3 +4281,10 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Documentos: entradas ajenas restauradas desde main (append-only); ESTADO incluido en el diff con marcador recontado.
 - Filtros: LinkageError de extensión queda confinado como fallo de fuente; CancellationException y el resto de Error propagan. Test que lo fija.
 - Resto del veredicto cerrado o declarado abierto con motivo en el informe a gerencia.
+
+### 2026-12-28 — FIJO-248-03: condiciones de sefos
+
+- Umbrales sanitizados con callers reales en MigrationListViewModel (similitud y descripción) y RepairLinksViewModel (similitud).
+- SourcesFilterViewModel: runCatching internos pasan por FilterFailurePolicy.
+- UrlValidation acepta autoridad IPv6 entre corchetes con puerto opcional.
+- REGISTRO contra main vigente: solo adiciones, entrada del bloque B completa.

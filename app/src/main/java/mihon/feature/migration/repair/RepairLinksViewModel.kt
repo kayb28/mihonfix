@@ -19,6 +19,7 @@ import eu.kanade.tachiyomi.source.online.HttpSource
 import fork.core.migration.ChapterDifferencePolicy
 import fork.core.repair.RepairFailureReason
 import fork.core.repair.RepairFailureReasonPolicy
+import fork.core.repair.RepairItemUpdate
 import fork.core.repair.RepairPassDeadline
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -48,8 +49,6 @@ import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicBoolean
 
 data class ProposedRepair(
     val currentManga: Manga,
@@ -141,10 +140,20 @@ private data class CrossSourceOutcome(
     val failedSources: List<String> = emptyList(),
     /** The last error captured per source (null when the failure was our own timeout). */
     val lastError: Throwable? = null,
+    val hadEligibleSources: Boolean = true,
 )
 
 /** Per-source search cap inside the secondary resolver so one hung source can't stall an item. */
 private const val CROSS_SOURCE_TIMEOUT_MS = 20_000L
+
+/** Medio 10: cap on sources fanned out per cross search, in priority order. */
+private const val MAX_CROSS_SOURCES = 15
+
+/** Bajo 20: first-page size that triggers fetching page two. */
+private const val SEARCH_PAGE_FULL = 20
+
+/** Cap for one whole migrateOne (fetch + migrate): a hung target must not pin isMigrating. */
+private const val MIGRATE_ONE_TIMEOUT_MS = 120_000L
 
 /** Cap for the chapter-count fetch of the fork.86 chapter gate — same per-source budget. */
 private const val CHAPTER_GATE_TIMEOUT_MS = 20_000L
@@ -177,9 +186,10 @@ class RepairLinksViewModel(
     // Same eligibility rules the global search uses: languages the user reads, sources they
     // didn't hide, pinned sources first — so the secondary resolver never proposes a source
     // the user already told the app to ignore.
-    private val enabledLanguages = sourcePreferences.enabledLanguages.get()
-    private val disabledSources = sourcePreferences.disabledSources.get()
-    private val pinnedSources = sourcePreferences.pinnedSources.get()
+    // Bajo 19: read at use time, not frozen at ViewModel construction.
+    private val enabledLanguages get() = sourcePreferences.enabledLanguages.get()
+    private val disabledSources get() = sourcePreferences.disabledSources.get()
+    private val pinnedSources get() = sourcePreferences.pinnedSources.get()
 
     private val _state = MutableStateFlow(RepairState())
     val state: StateFlow<RepairState> = _state.asStateFlow()
@@ -190,6 +200,9 @@ class RepairLinksViewModel(
     /** Caps how many source searches run in parallel; shared by the bulk pass and per-item retries. */
     private val searchSemaphore = Semaphore(3)
 
+    /** Medio 10: cross searches get their own bounded permits, never the main passes'. */
+    private val crossSemaphore = Semaphore(2)
+
     /**
      * Reuses the bulk-migration engine for the fuzzy fallback so the two flows agree on what
      * "similar enough" means: the user's configured [SourcePreferences.migrationSimilarityThreshold]
@@ -199,7 +212,7 @@ class RepairLinksViewModel(
      */
     private val smartSearchEngine = SmartSourceSearchEngine(
         extraSearchParams = null,
-        eligibleThreshold = sourcePreferences.migrationSimilarityThreshold.get() / 100.0,
+        eligibleThreshold = sourcePreferences.migrationSimilarityThresholdSanitized() / 100.0,
     )
 
     private suspend fun rebuildGroups(items: List<ProposedRepair>): List<RepairSourceGroup> {
@@ -265,7 +278,7 @@ class RepairLinksViewModel(
             // aparecer jamás como candidato de reparación.
             val brokenMangas = brokenErrors.mapNotNull { err ->
                 getManga.await(err.mangaId)
-            }.filter { it.favorite }
+            }.filter { it.favorite }.distinctBy { it.id }
 
             val initialItems = brokenMangas.map { ProposedRepair(currentManga = it) }
             val initialGroups = rebuildGroups(initialItems)
@@ -291,7 +304,7 @@ class RepairLinksViewModel(
             // de UN título (una excepción fuera de sus guards internos) queda marcado en
             // el propio ítem como SEARCH_ERROR y la simulación sigue con los demás.
             supervisorScope {
-                brokenMangas.mapIndexed { index, manga ->
+                brokenMangas.map { manga ->
                     async(Dispatchers.IO) {
                         val proposedRepair = try {
                             searchRepair(manga)
@@ -313,8 +326,12 @@ class RepairLinksViewModel(
                         // Publicar el resultado de este item de forma atómica; el progreso
                         // avanza a medida que cada corrutina termina.
                         _state.update { current ->
-                            val updatedList = current.items.toMutableList()
-                            updatedList[index] = proposedRepair
+                            // Medio 5: by manga id, never by captured index.
+                            val updatedList = RepairItemUpdate.replaceById(
+                                current.items,
+                                manga.id,
+                                proposedRepair,
+                            ) { it.currentManga.id }
                             publishRepairs(current, updatedList, progressDone = current.progressCurrent + 1)
                         }
                     }
@@ -335,7 +352,28 @@ class RepairLinksViewModel(
      * searched in priority order with a shared concurrency cap; once one exact match exists the
      * remaining sources aren't launched, and every search has a hard per-source timeout so a
      * hanging source can't stall the whole item.
+     *
+     * Bajo 20: a full first page may hide the exact title on page two.
      */
+    // FIJO-238: page-2 outcome travels with the results, never swallowed.
+    private data class SearchPages(val mangas: List<SManga>, val page2Error: Throwable? = null)
+
+    private suspend fun searchTwoPages(source: Source, title: String): SearchPages {
+        val first = source.getSearchManga(1, title, source.getFilterList()).mangas
+        if (first.size < SEARCH_PAGE_FULL) return SearchPages(first)
+        return try {
+            val second = source.getSearchManga(2, title, source.getFilterList()).mangas
+            SearchPages((first + second).distinctBy { it.url })
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Page 1 results stay usable, but a missing page 2 means the
+            // pass is incomplete: callers mark it failed when nothing
+            // matched, instead of reporting a clean no-match.
+            SearchPages(first, page2Error = e)
+        }
+    }
+
     private suspend fun crossSourceSearch(manga: Manga): CrossSourceOutcome {
         val title = manga.title
         if (title.isBlank()) return CrossSourceOutcome(emptyList(), hadError = false)
@@ -351,80 +389,92 @@ class RepairLinksViewModel(
                 ),
             )
 
-        val found = AtomicBoolean(false)
-        val hadError = AtomicBoolean(false)
-        // Fila «mostrar el MOTIVO del fallo»: the failing source NAMES and the last error
-        // travel with the outcome so the item can show them next to the classified reason.
-        val failedSources = CopyOnWriteArrayList<String>()
-        var lastError: Throwable? = null
-        // Fallo J: supervisorScope — a failure isolated per source must never cancel the
-        // sibling searches of the batch (a plain coroutineScope let one source's 404 take
-        // the whole resolver, and the parent, down).
-        val candidates = supervisorScope {
-            sources.map { source ->
+        // Medios 6/7/10: deterministic, bounded cross search. The fan-out
+        // is capped to the first MAX_CROSS_SOURCES in priority order and
+        // runs on its own semaphore so it cannot monopolize the main
+        // passes' permits; every capped source is searched (no
+        // fastest-wins race), and candidates keep priority order, so the
+        // preferred source wins and the "+N more" count is stable.
+        val cappedSources = sources.take(MAX_CROSS_SOURCES)
+        val perSource = supervisorScope {
+            cappedSources.map { source ->
                 async(Dispatchers.IO) {
-                    // In-flight searches still finish, but nothing new is launched once an
-                    // exact match already exists — pinned-first ordering makes the first hit
-                    // the preferred candidate.
-                    if (found.get()) return@async null
-                    searchSemaphore.withPermit {
-                        if (found.get()) return@withPermit null
-                        // Fallo J guard: one failing candidate source (404/5xx/parse) means
-                        // "THIS source contributes no candidates" — logged, flagged for the
-                        // item's error verdict, and the batch moves on. The per-source
-                        // timeout stays withTimeoutOrNull's job (null → unavailable).
+                    crossSemaphore.withPermit {
                         var sourceError: Throwable? = null
+                        var page2Error: Throwable? = null
                         val results = withTimeoutOrNull(CROSS_SOURCE_TIMEOUT_MS) {
                             when (
                                 val outcome = SourceSearchIsolationPolicy.searchIsolated {
-                                    source.getSearchManga(1, title, source.getFilterList()).mangas
+                                    searchTwoPages(source, title)
                                 }
                             ) {
-                                is SourceSearchOutcome.Success -> outcome.results
+                                is SourceSearchOutcome.Success -> {
+                                    page2Error = outcome.results.page2Error
+                                    outcome.results.mangas
+                                }
                                 is SourceSearchOutcome.SourceFailed -> {
                                     sourceError = outcome.error
                                     logcat(LogPriority.WARN, outcome.error) {
                                         "CrossSourceResolver: source ${source.id} (${source.name}) " +
-                                            "unavailable for \"${title}\": ${outcome.error.message}"
+                                            "unavailable for \"$title\": ${outcome.error.message}"
                                     }
                                     null
                                 }
                             }
                         }
                         if (results == null) {
-                            hadError.set(true)
-                            failedSources.add(source.name)
-                            sourceError?.let { lastError = it }
-                            return@withPermit null
+                            return@withPermit CrossSourceAttempt(null, source.name, sourceError)
                         }
-                        val match = TitleMatcher.findMatch(title, manga.url, results)
-                        (match as? TitleMatcher.MatchResult.AutoAccept)?.let { auto ->
-                            found.set(true)
+                        // Medio 7: an identical URL slug on ANOTHER source is a
+                        // valid candidate, not the broken entry — the same-url
+                        // check only applies within the same source, so no
+                        // current URL is passed here.
+                        val match = TitleMatcher.findMatch(title, "", results)
+                        val candidate = (match as? TitleMatcher.MatchResult.AutoAccept)?.let { auto ->
                             CrossSourceCandidate(source, auto.candidate)
                         }
+                        if (candidate == null && page2Error != null) {
+                            return@withPermit CrossSourceAttempt(null, source.name, page2Error)
+                        }
+                        CrossSourceAttempt(candidate, null, null)
                     }
                 }
             }.awaitAll()
         }
-        val foundCandidates = candidates.filterNotNull()
+        val foundCandidates = perSource.mapNotNull { it.candidate }
+        val failed = perSource.filter { it.failedSourceName != null }
         return CrossSourceOutcome(
             candidates = foundCandidates,
-            hadError = hadError.get() && foundCandidates.isEmpty(),
-            failedSources = failedSources.toList(),
-            lastError = lastError,
+            hadError = failed.isNotEmpty() && foundCandidates.isEmpty(),
+            failedSources = failed.mapNotNull { it.failedSourceName },
+            lastError = failed.firstNotNullOfOrNull { it.error },
+            hadEligibleSources = cappedSources.isNotEmpty(),
         )
     }
+
+    private data class CrossSourceAttempt(
+        val candidate: CrossSourceCandidate?,
+        val failedSourceName: String?,
+        val error: Throwable?,
+    )
 
     /** Re-runs the search of one item whose previous pass ended in SEARCH_ERROR. */
     fun retrySearch(mangaId: Long) {
         if (_state.value.isMigrating || _state.value.isSimulating) return
         viewModelScope.launch(Dispatchers.IO) {
             val item = _state.value.items.firstOrNull { it.currentManga.id == mangaId } ?: return@launch
-            if (item.status != ProposedRepair.Status.SEARCH_ERROR) return@launch
+            if (item.status != ProposedRepair.Status.SEARCH_ERROR &&
+                item.status != ProposedRepair.Status.FAILED &&
+                item.status != ProposedRepair.Status.NEEDS_REVIEW
+            ) {
+                return@launch
+            }
             _state.update { current ->
-                val updatedList = current.items.toMutableList()
-                updatedList[updatedList.indexOfFirst { it.currentManga.id == mangaId }] =
-                    item.copy(status = ProposedRepair.Status.SIMULATING)
+                val updatedList = RepairItemUpdate.replaceById(
+                    current.items,
+                    mangaId,
+                    item.copy(status = ProposedRepair.Status.SIMULATING),
+                ) { it.currentManga.id }
                 publishRepairs(current, updatedList, progressDone = current.progressCurrent)
             }
 
@@ -446,8 +496,11 @@ class RepairLinksViewModel(
                 )
             }
             _state.update { current ->
-                val updatedList = current.items.toMutableList()
-                updatedList[updatedList.indexOfFirst { it.currentManga.id == mangaId }] = repaired
+                val updatedList = RepairItemUpdate.replaceById(
+                    current.items,
+                    mangaId,
+                    repaired,
+                ) { it.currentManga.id }
                 publishRepairs(current, updatedList, progressDone = current.progressCurrent)
             }
         }
@@ -507,39 +560,102 @@ class RepairLinksViewModel(
         val candidate = item.proposedManga
             ?: return item.copy(status = ProposedRepair.Status.FAILED)
         val targetSourceId = item.targetSourceId ?: item.currentManga.source
-        return try {
-            val localTarget = networkToLocalManga(candidate.toDomainManga(targetSourceId))
-            // Verify the target actually has chapters before migrating to it: an exact title
-            // match on an empty entry (or a source glitch) would migrate the user's read
-            // state into a stub and lose it.
-            updateMangaFromRemote(localTarget, fetchChapters = true).getOrThrow()
-            val summary = getChapterSummaryByMangaId.await(localTarget.id)
-            if (summary.chapterCount <= 0L) {
-                item.copy(
-                    status = ProposedRepair.Status.NEEDS_REVIEW,
-                    reason = "Target has no chapters",
-                )
-            } else {
-                migrateMangaUseCase(
-                    current = item.currentManga,
-                    target = localTarget,
-                    replace = true,
-                )
-                updateErrorStore.removeErrorsForManga(item.currentManga.id)
-                item.copy(status = ProposedRepair.Status.REPAIRED)
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+        // Medio 8: destination identity BEFORE any DB effect — never migrate
+        // onto the broken entry itself, and never silently merge onto an
+        // existing favorite.
+        val preVerdict = RepairItemUpdate.destinationVerdict(
+            currentId = item.currentManga.id,
+            currentSourceId = item.currentManga.source,
+            currentUrl = item.currentManga.url,
+            targetLocalId = null,
+            targetSourceId = targetSourceId,
+            targetUrl = candidate.url,
+            targetIsFavorite = false,
+        )
+        if (preVerdict == RepairItemUpdate.DestinationVerdict.SAME_ENTRY) {
+            return item.copy(
+                status = ProposedRepair.Status.NEEDS_REVIEW,
+                reason = "Target is the broken entry itself",
+            )
+        }
+        // FIJO-238: the deadline covers only PREPARATION (resolve the
+        // local target, fetch its chapters). The migration itself runs
+        // outside the deadline: cancelling it mid-apply could leave the
+        // item marked FAILED with a null failureReason after the move
+        // had already been applied. A preparation timeout therefore
+        // always means "nothing was migrated", and says so.
+        val targetName = item.targetSourceName ?: sourceManager.get(targetSourceId)?.name
+        fun failed(e: Exception): ProposedRepair {
             updateErrorStore.incrementRetryCount(item.currentManga.id)
-            // Fila «mostrar el MOTIVO del fallo»: FAILED items carry the classified reason
-            // and the target source, so the report has the same evidence the search errors have.
-            val targetName = item.targetSourceName ?: sourceManager.get(targetSourceId)?.name
-            item.copy(
+            return item.copy(
                 status = ProposedRepair.Status.FAILED,
                 failureReason = RepairFailureReasonPolicy.classify(e),
                 failureSources = listOfNotNull(targetName),
             )
+        }
+        val prepared = withTimeoutOrNull(MIGRATE_ONE_TIMEOUT_MS) {
+            try {
+                val localTarget = networkToLocalManga(candidate.toDomainManga(targetSourceId))
+                val verdict = RepairItemUpdate.destinationVerdict(
+                    currentId = item.currentManga.id,
+                    currentSourceId = item.currentManga.source,
+                    currentUrl = item.currentManga.url,
+                    targetLocalId = localTarget.id,
+                    targetSourceId = targetSourceId,
+                    targetUrl = candidate.url,
+                    targetIsFavorite = localTarget.favorite,
+                )
+                when {
+                    verdict != RepairItemUpdate.DestinationVerdict.OK -> null to item.copy(
+                        status = ProposedRepair.Status.NEEDS_REVIEW,
+                        reason = when (verdict) {
+                            RepairItemUpdate.DestinationVerdict.SAME_ENTRY ->
+                                "Target is the broken entry itself"
+                            else -> "Target already exists as a favorite"
+                        },
+                    )
+                    else -> {
+                        // Verify the target actually has chapters before migrating to it.
+                        updateMangaFromRemote(localTarget, fetchChapters = true).getOrThrow()
+                        val summary = getChapterSummaryByMangaId.await(localTarget.id)
+                        if (summary.chapterCount <= 0L) {
+                            null to item.copy(
+                                status = ProposedRepair.Status.NEEDS_REVIEW,
+                                reason = "Target has no chapters",
+                            )
+                        } else {
+                            localTarget to null
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null to failed(e)
+            }
+        } ?: return failed(
+            java.util.concurrent.TimeoutException(
+                "Migration preparation timed out; nothing was migrated",
+            ),
+        ).copy(reason = "Migration preparation timed out; nothing was migrated")
+        val (localTarget, terminal) = prepared
+        if (terminal != null) return terminal
+        return try {
+            migrateMangaUseCase(
+                current = item.currentManga,
+                target = localTarget!!,
+                replace = true,
+            )
+            updateErrorStore.removeErrorsForManga(item.currentManga.id)
+            item.copy(
+                status = ProposedRepair.Status.REPAIRED,
+                failureReason = null,
+                failureSources = emptyList(),
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            failed(e)
         }
     }
 
@@ -553,16 +669,21 @@ class RepairLinksViewModel(
             val index = _state.value.items.indexOfFirst { it.currentManga.id == mangaId }
             if (index < 0) return@launch
             val item = _state.value.items[index]
+            // Medio 9: NEEDS_REVIEW with a candidate is confirmable too.
             if (item.status != ProposedRepair.Status.CROSS_SOURCE_MATCH &&
-                item.status != ProposedRepair.Status.MATCH_FOUND
+                item.status != ProposedRepair.Status.MATCH_FOUND &&
+                !(item.status == ProposedRepair.Status.NEEDS_REVIEW && item.proposedManga != null)
             ) {
                 return@launch
             }
 
             _state.update { it.copy(isMigrating = true, progressTotal = 1, progressCurrent = 0) }
             val updatedItem = migrateOne(item)
-            val currentItems = _state.value.items.toMutableList()
-            currentItems[index] = updatedItem
+            val currentItems = RepairItemUpdate.replaceById(
+                _state.value.items,
+                mangaId,
+                updatedItem,
+            ) { it.currentManga.id }
             _state.update { state ->
                 state.copy(
                     isMigrating = false,
@@ -652,19 +773,27 @@ class RepairLinksViewModel(
                     // B-2 (audit B, alto 3): per-pass deadline, same pattern
                     // and budget as the cross pass and the chapter gate.
                     // Null = timed out: the pass is marked failed/incomplete
-                    // below, never a clean no-match.
-                    val results = RepairPassDeadline.run {
+                    // below, never a clean no-match. B resto: the exact pass
+                    // reads page 2 when page 1 is full (searchTwoPages).
+                    val pages = RepairPassDeadline.run {
                         withContext(Dispatchers.IO) {
-                            source.getSearchManga(1, manga.title, source.getFilterList()).mangas
+                            searchTwoPages(source, manga.title)
                         }
                     }
-                    if (results == null) {
+                    if (pages == null) {
                         exactFailed = true
                         TitleMatcher.MatchResult.NeedsReview(
                             TitleMatcher.MatchResult.NeedsReview.Reason.NO_MATCH,
                         )
                     } else {
-                        TitleMatcher.findMatch(manga.title, manga.url, results)
+                        val match = TitleMatcher.findMatch(manga.title, manga.url, pages.mangas)
+                        if (pages.page2Error != null &&
+                            match !is TitleMatcher.MatchResult.AutoAccept
+                        ) {
+                            exactFailed = true
+                            exactError = pages.page2Error
+                        }
+                        match
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -731,7 +860,8 @@ class RepairLinksViewModel(
                 // (or the source itself errored). Second chance: the secondary resolver
                 // looks for an exact title match in the OTHER installed sources.
                 val cross = crossSourceSearch(manga)
-                crossResult = RepairOutcomePolicy.CrossOutcome(cross.candidates.size, cross.hadError)
+                crossResult =
+                    RepairOutcomePolicy.CrossOutcome(cross.candidates.size, cross.hadError, cross.hadEligibleSources)
                 crossCandidates = cross.candidates
                 crossFailedSources = cross.failedSources
                 crossLastError = cross.lastError
@@ -744,7 +874,8 @@ class RepairLinksViewModel(
             // extension missing or uninstalled. Exactly the case where the secondary
             // resolver matters most.
             val cross = crossSourceSearch(manga)
-            crossResult = RepairOutcomePolicy.CrossOutcome(cross.candidates.size, cross.hadError)
+            crossResult =
+                RepairOutcomePolicy.CrossOutcome(cross.candidates.size, cross.hadError, cross.hadEligibleSources)
             crossCandidates = cross.candidates
             crossFailedSources = cross.failedSources
             crossLastError = cross.lastError
@@ -852,37 +983,33 @@ class RepairLinksViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             _state.update { it.copy(isMigrating = true, progressCurrent = 0) }
 
-            val eligibleIndices = _state.value.items
-                .mapIndexedNotNull { index, item ->
-                    if (item.status ==
-                        ProposedRepair.Status.MATCH_FOUND
-                    ) {
-                        index
-                    } else {
-                        null
-                    }
-                }
+            val eligibleIds = _state.value.items
+                .filter { it.status == ProposedRepair.Status.MATCH_FOUND }
+                .map { it.currentManga.id }
                 .let { if (limit != null) it.take(limit) else it }
 
-            if (eligibleIndices.isEmpty()) {
+            if (eligibleIds.isEmpty()) {
                 _state.update { it.copy(isMigrating = false) }
                 return@launch
             }
 
-            _state.update { it.copy(progressTotal = eligibleIndices.size) }
+            _state.update { it.copy(progressTotal = eligibleIds.size) }
 
-            val currentItems = _state.value.items.toMutableList()
+            var currentItems = _state.value.items
             var processed = 0
 
-            for (index in eligibleIndices) {
-                val item = currentItems[index]
-                val candidate = item.proposedManga
-                if (candidate == null) {
+            for (mangaId in eligibleIds) {
+                val item = currentItems.firstOrNull { it.currentManga.id == mangaId }
+                if (item?.proposedManga == null) {
                     processed++
                     continue
                 }
 
-                currentItems[index] = migrateOne(item)
+                currentItems = RepairItemUpdate.replaceById(
+                    currentItems,
+                    mangaId,
+                    migrateOne(item),
+                ) { it.currentManga.id }
 
                 processed++
 
@@ -896,6 +1023,9 @@ class RepairLinksViewModel(
                         repairedCount = currentItems.count { it.status == ProposedRepair.Status.REPAIRED },
                         matchFoundCount = currentItems.count { it.status == ProposedRepair.Status.MATCH_FOUND },
                         crossSourceCount = currentItems.count { it.status == ProposedRepair.Status.CROSS_SOURCE_MATCH },
+                        pendingReviewCount = currentItems.count { it.status == ProposedRepair.Status.NEEDS_REVIEW },
+                        noMatchCount = currentItems.count { it.status == ProposedRepair.Status.NO_MATCH },
+                        searchErrorCount = currentItems.count { it.status == ProposedRepair.Status.SEARCH_ERROR },
                     )
                 }
             }

@@ -180,7 +180,7 @@ class MigrationListViewModel(
     private val smartSearchEngine = SmartSourceSearchEngine(
         extraSearchQuery,
         preferences::enabledContentFilterIds,
-        preferences.migrationSimilarityThreshold.get() / 100.0,
+        preferences.migrationSimilarityThresholdSanitized() / 100.0,
     )
 
     private companion object {
@@ -880,7 +880,7 @@ class MigrationListViewModel(
                 candidateStatus = detailedManga.status.toInt(),
                 candidateDescription = detailedManga.description,
                 candidateGenres = detailedManga.genre,
-                descriptionThreshold = preferences.migrationMetadataDescriptionThreshold.get() / 100.0,
+                descriptionThreshold = preferences.migrationMetadataDescriptionThresholdSanitized() / 100.0,
             )
 
             val candidateChapterCount = candidateUpdate?.chapters?.size ?: 0
@@ -1175,7 +1175,7 @@ class MigrationListViewModel(
             candidateStatus = detailedManga.status.toInt(),
             candidateDescription = detailedManga.description,
             candidateGenres = detailedManga.genre,
-            descriptionThreshold = preferences.migrationMetadataDescriptionThreshold.get() / 100.0,
+            descriptionThreshold = preferences.migrationMetadataDescriptionThresholdSanitized() / 100.0,
         )
 
         // ---- The ONE chapter rule (fork.86): at most 6 behind for the auto pick ---
