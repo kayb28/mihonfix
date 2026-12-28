@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactory
 import dev.zacsweers.metrox.viewmodel.MetroViewModelFactory
 import dev.zacsweers.metrox.viewmodel.ViewModelAssistedFactory
+import dev.zacsweers.metrox.viewmodel.ViewModelGraph
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.extension.interactor.TrustExtension
 import eu.kanade.domain.source.service.SourcePreferences
@@ -83,7 +84,8 @@ import kotlin.reflect.KClass
 class TestAppGraph(
     context: Context? = null,
     internal val preferenceStore: PreferenceStore = InMemoryPreferenceStore(),
-) : AppGraph {
+) : AppGraph,
+    ViewModelGraph by ThrowingViewModelGraph {
 
     private val appContext: Context? = context?.applicationContext
 
@@ -206,21 +208,6 @@ class TestAppGraph(
 
     override val getExtensionStoreCountAsFlow: GetExtensionStoreCountAsFlow
         get() = notAvailable("getExtensionStoreCountAsFlow")
-
-    // Members inherited from ViewModelGraph (metrox-viewmodel 1.6.1, read from the
-    // artifact's sources jar: ViewModelGraph.kt + MetroViewModelMultibindings).
-
-    override val viewModelProviders: Map<KClass<out ViewModel>, () -> ViewModel>
-        get() = notAvailable("viewModelProviders")
-
-    override val assistedFactoryProviders: Map<KClass<out ViewModel>, () -> ViewModelAssistedFactory>
-        get() = notAvailable("assistedFactoryProviders")
-
-    override val manualAssistedFactoryProviders:
-        Map<KClass<out ManualViewModelAssistedFactory>, () -> ManualViewModelAssistedFactory>
-        get() = notAvailable("manualAssistedFactoryProviders")
-
-    override val metroViewModelFactory: MetroViewModelFactory get() = notAvailable("metroViewModelFactory")
 }
 
 /**
@@ -241,3 +228,29 @@ class TestGraphAccessError(
 )
 
 private fun notAvailable(member: String): Nothing = throw TestGraphAccessError(member)
+
+/**
+ * The four [ViewModelGraph] members, isolated in one place.
+ *
+ * Copied from metrox-viewmodel 1.6.1 because [AppGraph] extends
+ * [ViewModelGraph] and a hand-written implementation must satisfy the whole
+ * interface. When metrox-viewmodel is updated and this stops compiling, the
+ * fix is here and only here: add or rename the member to match the new
+ * interface, keeping the named [TestGraphAccessError]. The compile failure
+ * is the detector; do not silence it with mocks.
+ */
+private object ThrowingViewModelGraph : ViewModelGraph {
+
+    override val viewModelProviders: Map<KClass<out ViewModel>, () -> ViewModel>
+        get() = notAvailable("viewModelProviders")
+
+    override val assistedFactoryProviders: Map<KClass<out ViewModel>, () -> ViewModelAssistedFactory>
+        get() = notAvailable("assistedFactoryProviders")
+
+    override val manualAssistedFactoryProviders:
+        Map<KClass<out ManualViewModelAssistedFactory>, () -> ManualViewModelAssistedFactory>
+        get() = notAvailable("manualAssistedFactoryProviders")
+
+    override val metroViewModelFactory: MetroViewModelFactory
+        get() = notAvailable("metroViewModelFactory")
+}
