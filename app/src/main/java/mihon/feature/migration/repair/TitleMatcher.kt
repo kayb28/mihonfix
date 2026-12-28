@@ -1,6 +1,7 @@
 package mihon.feature.migration.repair
 
 import eu.kanade.tachiyomi.source.model.SManga
+import fork.core.repair.SoftVetoPolicy
 import java.text.Normalizer
 import java.util.regex.Pattern
 
@@ -16,7 +17,7 @@ object TitleMatcher {
     // pass above only strips the 0300-036F block, so they arrive here and must survive).
     private val SYMBOLS_PATTERN = Pattern.compile("[^\\p{IsAlphabetic}\\p{IsDigit}\\u3099\\u309A\\s]")
     private val MULTI_SPACE_PATTERN = Pattern.compile("\\s+")
-    private val AUTHOR_SPLIT_PATTERN = Pattern.compile("[,&]|\\s+y\\s+|\\s+and\\s+")
+    private val AUTHOR_SPLIT_PATTERN = Pattern.compile("(?i)[,&;]|\\s+y\\s+|\\s+and\\s+")
 
     /**
      * Normalizes a title:
@@ -27,7 +28,14 @@ object TitleMatcher {
      * 5. Collapse multiple spaces into a single space and trim
      */
     fun normalize(title: String): String {
-        val nfd = Normalizer.normalize(title.lowercase().trim(), Normalizer.Form.NFD)
+        // Bajo 21: fixed locale, and a decimal separator between digits is
+        // a separator ("1.0" != "10"), not glue.
+        val digitSeparated = title.replace(Regex("(?<=\\d)[.,](?=\\d)"), " ")
+            .replace(Regex("\\p{Zs}"), " ")
+        val nfd = Normalizer.normalize(
+            digitSeparated.lowercase(java.util.Locale.ROOT).trim(),
+            Normalizer.Form.NFD,
+        )
         val withoutAccents = DIACRITICS_PATTERN.matcher(nfd).replaceAll("")
         val withoutSymbols = SYMBOLS_PATTERN.matcher(withoutAccents).replaceAll("")
         return MULTI_SPACE_PATTERN.matcher(withoutSymbols).replaceAll(" ").trim()
@@ -100,6 +108,9 @@ object TitleMatcher {
                 NO_MATCH,
                 MULTIPLE_EXACT_MATCHES,
                 SAME_URL,
+
+                /** B-1 soft veto: every exact candidate carries evaluated contradictory evidence. */
+                CONTRADICTORY_EVIDENCE,
             }
         }
     }
@@ -176,11 +187,34 @@ object TitleMatcher {
             return MatchResult.NeedsReview(MatchResult.NeedsReview.Reason.NO_MATCH, candidates)
         }
 
-        // Secondary signals first: use author/genres to disambiguate multiple exact titles
-        val compatibleMatches = exactMatches.filter { candidate ->
-            candidateAuthorCompatible(candidate) && candidateGenreCompatible(candidate)
+        // B-1 soft veto (audit B, altos 3-4): evaluated contradictory
+        // evidence blocks auto-identification — a matching author does not
+        // override contradictory genres — and a no-data candidate never
+        // outranks one with positive evidence. Pool selection is the pure
+        // SoftVetoPolicy; empty pool means manual review, never the old
+        // fall-back to all exact matches.
+        val evidence = exactMatches.map { candidate ->
+            val candidateAuthors = normalizeAuthors(candidate.author)
+            val candidateGenres = normalizeGenres(candidate.getGenres())
+            SoftVetoPolicy.Evidence(
+                authorContradiction = currentAuthors.isNotEmpty() && candidateAuthors.isNotEmpty() &&
+                    currentAuthors.intersect(candidateAuthors).isEmpty(),
+                genreContradiction = currentGenreSet.isNotEmpty() && candidateGenres.isNotEmpty() &&
+                    currentGenreSet.intersect(candidateGenres).isEmpty(),
+                authorMatch = currentAuthors.isNotEmpty() && candidateAuthors.isNotEmpty() &&
+                    currentAuthors.intersect(candidateAuthors).isNotEmpty(),
+                genreMatch = currentGenreSet.isNotEmpty() && candidateGenres.isNotEmpty() &&
+                    currentGenreSet.intersect(candidateGenres).isNotEmpty(),
+            )
         }
-        val pool = compatibleMatches.ifEmpty { exactMatches }
+        val poolIndices = SoftVetoPolicy.selectablePool(evidence)
+        if (poolIndices.isEmpty()) {
+            return MatchResult.NeedsReview(
+                MatchResult.NeedsReview.Reason.CONTRADICTORY_EVIDENCE,
+                exactMatches,
+            )
+        }
+        val pool = poolIndices.map { exactMatches[it] }
 
         return when {
             pool.size == 1 -> {

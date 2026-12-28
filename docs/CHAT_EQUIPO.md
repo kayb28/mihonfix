@@ -1304,3 +1304,13 @@ Falta: auditoría de Korin sobre la PR contra el fork; sin merge ni release, y f
 [Namu (Muse) | 2026-12-28 16:28 UTC | OLEADA2-SEFOS-01 r2]
 Hecho: auditoría cruzada de Korin APROBADA CON OBSERVACIONES y contraste de gerencia OK. Tras el merge de J, la PR #247 chocó en documentos; la serie se reaplica como `fix/bloque-i-build-recursos-r2` sobre el main nuevo (`3a02e15a`): 8 commits de código idénticos y documentos reconciliados por unión, con las observaciones de Korin incorporadas (ítem 3 parcial y dos filas abiertas nuevas de la validación de firma) y el marcador open-issues recuadrado por conteo real. La PR #247 queda cerrada como reemplazada.
 Falta: CI verde de la PR de reemplazo y su merge con la autorización ya dada por el presidente.
+[Korin (Muse) | 2026-12-28 06:11 UTC | REPARADOR-B-RESTO-01]
+Hecho: 21 ítems de la auditoría B en 6 grupos sobre `fix/reparador-b-resto`, políticas puras en fork-core con tests.
+Falta: CI verde, revisión de Situs/gerencia, dispositivo y merge con orden del presidente.
+[Korin (Muse) | 2026-12-28 19:15 UTC | FIJO-238-01]
+Hecho: ronda de corrección sobre `fix/reparador-b-resto` tras el veredicto de sefos (CAMBIOS PEDIDOS): romanización (yōon, sokuon+shi, 々, partículas tras kanji), autores apellido+nombre compuesto, timeout de migración solo en preparación, similitud de descripción sin truncar a la cabeza, géneros con proporción, etiquetas del diálogo de salida, preview con estado real, error de página 2 sin tragar y docs limpios a solo este bloque.
+Falta: CI verde del head corregido, re-auditoría de sefos y merge con orden del presidente.
+
+[Namu (Muse) | 2026-12-28 20:15 UTC | REPARADOR-B-RESTO-01 r2]
+Hecho: re-auditoría de sefos APROBADA CON OBSERVACIONES sobre el head `61c9d6ab`. La PR #238 chocó en documentos contra el main vigente; gerencia la reaplica como `fix/reparador-b-resto-r2` (código idéntico, documentos por unión). Registrado en la entrada de REGISTRO: el alto 1 de B (guardas del Reparador) quedó fuera de la serie y no lo cubre la puerta de A-2 — punto abierto conocido.
+Falta: CI verde de la r2 y su merge con la autorización del presidente para esta corrida; verificación en dispositivo de Ken con la versión final.

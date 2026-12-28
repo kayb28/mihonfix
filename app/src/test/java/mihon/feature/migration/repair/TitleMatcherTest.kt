@@ -208,11 +208,10 @@ class TitleMatcherTest {
     }
 
     @Test
-    fun `conflicting author no longer sends an exact match to review`() {
-        // fork.86: author is not a repair gate — most sources do not even publish one.
-        // A single exact-title candidate with a different URL auto-accepts even when
-        // both sides name different authors; the evidence exists, so this is a full
-        // AutoAccept, not the without-evidence variant.
+    fun `conflicting author sends an exact match to review`() {
+        // FIJO-238 (B-1 soft veto, audit B altos 3-4): evaluated
+        // contradictory author evidence blocks auto-identification and
+        // goes to manual review, superseding the fork.86 behaviour.
         val candidate = smangaWithAuthor("Solo Leveling", "u-other", "Someone Else")
         val result = TitleMatcher.findMatchWithEvidence(
             "Solo Leveling",
@@ -221,14 +220,17 @@ class TitleMatcherTest {
             "Chugong",
             null,
         )
-        assertTrue(result is AutoAccept)
-        assertEquals("Solo Leveling", (result as AutoAccept).candidate.title)
+        assertTrue(result is NeedsReview)
+        assertEquals(
+            NeedsReview.Reason.CONTRADICTORY_EVIDENCE,
+            (result as NeedsReview).reason,
+        )
     }
 
     @Test
-    fun `conflicting genres no longer send an exact match to review`() {
-        // fork.86: genre labels vary per source, so a genre conflict with data on both
-        // sides still auto-accepts a single exact-title candidate.
+    fun `conflicting genres send an exact match to review`() {
+        // FIJO-238 (B-1): contradictory genres with data on both sides
+        // block auto-identification, superseding fork.86.
         val candidate = SManga.create().apply {
             title = "Solo Leveling"
             url = "u-other"
@@ -241,11 +243,11 @@ class TitleMatcherTest {
             null,
             listOf("Action", "Fantasy"),
         )
-        assertTrue(result is AutoAccept)
+        assertTrue(result is NeedsReview)
     }
 
     @Test
-    fun `conflicting author and genres together still auto-accept an exact match`() {
+    fun `conflicting author and genres together send an exact match to review`() {
         val candidate = SManga.create().apply {
             title = "Solo Leveling"
             url = "u-other"
@@ -259,6 +261,6 @@ class TitleMatcherTest {
             "Chugong",
             listOf("Action", "Fantasy"),
         )
-        assertTrue(result is AutoAccept)
+        assertTrue(result is NeedsReview)
     }
 }
