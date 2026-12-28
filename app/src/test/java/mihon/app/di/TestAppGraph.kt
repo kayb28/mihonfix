@@ -89,29 +89,34 @@ class TestAppGraph : AppGraph {
 
     override fun inject(webViewActivity: WebViewActivity): Unit = notAvailable("inject(WebViewActivity)")
 
-    override fun inject(baseOAuthLoginActivity: BaseOAuthLoginActivity): Unit = notAvailable("inject(BaseOAuthLoginActivity)")
+    override fun inject(baseOAuthLoginActivity: BaseOAuthLoginActivity): Unit =
+        notAvailable("inject(BaseOAuthLoginActivity)")
 
     override fun inject(libraryUpdateWorker: LibraryUpdateWorker): Unit = notAvailable("inject(LibraryUpdateWorker)")
 
     override fun inject(metadataUpdateWorker: MetadataUpdateWorker): Unit = notAvailable("inject(MetadataUpdateWorker)")
 
-    override fun inject(trackersRefreshWorker: TrackersRefreshWorker): Unit = notAvailable("inject(TrackersRefreshWorker)")
+    override fun inject(trackersRefreshWorker: TrackersRefreshWorker): Unit =
+        notAvailable("inject(TrackersRefreshWorker)")
 
     override fun inject(backupRestoreWorker: BackupRestoreWorker): Unit = notAvailable("inject(BackupRestoreWorker)")
 
     override fun inject(backupCreateWorker: BackupCreateWorker): Unit = notAvailable("inject(BackupCreateWorker)")
 
-    override fun inject(delayedTrackingUpdateWorker: DelayedTrackingUpdateWorker): Unit = notAvailable("inject(DelayedTrackingUpdateWorker)")
+    override fun inject(delayedTrackingUpdateWorker: DelayedTrackingUpdateWorker): Unit =
+        notAvailable("inject(DelayedTrackingUpdateWorker)")
 
     override fun inject(downloadWorker: DownloadWorker): Unit = notAvailable("inject(DownloadWorker)")
 
     override fun inject(notificationReceiver: NotificationReceiver): Unit = notAvailable("inject(NotificationReceiver)")
 
-    override fun inject(notificationReceiver: SecureActivityDelegateImpl): Unit = notAvailable("inject(SecureActivityDelegateImpl)")
+    override fun inject(notificationReceiver: SecureActivityDelegateImpl): Unit =
+        notAvailable("inject(SecureActivityDelegateImpl)")
 
     override fun inject(extensionInstallActivity: ExtensionInstallActivity): Unit = notAvailable("inject(ExtensionInstallActivity)")
 
-    override fun inject(widget: BaseUpdatesGridGlanceWidget): Unit = notAvailable("inject(BaseUpdatesGridGlanceWidget)")
+    override fun inject(widget: BaseUpdatesGridGlanceWidget): Unit =
+        notAvailable("inject(BaseUpdatesGridGlanceWidget)")
 
     override val context: Context get() = notAvailable("context")
 
@@ -181,12 +186,14 @@ class TestAppGraph : AppGraph {
 
     override val upsertTrack: UpsertTrack get() = notAvailable("upsertTrack")
 
-    override val getExtensionStoreCountAsFlow: GetExtensionStoreCountAsFlow get() = notAvailable("getExtensionStoreCountAsFlow")
+    override val getExtensionStoreCountAsFlow: GetExtensionStoreCountAsFlow
+        get() = notAvailable("getExtensionStoreCountAsFlow")
 
     // Members inherited from ViewModelGraph (metrox-viewmodel 1.6.1, read from the
     // artifact's sources jar: ViewModelGraph.kt + MetroViewModelMultibindings).
 
-    override val viewModelProviders: Map<KClass<out ViewModel>, () -> ViewModel> get() = notAvailable("viewModelProviders")
+    override val viewModelProviders: Map<KClass<out ViewModel>, () -> ViewModel>
+        get() = notAvailable("viewModelProviders")
 
     override val assistedFactoryProviders: Map<KClass<out ViewModel>, () -> ViewModelAssistedFactory>
         get() = notAvailable("assistedFactoryProviders")
