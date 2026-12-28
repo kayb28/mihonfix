@@ -140,6 +140,16 @@ class MangaCoverFetcher(
 
             // Fetch from network
             val response = executeNetworkRequest()
+            if (response.code == HTTP_NOT_MODIFIED) {
+                // A 304 carries no body: never let it reach the cache writers,
+                // which would replace a good cover with zero bytes. Serve the
+                // local copy if there is one; otherwise this fetch has no image.
+                response.close()
+                if (libraryCoverCacheFile?.exists() == true) {
+                    return fileLoader(libraryCoverCacheFile)
+                }
+                throw IOException("HTTP 304 without a local cover copy")
+            }
             val responseBody = checkNotNull(response.body) { "Null response source" }
             try {
                 // Read from cover cache after library manga cover updated
@@ -274,6 +284,7 @@ class MangaCoverFetcher(
     private fun writeToDiskCache(
         response: Response,
     ): DiskCache.Snapshot? {
+        if (!options.diskCachePolicy.writeEnabled) return null
         val diskCache = imageLoader.diskCache
         val editor = diskCache?.openEditor(diskCacheKey) ?: return null
         try {
