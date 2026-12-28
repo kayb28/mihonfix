@@ -42,4 +42,13 @@ class TestAppGraphTest {
         assertEquals("viewModelFactory", factoryError.member)
         assertEquals("metroViewModelFactory", metroFactoryError.member)
     }
+
+    @Test
+    fun `context without a supplied context throws named assertion error`() {
+        val error = assertThrows(TestGraphAccessError::class.java) {
+            TestAppGraph().context
+        }
+
+        assertEquals("context", error.member)
+    }
 }
