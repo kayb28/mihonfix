@@ -6,6 +6,7 @@ import eu.kanade.tachiyomi.source.model.SManga
 import fork.core.search.DescriptionSearchPolicy
 import fork.core.search.PreRatingFilterPolicy
 import fork.core.search.SearchQueryPolicy
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import mihon.domain.manga.model.toDomainManga
@@ -253,6 +254,10 @@ open class SmartSourceSearchEngine(
         // it. Only written when a description was actually available — a null never
         // overwrites a fetched score for the same candidate from another query.
         val descriptionScores = ConcurrentHashMap<String, Double>()
+        // A-15: one fetch per candidate URL per pass, however many
+        // queries surfaced it; failures are remembered too.
+        val fetchedDescriptions = ConcurrentHashMap<String, String>()
+        val fetchFailedUrls = ConcurrentHashMap.newKeySet<String>()
         val fetchBudget = AtomicInteger(SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE)
         val entries = rankedCandidates(
             searchAction = makeSearchAction(source),
@@ -266,8 +271,24 @@ open class SmartSourceSearchEngine(
                     normalizedLevenshtein.similarity(cleanedTitle, romanizedMangaTitle),
                 )
                 val candidateDescription = candidate.description?.takeIf { it.isNotBlank() }
-                    ?: if (titleSim < eligibleThreshold && fetchBudget.getAndDecrement() > 0) {
-                        fetchDescription?.invoke(source, candidate.url)?.takeIf { it.isNotBlank() }
+                    ?: fetchedDescriptions[candidate.url]
+                    ?: if (candidate.url in fetchFailedUrls) {
+                        null
+                    } else if (titleSim < eligibleThreshold && fetchBudget.getAndDecrement() > 0) {
+                        // A-14: a failed description fetch is an absent
+                        // description for THIS candidate, never the loss
+                        // of the whole query and its title candidates.
+                        try {
+                            fetchDescription?.invoke(source, candidate.url)
+                                ?.takeIf { it.isNotBlank() }
+                                ?.also { fetchedDescriptions[candidate.url] = it }
+                                ?: run { fetchFailedUrls.add(candidate.url); null }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            fetchFailedUrls.add(candidate.url)
+                            null
+                        }
                     } else {
                         null
                     }
@@ -279,7 +300,10 @@ open class SmartSourceSearchEngine(
                 if (candidateDescription != null) descriptionScores[candidate.url] = descScore
                 val both = titleSim >= eligibleThreshold &&
                     descScore >= DescriptionSearchPolicy.DESCRIPTION_SIMILARITY_THRESHOLD
-                maxOf(titleSim, 0.9 * descScore) + if (both) 0.05 else 0.0
+                // A-18: hybrid bonus must not push similarity past 1.0
+                // (the UI showed 104%).
+                (maxOf(titleSim, 0.9 * descScore) + if (both) 0.05 else 0.0)
+                    .coerceIn(0.0, 1.0)
             },
         )
         return pickHybridBest(
@@ -364,25 +388,40 @@ open class SmartSourceSearchEngine(
         val autoPick = pickHybridBest(entries, source.id, title, currentUrl, currentAuthor, currentGenres)
             ?: pickRescued(rescued, source.id)
         val autoUrl = autoPick?.manga?.url
+        // A-16: the auto-pick option IS the auto-pick — reusing its
+        // ScoredManga keeps exactUnverified and the exact pass's 1.0
+        // similarity instead of rebuilding a mark-less copy.
         val options = entries.map { entry ->
             Option(
-                scored = ScoredManga(
-                    manga = entry.entry.toDomainManga(source.id),
-                    similarity = entry.distance,
-                    isExactTitle = autoPick?.isExactTitle == true && autoUrl == entry.entry.url,
-                    isSingleResult = entry.isSingleResult,
-                ),
+                scored = if (autoPick != null && !autoPick.matchedByDescription &&
+                    autoUrl == entry.entry.url
+                ) {
+                    autoPick
+                } else {
+                    ScoredManga(
+                        manga = entry.entry.toDomainManga(source.id),
+                        similarity = entry.distance,
+                        isExactTitle = false,
+                        isSingleResult = entry.isSingleResult,
+                    )
+                },
                 chapterCount = 0,
             )
         } + rescued.map { r ->
             Option(
-                scored = ScoredManga(
-                    manga = r.entry.toDomainManga(source.id),
-                    similarity = 0.9 * r.descriptionScore,
-                    isExactTitle = false,
-                    matchedByDescription = true,
-                    descriptionScore = r.descriptionScore,
-                ),
+                scored = if (autoPick != null && autoPick.matchedByDescription &&
+                    autoUrl == r.entry.url
+                ) {
+                    autoPick
+                } else {
+                    ScoredManga(
+                        manga = r.entry.toDomainManga(source.id),
+                        similarity = 0.9 * r.descriptionScore,
+                        isExactTitle = false,
+                        matchedByDescription = true,
+                        descriptionScore = r.descriptionScore,
+                    )
+                },
                 chapterCount = 0,
             )
         }

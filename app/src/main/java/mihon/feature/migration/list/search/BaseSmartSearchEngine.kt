@@ -46,7 +46,7 @@ abstract class BaseSmartSearchEngine<T>(
         onQueryOutcome: ((query: String, error: Throwable?) -> Unit)? = null,
     ): List<SearchEntry<T>> {
         return supervisorScope {
-            queries.map { query ->
+            queries.distinct().map { query ->
                 async(Dispatchers.IO) {
                     try {
                         val builtQuery = if (!extraSearchParams.isNullOrBlank()) {
@@ -83,6 +83,7 @@ abstract class BaseSmartSearchEngine<T>(
                 }
             }
                 .flatMap { it.await() }
+                .distinctBy { it.entry }
         }
     }
 
@@ -128,7 +129,7 @@ abstract class BaseSmartSearchEngine<T>(
         onQueryOutcome: ((query: String, error: Throwable?) -> Unit)? = null,
     ): RankedPool<T> = supervisorScope {
         val fetchBudget = AtomicInteger(SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE)
-        val perQuery = queries.map { query ->
+        val perQuery = queries.distinct().map { query ->
             async(Dispatchers.IO) {
                 try {
                     val builtQuery = if (!extraSearchParams.isNullOrBlank()) {
@@ -136,9 +137,10 @@ abstract class BaseSmartSearchEngine<T>(
                     } else {
                         query
                     }
+                    val rawCandidates = searchAction(builtQuery)
                     val outcome = PreRatingFilterPolicy.filter(
                         query = query,
-                        candidates = searchAction(builtQuery),
+                        candidates = rawCandidates,
                         originalDescription = originalDescription,
                         title = ::getTitle,
                         description = description,
@@ -146,7 +148,9 @@ abstract class BaseSmartSearchEngine<T>(
                         fetchDescription = fetchDescription,
                         fetchBudget = fetchBudget,
                     )
-                    val singleResult = queries.size <= 1 && outcome.relevant.size <= 1
+                    // A-13: single-result counts RAW results, not P6
+                    // survivors — 30 fichas -> 1 survivor is not «only result».
+                    val singleResult = queries.size <= 1 && rawCandidates.size <= 1
                     val entries = outcome.relevant
                         .map {
                             SearchEntry(it, calculateDistance(it), isSingleResult = singleResult)
@@ -168,9 +172,11 @@ abstract class BaseSmartSearchEngine<T>(
             }
         }
             .map { it.await() }
+        // A-15: same candidate from several queries enters once, so it
+        // cannot repeat score/fetch work or consume budget twice.
         RankedPool(
-            entries = perQuery.flatMap { it.first },
-            rescued = perQuery.flatMap { it.second },
+            entries = perQuery.flatMap { it.first }.distinctBy { it.entry },
+            rescued = perQuery.flatMap { it.second }.distinctBy { it.entry },
         )
     }
 
@@ -222,12 +228,12 @@ abstract class BaseSmartSearchEngine<T>(
     }
 
     protected fun getDeepSearchQueries(cleanedTitle: String): List<String> {
-        val splitCleanedTitle = cleanedTitle.split(" ")
+        // A-19: "".split(" ") is [""] — the old isEmpty guard never
+        // fired and a blank title generated an empty query.
+        if (cleanedTitle.isBlank()) return emptyList()
+        val splitCleanedTitle = cleanedTitle.split(" ").filter { it.isNotBlank() }
         val splitSortedByLargest = splitCleanedTitle.sortedByDescending { it.length }
-
-        if (splitCleanedTitle.isEmpty()) {
-            return emptyList()
-        }
+        if (splitCleanedTitle.isEmpty()) return emptyList()
 
         // Search cleaned title
         // Search two largest words
@@ -244,6 +250,7 @@ abstract class BaseSmartSearchEngine<T>(
 
         return searchQueries
             .map { it.joinToString(" ").trim() }
+            .filter { it.isNotBlank() }
             .distinct()
     }
 
