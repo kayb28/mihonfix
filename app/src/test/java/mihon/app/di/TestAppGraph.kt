@@ -118,7 +118,9 @@ class TestAppGraph(
     override fun inject(notificationReceiver: SecureActivityDelegateImpl): Unit =
         notAvailable("inject(SecureActivityDelegateImpl)")
 
-    override fun inject(extensionInstallActivity: ExtensionInstallActivity): Unit = notAvailable("inject(ExtensionInstallActivity)")
+    override fun inject(extensionInstallActivity: ExtensionInstallActivity): Unit = notAvailable(
+        "inject(ExtensionInstallActivity)",
+    )
 
     override fun inject(widget: BaseUpdatesGridGlanceWidget): Unit =
         notAvailable("inject(BaseUpdatesGridGlanceWidget)")
@@ -209,7 +211,6 @@ class TestAppGraph(
         get() = notAvailable("manualAssistedFactoryProviders")
 
     override val metroViewModelFactory: MetroViewModelFactory get() = notAvailable("metroViewModelFactory")
-
 }
 
 /**
