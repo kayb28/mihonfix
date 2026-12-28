@@ -26,7 +26,7 @@ class InMemoryPreferenceStoreTest {
         second.isSet() shouldBe false
         first.get() shouldBe false
         second.get() shouldBe false
-        store.getAll() shouldBe emptyMap()
+        store.getAll() shouldBe emptyMap<String, Any>()
     }
 
     @Test
