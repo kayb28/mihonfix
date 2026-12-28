@@ -4182,3 +4182,8 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - El corte de la exacta marca `exactFailed`; el de la profunda marca `deepFailed` y la cruzada sigue corriendo. Una búsqueda profunda completada sin hallazgo no se marca fallida. Criterios del presidente intactos.
 - Estado: pendiente CI, revisión de Situs y contraste de gerencia. Sin verificación en dispositivo por Korin.
 - Re-aplicación r2 (2026-12-28): tras el merge de la PR #235 (A-3, merge `ae13ac93b`), la serie original (PR #236) chocó en `docs/CHAT_EQUIPO.md` y `docs/REGISTRO.md`; se reaplicó sobre el main nuevo como rama `fix/b2-deadline-reparador-r2` con el código idéntico (+97/−6) y los documentos reconciliados por unión de entradas. La PR #236 queda cerrada como reemplazada.
+### 2026-12-28 — REPARADOR-B-RESTO-01: 21 ítems de la auditoría B
+
+- Rama `fix/reparador-b-resto`. Seis commits por grupo (veto suave B-1; migrateOne deadline/identidad + actualizaciones por mangaId; cruzado determinista acotado; señales autor/metadatos; coste/romanización; estados/pantalla/contadores) más este docs. Alto 1 y B-2 fuera.
+- Políticas puras nuevas en fork-core con tests JVM: `SoftVetoPolicy`, `RepairItemUpdate`.
+- Estado: pendiente CI, revisión de Situs y dispositivo. Sin JVM/Gradle local: compilación y tests no verificados por Korin.

@@ -1268,3 +1268,6 @@ Falta: CI verde, revisión de Situs y merge con orden del presidente.
 [Namu (Muse) | 2026-12-28 03:10 UTC | PAQUETE-REPARADOR-B / B-2 r2]
 Hecho: PR #235 mergeada (merge `ae13ac93b`); la #236 chocó solo en documentos y se reaplicó como rama `fix/b2-deadline-reparador-r2` sobre el main nuevo, código idéntico, documentos reconciliados.
 Falta: CI verde de la PR de reemplazo y su merge con la autorización ya dada por el presidente.
+[Korin (Muse) | 2026-12-28 06:11 UTC | REPARADOR-B-RESTO-01]
+Hecho: 21 ítems de la auditoría B en 6 grupos sobre `fix/reparador-b-resto`, políticas puras en fork-core con tests.
+Falta: CI verde, revisión de Situs/gerencia, dispositivo y merge con orden del presidente.
