@@ -1,6 +1,8 @@
 package eu.kanade.tachiyomi.data.search
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 
 /**
  * Pure isolation layer for DIRECT per-source getSearchManga calls (Fallo J, ORDEN FALLO J
@@ -56,6 +58,13 @@ object SourceSearchIsolationPolicy {
     suspend fun <T> searchIsolated(block: suspend () -> T): SourceSearchOutcome<T> = try {
         SourceSearchOutcome.Success(block())
     } catch (e: CancellationException) {
+        // Medio 10: an extension's INTERNAL timeout cancels only itself; if
+        // our job is still active that is a source failure, not batch
+        // cancellation. Only a real caller cancellation propagates.
+        if (currentCoroutineContext().isActive) SourceSearchOutcome.SourceFailed(e) else throw e
+    } catch (e: Error) {
+        // Fatal (OOM and friends) is not a down source: never swallow it
+        // and keep the batch running on a dying process.
         throw e
     } catch (e: Throwable) {
         SourceSearchOutcome.SourceFailed(e)
