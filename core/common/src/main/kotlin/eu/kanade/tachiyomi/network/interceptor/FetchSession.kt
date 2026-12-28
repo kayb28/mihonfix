@@ -77,6 +77,7 @@ internal class FetchSession(
 
     @Volatile private var buffer: ByteArray? = null
     private val bufferLock = Any()
+
     // WEBVIEW-8: chunks are kept as-is and joined once at "end" into a single
     // allocation, instead of ByteArrayOutputStream growth copies plus a final
     // toByteArray() copy of a body that can reach the 25 MiB cap.

@@ -694,11 +694,15 @@ class WebViewFallbackPolicyTest {
         WebViewFallbackPolicy.originOf(null) shouldBe null
         // Same origin, still on it: reusable.
         WebViewFallbackPolicy.isWarmReusable(
-            "https://a.example", "https://a.example/other", "https://a.example",
+            "https://a.example",
+            "https://a.example/other",
+            "https://a.example",
         ) shouldBe true
         // Cross-origin redirect / SPA navigation away: not reusable.
         WebViewFallbackPolicy.isWarmReusable(
-            "https://a.example", "https://b.example/", "https://a.example",
+            "https://a.example",
+            "https://b.example/",
+            "https://a.example",
         ) shouldBe false
         // Error page / unknown current URL: not reusable.
         WebViewFallbackPolicy.isWarmReusable("https://a.example", "about:blank", "https://a.example") shouldBe false
@@ -710,7 +714,8 @@ class WebViewFallbackPolicyTest {
         WebViewFallbackPolicy.postReplayAllowed(true, "application/json") shouldBe true
         WebViewFallbackPolicy.postReplayAllowed(false, "application/x-www-form-urlencoded") shouldBe true
         WebViewFallbackPolicy.postReplayAllowed(
-            false, "application/x-www-form-urlencoded; charset=UTF-8",
+            false,
+            "application/x-www-form-urlencoded; charset=UTF-8",
         ) shouldBe true
         WebViewFallbackPolicy.postReplayAllowed(false, "application/json") shouldBe false
         WebViewFallbackPolicy.postReplayAllowed(false, null) shouldBe false
