@@ -46,6 +46,7 @@ import mihon.domain.extension.interactor.GetExtensionStoreCountAsFlow
 import mihon.domain.extension.repository.ExtensionStoreRepository
 import nl.adaptivity.xmlutil.serialization.XML
 import tachiyomi.core.common.preference.InMemoryPreferenceStore
+import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.domain.backup.service.BackupPreferences
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.category.interactor.ResetCategoryFlags
@@ -69,6 +70,11 @@ import kotlin.reflect.KClass
  * `Context.createReaderThemeContext()` (theme mode + reader theme) and
  * `ReaderTextPageView` (reader theme for its contrast safety net).
  *
+ * [readerPreferences] and [uiPreferences] share a single [preferenceStore] on purpose,
+ * mirroring production. A new instance gets a clean store unless one is injected; to
+ * pre-seed, build the store with initialPreferences, because a bare get does not
+ * register the preference.
+ *
  * [context] returns the real applicationContext when one is supplied. Everything else —
  * every other property and every `inject(...)`, including the members inherited from
  * `ViewModelGraph` — throws [TestGraphAccessError] naming the member: a test that reaches
@@ -76,15 +82,19 @@ import kotlin.reflect.KClass
  */
 class TestAppGraph(
     context: Context? = null,
+    internal val preferenceStore: PreferenceStore = InMemoryPreferenceStore(),
 ) : AppGraph {
 
     private val appContext: Context? = context?.applicationContext
 
-    private val preferenceStore = InMemoryPreferenceStore()
 
-    override val readerPreferences: ReaderPreferences = ReaderPreferences(preferenceStore)
+    override val readerPreferences: ReaderPreferences by lazy {
+        ReaderPreferences(preferenceStore)
+    }
 
-    override val uiPreferences: UiPreferences = UiPreferences(preferenceStore)
+    override val uiPreferences: UiPreferences by lazy {
+        UiPreferences(preferenceStore)
+    }
 
     override fun inject(app: App): Unit = notAvailable("inject(App)")
 
