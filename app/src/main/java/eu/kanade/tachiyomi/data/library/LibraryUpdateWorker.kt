@@ -156,6 +156,14 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
      */
     private var autoScopeLabel: String? = null
 
+    /**
+     * Auditoría E, bajo 21: la ventana de fetch se calcula UNA vez, en
+     * [addMangaToQueue] (la necesita para la restricción de periodo), y
+     * [updateChapterList] reutiliza esa misma en vez de recalcularla — dos
+     * cálculos a ambos lados de la medianoche podían discrepar.
+     */
+    private var queuedFetchWindow: ClosedRange<Instant>? = null
+
     override suspend fun doWork(): Result {
         graph.inject(this)
 
@@ -314,10 +322,12 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
         val restrictions = libraryPreferences.autoUpdateMangaRestrictions.get()
         val skippedUpdates = mutableListOf<Pair<Manga, String?>>()
         val timeZone = TimeZone.currentSystemDefault()
-        val fetchWindowUpperBound = fetchInterval.getWindow(
+        val window = fetchInterval.getWindow(
             Clock.System.now().toLocalDateTime(timeZone).date,
             timeZone,
-        ).endInclusive
+        )
+        queuedFetchWindow = window
+        val fetchWindowUpperBound = window.endInclusive
 
         mangaToUpdate = listToUpdate
             .filter {
@@ -452,7 +462,12 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
         val sourceStats = CopyOnWriteArrayList<SourceUpdateStat>()
         val hasDownloads = AtomicBoolean(false)
         val timeZone = TimeZone.currentSystemDefault()
-        val fetchWindow = fetchInterval.getWindow(Clock.System.now().toLocalDateTime(timeZone).date, timeZone)
+        // Bajo 21: la ventana ya la calculó addMangaToQueue; solo se recalcula si
+        // esta función corriera sin pasar por ella.
+        val fetchWindow = queuedFetchWindow ?: fetchInterval.getWindow(
+            Clock.System.now().toLocalDateTime(timeZone).date,
+            timeZone,
+        )
 
         // Fallos transitorios que esperan la segunda pasada en calma: no se registran como
         // error hasta que también falle la calma (el ritmo individual los suele recuperar).
@@ -492,6 +507,10 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
 
                                 // Don't continue to update if manga is not in library
                                 if (getManga.await(manga.id)?.favorite != true) {
+                                    // Bajo 21: un título saltado también reinicia la
+                                    // racha de caída (el KDoc de CalmPassPolicy ya lo
+                                    // prometía; el cableado no lo hacía).
+                                    outageCutoff.reset()
                                     countTitleWithoutAttempt(currentlyUpdatingManga, mainProgressCount)
                                     return@forEachIndexed
                                 }
@@ -1093,6 +1112,10 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
             val preferences = context.appGraph.libraryPreferences
             val interval = prefInterval ?: preferences.autoUpdateInterval.get()
             if (interval > 0) {
+                // Auditoría E, bajo 21: suelo en código — un intervalo de 0 o
+                // negativo colándose por un llamante no debe llegar tal cual a
+                // WorkManager (su mínimo periódico es de 15 minutos).
+                val effectiveInterval = interval.coerceAtLeast(1)
                 val restrictions = preferences.autoUpdateDeviceRestrictions.get()
                 val networkType = if (DEVICE_NETWORK_NOT_METERED in restrictions) {
                     NetworkType.UNMETERED
@@ -1117,7 +1140,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                     .build()
 
                 val request = PeriodicWorkRequestBuilder<LibraryUpdateWorker>(
-                    interval.toLong(),
+                    effectiveInterval.toLong(),
                     TimeUnit.HOURS,
                     10,
                     TimeUnit.MINUTES,
@@ -1128,11 +1151,18 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                     .setBackoffCriteria(BackoffPolicy.LINEAR, 10, TimeUnit.MINUTES)
                     .build()
 
-                context.workManager.enqueueUniquePeriodicWork(
-                    WORK_NAME_AUTO,
-                    ExistingPeriodicWorkPolicy.UPDATE,
-                    request,
-                )
+                // Bajo 21: un fallo al programar la pasada automática no debe ser
+                // silencioso — setupTask no devuelve veredicto a sus llamantes, así
+                // que al menos queda en el log.
+                try {
+                    context.workManager.enqueueUniquePeriodicWork(
+                        WORK_NAME_AUTO,
+                        ExistingPeriodicWorkPolicy.UPDATE,
+                        request,
+                    )
+                } catch (e: Exception) {
+                    logcat(LogPriority.ERROR, e) { "Failed to schedule the automatic library update" }
+                }
             } else {
                 context.workManager.cancelUniqueWork(WORK_NAME_AUTO)
             }
