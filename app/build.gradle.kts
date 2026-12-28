@@ -7,6 +7,7 @@ import mihon.gradle.getLatestCommitCount
 import mihon.gradle.getLatestCommitSha
 import mihon.gradle.getLatestCommitTime
 import mihon.gradle.tasks.ReplaceShortcutsPlaceholderTask
+import java.io.File
 import java.io.FileInputStream
 import java.util.Properties
 
@@ -31,6 +32,30 @@ if (Config.includeTelemetry) {
 
 val keystorePropertiesFile = layout.settingsDirectory.file("keystore.properties").asFile
 
+val requireReleaseSigning = providers.gradleProperty("requireReleaseSigning")
+    .map { it.toBoolean() }
+    .getOrElse(false)
+
+fun validateReleaseSigning(source: String, values: Map<String, String?>) {
+    val missingKeys = values.filterValues { it.isNullOrBlank() }.keys
+    if (missingKeys.isNotEmpty()) {
+        throw GradleException(
+            "Release signing via $source is missing required keys: " +
+                missingKeys.joinToString() + ".",
+        )
+    }
+    val storeFilePath = values.getValue("storeFile")!!
+    val storeFile = File(storeFilePath).let {
+        if (it.isAbsolute) it else layout.settingsDirectory.file(storeFilePath).asFile
+    }
+    if (!storeFile.exists()) {
+        throw GradleException(
+            "Release signing via $source points to a storeFile that does not exist: " +
+                storeFile.path + ".",
+        )
+    }
+}
+
 android {
     namespace = "eu.kanade.tachiyomi"
 
@@ -49,6 +74,11 @@ android {
     }
 
     if (System.getenv("MIHON_GITHUB_RELEASE").toBoolean()) {
+        validateReleaseSigning(
+            "environment variables (MIHON_GITHUB_RELEASE)",
+            listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+                .associateWith { System.getenv(it) },
+        )
         signingConfigs {
             named("debug") {
                 storeFile = file(System.getenv("storeFile"))
@@ -59,6 +89,11 @@ android {
         }
     } else if (keystorePropertiesFile.exists()) {
         val keystoreProperties = FileInputStream(keystorePropertiesFile).use { Properties().apply { load(it) } }
+        validateReleaseSigning(
+            "keystore.properties",
+            listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+                .associateWith { keystoreProperties.getProperty(it) },
+        )
 
         signingConfigs {
             named("debug") {
@@ -70,7 +105,26 @@ android {
         }
     }
 
+    if (!System.getenv("MIHON_GITHUB_RELEASE").toBoolean() && !keystorePropertiesFile.exists()) {
+        val message = "No release signing configured (neither MIHON_GITHUB_RELEASE env " +
+            "nor keystore.properties): release will be signed with the default AGP " +
+            "debug key."
+        if (requireReleaseSigning) {
+            throw GradleException(message + " requireReleaseSigning is true.")
+        }
+        logger.warn(message)
+    }
+
     val disableMinify = project.findProperty("disableMinify")?.toString()?.toBoolean() == true
+
+    if (disableMinify) {
+        val message = "disableMinify is true: release minification and resource " +
+            "shrinking are DISABLED for this build."
+        if (requireReleaseSigning) {
+            throw GradleException(message + " requireReleaseSigning is true.")
+        }
+        logger.warn(message)
+    }
 
     buildTypes {
         val debug = getByName("debug") {
@@ -83,7 +137,7 @@ android {
 
             signingConfig = debug.signingConfig
 
-            isProfileable = true
+            isProfileable = false
 
             proguardFiles("proguard-android-optimize.txt", "proguard-rules.pro")
         }
@@ -106,6 +160,7 @@ android {
         }
         create("benchmark") {
             initWith(release)
+            isProfileable = true
 
             versionNameSuffix = "-benchmark"
             applicationIdSuffix = ".benchmark"
@@ -393,8 +448,6 @@ apollo {
         packageName.set("mihon.graphql.kitsu")
         val srcDir = "$schemaBasePath/kitsu"
         srcDir(file(srcDir))
-        android.defaultConfig.versionCode
-
         introspection {
             // Kitsu doesn't like requests without a UA
             headers.put(

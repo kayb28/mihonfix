@@ -80,6 +80,14 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 
+-keep,includedescriptorclasses class mihon.**$$serializer { *; }
+-keepclassmembers class mihon.** {
+    *** Companion;
+}
+-keepclasseswithmembers class mihon.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+
 -keep class kotlinx.serialization.**
 -keepclassmembers class kotlinx.serialization.** {
     <methods>;
@@ -100,4 +108,10 @@
 -keepclassmembers class mihon.app.shizuku.ShellInterface {
     public <init>();
     public void destroy();
+}
+
+
+# WebView JavascriptInterface bridges are called by name from JS
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
 }
