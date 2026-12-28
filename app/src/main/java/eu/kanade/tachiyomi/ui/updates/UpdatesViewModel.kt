@@ -93,8 +93,13 @@ class UpdatesViewModel(
 
     val lastUpdated by libraryPreferences.lastUpdatedTimestamp.asState(viewModelScope)
 
-    // First and last selected index in list
-    private val selectedPositions: Array<Int> = arrayOf(-1, -1)
+    // Auditoría E, alto 9: las anclas del rango se guardan por ID de capítulo, no
+    // por posición. Antes eran índices contra la lista del momento: si la lista
+    // cambiaba entre el ancla y el cierre del rango (llega una actualización, un
+    // filtro se mueve), los índices resolvían a capítulos DISTINTOS y se
+    // seleccionaba lo que el usuario no tocó. Las posiciones se derivan de los
+    // ids contra la lista actual en cada toque.
+    private val selectedAnchorIds: Array<Long?> = arrayOf(null, null)
     private val selectedChapterIds = MutableStateFlow(emptySet<Long>())
 
     private val dialog = MutableStateFlow<Dialog?>(null)
@@ -393,19 +398,28 @@ class UpdatesViewModel(
         val newSelection = currentSelection.toHashSet()
         newSelection.addOrRemove(item.update.chapterId, selected)
 
+        // Anchor positions resolved from their ids against the CURRENT list; an
+        // anchor whose chapter left the list counts as no anchor (-1).
+        var anchorStart = selectedAnchorIds[0]?.let { id ->
+            items.indexOfFirst { it.update.chapterId == id }
+        } ?: -1
+        var anchorEnd = selectedAnchorIds[1]?.let { id ->
+            items.indexOfFirst { it.update.chapterId == id }
+        } ?: -1
+
         if (selected && fromLongPress) {
             if (firstSelection) {
-                selectedPositions[0] = selectedIndex
-                selectedPositions[1] = selectedIndex
+                anchorStart = selectedIndex
+                anchorEnd = selectedIndex
             } else {
                 // Try to select the items in-between when possible
                 val range: IntRange
-                if (selectedIndex < selectedPositions[0]) {
-                    range = selectedIndex + 1..<selectedPositions[0]
-                    selectedPositions[0] = selectedIndex
-                } else if (selectedIndex > selectedPositions[1]) {
-                    range = (selectedPositions[1] + 1)..<selectedIndex
-                    selectedPositions[1] = selectedIndex
+                if (selectedIndex < anchorStart) {
+                    range = selectedIndex + 1..<anchorStart
+                    anchorStart = selectedIndex
+                } else if (selectedIndex > anchorEnd) {
+                    range = (anchorEnd + 1)..<selectedIndex
+                    anchorEnd = selectedIndex
                 } else {
                     // Just select itself
                     range = IntRange.EMPTY
@@ -415,20 +429,22 @@ class UpdatesViewModel(
             }
         } else if (!fromLongPress) {
             if (!selected) {
-                if (selectedIndex == selectedPositions[0]) {
-                    selectedPositions[0] = items.indexOfFirst { it.update.chapterId in newSelection }
-                } else if (selectedIndex == selectedPositions[1]) {
-                    selectedPositions[1] = items.indexOfLast { it.update.chapterId in newSelection }
+                if (selectedIndex == anchorStart) {
+                    anchorStart = items.indexOfFirst { it.update.chapterId in newSelection }
+                } else if (selectedIndex == anchorEnd) {
+                    anchorEnd = items.indexOfLast { it.update.chapterId in newSelection }
                 }
             } else {
-                if (selectedIndex < selectedPositions[0]) {
-                    selectedPositions[0] = selectedIndex
-                } else if (selectedIndex > selectedPositions[1]) {
-                    selectedPositions[1] = selectedIndex
+                if (selectedIndex < anchorStart) {
+                    anchorStart = selectedIndex
+                } else if (selectedIndex > anchorEnd) {
+                    anchorEnd = selectedIndex
                 }
             }
         }
 
+        selectedAnchorIds[0] = items.getOrNull(anchorStart)?.update?.chapterId
+        selectedAnchorIds[1] = items.getOrNull(anchorEnd)?.update?.chapterId
         selectedChapterIds.update { newSelection }
     }
 
@@ -436,8 +452,8 @@ class UpdatesViewModel(
         val ids = if (selected) state.value.items.map { it.update.chapterId }.toSet() else emptySet()
         selectedChapterIds.update { ids }
 
-        selectedPositions[0] = -1
-        selectedPositions[1] = -1
+        selectedAnchorIds[0] = null
+        selectedAnchorIds[1] = null
     }
 
     fun invertSelection() {
@@ -448,8 +464,8 @@ class UpdatesViewModel(
             .toSet()
         selectedChapterIds.update { ids }
 
-        selectedPositions[0] = -1
-        selectedPositions[1] = -1
+        selectedAnchorIds[0] = null
+        selectedAnchorIds[1] = null
     }
 
     fun setDialog(dialog: Dialog?) {
