@@ -180,9 +180,13 @@ internal fun AboutDiagnosticsSection(modifier: Modifier = Modifier) {
                     onClick = {
                         if (hashing) return@Button
                         hashing = true
+                        progress = 0f
                         scope.launch {
-                            apkSha256 = computeApkSha256(diagnostics.sourceDir)
-                            hashing = false
+                            try {
+                                apkSha256 = computeApkSha256(diagnostics.sourceDir) { progress = it }
+                            } finally {
+                                hashing = false
+                            }
                         }
                     },
                     enabled = !hashing && diagnostics.sourceDir != null,
@@ -193,10 +197,14 @@ internal fun AboutDiagnosticsSection(modifier: Modifier = Modifier) {
                     onClick = {
                         if (hashing) return@Button
                         hashing = true
+                        progress = 0f
                         scope.launch {
-                            val sha256 = apkSha256 ?: computeApkSha256(diagnostics.sourceDir)
+                            val sha256 = try {
+                                apkSha256 ?: computeApkSha256(diagnostics.sourceDir) { progress = it }
+                            } finally {
+                                hashing = false
+                            }
                             apkSha256 = sha256
-                            hashing = false
                             val line = AboutDiagnosticsLine.summaryLine(
                                 appName = "MihonFix",
                                 versionName = diagnostics.versionName,
@@ -220,5 +228,7 @@ internal fun AboutDiagnosticsSection(modifier: Modifier = Modifier) {
     }
 }
 
-private suspend fun computeApkSha256(sourceDir: String?): String? =
-    sourceDir?.let { sha256OfFile(it) { } }
+private suspend fun computeApkSha256(
+    sourceDir: String?,
+    onProgress: (Float) -> Unit,
+): String? = sourceDir?.let { sha256OfFile(it, onProgress) }
