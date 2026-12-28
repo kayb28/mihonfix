@@ -128,8 +128,12 @@ object Romanizer {
         val text = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFC)
         val out = StringBuilder()
         var i = 0
+        // FIJO-238: 々 repeats the previous character's ROMANIZATION,
+        // not the raw character, so track the last emitted segment.
+        var lastSegment = ""
         while (i < text.length) {
             val c = text[i]
+            val segmentStart = out.length
             when {
                 isHangulSyllable(c) -> {
                     val idx = c.code - HANGUL_BASE
@@ -155,6 +159,8 @@ object Romanizer {
                     // (matcha, not maccha); before shi it doubles the s.
                     val consonant = when {
                         next.startsWith("ch") || next.startsWith("ts") -> "t"
+                        // FIJO-238: っし is "sshi", not "shshi".
+                        next.startsWith("sh") -> "s"
                         else -> next.takeWhile { it !in "aiueoy" }
                     }
                     out.append(consonant)
@@ -166,10 +172,18 @@ object Romanizer {
                     val nextIsSmallY = i + 1 < text.length && text[i + 1] in SMALL_Y_KANA
                     if (nextIsSmallY && mapped.endsWith("i") && mapped.length >= 2) {
                         val smallVowel = KANA.getValue(text[i + 1]).removePrefix("y")
-                        out.append(mapped.dropLast(1)).append(smallVowel)
+                        // FIJO-238: two-letter bases keep the y (きょ = kyo,
+                        // にゃ = nya); only shi/chi/ji drop it (しゃ = sha).
+                        val stem = mapped.dropLast(1)
+                        out.append(stem)
+                        if (stem !in setOf("sh", "ch", "j")) out.append('y')
+                        out.append(smallVowel)
                         i++
                     } else if ((c == 'は' || c == 'へ') && i > 0 &&
-                        (text[i - 1] in KANA || isHangulSyllable(text[i - 1]))
+                        (
+                            text[i - 1] in KANA || isHangulSyllable(text[i - 1]) ||
+                                text[i - 1].code in 0x4E00..0x9FFF
+                            )
                     ) {
                         // Bajo 22: particles は/へ read wa/e mid-phrase.
                         out.append(if (c == 'は') "wa" else "e")
@@ -181,7 +195,7 @@ object Romanizer {
                         out.append(mapped)
                     }
                 }
-                c == '々' && i > 0 -> out.append(text[i - 1])
+                c == '々' && lastSegment.isNotEmpty() -> out.append(lastSegment)
                 c == 'ヶ' -> out.append("ka")
                 c == LONG_VOWEL && out.isNotEmpty() -> {
                     // ー repeats the previous vowel: コーヒー -> koohii
@@ -189,6 +203,9 @@ object Romanizer {
                     if (prev in "aiueo") out.append(prev) else out.append('-')
                 }
                 else -> out.append(c)
+            }
+            if (c != '々' && out.length > segmentStart) {
+                lastSegment = out.substring(segmentStart)
             }
             i++
         }

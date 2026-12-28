@@ -422,7 +422,17 @@ class RepairLinksScreen : Screen() {
                                         // Fila «mostrar el MOTIVO del fallo»: compose the report of
                                         // this item and open the system share sheet — the app
                                         // sends NOTHING itself (sin envío a servidores).
-                                        val statusLabel = stringResource(MR.strings.repair_links_status_search_error)
+                                        // FIJO-238: the report preview names the item's
+                                        // actual status, not always search_error.
+                                        val statusLabel = stringResource(
+                                            when (item.status) {
+                                                ProposedRepair.Status.FAILED ->
+                                                    MR.strings.repair_links_status_failed
+                                                ProposedRepair.Status.NEEDS_REVIEW ->
+                                                    MR.strings.repair_links_status_pending
+                                                else -> MR.strings.repair_links_status_search_error
+                                            },
+                                        )
                                         val kindLabel = item.failureReason?.let { failureKindLabel(it) }
                                         OutlinedButton(
                                             onClick = {
@@ -514,6 +524,8 @@ class RepairLinksScreen : Screen() {
                         ),
                     )
                 },
+                // FIJO-238: labels were inverted — the button that leaves
+                // said "cancel" and the one that stays said "simulate".
                 confirmButton = {
                     TextButton(
                         onClick = {
@@ -521,12 +533,12 @@ class RepairLinksScreen : Screen() {
                             navigator.pop()
                         },
                     ) {
-                        Text(text = stringResource(MR.strings.action_cancel))
+                        Text(text = stringResource(MR.strings.action_ok))
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { showExitDialog = false }) {
-                        Text(text = stringResource(MR.strings.repair_links_action_simulate))
+                        Text(text = stringResource(MR.strings.action_cancel))
                     }
                 },
             )

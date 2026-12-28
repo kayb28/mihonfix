@@ -355,17 +355,23 @@ class RepairLinksViewModel(
      *
      * Bajo 20: a full first page may hide the exact title on page two.
      */
-    private suspend fun searchTwoPages(source: Source, title: String): List<SManga> {
+    // FIJO-238: page-2 outcome travels with the results, never swallowed.
+    private data class SearchPages(val mangas: List<SManga>, val page2Error: Throwable? = null)
+
+    private suspend fun searchTwoPages(source: Source, title: String): SearchPages {
         val first = source.getSearchManga(1, title, source.getFilterList()).mangas
-        if (first.size < SEARCH_PAGE_FULL) return first
-        val second = try {
-            source.getSearchManga(2, title, source.getFilterList()).mangas
+        if (first.size < SEARCH_PAGE_FULL) return SearchPages(first)
+        return try {
+            val second = source.getSearchManga(2, title, source.getFilterList()).mangas
+            SearchPages((first + second).distinctBy { it.url })
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            emptyList()
+            // Page 1 results stay usable, but a missing page 2 means the
+            // pass is incomplete: callers mark it failed when nothing
+            // matched, instead of reporting a clean no-match.
+            SearchPages(first, page2Error = e)
         }
-        return (first + second).distinctBy { it.url }
     }
 
     private suspend fun crossSourceSearch(manga: Manga): CrossSourceOutcome {
@@ -395,13 +401,17 @@ class RepairLinksViewModel(
                 async(Dispatchers.IO) {
                     crossSemaphore.withPermit {
                         var sourceError: Throwable? = null
+                        var page2Error: Throwable? = null
                         val results = withTimeoutOrNull(CROSS_SOURCE_TIMEOUT_MS) {
                             when (
                                 val outcome = SourceSearchIsolationPolicy.searchIsolated {
                                     searchTwoPages(source, title)
                                 }
                             ) {
-                                is SourceSearchOutcome.Success -> outcome.results
+                                is SourceSearchOutcome.Success -> {
+                                    page2Error = outcome.results.page2Error
+                                    outcome.results.mangas
+                                }
                                 is SourceSearchOutcome.SourceFailed -> {
                                     sourceError = outcome.error
                                     logcat(LogPriority.WARN, outcome.error) {
@@ -422,6 +432,9 @@ class RepairLinksViewModel(
                         val match = TitleMatcher.findMatch(title, "", results)
                         val candidate = (match as? TitleMatcher.MatchResult.AutoAccept)?.let { auto ->
                             CrossSourceCandidate(source, auto.candidate)
+                        }
+                        if (candidate == null && page2Error != null) {
+                            return@withPermit CrossSourceAttempt(null, source.name, page2Error)
                         }
                         CrossSourceAttempt(candidate, null, null)
                     }
@@ -565,9 +578,22 @@ class RepairLinksViewModel(
                 reason = "Target is the broken entry itself",
             )
         }
-        // Alto 2 remainder: whole migrateOne under a deadline so a hung
-        // target cannot pin isMigrating forever.
-        val timed = withTimeoutOrNull(MIGRATE_ONE_TIMEOUT_MS) {
+        // FIJO-238: the deadline covers only PREPARATION (resolve the
+        // local target, fetch its chapters). The migration itself runs
+        // outside the deadline: cancelling it mid-apply could leave the
+        // item marked FAILED with a null failureReason after the move
+        // had already been applied. A preparation timeout therefore
+        // always means "nothing was migrated", and says so.
+        val targetName = item.targetSourceName ?: sourceManager.get(targetSourceId)?.name
+        fun failed(e: Exception): ProposedRepair {
+            updateErrorStore.incrementRetryCount(item.currentManga.id)
+            return item.copy(
+                status = ProposedRepair.Status.FAILED,
+                failureReason = RepairFailureReasonPolicy.classify(e),
+                failureSources = listOfNotNull(targetName),
+            )
+        }
+        val prepared = withTimeoutOrNull(MIGRATE_ONE_TIMEOUT_MS) {
             try {
                 val localTarget = networkToLocalManga(candidate.toDomainManga(targetSourceId))
                 val verdict = RepairItemUpdate.destinationVerdict(
@@ -579,8 +605,8 @@ class RepairLinksViewModel(
                     targetUrl = candidate.url,
                     targetIsFavorite = localTarget.favorite,
                 )
-                if (verdict != RepairItemUpdate.DestinationVerdict.OK) {
-                    return@withTimeoutOrNull item.copy(
+                when {
+                    verdict != RepairItemUpdate.DestinationVerdict.OK -> null to item.copy(
                         status = ProposedRepair.Status.NEEDS_REVIEW,
                         reason = when (verdict) {
                             RepairItemUpdate.DestinationVerdict.SAME_ENTRY ->
@@ -588,48 +614,49 @@ class RepairLinksViewModel(
                             else -> "Target already exists as a favorite"
                         },
                     )
-                }
-                // Verify the target actually has chapters before migrating to it: an exact title
-                // match on an empty entry (or a source glitch) would migrate the user's read
-                // state into a stub and lose it.
-                updateMangaFromRemote(localTarget, fetchChapters = true).getOrThrow()
-                val summary = getChapterSummaryByMangaId.await(localTarget.id)
-                if (summary.chapterCount <= 0L) {
-                    item.copy(
-                        status = ProposedRepair.Status.NEEDS_REVIEW,
-                        reason = "Target has no chapters",
-                    )
-                } else {
-                    migrateMangaUseCase(
-                        current = item.currentManga,
-                        target = localTarget,
-                        replace = true,
-                    )
-                    updateErrorStore.removeErrorsForManga(item.currentManga.id)
-                    item.copy(
-                        status = ProposedRepair.Status.REPAIRED,
-                        failureReason = null,
-                        failureSources = emptyList(),
-                    )
+                    else -> {
+                        // Verify the target actually has chapters before migrating to it.
+                        updateMangaFromRemote(localTarget, fetchChapters = true).getOrThrow()
+                        val summary = getChapterSummaryByMangaId.await(localTarget.id)
+                        if (summary.chapterCount <= 0L) {
+                            null to item.copy(
+                                status = ProposedRepair.Status.NEEDS_REVIEW,
+                                reason = "Target has no chapters",
+                            )
+                        } else {
+                            localTarget to null
+                        }
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                updateErrorStore.incrementRetryCount(item.currentManga.id)
-                // Fila «mostrar el MOTIVO del fallo»: FAILED items carry the classified reason
-                // and the target source, so the report has the same evidence the search errors have.
-                val targetName = item.targetSourceName ?: sourceManager.get(targetSourceId)?.name
-                item.copy(
-                    status = ProposedRepair.Status.FAILED,
-                    failureReason = RepairFailureReasonPolicy.classify(e),
-                    failureSources = listOfNotNull(targetName),
-                )
+                null to failed(e)
             }
+        } ?: return failed(
+            java.util.concurrent.TimeoutException(
+                "Migration preparation timed out; nothing was migrated",
+            ),
+        ).copy(reason = "Migration preparation timed out; nothing was migrated")
+        val (localTarget, terminal) = prepared
+        if (terminal != null) return terminal
+        return try {
+            migrateMangaUseCase(
+                current = item.currentManga,
+                target = localTarget!!,
+                replace = true,
+            )
+            updateErrorStore.removeErrorsForManga(item.currentManga.id)
+            item.copy(
+                status = ProposedRepair.Status.REPAIRED,
+                failureReason = null,
+                failureSources = emptyList(),
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            failed(e)
         }
-        return timed ?: item.copy(
-            status = ProposedRepair.Status.FAILED,
-            reason = "Migration timed out",
-        )
     }
 
     /**
@@ -748,18 +775,25 @@ class RepairLinksViewModel(
                     // Null = timed out: the pass is marked failed/incomplete
                     // below, never a clean no-match. B resto: the exact pass
                     // reads page 2 when page 1 is full (searchTwoPages).
-                    val results = RepairPassDeadline.run {
+                    val pages = RepairPassDeadline.run {
                         withContext(Dispatchers.IO) {
                             searchTwoPages(source, manga.title)
                         }
                     }
-                    if (results == null) {
+                    if (pages == null) {
                         exactFailed = true
                         TitleMatcher.MatchResult.NeedsReview(
                             TitleMatcher.MatchResult.NeedsReview.Reason.NO_MATCH,
                         )
                     } else {
-                        TitleMatcher.findMatch(manga.title, manga.url, results)
+                        val match = TitleMatcher.findMatch(manga.title, manga.url, pages.mangas)
+                        if (pages.page2Error != null &&
+                            match !is TitleMatcher.MatchResult.AutoAccept
+                        ) {
+                            exactFailed = true
+                            exactError = pages.page2Error
+                        }
+                        match
                     }
                 } catch (e: CancellationException) {
                     throw e

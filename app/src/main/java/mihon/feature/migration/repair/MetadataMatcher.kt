@@ -153,10 +153,20 @@ object MetadataMatcher {
         // only separates authors when a part carries more than one token
         // or there are several commas.
         val commaParts = author.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-        val segments = if (commaParts.size == 2 &&
-            commaParts.all { part -> part.split(Regex("\\s+")).size == 1 }
-        ) {
-            listOf("${commaParts[1]} ${commaParts[0]}")
+        fun tokens(part: String) = part.split(Regex("\\s+")).filter { it.isNotEmpty() }.size
+        // FIJO-238: surname-first form also covers a compound given name
+        // ("Doe, John Ronald" is ONE author), and pairs of such forms
+        // ("Doe, John Ronald, Smith, Jane Ann") are two. A comma list
+        // whose even parts carry several tokens ("John Doe, Jane Smith")
+        // still separates authors.
+        val surnameFirstPairs = commaParts.size >= 2 && commaParts.size % 2 == 0 &&
+            commaParts.filterIndexed { index, _ -> index % 2 == 0 }.all { tokens(it) == 1 } &&
+            // "A, B & C" is a list, not surname-first: a given-name part
+            // never carries another author separator.
+            commaParts.filterIndexed { index, _ -> index % 2 == 1 }
+                .none { AUTHOR_SPLIT_PATTERN.matcher(it).find() }
+        val segments = if (surnameFirstPairs) {
+            commaParts.chunked(2).map { (surname, given) -> "$given $surname" }
         } else {
             AUTHOR_SPLIT_PATTERN.split(author.replace(",", "/")).toList()
         }
@@ -191,12 +201,26 @@ object MetadataMatcher {
      * side yields 0.0; presence is checked by the caller before trusting the score.
      */
     fun descriptionSimilarity(a: String?, b: String?): Double {
-        // Medio 14: cap the quadratic Levenshtein input; descriptions
-        // past the cap compare on their head, which carries the synopsis.
-        val left = normalizeDescription(a).take(MAX_DESCRIPTION_CHARS)
-        val right = normalizeDescription(b).take(MAX_DESCRIPTION_CHARS)
+        // Medio 14: cap the quadratic Levenshtein input. FIJO-238: the
+        // cap samples head + middle + tail instead of truncating to the
+        // head, so two synopses that only agree at the start (shared
+        // boilerplate intro, different story after) no longer score as
+        // near-identical.
+        val left = capForSimilarity(normalizeDescription(a))
+        val right = capForSimilarity(normalizeDescription(b))
         if (left.isEmpty() || right.isEmpty()) return 0.0
         return NormalizedLevenshtein().similarity(left, right)
+    }
+
+    private fun capForSimilarity(text: String): String {
+        if (text.length <= MAX_DESCRIPTION_CHARS) return text
+        val head = MAX_DESCRIPTION_CHARS / 2
+        val tail = MAX_DESCRIPTION_CHARS / 4
+        val middle = MAX_DESCRIPTION_CHARS - head - tail
+        val middleStart = (text.length - middle) / 2
+        return text.take(head) +
+            text.substring(middleStart, middleStart + middle) +
+            text.takeLast(tail)
     }
 
     private fun normalizeGenre(genre: String): String {
@@ -278,9 +302,11 @@ object MetadataMatcher {
      * among four (no veto in manual review; the M3 veto only guards the high-impact path).
      */
     private fun authorsMatch(current: Set<String>, candidate: Set<String>): Boolean {
-        // Medio 12 / M2: a one-token name never matches, not even itself —
-        // "Park" == "Park" is a surname collision, not identity.
-        if (current.intersect(candidate).any { it.contains(" ") }) return true
+        // Medio 12 / M2: a one-token name never matches by containment —
+        // "Park" in "Park Joo" is a surname collision, not identity. The
+        // one exception is an identical DISTINCTIVE one-token pen name
+        // ("Chugong" == "Chugong", length >= 5): short surnames stay out.
+        if (current.intersect(candidate).any { it.contains(" ") || it.length >= 5 }) return true
         // Bajo 23: initials are evidence too; keep one-letter tokens (they
         // still must match exactly inside the containment below).
         val currentTokens = current.map { it.split(" ").filter { t -> t.isNotEmpty() }.toSet() }
@@ -367,7 +393,7 @@ object MetadataMatcher {
     // Medio 14: only unambiguous multi-letter particles; short suffixes
     // (ga/ro/wa) created false anchors in Spanish/English (entrega~entre).
     private val KOREAN_PARTICLE_SUFFIXES = listOf(
-        "eul", "reul", "eun", "neun", "eseo", "gwa", "boda", "cheoreom", "hago",
+        "eul", "reul", "eun", "neun", "eseo", "gwa", "boda", "cheoreom", "hago", "ro",
     )
 
     /**
@@ -562,12 +588,12 @@ object MetadataMatcher {
                 "action", "romance", "comedy", "drama", "fantasy", "shonen",
                 "shojo", "seinen", "josei", "adventure",
             )
-            if (shared.size >= 2 ||
-                (
-                    shared.size == 1 && shared.single() !in genericGenres &&
-                        minOf(currentGenreSet.size, candidateGenreSet.size) == 1
-                    )
-            ) {
+            // FIJO-238: agreement is proportional — the shared part must
+            // cover at least half of the smaller set, so two shared
+            // genres out of ten on each side (or one out of four) is
+            // contradiction, not agreement.
+            val smallerGenreSet = minOf(currentGenreSet.size, candidateGenreSet.size)
+            if (shared.isNotEmpty() && shared.size * 2 >= smallerGenreSet) {
                 matched += Signal.GENRES
             }
         }
