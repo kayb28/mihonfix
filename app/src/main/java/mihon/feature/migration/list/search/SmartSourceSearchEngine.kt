@@ -258,6 +258,10 @@ open class SmartSourceSearchEngine(
         // queries surfaced it; failures are remembered too.
         val fetchedDescriptions = ConcurrentHashMap<String, String>()
         val fetchFailedUrls = ConcurrentHashMap.newKeySet<String>()
+        // FIJO-245: atomic claim per URL — concurrent duplicates wait
+        // for the owner's fetch instead of racing a second one.
+        val descriptionClaims =
+            ConcurrentHashMap<String, kotlinx.coroutines.CompletableDeferred<String?>>()
         val fetchBudget = AtomicInteger(SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE)
         val entries = rankedCandidates(
             searchAction = makeSearchAction(source),
@@ -275,22 +279,32 @@ open class SmartSourceSearchEngine(
                     ?: if (candidate.url in fetchFailedUrls) {
                         null
                     } else if (titleSim < eligibleThreshold && fetchBudget.getAndDecrement() > 0) {
-                        // A-14: a failed description fetch is an absent
-                        // description for THIS candidate, never the loss
-                        // of the whole query and its title candidates.
-                        try {
-                            fetchDescription?.invoke(source, candidate.url)
-                                ?.takeIf { it.isNotBlank() }
-                                ?.also { fetchedDescriptions[candidate.url] = it }
-                                ?: run {
+                        val claim = kotlinx.coroutines.CompletableDeferred<String?>()
+                        val existing = descriptionClaims.putIfAbsent(candidate.url, claim)
+                        if (existing != null) {
+                            existing.await()
+                        } else {
+                            // A-14: a failed description fetch is an absent
+                            // description for THIS candidate, never the loss
+                            // of the whole query and its title candidates.
+                            try {
+                                val fetched = fetchDescription?.invoke(source, candidate.url)
+                                    ?.takeIf { it.isNotBlank() }
+                                if (fetched != null) {
+                                    fetchedDescriptions[candidate.url] = fetched
+                                } else {
                                     fetchFailedUrls.add(candidate.url)
-                                    null
                                 }
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            fetchFailedUrls.add(candidate.url)
-                            null
+                                claim.complete(fetched)
+                                fetched
+                            } catch (e: CancellationException) {
+                                claim.complete(null)
+                                throw e
+                            } catch (e: Exception) {
+                                fetchFailedUrls.add(candidate.url)
+                                claim.complete(null)
+                                null
+                            }
                         }
                     } else {
                         null

@@ -83,7 +83,9 @@ abstract class BaseSmartSearchEngine<T>(
                 }
             }
                 .flatMap { it.await() }
-                .distinctBy { it.entry }
+                // FIJO-245: duplicates keep the best-scored copy.
+                .groupBy { it.entry }
+                .values.map { copies -> copies.maxBy { it.distance } }
         }
     }
 
@@ -175,8 +177,10 @@ abstract class BaseSmartSearchEngine<T>(
         // A-15: same candidate from several queries enters once, so it
         // cannot repeat score/fetch work or consume budget twice.
         RankedPool(
-            entries = perQuery.flatMap { it.first }.distinctBy { it.entry },
-            rescued = perQuery.flatMap { it.second }.distinctBy { it.entry },
+            entries = perQuery.flatMap { it.first }
+                .groupBy { it.entry }.values.map { it.maxBy { e -> e.distance } },
+            rescued = perQuery.flatMap { it.second }
+                .groupBy { it.entry }.values.map { it.maxBy { e -> e.descriptionScore } },
         )
     }
 

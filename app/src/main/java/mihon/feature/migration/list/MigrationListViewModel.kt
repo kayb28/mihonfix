@@ -236,13 +236,17 @@ class MigrationListViewModel(
     // searchSource calls and one source could receive 10 at once. Now a
     // global cap plus a per-source cap bound both dimensions.
     private val globalSearchSemaphore = Semaphore(GLOBAL_SEARCH_IN_FLIGHT)
-    private val perSourceSemaphores = ConcurrentHashMap<Long, Semaphore>()
+
+    // FIJO-245: striped per-source semaphores (bounded map) acquired
+    // BEFORE the global one, so a queued source never holds a global
+    // permit hostage (head-of-line blocking).
+    private val perSourceSemaphores = Array(64) { Semaphore(PER_SOURCE_IN_FLIGHT) }
 
     private suspend fun <T> withSourceSearchPermit(source: Source, block: suspend () -> T): T =
-        globalSearchSemaphore.withPermit {
-            perSourceSemaphores.computeIfAbsent(source.id) { Semaphore(PER_SOURCE_IN_FLIGHT) }
-                .withPermit { block() }
-        }
+        perSourceSemaphores[(source.id.hashCode() and Int.MAX_VALUE) % perSourceSemaphores.size]
+            .withPermit {
+                globalSearchSemaphore.withPermit { block() }
+            }
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -1519,6 +1523,9 @@ class MigrationListViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 migrateManga(current = manga.manga, target = target, replace = replace)
+                // FIJO-245: remove the row while the gate is still held,
+                // so no second tap can re-migrate a vanishing row.
+                removeManga(mangaId)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1532,8 +1539,7 @@ class MigrationListViewModel(
             } finally {
                 rowMigrationGate.release(mangaId)
             }
-
-            removeManga(mangaId)
+            // (removeManga moved inside the try above — FIJO-245)
         }
     }
 
