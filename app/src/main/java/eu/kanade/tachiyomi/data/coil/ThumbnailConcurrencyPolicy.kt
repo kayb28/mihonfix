@@ -3,7 +3,6 @@ package eu.kanade.tachiyomi.data.coil
 import okhttp3.Call
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * P5 «MINIATURAS: medir y acelerar» (ORDEN CONSOLIDADA ÚNICA, Prioridad 5, ORDEN
@@ -32,15 +31,25 @@ object ThumbnailConcurrencyPolicy {
     fun maxRequestsPerHost(cores: Int): Int = cores.coerceIn(FLOOR, CEILING_MAX_REQUESTS_PER_HOST)
 
     /**
+     * The TOTAL ceiling for the dedicated cover dispatcher, all hosts summed:
+     * the per-host ceiling times a bounded number of hosts at full slots. Without
+     * it, a library spanning many hosts could queue the per-host ceiling times
+     * every host at once (OkHttp's own total default is 64; this stays below it).
+     */
+    fun maxRequests(cores: Int): Int = maxRequestsPerHost(cores) * HOSTS_AT_FULL_SLOTS
+
+    /**
      * The call factory the cover fetcher uses for ONE source: a derived client with
      * the dedicated cover dispatcher when the base is an OkHttpClient (source clients
      * always are), cached per source class so the derivation happens once per source —
      * the base client and its dispatcher are returned untouched for anything else.
+     * The cache is BOUNDED with LRU eviction: an unbounded one retained every source
+     * class (and its extension classloader) for the whole process lifetime.
      */
     fun coverClientFor(base: Call.Factory, sourceClass: Class<*>?): Call.Factory {
         val client = base as? OkHttpClient ?: return base
         val key = sourceClass ?: GLOBAL_FALLBACK_KEY
-        return derivedClients.computeIfAbsent(key) {
+        return derivedClients.getOrPut(key) {
             client.newBuilder()
                 .dispatcher(coverDispatcher)
                 .build()
@@ -49,16 +58,19 @@ object ThumbnailConcurrencyPolicy {
 
     /**
      * ONE dispatcher for ALL cover downloads: created once (the core count is stable),
-     * ceiling from [maxRequestsPerHost]. The global client's dispatcher is a different
-     * instance — its queue (downloader, library update pacing, link repair) is untouched.
+     * ceilings from [maxRequestsPerHost] and [maxRequests]. The global client's
+     * dispatcher is a different instance — its queue (downloader, library update
+     * pacing, link repair) is untouched.
      */
     private val coverDispatcher: Dispatcher by lazy {
+        val cores = Runtime.getRuntime().availableProcessors()
         Dispatcher().apply {
-            maxRequestsPerHost = maxRequestsPerHost(Runtime.getRuntime().availableProcessors())
+            maxRequests = maxRequests(cores)
+            maxRequestsPerHost = maxRequestsPerHost(cores)
         }
     }
 
-    private val derivedClients = ConcurrentHashMap<Class<*>, Call.Factory>()
+    private val derivedClients = DerivedCoverClientCache(MAX_DERIVED_CLIENTS)
 
     /** OkHttp's incidental default — the conduct this fix replaces for covers. */
     const val OKHTTP_DEFAULT_MAX_REQUESTS_PER_HOST = 5
@@ -69,6 +81,33 @@ object ThumbnailConcurrencyPolicy {
     /** The R12 ceiling: bounded parallelism, never an unbounded pool. */
     const val CEILING_MAX_REQUESTS_PER_HOST = 12
 
+    /** Hosts that can sit at the full per-host ceiling inside the total ceiling. */
+    const val HOSTS_AT_FULL_SLOTS = 4
+
+    /** Bound of the derived-client cache: beyond it, the least recently used goes. */
+    const val MAX_DERIVED_CLIENTS = 32
+
     /** Key for cover sources without a specific source class (the raw global client). */
     private val GLOBAL_FALLBACK_KEY = Call.Factory::class.java
+}
+
+/**
+ * Bounded LRU cache of derived cover clients, keyed by source class. Access-ordered:
+ * deriving or reusing a client marks it recent; inserting beyond [maxSize] evicts
+ * the least recently used entry, so dead source classes (and their extension
+ * classloaders) are released instead of retained for the process lifetime.
+ */
+class DerivedCoverClientCache(private val maxSize: Int) {
+
+    private val clients = object : LinkedHashMap<Class<*>, Call.Factory>(16, 0.75f, true) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<Class<*>, Call.Factory>,
+        ): Boolean = size > maxSize
+    }
+
+    fun getOrPut(key: Class<*>, create: () -> Call.Factory): Call.Factory {
+        return synchronized(clients) { clients.getOrPut(key, create) }
+    }
+
+    fun size(): Int = synchronized(clients) { clients.size }
 }

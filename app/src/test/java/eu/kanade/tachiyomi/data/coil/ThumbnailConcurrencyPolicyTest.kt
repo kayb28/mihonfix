@@ -96,3 +96,48 @@ class ThumbnailConcurrencyPolicyTest {
 
     private class CacheSourceB
 }
+
+/**
+ * Bloque H (alto 3 y bajo 18): la caché de clientes derivados es acotada con
+ * expulsión LRU y el dispatcher de portadas tiene cota TOTAL de peticiones.
+ */
+class ThumbnailConcurrencyBloqueHTest {
+
+    private fun factory(): Call.Factory {
+        val client = OkHttpClient()
+        return object : Call.Factory {
+            override fun newCall(request: okhttp3.Request): Call = client.newCall(request)
+        }
+    }
+
+    @Test
+    fun `the derived client cache never grows past its bound and evicts the least recently used`() {
+        val cache = DerivedCoverClientCache(maxSize = 2)
+        val a = cache.getOrPut(String::class.java) { factory() }
+        cache.getOrPut(Int::class.java) { factory() }
+        // Reusing A makes it the most recent: inserting a third evicts Int, not A.
+        (cache.getOrPut(String::class.java) { factory() } === a) shouldBe true
+        cache.getOrPut(Long::class.java) { factory() }
+        cache.size() shouldBe 2
+        (cache.getOrPut(String::class.java) { factory() } === a) shouldBe true
+    }
+
+    @Test
+    fun `the total request ceiling is the per-host ceiling times the bounded host count`() {
+        ThumbnailConcurrencyPolicy.maxRequests(8) shouldBe
+            ThumbnailConcurrencyPolicy.maxRequestsPerHost(8) *
+            ThumbnailConcurrencyPolicy.HOSTS_AT_FULL_SLOTS
+        // And it never exceeds OkHttp's own total default of 64.
+        (ThumbnailConcurrencyPolicy.maxRequests(32) <= 64) shouldBe true
+    }
+
+    @Test
+    fun `the dedicated dispatcher carries the total ceiling`() {
+        val base = OkHttpClient()
+        val derived = ThumbnailConcurrencyPolicy.coverClientFor(base, DispatcherSource::class.java) as OkHttpClient
+        val expected = ThumbnailConcurrencyPolicy.maxRequests(Runtime.getRuntime().availableProcessors())
+        derived.dispatcher.maxRequests shouldBe expected
+    }
+
+    private class DispatcherSource
+}
