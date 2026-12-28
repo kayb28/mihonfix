@@ -212,7 +212,7 @@ class RepairLinksViewModel(
      */
     private val smartSearchEngine = SmartSourceSearchEngine(
         extraSearchParams = null,
-        eligibleThreshold = sourcePreferences.migrationSimilarityThreshold.get() / 100.0,
+        eligibleThreshold = sourcePreferences.migrationSimilarityThresholdSanitized() / 100.0,
     )
 
     private suspend fun rebuildGroups(items: List<ProposedRepair>): List<RepairSourceGroup> {

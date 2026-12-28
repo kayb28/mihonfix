@@ -148,11 +148,22 @@ private fun ProbeHeader(state: SourceProbeState, viewModel: SourceProbeViewModel
                     ) {
                         Text(text = stringResource(MR.strings.source_probe_share))
                     }
+                    if (state.partial) {
+                        Text(
+                            text = "Resultados parciales: ${state.done}/${state.total}. " +
+                                "Aplicar solo afecta a las fuentes probadas.",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
                     OutlinedButton(
                         onClick = viewModel::applyResults,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(text = stringResource(MR.strings.source_probe_apply))
+                        Text(
+                            text = stringResource(MR.strings.source_probe_apply) +
+                                if (state.awaitingPartialConfirm) " (confirmar parcial)" else "",
+                        )
                     }
                     state.appliedSummary?.let { (disabledNow, enabledNow) ->
                         Text(

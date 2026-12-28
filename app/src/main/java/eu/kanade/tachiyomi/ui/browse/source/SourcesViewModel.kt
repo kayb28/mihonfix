@@ -15,19 +15,20 @@ import eu.kanade.presentation.browse.SourceUiModel
 import eu.kanade.tachiyomi.data.source.SourceHealthRecord
 import eu.kanade.tachiyomi.data.source.SourceHealthStore
 import eu.kanade.tachiyomi.source.online.HttpSource
+import fork.core.source.DialogIdentity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.WhileSubscribed
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -61,10 +62,16 @@ class SourcesViewModel(
         DomainRuleUi.activeRuleLabel(host, domainOverrideStore::targetFor)
 
     /** D6: save (create/edit) the rule for [fromHost]. */
-    fun saveDomainRule(fromHost: String, toHost: String) {
-        domainOverrideStore.upsert(
-            fork.core.network.DomainOverrideRule(fromHost = fromHost, toHost = toHost),
-        )
+    fun saveDomainRule(fromHost: String, toHost: String): Boolean {
+        // FIJO-248-02: hosts are case-insensitive — store lowercase.
+        val from = fromHost.trim().lowercase()
+        val to = toHost.trim().lowercase()
+        if (!DialogIdentity.isValidHost(from) || !DialogIdentity.isValidHost(to)) return false
+        return runCatching {
+            domainOverrideStore.upsert(
+                fork.core.network.DomainOverrideRule(fromHost = from, toHost = to),
+            )
+        }.isSuccess
     }
 
     /** D6: delete the rule for [fromHost] if present. */
@@ -72,24 +79,42 @@ class SourcesViewModel(
         domainOverrideStore.delete(fromHost)
     }
 
-    private val _events = Channel<Event>(Int.MAX_VALUE)
-    val events = _events.receiveAsFlow()
+    // Medio 16: no replay queue — events emitted while away are not
+    // re-delivered on return.
+    private val _events = MutableSharedFlow<Event>(extraBufferCapacity = 1)
+    val events = _events.asSharedFlow()
 
     private val dialog = MutableStateFlow<Dialog?>(null)
 
+    private val loadFailed = MutableStateFlow(false)
     private val enabledSources = getEnabledSources.subscribe()
         .catch {
+            // Alto 8: emit, never just log — otherwise combine never
+            // completes and the spinner is eternal.
             logcat(LogPriority.ERROR, it)
-            _events.send(Event.FailedFetchingSources)
+            loadFailed.update { true }
+            _events.tryEmit(Event.FailedFetchingSources)
+            emit(emptyList())
         }
         .map(::toSourceUiModels)
 
     val state: StateFlow<State> = combine(
         enabledSources,
         dialog,
-        sourceHealthStore.records.changes(),
-    ) { items, dialog, healthRecords ->
-        State(dialog = dialog, isLoading = false, items = items, healthRecords = healthRecords)
+        sourceHealthStore.records.changes()
+            .catch {
+                logcat(LogPriority.ERROR, it)
+                emit(emptySet())
+            },
+        loadFailed,
+    ) { items, dialog, healthRecords, failed ->
+        State(
+            dialog = dialog,
+            isLoading = false,
+            items = items,
+            healthRecords = healthRecords,
+            loadFailed = failed,
+        )
     }
         .flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), State())
@@ -155,14 +180,25 @@ class SourcesViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             val installed = sourceManager.get(source.id)
             val host = (installed as? HttpSource)?.baseUrl?.toHttpUrlOrNull()?.host
-            editDomain.update { it?.copy(host = host) }
+            // Alto 7: a late resolution for source A must not write its host
+            // into the dialog now showing source B.
+            var applied = false
+            editDomain.update { current ->
+                if (DialogIdentity.shouldApply(current?.source?.id, source.id)) {
+                    applied = true
+                    current?.copy(host = host)
+                } else {
+                    current
+                }
+            }
+            if (!applied) return@launch
             // P8-fix3 (auditoría PR #18): a source whose host cannot be resolved (not an
             // HttpSource, baseUrl missing/unparseable, or missing from SourceManager) must
             // NOT leave the dialog state dangling forever — close it and surface one
             // error event so the UI shows a snackbar instead of a silent blank.
             if (host == null) {
                 editDomain.update { null }
-                _events.send(Event.EditDomainUnavailable)
+                _events.tryEmit(Event.EditDomainUnavailable)
             }
         }
     }
@@ -171,7 +207,12 @@ class SourcesViewModel(
         editDomain.update { null }
     }
 
+    private val checksInFlight = mutableSetOf<Long>()
+
     fun checkSource(source: Source) {
+        synchronized(checksInFlight) {
+            if (!checksInFlight.add(source.id)) return
+        }
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val installed = sourceManager.get(source.id)
@@ -184,12 +225,14 @@ class SourcesViewModel(
                     installed.getPopularManga(1)
                     sourceHealthStore.recordSuccess(source.id)
                 }
-                _events.send(Event.SourceCheckCompleted)
+                _events.tryEmit(Event.SourceCheckCompleted)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 sourceHealthStore.recordFailure(source.id, e)
-                _events.send(Event.SourceCheckFailed)
+                _events.tryEmit(Event.SourceCheckFailed)
+            } finally {
+                synchronized(checksInFlight) { checksInFlight.remove(source.id) }
             }
         }
     }
@@ -211,6 +254,7 @@ class SourcesViewModel(
         val isLoading: Boolean = true,
         val items: List<SourceUiModel> = listOf(),
         val healthRecords: Set<SourceHealthRecord> = emptySet(),
+        val loadFailed: Boolean = false,
     ) {
         val isEmpty = items.isEmpty()
     }

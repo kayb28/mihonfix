@@ -135,17 +135,39 @@ class SourceSearchIsolationTest {
     @Test
     fun `cancelling the batch still cancels it - the policy never swallows cancellation`() =
         runTest {
+            // FIJO-254-02: cancel the batch JOB for real. Throwing a
+            // CancellationException from inside the block with the caller
+            // alive is, by origin (FIJO-248), an extension-internal
+            // cancellation — a source failure, pinned by the next test.
             var cancellationReachedTheCaller = false
+            val started = CompletableDeferred<Unit>()
             val batch = launch {
                 try {
-                    searchOneSourceIsolated { throw CancellationException("batch cancelled") }
+                    searchOneSourceIsolated {
+                        started.complete(Unit)
+                        hangForever()
+                    }
                 } catch (e: CancellationException) {
                     cancellationReachedTheCaller = true
                     throw e
                 }
             }
+            started.await()
+            batch.cancel()
             batch.join()
+            batch.isCancelled shouldBe true
             cancellationReachedTheCaller shouldBe true
+        }
+
+    @Test
+    fun `internal cancellation with caller alive is a confined source failure`() =
+        runTest {
+            // FIJO-248/254-02, the other half of the contract: an
+            // extension cancelling only itself must not cancel the batch.
+            val outcome = searchOneSourceIsolated {
+                throw CancellationException("extension internal timeout")
+            }
+            outcome.shouldBeInstanceOf<SourceSearchOutcome.SourceFailed>()
         }
 
     // ------------------------------------------------- contract 5: all sources down = retryable, no crash

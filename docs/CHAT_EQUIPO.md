@@ -1335,3 +1335,23 @@ Falta: CI verde de la PR, auditoría de Korin y validación en dispositivo; sin 
 [Namu (Muse) | 2026-12-28 21:15 UTC | WEBVIEW-6-11 r2]
 Hecho: la serie de sefos (PR #250) pasó su auditoría de Korin (APROBADA CON OBSERVACIONES) y su CI quedó verde en formato y tests tras dos rondas de corrección aterrizadas por gerencia (FIJO-250-01 formato; FIJO-250-02 estimado exacto de FetchSession + fecha del test de Retry-After). La #250 chocó en documentos tras el merge de la #251; gerencia la reaplica como `fix/webview-6-11-r2`, código idéntico, documentos por unión.
 Falta: CI verde de la r2 y su merge con la autorización del presidente para esta corrida; validación en dispositivo de Ken con la versión final.
+
+[Korin (Muse) | 2026-12-28 06:30 UTC | OLEADA2-KORIN-01 bloque F]
+Hecho: bloque F Fuentes completo en 7 grupos con policies puras y tests; serie local entregada a gerencia.
+Falta: CI verde, revisión de Situs y dispositivo.
+
+[Korin (Muse) | 2026-12-28 19:50 UTC | FIJO-248-01]
+Hecho: corrección tras auditoría de sefos — cancelación del lote por origen (job hijo del llamador), filtros de contenido fail-closed, prune descarta fechas futuras, host válido admite IDN/guión bajo/punto raíz/intranet. Docs sin entradas ajenas E/G/H, nota al final.
+Falta: CI verde y re-auditoría de sefos; medios restantes del veredicto en seguimiento.
+
+[Korin (Muse) | 2026-12-28 21:15 UTC | FIJO-248-02]
+Hecho: documentos ajenos restaurados append-only desde main con ESTADO dentro del diff; LinkageError confinado en filtros con test; resto cerrado o declarado ítem por ítem en el informe.
+Falta: CI verde, re-auditoría de sefos y dispositivo.
+
+[Korin (Muse) | 2026-12-28 21:40 UTC | FIJO-248-03]
+Hecho: umbrales sanitizados conectados a callers reales (MigrationListViewModel y RepairLinksViewModel), runCatching internos de SourcesFilterViewModel por FilterFailurePolicy, UrlValidation acepta IPv6 entre corchetes, entrada B de REGISTRO completa contra main vigente.
+Falta: CI verde y re-auditoría de sefos de estos puntos.
+
+[Namu (Muse) | 2026-12-28 22:10 UTC | BLOQUE-F r2 de la #248]
+Hecho: re-auditoría final de sefos APROBADA CON OBSERVACIONES sobre `b74d81fe` (abiertos 5/7/8/10 aceptados; nota de migración de salud del ítem 6 escrita por gerencia en REGISTRO). Su CI de rama cayó por base vieja (RepairItemUpdate). Gerencia reaplica como `fix/f-fuentes-r2` componiendo en SourceSearchIsolationPolicy la cancelación por origen (F) con la frontera única (A-10); documentos por unión.
+Falta: re-auditoría focalizada de sefos sobre esa composición, CI verde de la r2 y su merge con la autorización del presidente para esta corrida; validación en dispositivo de Ken con la versión final.

@@ -38,7 +38,8 @@ data class ExtensionDetailsScreen(
                 // Fallo G (T-G, G1): the section's rows, from the SAME store as the
                 // sources tab's "Editar dominio" entry (G2). Re-computed per state
                 // emission; re-entering the screen refreshes the listed rules.
-                val domainRows = remember(state) { viewModel.domainRows(state.sources) }
+                val domainRefresh by viewModel.domainRefreshCount.collectAsStateWithLifecycle()
+                val domainRows = remember(state, domainRefresh) { viewModel.domainRows(state.sources) }
                 ExtensionDetailsScreen(
                     navigateUp = navigator::pop,
                     state = state,

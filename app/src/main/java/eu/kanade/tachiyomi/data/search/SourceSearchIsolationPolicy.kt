@@ -1,6 +1,10 @@
 package eu.kanade.tachiyomi.data.search
 
 import fork.core.search.SearchFailureBoundary
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.withContext
 
 /**
  * Pure isolation layer for DIRECT per-source getSearchManga calls (Fallo J, ORDEN FALLO J
@@ -17,7 +21,7 @@ import fork.core.search.SearchFailureBoundary
  * This is the per-source guard the order demands: one failing source means "THIS source
  * contributes no candidates" — [SourceSearchOutcome.SourceFailed] — the caller logs it
  * and the batch moves on to the other sources. A source failure NEVER propagates out of
- * the batch. [CancellationException] always keeps flowing: the caller's
+ * the batch. The CALLER's [CancellationException] always keeps flowing: the caller's
  * `withTimeoutOrNull` turns its own timeout into null (§2 «mantener withTimeoutOrNull,
  * eso sí lo cubre»), and a cancelled batch stays cancelled — cancellation is the CALLER's
  * decision, source failures are confined.
@@ -47,18 +51,38 @@ object SourceSearchIsolationPolicy {
      *
      * Contract (ORDEN FALLO J §2):
      *  - A source failure is confined: [SourceSearchOutcome.SourceFailed], never a throw.
-     *  - [CancellationException] ALWAYS propagates — cancelling the batch is the caller's
-     *    decision, not a source failure. The per-source timeout the caller already applies
+     *  - The caller's [CancellationException] ALWAYS propagates — cancelling the batch is
+     *    the caller's decision, not a source failure. A [CancellationException] raised
+     *    INSIDE the block while the caller lives is a source failure (FIJO-248, by
+     *    origin). The per-source timeout the caller already applies
      *    with `withTimeoutOrNull` therefore stays intact: on timeout it returns null, and
      *    the caller counts the source as unavailable — the timeout path is NOT duplicated
      *    here (§2: «mantener withTimeoutOrNull para timeout — eso sí lo cubre»).
      */
-    suspend fun <T> searchIsolated(block: suspend () -> T): SourceSearchOutcome<T> = try {
-        SourceSearchOutcome.Success(block())
-    } catch (e: Throwable) {
-        // A-10: single boundary — cancellation and grave VM errors
-        // propagate, recoverable source failures are confined.
-        if (SearchFailureBoundary.shouldRethrow(e)) throw e
-        SourceSearchOutcome.SourceFailed(e)
+    suspend fun <T> searchIsolated(block: suspend () -> T): SourceSearchOutcome<T> {
+        // FIJO-248: distinguish cancellation BY ORIGIN. The block runs
+        // under a child job of the caller's: if the CALLER's job is
+        // cancelled, that cancellation propagates; a CancellationException
+        // raised inside the block while the caller's job lives (an
+        // extension's internal timeout/scope) is a source failure.
+        // A-10: every remaining throwable goes through the single
+        // boundary — grave VM errors propagate, recoverable source
+        // failures (linkage included) are confined.
+        val callerJob = currentCoroutineContext()[Job]
+        val childJob = Job(callerJob)
+        return try {
+            SourceSearchOutcome.Success(withContext(childJob) { block() })
+        } catch (e: CancellationException) {
+            if (callerJob?.isCancelled == true) throw e
+            SourceSearchOutcome.SourceFailed(e)
+        } catch (e: Throwable) {
+            if (SearchFailureBoundary.shouldRethrow(e)) throw e
+            SourceSearchOutcome.SourceFailed(e)
+        } finally {
+            // FIJO-254: the child job must complete with the block —
+            // left active it hangs any parent waiting on its children
+            // (TestScope found it active after 1m in CI).
+            childJob.complete()
+        }
     }
 }

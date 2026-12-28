@@ -55,6 +55,7 @@ import eu.kanade.tachiyomi.ui.browse.extension.details.ExtensionDetailsViewModel
 import eu.kanade.tachiyomi.ui.browse.source.DomainRuleUi
 import eu.kanade.tachiyomi.util.system.LocaleHelper
 import eu.kanade.tachiyomi.util.system.copyToClipboard
+import fork.core.source.UrlValidation
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Eyeglasses2
 import mihon.icons.materialsymbols.rounded.Settings
@@ -115,7 +116,7 @@ fun ExtensionDetailsScreen(
             onClickStore = state.extension.store
                 ?.contact
                 ?.website
-                ?.takeIf { it.isNotBlank() }
+                ?.takeIf { UrlValidation.isOpenableHttpUrl(it) }
                 ?.let { website -> { uriHandler.openUri(website) } },
             sources = state.sources,
             incognitoMode = state.isIncognito,
@@ -192,7 +193,7 @@ private fun ExtensionDetails(
 
         items(
             items = sources,
-            key = { it.source.id },
+            key = { "ext-source-${it.source.id}" },
         ) { source ->
             SourceSwitchPreference(
                 modifier = Modifier.animateItem(),

@@ -22,6 +22,8 @@ import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.browse.source.DomainRuleUi
 import eu.kanade.tachiyomi.util.system.LocaleHelper
+import fork.core.source.DialogIdentity
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -36,8 +38,9 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import logcat.LogPriority
-import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import tachiyomi.core.common.util.system.logcat
 import kotlin.time.Duration.Companion.seconds
 
@@ -101,23 +104,26 @@ class ExtensionDetailsViewModel(
 
     fun clearCookies() {
         val extension = successState?.extension ?: return
-
-        val urls = extension.sources
-            .filterIsInstance<HttpSource>()
-            .flatMap { listOf(it.baseUrl, it.getHomeUrl()) }
-            .filter { it.isNotEmpty() }
-            .distinct()
-
-        val cleared = urls.sumOf {
-            try {
-                network.cookieJar.remove(it.toHttpUrl())
-            } catch (e: Exception) {
-                logcat(LogPriority.ERROR, e) { "Failed to clear cookies for $it" }
-                0
+        // Medio 15: off the main thread, extension code inside the guard,
+        // malformed URLs skipped instead of crashing the tap.
+        viewModelScope.launch(Dispatchers.IO) {
+            val urls = extension.sources.filterIsInstance<HttpSource>().flatMap { source ->
+                listOfNotNull(
+                    runCatching { source.baseUrl }.getOrNull(),
+                    runCatching { source.getHomeUrl() }.getOrNull(),
+                )
+            }.filter { it.isNotEmpty() }.distinct()
+            val cleared = urls.sumOf { url ->
+                val httpUrl = url.toHttpUrlOrNull() ?: return@sumOf 0
+                try {
+                    network.cookieJar.remove(httpUrl)
+                } catch (e: Exception) {
+                    logcat(LogPriority.ERROR, e) { "Failed to clear cookies for $url" }
+                    0
+                }
             }
+            logcat { "Cleared $cleared cookies for: ${urls.joinToString()}" }
         }
-
-        logcat { "Cleared $cleared cookies for: ${urls.joinToString()}" }
     }
 
     fun uninstallExtension() {
@@ -139,9 +145,14 @@ class ExtensionDetailsViewModel(
     // source of this extension whose baseUrl resolves to an http(s) host, with the
     // active rule from the shared store. Computed per state emission; the store has
     // no change flow, so re-entering the screen refreshes what the section lists.
+    private val domainRefresh = MutableStateFlow(0)
+    val domainRefreshCount: StateFlow<Int> = domainRefresh.asStateFlow()
+
     fun domainRows(sources: List<ExtensionSourceItem>): List<DomainRuleUi.Row> =
         DomainRuleUi.rows(
-            sources = sources.map { DomainRuleUi.SourceInput(it.source.id, (it.source as? HttpSource)?.baseUrl) },
+            sources = sources.map {
+                DomainRuleUi.SourceInput(it.source.id, runCatching { (it.source as? HttpSource)?.baseUrl }.getOrNull())
+            },
             targetFor = domainOverrideStore::targetFor,
         )
 
@@ -149,15 +160,18 @@ class ExtensionDetailsViewModel(
         DomainRuleUi.activeRuleLabel(host, domainOverrideStore::targetFor)
 
     fun saveDomainRule(fromHost: String, toHost: String) {
+        if (!DialogIdentity.isValidHost(fromHost) || !DialogIdentity.isValidHost(toHost)) return
         // Colisión #20↔#39 (misma clase que la de #22, resuelta al integrar): el piloto
         // T-15.10 (merge #39) movió DomainOverrideRule a fork.core.network — el FQN viejo
         // eu.kanade.tachiyomi.network compilaba en la rama de #20 (base pre-#39) pero no
         // en el árbol fusionado (Unresolved reference, run 46500527035).
         domainOverrideStore.upsert(fork.core.network.DomainOverrideRule(fromHost = fromHost, toHost = toHost))
+        domainRefresh.update { it + 1 }
     }
 
     fun deleteDomainRule(fromHost: String) {
         domainOverrideStore.delete(fromHost)
+        domainRefresh.update { it + 1 }
     }
 
     // Fallo G (T-G, G1): the host is resolved synchronously from the installed source's

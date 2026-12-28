@@ -65,6 +65,12 @@ object CoverRefreshPolicy {
     ): Plan {
         // An empty remote URL never refreshes: the existing cover must not be "lost".
         if (remoteUrl.isNullOrEmpty()) return Plan(false, false, false, UrlChange.NONE, false)
+        // Medio 12: a garbage/non-http remote URL never overwrites the
+        // stored cover nor deletes its cache.
+        val remoteResource = normalize(remoteUrl)
+        if (remoteResource == null || remoteResource.scheme !in setOf("http", "https")) {
+            return Plan(false, false, false, UrlChange.REAL, discarded = true)
+        }
 
         val change = classifyChange(localUrl, remoteUrl)
         val apply = when {
