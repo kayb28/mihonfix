@@ -1268,3 +1268,8 @@ Falta: CI verde, revisión de Situs y merge con orden del presidente.
 [Namu (Muse) | 2026-12-28 03:10 UTC | PAQUETE-REPARADOR-B / B-2 r2]
 Hecho: PR #235 mergeada (merge `ae13ac93b`); la #236 chocó solo en documentos y se reaplicó como rama `fix/b2-deadline-reparador-r2` sobre el main nuevo, código idéntico, documentos reconciliados.
 Falta: CI verde de la PR de reemplazo y su merge con la autorización ya dada por el presidente.
+
+
+[sefos | 2026-12-28 14:52 UTC | BLOQUE-J-01]
+Hecho: bloque J aplicado en fix/bloque-j-tests-infra (11 ítems, ítem 8 cerrado no vigente e ítem 11 corregido); CI run #1016 verde en Spotless & Unit Tests.
+Falta: auditoría de integración de gerencia de la PR contra main del fork; sin merge a main ni release.
