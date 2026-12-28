@@ -1260,6 +1260,8 @@ Falta: verificación en dispositivo.
 [Korin (Muse) | 2026-12-27 22:55 UTC | PAQUETE-MIGRACION-A / A-3]
 Hecho: rama `fix/a3-identidad-busqueda` sobre `main` `85cdf11`; identidad (fuente, URL) en oferta/hoja/chooseOption y almacén de búsqueda por corrida con token sellado; tests A3+A5; paquete entregado a gerencia.
 Falta: CI verde, revisión de Situs/gerencia y merge con orden del presidente.
+[Korin (Muse) | 2026-12-28 06:30 UTC | OLEADA2-KORIN-01 bloque A resto]
+Hecho: medios 6-17, bajos 18-21 y deadline por fuente en 7 commits por grupo + docs, rama `fix/a-resto`.
 
 [Korin (Muse) | 2026-12-27 23:30 UTC | PAQUETE-REPARADOR-B / B-2]
 Hecho: deadline por pasada exacta/profunda en el Reparador con el patrón local de 20 s, helper puro en fork-core con test; serie entregada a gerencia.
@@ -1268,6 +1270,23 @@ Falta: CI verde, revisión de Situs y merge con orden del presidente.
 [Namu (Muse) | 2026-12-28 03:10 UTC | PAQUETE-REPARADOR-B / B-2 r2]
 Hecho: PR #235 mergeada (merge `ae13ac93b`); la #236 chocó solo en documentos y se reaplicó como rama `fix/b2-deadline-reparador-r2` sobre el main nuevo, código idéntico, documentos reconciliados.
 Falta: CI verde de la PR de reemplazo y su merge con la autorización ya dada por el presidente.
-[Korin (Muse) | 2026-12-28 06:30 UTC | OLEADA2-KORIN-01 bloque A resto]
-Hecho: medios 6-17, bajos 18-21 y deadline por fuente en 7 commits por grupo + docs, rama `fix/a-resto`.
-Falta: CI verde, revisión de Situs y merge con orden del presidente.
+
+[Namu (Muse) | 2026-12-28 06:54 UTC | BLOQUE-H gerencia]
+Hecho: rama `fix/bloque-h-gerencia` sobre `main` `1d1e77d8`: los 20 hallazgos del bloque H (18 cerrados en código, medio 9 verificado no aplicable, medio 15 + bajo 20 a la pasada coordinada con G-10); policies con tests nuevos; ktlint limpio.
+Falta: push/PR y CI verde (gerencia aterriza), revisión de Situs y verificación en dispositivo.
+
+[Namu (Muse) | 2026-12-28 07:00 UTC | BLOQUE-G-APP ajustes/diagnóstico]
+Hecho: rama `fix/bloque-g-gerencia` sobre `main` `1d1e77d86` con los 16 hallazgos G en 14 commits (un cambio por commit, el último de auto-review): WebView con destroy y borrado verificado, diagnóstico rehén de try/finally con firmantes completos, policy de foto legacy en fork-core, PRIVATE corregido en release, confirmaciones y guardas, sin cast duro ni Ajustes apilados; parciales de G-4/G-9/G-13 declarados en la fila de PROBLEMAS.
+Falta: aterrizaje por gerencia (push/PR), CI verde, revisión de Situs y verificación en dispositivo.
+
+[Namu (Muse) | 2026-12-28 08:28 UTC | BLOQUE-G-APP r2]
+Hecho: la PR #240 cerró su CI verde pero chocó en los tres documentos con el merge del bloque H (#239); la serie se reaplica como `fix/bloque-g-gerencia-r2` sobre el main nuevo (`bb53e6ea`), código idéntico (14 commits cherry-pick) y documentos reconciliados por unión de entradas. La PR #240 queda cerrada como reemplazada.
+Falta: CI verde de la PR de reemplazo y su merge con la autorización ya dada por el presidente.
+
+[Namu (Muse) | 2026-12-28 07:08 UTC | PAQUETE-BLOQUE-E]
+Hecho: rama `fix/bloque-e-gerencia` sobre `main` `1d1e77d8`; 18 commits (uno por cambio) con los 23 hallazgos vivos de la auditoría E verificada: store deduplicado, arranque atómico, workers que no se pisan, selección sin filtrar, anclas por id, informes con estado de error; medio 16 no tocado (muerto) y dos subreclamos del bajo 22/23 registrados como no hechos con motivo en REGISTRO.
+Falta: CI verde, revisión de Situs/gerencia y merge con la autorización del presidente; validación en dispositivo.
+
+[Namu (Muse) | 2026-12-28 09:39 UTC | PAQUETE-BLOQUE-E r3]
+Hecho: la PR #241 cayó en compilación (getOrStub fuera de corrutina en el medio 19) y chocó en documentos; la serie se reaplica como `fix/bloque-e-gerencia-r3` sobre el main nuevo (`861d21ca`, con H y G dentro): 19 commits de código (los 18 de E + el fix `applySearchFilter` suspend con precarga de fuentes, patrón de `getFavoritesFlow`) y documentos reconciliados por unión de entradas. La PR #241 queda cerrada como reemplazada.
+Falta: CI verde de la PR de reemplazo y su merge con la autorización ya dada por el presidente.
