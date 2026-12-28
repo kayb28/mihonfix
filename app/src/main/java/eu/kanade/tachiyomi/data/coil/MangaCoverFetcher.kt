@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.data.coil
 
+import android.net.Uri
 import androidx.core.net.toUri
 import coil3.Extras
 import coil3.ImageLoader
@@ -33,6 +34,7 @@ import tachiyomi.domain.manga.model.MangaCover
 import tachiyomi.domain.source.service.SourceManager
 import java.io.File
 import java.io.IOException
+import java.net.URLConnection
 
 /**
  * A [Fetcher] that fetches cover image for [Manga] object.
@@ -72,11 +74,21 @@ class MangaCoverFetcher(
         // diskCacheKey is thumbnail_url
         if (url == null) error("No cover specified")
         return when (getResourceType(url)) {
-            Type.File -> fileLoader(File(url.substringAfter("file://")))
+            Type.File -> fileLoader(localFile(url))
             Type.URI -> fileUriLoader(url)
             // Requests for the same cover at different sizes or through Manga and MangaCover would each download it
             Type.URL -> concurrentRequests.apply(diskCacheKey) { httpLoader() }
             null -> error("Invalid image")
+        }
+    }
+
+    private fun localFile(cover: String): File {
+        return if (cover.startsWith("file://")) {
+            // The path arrives percent-encoded in a file:// URL: decode it before
+            // hitting the filesystem (a raw path without scheme stays untouched).
+            File(Uri.decode(cover.substringAfter("file://")))
+        } else {
+            File(cover)
         }
     }
 
@@ -87,14 +99,15 @@ class MangaCoverFetcher(
                 fileSystem = FileSystem.SYSTEM,
                 diskCacheKey = diskCacheKey,
             ),
-            mimeType = "image/*",
+            mimeType = URLConnection.guessContentTypeFromName(file.name) ?: "image/*",
             dataSource = DataSource.DISK,
         )
     }
 
     private fun fileUriLoader(uri: String): FetchResult {
-        val source = UniFile.fromUri(options.context, uri.toUri())!!
-            .openInputStream()
+        val uniFile = UniFile.fromUri(options.context, uri.toUri())
+            ?: error("Invalid image URI: $uri")
+        val source = checkNotNull(uniFile.openInputStream()) { "No stream for image URI: $uri" }
             .source()
             .buffer()
         return SourceFetchResult(
@@ -121,6 +134,11 @@ class MangaCoverFetcher(
             if (snapshot != null) {
                 val snapshotCoverCache = moveSnapshotToCoverCache(snapshot, libraryCoverCacheFile)
                 if (snapshotCoverCache != null) {
+                    // The snapshot's data is already copied into the cover cache:
+                    // release the snapshot here (its only other close lives in the
+                    // catch below, which this return path never reaches).
+                    snapshot.close()
+                    snapshot = null
                     // Read from cover cache after added to library
                     return fileLoader(snapshotCoverCache)
                 }
@@ -135,17 +153,32 @@ class MangaCoverFetcher(
 
             // Fetch from network
             val response = executeNetworkRequest()
+            if (response.code == HTTP_NOT_MODIFIED) {
+                // A 304 carries no body: never let it reach the cache writers,
+                // which would replace a good cover with zero bytes. Serve the
+                // local copy if there is one; otherwise this fetch has no image.
+                response.close()
+                if (libraryCoverCacheFile?.exists() == true) {
+                    return fileLoader(libraryCoverCacheFile)
+                }
+                throw IOException("HTTP 304 without a local cover copy")
+            }
             val responseBody = checkNotNull(response.body) { "Null response source" }
             try {
                 // Read from cover cache after library manga cover updated
                 val responseCoverCache = writeResponseToCoverCache(response, libraryCoverCacheFile)
                 if (responseCoverCache != null) {
+                    // The body was fully consumed into the cover cache: close it
+                    // here — on this success path nothing else ever would.
+                    response.close()
                     return fileLoader(responseCoverCache)
                 }
 
                 // Read from disk cache
                 snapshot = writeToDiskCache(response)
                 if (snapshot != null) {
+                    // Same: the body was fully consumed into the disk cache.
+                    response.close()
                     return SourceFetchResult(
                         source = snapshot.toImageSource(),
                         mimeType = "image/*",
@@ -179,8 +212,10 @@ class MangaCoverFetcher(
         val client = ThumbnailConcurrencyPolicy.coverClientFor(base, source?.javaClass)
         val response = client.newCall(newRequest(source)).await()
         if (!response.isSuccessful && response.code != HTTP_NOT_MODIFIED) {
+            val code = response.code
+            val message = response.message
             response.close()
-            throw IOException(response.message)
+            throw IOException("HTTP $code: $message")
         }
         return response
     }
@@ -227,8 +262,13 @@ class MangaCoverFetcher(
 
     private fun writeResponseToCoverCache(response: Response, cacheFile: File?): File? {
         if (cacheFile == null || !options.diskCachePolicy.writeEnabled) return null
+        // peekBody copies the whole body into memory, so only peek when the length
+        // is known and bounded. Larger or unknown-length bodies skip the cover
+        // cache here and are still streamed into Coil's disk cache below.
+        val bodyLength = response.body?.contentLength() ?: return null
+        if (bodyLength !in 1..MAX_COVER_CACHE_PEEK_BYTES) return null
         return try {
-            response.peekBody(Long.MAX_VALUE).source().use { input ->
+            response.peekBody(bodyLength).source().use { input ->
                 writeSourceToCoverCache(input, cacheFile)
             }
             cacheFile.takeIf { it.exists() }
@@ -240,13 +280,20 @@ class MangaCoverFetcher(
 
     private fun writeSourceToCoverCache(input: Source, cacheFile: File) {
         cacheFile.parentFile?.mkdirs()
-        cacheFile.delete()
+        // Atomic publish: write to a sibling temp file and rename over the target,
+        // so a partial write (crash, full disk, cancelled fetch) is never served
+        // as the cover and a previous good cover survives a failed rewrite.
+        val tempFile = File(cacheFile.parentFile, cacheFile.name + TEMP_SUFFIX)
+        tempFile.delete()
         try {
-            cacheFile.sink().buffer().use { output ->
+            tempFile.sink().buffer().use { output ->
                 output.writeAll(input)
             }
+            if (!tempFile.renameTo(cacheFile)) {
+                error("Failed to publish cover cache file ${cacheFile.name}")
+            }
         } catch (e: Exception) {
-            cacheFile.delete()
+            tempFile.delete()
             throw e
         }
     }
@@ -262,6 +309,7 @@ class MangaCoverFetcher(
     private fun writeToDiskCache(
         response: Response,
     ): DiskCache.Snapshot? {
+        if (!options.diskCachePolicy.writeEnabled) return null
         val diskCache = imageLoader.diskCache
         val editor = diskCache?.openEditor(diskCacheKey) ?: return null
         try {
@@ -290,9 +338,13 @@ class MangaCoverFetcher(
     private fun getResourceType(cover: String?): Type? {
         return when {
             cover.isNullOrEmpty() -> null
-            cover.startsWith("http", true) || cover.startsWith("Custom-", true) -> Type.URL
-            cover.startsWith("/") || cover.startsWith("file://") -> Type.File
-            cover.startsWith("content") -> Type.URI
+            // Full scheme prefixes: a bare "http"/"content" prefix used to classify
+            // arbitrary strings ("httpxyz", "contentfoo") as remote/content URIs.
+            cover.startsWith("http://", true) ||
+                cover.startsWith("https://", true) ||
+                cover.startsWith("Custom-", true) -> Type.URL
+            cover.startsWith("/") || cover.startsWith("file://", true) -> Type.File
+            cover.startsWith("content://", true) -> Type.URI
             else -> null
         }
     }
@@ -316,7 +368,9 @@ class MangaCoverFetcher(
                 options = options,
                 coverFileLazy = lazy { coverCache.getCoverFile(data.thumbnailUrl) },
                 customCoverFileLazy = lazy { coverCache.getCustomCoverFile(data.id) },
-                diskCacheKeyLazy = lazy { imageLoader.components.key(data, options)!! },
+                diskCacheKeyLazy = lazy {
+                    checkNotNull(imageLoader.components.key(data, options)) { "No disk cache key for cover" }
+                },
                 getSource = { sourceManager.get(data.source) as? HttpSource },
                 callFactoryLazy = callFactoryLazy,
                 imageLoader = imageLoader,
@@ -337,7 +391,9 @@ class MangaCoverFetcher(
                 options = options,
                 coverFileLazy = lazy { coverCache.getCoverFile(data.url) },
                 customCoverFileLazy = lazy { coverCache.getCustomCoverFile(data.mangaId) },
-                diskCacheKeyLazy = lazy { imageLoader.components.key(data, options)!! },
+                diskCacheKeyLazy = lazy {
+                    checkNotNull(imageLoader.components.key(data, options)) { "No disk cache key for cover" }
+                },
                 getSource = { sourceManager.get(data.sourceId) as? HttpSource },
                 callFactoryLazy = callFactoryLazy,
                 imageLoader = imageLoader,
@@ -352,6 +408,11 @@ class MangaCoverFetcher(
         private val CACHE_CONTROL_NO_NETWORK_NO_CACHE = CacheControl.Builder().noCache().onlyIfCached().build()
 
         private const val HTTP_NOT_MODIFIED = 304
+
+        private const val TEMP_SUFFIX = ".tmp"
+
+        /** Upper bound for copying a network body into memory to fill the cover cache. */
+        private const val MAX_COVER_CACHE_PEEK_BYTES = 20L * 1024 * 1024
 
         private val concurrentRequests = DeDupeConcurrentRequests<FetchResult>()
     }

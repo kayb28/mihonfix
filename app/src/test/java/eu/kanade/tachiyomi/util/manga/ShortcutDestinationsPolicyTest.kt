@@ -91,7 +91,28 @@ class ShortcutDestinationsPolicyTest {
     @Test
     fun `los ids de atajo son estables y no colisionan entre tipos`() {
         assertTrue(manga.shortcutId != source.shortcutId)
-        assertEquals("resume-manga-42", manga.shortcutId)
-        assertEquals("last-source-1000", source.shortcutId)
+        assertEquals("resume-manga", manga.shortcutId)
+        assertEquals("last-source", source.shortcutId)
+    }
+
+    @Test
+    fun `el id no cambia cuando cambia el destino del mismo tipo`() {
+        // Bloque H, medio 12: un id con el manga dentro dejaba huérfano el atajo
+        // fijado en el launcher al cambiar el último manga leído.
+        val otroManga = Destination.ResumeManga(mangaId = 777L, title = "Otro")
+        val otraFuente = Destination.LastSource(sourceId = 2000L, name = "Otra")
+        assertEquals(manga.shortcutId, otroManga.shortcutId)
+        assertEquals(source.shortcutId, otraFuente.shortcutId)
+    }
+
+    @Test
+    fun `la etiqueta corta usa el texto del destino recortado y cae al generico si viene vacio`() {
+        // Bloque H, bajo 19: etiquetas cortas distinguibles entre destinos.
+        assertEquals("Manga A", ShortcutDestinationsPolicy.shortLabel("Manga A", "Genérico"))
+        assertEquals("Genérico", ShortcutDestinationsPolicy.shortLabel("", "Genérico"))
+        assertEquals(
+            ShortcutDestinationsPolicy.MAX_SHORT_LABEL_LENGTH,
+            ShortcutDestinationsPolicy.shortLabel("x".repeat(100), "Genérico").length,
+        )
     }
 }

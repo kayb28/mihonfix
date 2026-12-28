@@ -20,6 +20,20 @@ data class TrackerRefreshBatch(
 data class TrackersRefreshPlan(val batches: List<TrackerRefreshBatch>)
 
 /**
+ * Clase de un fallo de refresco: decide si el tracker se reintenta o se agota.
+ */
+enum class RefreshFailureKind {
+    /** 429: el servicio pide freno; se respeta su Retry-After si llegó. */
+    RATE_LIMITED,
+
+    /** 401/403: sin sesión válida reintentar es inútil; el tracker se agota ya. */
+    AUTH,
+
+    /** Todo lo demás (red, 5xx, parseo): backoff exponencial normal. */
+    TRANSIENT,
+}
+
+/**
  * Política pura de planificación del refresco de trackers por lotes, con pacing y
  * backoff anti-ráfaga.
  *
@@ -34,12 +48,14 @@ data class TrackersRefreshPlan(val batches: List<TrackerRefreshBatch>)
  * más fallos que el presupuesto de reintentos el tracker queda EXHAUSTO y el resto de
  * sus items se salta en vez de martillear el servicio.
  */
+
 class TrackersRefreshPlanPolicy(
     private val batchSize: Int = 10,
     private val pauseBetweenBatchesMs: Long = 1_000,
     private val retryBudgetPerTracker: Int = 2,
     private val backoffBaseMs: Long = 2_000,
     private val backoffFactor: Double = 2.0,
+    private val maxBackoffMs: Long = DEFAULT_MAX_BACKOFF_MS,
 ) {
 
     init {
@@ -48,6 +64,7 @@ class TrackersRefreshPlanPolicy(
         require(retryBudgetPerTracker >= 0) { "retryBudgetPerTracker debe ser >= 0" }
         require(backoffBaseMs >= 0) { "backoffBaseMs debe ser >= 0" }
         require(backoffFactor > 1.0) { "backoffFactor debe ser > 1" }
+        require(maxBackoffMs >= 0) { "maxBackoffMs debe ser >= 0" }
     }
 
     /**
@@ -75,11 +92,37 @@ class TrackersRefreshPlanPolicy(
 
     /**
      * Backoff exponencial tras [failures] fallos consecutivos del tracker:
-     * base * factor^failures. Con 0 fallos devuelve la base.
+     * base * factor^failures, SIEMPRE acotado por [maxBackoffMs] (sin el techo,
+     * con muchos fallos el producto saturaba a Long.MAX_VALUE y cualquier
+     * llamador futuro heredaba una espera infinita). Con 0 fallos devuelve la base.
      */
     fun backoffMs(failures: Int): Long {
-        if (failures <= 0) return backoffBaseMs
-        return (backoffBaseMs * backoffFactor.pow(failures)).toLong()
+        if (failures <= 0) return backoffBaseMs.coerceAtMost(maxBackoffMs)
+        val raw = backoffBaseMs * backoffFactor.pow(failures)
+        return raw.coerceAtMost(maxBackoffMs.toDouble()).toLong()
+    }
+
+    /** Clasifica un fallo por su código HTTP (null si no vino de HTTP). */
+    fun failureKind(httpCode: Int?): RefreshFailureKind {
+        return when (httpCode) {
+            HTTP_TOO_MANY_REQUESTS -> RefreshFailureKind.RATE_LIMITED
+            HTTP_UNAUTHORIZED, HTTP_FORBIDDEN -> RefreshFailureKind.AUTH
+            else -> RefreshFailureKind.TRANSIENT
+        }
+    }
+
+    /**
+     * Espera tras un fallo clasificado: un 429 manda su Retry-After cuando llegó
+     * (acotado igual); un fallo de auth no espera porque no se reintenta; el resto
+     * usa el backoff exponencial con techo.
+     */
+    fun failureDelayMs(failures: Int, kind: RefreshFailureKind, retryAfterMs: Long?): Long {
+        return when (kind) {
+            RefreshFailureKind.RATE_LIMITED ->
+                (retryAfterMs ?: backoffMs(failures)).coerceIn(0, maxBackoffMs)
+            RefreshFailureKind.AUTH -> 0L
+            RefreshFailureKind.TRANSIENT -> backoffMs(failures)
+        }
     }
 
     /**
@@ -87,4 +130,22 @@ class TrackersRefreshPlanPolicy(
      * worker salta sus items pendientes y lo reporta en la notificación final.
      */
     fun isExhausted(consecutiveFailures: Int): Boolean = consecutiveFailures > retryBudgetPerTracker
+
+    /**
+     * Nuevo contador de fallos consecutivos tras un fallo de clase [kind]: un fallo
+     * de AUTH agota el tracker de inmediato (reintentar sin sesión es inútil);
+     * cualquier otro suma uno.
+     */
+    fun registerFailure(current: Int, kind: RefreshFailureKind): Int {
+        return if (kind == RefreshFailureKind.AUTH) retryBudgetPerTracker + 1 else current + 1
+    }
+
+    companion object {
+        /** Techo del backoff: ningún tracker espera más de 5 minutos entre items. */
+        const val DEFAULT_MAX_BACKOFF_MS = 300_000L
+
+        private const val HTTP_UNAUTHORIZED = 401
+        private const val HTTP_FORBIDDEN = 403
+        private const val HTTP_TOO_MANY_REQUESTS = 429
+    }
 }

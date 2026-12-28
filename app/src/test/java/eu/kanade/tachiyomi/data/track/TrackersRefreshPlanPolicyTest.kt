@@ -108,3 +108,52 @@ class TrackersRefreshPlanPolicyTest {
         assertThrows(IllegalArgumentException::class.java) { TrackersRefreshPlanPolicy(retryBudgetPerTracker = -1) }
     }
 }
+
+/** Bloque H (medios 7 y 14): backoff con techo y clasificación de fallos. */
+class TrackersRefreshPlanPolicyBloqueHTest {
+
+    @Test
+    fun `el backoff nunca supera el techo aunque los fallos crezcan sin limite`() {
+        val policy = TrackersRefreshPlanPolicy(backoffBaseMs = 2_000, backoffFactor = 2.0, maxBackoffMs = 60_000)
+        assertEquals(60_000, policy.backoffMs(10))
+        assertEquals(60_000, policy.backoffMs(1_000))
+        assertTrue(policy.backoffMs(Int.MAX_VALUE) <= 60_000)
+    }
+
+    @Test
+    fun `la clasificacion distingue 429 y auth del resto`() {
+        val policy = TrackersRefreshPlanPolicy()
+        assertEquals(RefreshFailureKind.RATE_LIMITED, policy.failureKind(429))
+        assertEquals(RefreshFailureKind.AUTH, policy.failureKind(401))
+        assertEquals(RefreshFailureKind.AUTH, policy.failureKind(403))
+        assertEquals(RefreshFailureKind.TRANSIENT, policy.failureKind(500))
+        assertEquals(RefreshFailureKind.TRANSIENT, policy.failureKind(null))
+    }
+
+    @Test
+    fun `el 429 respeta el Retry-After acotado y el auth no espera`() {
+        val policy = TrackersRefreshPlanPolicy(maxBackoffMs = 60_000)
+        assertEquals(30_000, policy.failureDelayMs(1, RefreshFailureKind.RATE_LIMITED, 30_000))
+        assertEquals(60_000, policy.failureDelayMs(1, RefreshFailureKind.RATE_LIMITED, 999_999))
+        assertEquals(0, policy.failureDelayMs(1, RefreshFailureKind.AUTH, null))
+        assertEquals(policy.backoffMs(2), policy.failureDelayMs(2, RefreshFailureKind.TRANSIENT, null))
+    }
+}
+
+/** Bloque H (medio 7): el registro de fallos clasificado agota al tracker sin sesión. */
+class TrackersRefreshRegisterFailureTest {
+
+    @Test
+    fun `un fallo de auth agota el tracker de inmediato`() {
+        val policy = TrackersRefreshPlanPolicy(retryBudgetPerTracker = 2)
+        val after = policy.registerFailure(current = 0, kind = RefreshFailureKind.AUTH)
+        assertTrue(policy.isExhausted(after))
+    }
+
+    @Test
+    fun `un fallo transitorio solo suma uno`() {
+        val policy = TrackersRefreshPlanPolicy(retryBudgetPerTracker = 2)
+        assertEquals(1, policy.registerFailure(0, RefreshFailureKind.TRANSIENT))
+        assertEquals(1, policy.registerFailure(0, RefreshFailureKind.RATE_LIMITED))
+    }
+}
