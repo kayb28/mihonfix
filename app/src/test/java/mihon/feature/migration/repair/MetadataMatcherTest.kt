@@ -925,6 +925,8 @@ class MetadataMatcherTest {
 
     @Test
     fun `isSameWork accepted verdicts identify regardless of title level`() {
+        // FIJO-238 (medio 13): an unrelated title (NONE) no longer
+        // identifies however the metadata agrees; every other level does.
         val verdict = MetadataMatcher.validate(
             currentAuthor = "Kim Doe",
             currentStatus = SManga.ONGOING,
@@ -936,10 +938,17 @@ class MetadataMatcherTest {
             candidateGenres = listOf("Acción", "Fantasía"),
         )
         for (level in MetadataMatcher.TitleLevel.entries) {
-            assertTrue(
-                MetadataMatcher.isSameWork(verdict, level, fallbackToTitle = false),
-                "level=$level",
-            )
+            if (level == MetadataMatcher.TitleLevel.NONE) {
+                assertFalse(
+                    MetadataMatcher.isSameWork(verdict, level, fallbackToTitle = false),
+                    "level=$level",
+                )
+            } else {
+                assertTrue(
+                    MetadataMatcher.isSameWork(verdict, level, fallbackToTitle = false),
+                    "level=$level",
+                )
+            }
         }
     }
 
@@ -1036,8 +1045,9 @@ class MetadataMatcherTest {
         assertFalse(
             MetadataMatcher.isSameWork(verdict, MetadataMatcher.TitleLevel.NONE, fallbackToTitle = false),
         )
-        // ...y el respaldo configurable sigue decidiendo para títulos débiles.
-        assertTrue(
+        // FIJO-238 (B-1 soft veto): NoData identifies only on a strong
+        // title; the configurable fallback no longer rescues weak titles.
+        assertFalse(
             MetadataMatcher.isSameWork(verdict, MetadataMatcher.TitleLevel.FUZZY, fallbackToTitle = true),
         )
     }
