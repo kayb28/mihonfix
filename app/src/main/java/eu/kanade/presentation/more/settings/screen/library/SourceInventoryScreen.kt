@@ -28,12 +28,15 @@ import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.util.Screen
 import fork.core.sources.SourceInventory
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import logcat.LogPriority
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.source.repository.SourceRepository
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -60,6 +63,9 @@ class SourceInventoryScreen : Screen() {
 
         when (val s = state) {
             is SourceInventoryViewModel.State.Loading -> LoadingScreen()
+            is SourceInventoryViewModel.State.Error -> EmptyScreen(
+                message = stringResource(MR.strings.unknown_error),
+            )
             is SourceInventoryViewModel.State.Ready -> {
                 Scaffold(
                     topBar = { scrollBehavior ->
@@ -132,19 +138,28 @@ class SourceInventoryViewModel(
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
-            val sources = sourceRepository.getOnlineSources().first()
-            val report = SourceInventory.summarize(
-                sources = sources.map {
-                    SourceInventory.SourceFact(
-                        id = it.id.toString(),
-                        lang = it.lang,
-                        isStub = it.isStub,
-                    )
-                },
-                enabledLanguages = sourcePreferences.enabledLanguages.get(),
-                disabledSourceIds = sourcePreferences.disabledSources.get(),
-            )
-            state.update { State.Ready(report) }
+            // Auditoría E, medio 17: una lectura fallida dejaba el estado en
+            // Loading para siempre (spinner eterno); ahora cae a State.Error.
+            try {
+                val sources = sourceRepository.getOnlineSources().first()
+                val report = SourceInventory.summarize(
+                    sources = sources.map {
+                        SourceInventory.SourceFact(
+                            id = it.id.toString(),
+                            lang = it.lang,
+                            isStub = it.isStub,
+                        )
+                    },
+                    enabledLanguages = sourcePreferences.enabledLanguages.get(),
+                    disabledSourceIds = sourcePreferences.disabledSources.get(),
+                )
+                state.update { State.Ready(report) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e) { "Failed to load the source inventory" }
+                state.update { State.Error }
+            }
         }
     }
 
@@ -152,6 +167,9 @@ class SourceInventoryViewModel(
 
         @Immutable
         data object Loading : State
+
+        @Immutable
+        data object Error : State
 
         @Immutable
         data class Ready(

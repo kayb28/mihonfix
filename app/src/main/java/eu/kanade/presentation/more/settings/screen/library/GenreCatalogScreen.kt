@@ -29,11 +29,14 @@ import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.util.Screen
 import fork.core.genres.GenreCatalog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import logcat.LogPriority
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.interactor.GetFavorites
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -60,6 +63,9 @@ class GenreCatalogScreen : Screen() {
 
         when (val s = state) {
             is GenreCatalogViewModel.State.Loading -> LoadingScreen()
+            is GenreCatalogViewModel.State.Error -> EmptyScreen(
+                message = stringResource(MR.strings.unknown_error),
+            )
             is GenreCatalogViewModel.State.Ready -> {
                 Scaffold(
                     topBar = { scrollBehavior ->
@@ -138,13 +144,22 @@ class GenreCatalogViewModel(
         // Local data only: a title without saved genres contributes nothing,
         // and nothing is ever fetched from a source.
         viewModelScope.launch(Dispatchers.IO) {
-            val favorites = getFavorites.await()
-            val genres = GenreCatalog.alphabeticalGenres(favorites.map { it.genre })
-            state.update {
-                State.Ready(
-                    genres = genres,
-                    libraryIsEmpty = favorites.isEmpty(),
-                )
+            // Auditoría E, medio 17: una lectura fallida dejaba el estado en
+            // Loading para siempre (spinner eterno); ahora cae a State.Error.
+            try {
+                val favorites = getFavorites.await()
+                val genres = GenreCatalog.alphabeticalGenres(favorites.map { it.genre })
+                state.update {
+                    State.Ready(
+                        genres = genres,
+                        libraryIsEmpty = favorites.isEmpty(),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e) { "Failed to load the genre catalog" }
+                state.update { State.Error }
             }
         }
     }
@@ -153,6 +168,9 @@ class GenreCatalogViewModel(
 
         @Immutable
         data object Loading : State
+
+        @Immutable
+        data object Error : State
 
         @Immutable
         data class Ready(
