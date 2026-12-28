@@ -323,10 +323,13 @@ data object LibraryTab : Tab {
     }
 
     // For invoking search from other screen
-    private val queryEvent = Channel<String>()
+    // Auditoría E, medio 20: canal con búfer — el rendezvous (capacidad 0) dejaba
+    // al emisor colgado hasta que el colector del LaunchedEffect recogía, y una
+    // búsqueda lanzada antes de que la pestaña compusiera se perdía esperando.
+    private val queryEvent = Channel<String>(Channel.BUFFERED)
     suspend fun search(query: String) = queryEvent.send(query)
 
     // For opening settings sheet in LibraryController
-    private val requestSettingsSheetEvent = Channel<Unit>()
+    private val requestSettingsSheetEvent = Channel<Unit>(Channel.BUFFERED)
     private suspend fun requestOpenSettingsSheet() = requestSettingsSheetEvent.send(Unit)
 }

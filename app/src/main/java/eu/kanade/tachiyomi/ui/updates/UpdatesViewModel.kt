@@ -29,6 +29,7 @@ import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -37,6 +38,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -64,6 +66,7 @@ import tachiyomi.domain.updates.interactor.GetUpdates
 import tachiyomi.domain.updates.model.UpdatesWithRelations
 import tachiyomi.domain.updates.service.UpdatesPreferences
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.seconds
 
 @Inject
@@ -166,19 +169,30 @@ class UpdatesViewModel(
         }
         .distinctUntilChanged()
 
+    // Auditoría E, bajo 25: el inicio de la ventana de 3 meses se recalcula cada
+    // día — antes se fijaba al suscribir el flujo y no avanzaba mientras la
+    // suscripción vivía (la ventana se quedaba congelada en el día de apertura).
+    private val updatesWindowStart = flow {
+        while (true) {
+            emit(Clock.System.now().minus(3, DateTimeUnit.MONTH, TimeZone.currentSystemDefault()))
+            delay(1.days)
+        }
+    }
+
     private val updateItems = combine(
         // needed for SQL filters (unread, started, bookmarked, etc)
-        getUpdatesItemPreferenceFlow()
-            .distinctUntilChanged()
-            .flatMapLatest {
+        combine(getUpdatesItemPreferenceFlow().distinctUntilChanged(), updatesWindowStart) { prefs, start ->
+            prefs to start
+        }
+            .flatMapLatest { (prefs, windowStart) ->
                 getUpdates.subscribe(
-                    Clock.System.now().minus(3, DateTimeUnit.MONTH, TimeZone.currentSystemDefault()),
-                    unread = it.filterUnread.toBooleanOrNull(),
-                    started = it.filterStarted.toBooleanOrNull(),
-                    bookmarked = it.filterBookmarked.toBooleanOrNull(),
-                    hideExcludedScanlators = it.filterExcludedScanlators,
-                    includedCategories = it.filterIncludedCategories,
-                    excludedCategories = it.filterExcludedCategories,
+                    windowStart,
+                    unread = prefs.filterUnread.toBooleanOrNull(),
+                    started = prefs.filterStarted.toBooleanOrNull(),
+                    bookmarked = prefs.filterBookmarked.toBooleanOrNull(),
+                    hideExcludedScanlators = prefs.filterExcludedScanlators,
+                    includedCategories = prefs.filterIncludedCategories,
+                    excludedCategories = prefs.filterExcludedCategories,
                 ).distinctUntilChanged()
             },
         downloadCache.changes.pausedWhileUnsubscribed(),
@@ -342,17 +356,20 @@ class UpdatesViewModel(
      * Downloads the given list of chapters with the manager.
      * @param updatesItem the list of chapters to download.
      */
-    private fun downloadChapters(updatesItem: List<UpdatesItem>) {
-        appScope.launch {
-            val groupedUpdates = updatesItem.groupBy { it.update.mangaId }.values
-            for (updates in groupedUpdates) {
-                val mangaId = updates.first().update.mangaId
-                val manga = getManga.await(mangaId) ?: continue
-                // Don't download if source isn't available
-                sourceManager.get(manga.source) ?: continue
-                val chapters = updates.mapNotNull { getChapter.await(it.update.chapterId) }
-                downloadManager.downloadChapters(manga, chapters)
-            }
+    private suspend fun downloadChapters(updatesItem: List<UpdatesItem>) {
+        // Auditoría E, medio 20: antes esto lanzaba su propia corrutina en
+        // appScope y el llamante seguía sin esperar — en la acción START,
+        // startDownloads() podía correr ANTES de que los capítulos en error se
+        // re-encolaran, leyendo el estado previo. Al ser suspend, el llamante
+        // espera a que la cola quede re-encolada.
+        val groupedUpdates = updatesItem.groupBy { it.update.mangaId }.values
+        for (updates in groupedUpdates) {
+            val mangaId = updates.first().update.mangaId
+            val manga = getManga.await(mangaId) ?: continue
+            // Don't download if source isn't available
+            sourceManager.get(manga.source) ?: continue
+            val chapters = updates.mapNotNull { getChapter.await(it.update.chapterId) }
+            downloadManager.downloadChapters(manga, chapters)
         }
     }
 

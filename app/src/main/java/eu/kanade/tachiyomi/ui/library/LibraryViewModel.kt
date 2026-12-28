@@ -29,6 +29,7 @@ import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.util.chapter.getNextUnread
 import eu.kanade.tachiyomi.util.removeCovers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -48,6 +49,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
+import logcat.LogPriority
 import mihon.core.common.utils.mutate
 import mihon.core.metro.AppCoroutineScope
 import mihon.domain.library.model.search.QueryNode
@@ -57,6 +59,7 @@ import tachiyomi.core.common.preference.TriState
 import tachiyomi.core.common.util.lang.SubscriberGate
 import tachiyomi.core.common.util.lang.compareToWithCollator
 import tachiyomi.core.common.util.lang.pausedWhileUnsubscribed
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.category.interactor.SetMangaCategories
 import tachiyomi.domain.category.model.Category
@@ -107,6 +110,16 @@ class LibraryViewModel(
 ) : ViewModel() {
 
     private val subscriberGate = SubscriberGate()
+
+    init {
+        // Auditoría E, bajo 24: con el orden aleatorio activo, una semilla nueva
+        // por creación del ViewModel — antes la semilla solo cambiaba al volver a
+        // fijar el modo de orden y cada visita a la biblioteca mostraba el mismo
+        // «aleatorio».
+        if (libraryPreferences.sortingMode.get().type == LibrarySort.Type.Random) {
+            libraryPreferences.randomSortSeed.set(Random.nextInt())
+        }
+    }
 
     /**
      * Auditoría E, alto 7: TODOS los favoritos por id, sin filtrar. Las acciones de
@@ -390,9 +403,14 @@ class LibraryViewModel(
                 when {
                     entry.value.isEmpty() -> null
                     else ->
+                        // Auditoría E, bajo 24: si ningún track tiene puntuación, la
+                        // lista queda vacía y average() devuelve NaN — que no es
+                        // null y se colaba al comparador ordenando primero. Sin
+                        // puntuaciones, el título no tiene media: null.
                         entry.value
                             .mapNotNull { trackerMap[it.trackerId]?.get10PointScore(it) }
-                            .average()
+                            .takeIf { it.isNotEmpty() }
+                            ?.average()
                 }
             }
         }
@@ -595,12 +613,20 @@ class LibraryViewModel(
     private fun downloadNextChapters(amount: Int?) {
         val mangas = selectedManga
         appScope.launch {
+            // Auditoría E, medio 20: el lote va aislado por título — una excepción
+            // con uno ya no aborta el resto en silencio.
             mangas.forEach { manga ->
-                val chapters = getNextChapters.await(manga.id)
-                    .filterNotQueuedOrDownloaded(manga)
-                    .let { if (amount != null) it.take(amount) else it }
+                try {
+                    val chapters = getNextChapters.await(manga.id)
+                        .filterNotQueuedOrDownloaded(manga)
+                        .let { if (amount != null) it.take(amount) else it }
 
-                downloadManager.downloadChapters(manga, chapters)
+                    downloadManager.downloadChapters(manga, chapters)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    logcat(LogPriority.ERROR, e) { "Failed to queue the next chapters of manga ${manga.id}" }
+                }
             }
         }
     }
@@ -609,9 +635,15 @@ class LibraryViewModel(
         val mangas = selectedManga
         appScope.launch {
             mangas.forEach { manga ->
-                val chapters = getBookmarkedChaptersByMangaId.await(manga.id)
-                    .filterNotQueuedOrDownloaded(manga)
-                downloadManager.downloadChapters(manga, chapters)
+                try {
+                    val chapters = getBookmarkedChaptersByMangaId.await(manga.id)
+                        .filterNotQueuedOrDownloaded(manga)
+                    downloadManager.downloadChapters(manga, chapters)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    logcat(LogPriority.ERROR, e) { "Failed to queue the bookmarked chapters of manga ${manga.id}" }
+                }
             }
         }
     }
@@ -688,13 +720,27 @@ class LibraryViewModel(
         }
     }
 
+    // Auditoría E, bajo 25: los estados de preferencia se crean UNA vez — antes
+    // cada llamada a estos getters construía un asState nuevo y la pantalla
+    // recibía una instancia distinta en cada recomposición.
+    private val displayModeState by lazy {
+        libraryPreferences.displayMode.asState(viewModelScope)
+    }
+
+    private val landscapeColumnsState by lazy {
+        libraryPreferences.landscapeColumns.asState(viewModelScope)
+    }
+
+    private val portraitColumnsState by lazy {
+        libraryPreferences.portraitColumns.asState(viewModelScope)
+    }
+
     fun getDisplayMode(): PreferenceMutableState<LibraryDisplayMode> {
-        return libraryPreferences.displayMode.asState(viewModelScope)
+        return displayModeState
     }
 
     fun getColumnsForOrientation(isLandscape: Boolean): PreferenceMutableState<Int> {
-        return (if (isLandscape) libraryPreferences.landscapeColumns else libraryPreferences.portraitColumns)
-            .asState(viewModelScope)
+        return if (isLandscape) landscapeColumnsState else portraitColumnsState
     }
 
     fun getRandomLibraryItemForCurrentCategory(): LibraryItem? {
