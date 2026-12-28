@@ -9,14 +9,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(application = TestApplication::class)
 class TestApplicationDefaultTest {
 
     @Test
-    fun `test application serves test graph with real application context`() {
+    fun `robolectric tests use TestApplication by default`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
 
         assertTrue(app is TestApplication)
