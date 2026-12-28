@@ -175,7 +175,12 @@ private fun ExtensionContent(
         state.items.forEach { (header, items) ->
             item(
                 contentType = "header",
-                key = "extensionHeader-${header.hashCode()}",
+                key =
+                "extensionHeader-" +
+                    when (header) {
+                        is ExtensionUiModel.Header.Resource -> header.textRes.toString()
+                        is ExtensionUiModel.Header.Text -> header.text
+                    },
             ) {
                 when (header) {
                     is ExtensionUiModel.Header.Resource -> {
@@ -228,13 +233,13 @@ private fun ExtensionContent(
             }
 
             items(
-                items = items,
+                items = items.distinctBy { it.extension.pkgName },
                 contentType = { "item" },
                 key = { item ->
                     when (item.extension) {
-                        is Extension.NotLoaded -> "extension-not-loaded-${item.hashCode()}"
-                        is Extension.Loaded -> "extension-loaded-${item.hashCode()}"
-                        is Extension.Available -> "extension-available-${item.hashCode()}"
+                        is Extension.NotLoaded -> "extension-not-loaded-${item.extension.pkgName}"
+                        is Extension.Loaded -> "extension-loaded-${item.extension.pkgName}"
+                        is Extension.Available -> "extension-available-${item.extension.pkgName}"
                     }
                 },
             ) { item ->
@@ -272,7 +277,9 @@ private fun ExtensionContent(
                                 }
                             }
                             is Extension.NotLoaded -> {
-                                if (it.hasUpdate) {
+                                // Medio 14: an untrusted extension never
+                                // updates past the trust dialog.
+                                if (it.hasUpdate && it.reason !is Extension.NotLoaded.Reason.Untrusted) {
                                     onUpdateExtension(it)
                                 } else {
                                     notLoadedState = it
