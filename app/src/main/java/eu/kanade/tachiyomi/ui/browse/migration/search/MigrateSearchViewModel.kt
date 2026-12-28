@@ -55,7 +55,8 @@ class MigrateSearchViewModel(
         fun create(mangaId: Long): MigrateSearchViewModel
     }
 
-    private val migrationSources by lazy { sourcePreferences.migrationSources.get() }
+    // A-11: read live — a preference change must reach the next search.
+    private val migrationSources get() = sourcePreferences.migrationSources.get()
 
     // fork.86: the outgoing query leaves CLEANED, like the migration list's does
     // (fork.85 SearchQueryPolicy) — the period glued to a word («Espada.») emptied
@@ -145,13 +146,18 @@ class MigrateSearchViewModel(
 
     init {
         viewModelScope.launch {
-            val manga = getManga.await(mangaId)!!
+            // A-12: a manga that no longer exists is a clean close of
+            // this flow, not an NPE crash.
+            val manga = getManga.await(mangaId) ?: return@launch
             updateState {
                 it.copy(
                     from = manga,
                     // fork.86: the search starts from the CLEANED title (the raw
                     // spelling survives in `from` — the raw fallback reads it there).
-                    searchQuery = SearchQueryPolicy.clean(manga.title),
+                    // A-12: seed only if the user has not typed yet — the
+                    // async load must not overwrite their query.
+                    searchQuery = it.searchQuery?.takeIf { q -> q.isNotBlank() }
+                        ?: SearchQueryPolicy.clean(manga.title),
                 )
             }
             search()

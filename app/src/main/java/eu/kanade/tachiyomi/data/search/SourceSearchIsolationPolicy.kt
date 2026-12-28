@@ -1,6 +1,6 @@
 package eu.kanade.tachiyomi.data.search
 
-import kotlinx.coroutines.CancellationException
+import fork.core.search.SearchFailureBoundary
 
 /**
  * Pure isolation layer for DIRECT per-source getSearchManga calls (Fallo J, ORDEN FALLO J
@@ -55,9 +55,10 @@ object SourceSearchIsolationPolicy {
      */
     suspend fun <T> searchIsolated(block: suspend () -> T): SourceSearchOutcome<T> = try {
         SourceSearchOutcome.Success(block())
-    } catch (e: CancellationException) {
-        throw e
     } catch (e: Throwable) {
+        // A-10: single boundary — cancellation and grave VM errors
+        // propagate, recoverable source failures are confined.
+        if (SearchFailureBoundary.shouldRethrow(e)) throw e
         SourceSearchOutcome.SourceFailed(e)
     }
 }

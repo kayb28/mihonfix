@@ -17,6 +17,7 @@ import fork.core.migration.ChapterDifferencePolicy
 import fork.core.network.FallbackHostRecord
 import fork.core.search.DescriptionSearchPolicy
 import fork.core.search.DescriptionSearchPolicy.DescriptionSearchMode
+import fork.core.search.SearchFailureBoundary
 import fork.core.search.SearchRelevancePolicy
 import fork.core.search.SearchRescuePolicy
 import fork.core.search.SearchRunStore
@@ -41,6 +42,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
 import logcat.asLog
 import logcat.logcat
@@ -56,6 +58,9 @@ import tachiyomi.source.local.isLocal
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicInteger
 
 abstract class SearchViewModel(
     initialState: State = State(),
@@ -85,6 +90,10 @@ abstract class SearchViewModel(
 
     /** Segunda pasada tranquila: how many drowned sources retry at once — few, on purpose. */
     private val rescueParallelism = 2
+
+    private companion object {
+        const val SOURCE_SEARCH_TIMEOUT_MS = 20_000L
+    }
     private var searchJob: Job? = null
 
     /**
@@ -121,12 +130,39 @@ abstract class SearchViewModel(
     @Volatile
     private var engineRunStartMs: Long = 0L
 
-    private val enabledLanguages = sourcePreferences.enabledLanguages.get()
-    private val disabledSources = sourcePreferences.disabledSources.get()
-    protected val pinnedSources = sourcePreferences.pinnedSources.get()
+    // A-11: preferences are read live, not captured at construction —
+    // a change between searches must change the next search.
+    private val enabledLanguages: Set<String> get() = preferences.enabledLanguages.get()
+    private val disabledSources: Set<String> get() = preferences.disabledSources.get()
+    protected val pinnedSources: Set<String> get() = preferences.pinnedSources.get()
 
     private var lastQuery: String? = null
     private var lastSourceFilter: SourceFilter? = null
+
+    // A-11: dedupe epoch — sources/preferences snapshot at search time,
+    // plus whether the last run actually completed. Same query+filter
+    // only dedupes when the epoch is unchanged AND the run completed;
+    // a failed/cancelled run or a preference change re-runs.
+    private var lastSearchEpoch: String? = null
+
+    @Volatile
+    private var lastSearchCompleted: Boolean = false
+
+    private fun searchEpoch(): String = listOf(
+        enabledLanguages.sorted().joinToString(","),
+        disabledSources.sorted().joinToString(","),
+        pinnedSources.sorted().joinToString(","),
+        preferences.filterIrrelevantSearchResults.get().toString(),
+        preferences.descriptionSearchMode.get().toString(),
+        // FIJO-245-03: migration source selection and the no-sources
+        // case are part of the epoch — installing/selecting a source
+        // after an empty run must re-run the same query.
+        preferences.migrationSources.get().joinToString(","),
+        state.value.items.keys.map { it.id }.sorted().joinToString(","),
+        preferences.globalSearchFilterState.get().toString(),
+        state.value.onlyShowHasResults.toString(),
+        extensionFilter.orEmpty(),
+    ).joinToString("|")
 
     protected var extensionFilter: String? = null
 
@@ -268,15 +304,33 @@ abstract class SearchViewModel(
         val query = state.value.searchQuery
         val sourceFilter = state.value.sourceFilter
 
-        if (query.isNullOrBlank()) return
+        if (query.isNullOrBlank()) {
+            // A-11: blank cancels and clears instead of leaving the
+            // previous run writing into a query nobody asked for.
+            searchJob?.cancel()
+            searchJob = null
+            lastQuery = null
+            lastSourceFilter = null
+            lastSearchEpoch = null
+            lastSearchCompleted = false
+            updateItems(emptyMap())
+            return
+        }
 
         val outgoingQuery = effectiveQuery(query)
 
         val sameQuery = this.lastQuery == query
-        if (sameQuery && this.lastSourceFilter == sourceFilter) return
+        val epoch = searchEpoch()
+        if (sameQuery && this.lastSourceFilter == sourceFilter &&
+            lastSearchEpoch == epoch && lastSearchCompleted
+        ) {
+            return
+        }
 
         this.lastQuery = query
         this.lastSourceFilter = sourceFilter
+        lastSearchEpoch = epoch
+        lastSearchCompleted = false
 
         // Registro del motor: a new search is a new run — fresh baseline.
         engineBaseline = FallbackEngineLog.snapshot(networkHelper)
@@ -306,6 +360,7 @@ abstract class SearchViewModel(
             }
 
             searchOutcomesConsulted = 0
+            sourceRequestCounts.clear()
             state.update { it.copy(unresponsiveReportReady = false) }
 
             val firstPass = sources.map { source ->
@@ -356,7 +411,7 @@ abstract class SearchViewModel(
                             }
                             source.id to SourceSearchOutcome(
                                 sourceName = source.name,
-                                attempts = 1 + attemptsUsed,
+                                attempts = requestCount(source.id).coerceAtLeast(1 + attemptsUsed),
                                 rescuedInCalmPass = resolved,
                                 finalError = if (resolved) null else lastFailure,
                             )
@@ -376,7 +431,7 @@ abstract class SearchViewModel(
                     source.id,
                     rescueOutcomes[source.id] ?: SourceSearchOutcome(
                         sourceName = source.name,
-                        attempts = 1,
+                        attempts = requestCount(source.id).coerceAtLeast(1),
                         rescuedInCalmPass = false,
                         finalError = error,
                     ),
@@ -394,6 +449,13 @@ abstract class SearchViewModel(
             updateState { it.copy(engineReportReady = true) }
             // A-5: seal the run — nothing from it writes after this point.
             searchOutcomes.seal(runToken)
+            // FIJO-245: a run where every source failed is not
+            // "completed" — the same query must be allowed to retry.
+            lastSearchCompleted = sources.isNotEmpty() &&
+                (
+                    firstPass.any { it.second == null } ||
+                        rescueOutcomes.values.any { it.finalError == null }
+                    )
         }
     }
 
@@ -453,7 +515,11 @@ abstract class SearchViewModel(
                     runToken,
                     source.id,
                     previous.copy(
-                        attempts = previous.attempts + 1,
+                        attempts = requestCount(source.id)
+                            .coerceAtLeast(previous.attempts + 1),
+                        // A-21: a healing refresh that resolves the source
+                        // counts as rescued in the report.
+                        rescuedInCalmPass = previous.rescuedInCalmPass || failure == null,
                         finalError = failure,
                     ),
                 )
@@ -514,7 +580,27 @@ abstract class SearchViewModel(
      * mass search they drown (anti-bot solver saturated, waits expiring, requests
      * starving). [force] reruns a source whose item is not Loading (it holds the
      * first pass's Error).
+     *
+     * A-R (conditional risk): per-source deadline, B-2 pattern (20 s).
+     * A hung source used to block the run's close and the calm rescue;
+     * now it fails as a source failure at the deadline.
      */
+    // A-21: attempts in the report count REQUESTS to the source, not
+    // passes — every fetchSearchPage call is one request.
+    private val sourceRequestCounts = ConcurrentHashMap<Long, AtomicInteger>()
+
+    private fun requestCount(sourceId: Long): Int =
+        sourceRequestCounts[sourceId]?.get() ?: 0
+
+    private suspend fun fetchSearchPage(source: Source, query: String): eu.kanade.tachiyomi.source.model.MangasPage {
+        sourceRequestCounts.computeIfAbsent(source.id) { AtomicInteger(0) }.incrementAndGet()
+        return withTimeoutOrNull(SOURCE_SEARCH_TIMEOUT_MS) {
+            withContext(coroutineDispatcher) {
+                source.getSearchManga(1, query, source.getFilterList())
+            }
+        } ?: throw TimeoutException("Source ${source.id} search timed out")
+    }
+
     private suspend fun CoroutineScope.searchOneSource(
         source: Source,
         outgoingQuery: String,
@@ -524,32 +610,42 @@ abstract class SearchViewModel(
         healing: Boolean = false,
     ): Throwable? {
         if (!force && state.value.items[source] !is SearchItemResult.Loading) return null
+        // A-21: health records only the source call itself. A local
+        // pipeline failure after the source answered is not a source
+        // failure and must not mark the source unhealthy.
+        var sourceAnswered = false
         try {
             var sourceQuery = outgoingQuery
-            var page = withContext(coroutineDispatcher) {
-                source.getSearchManga(1, sourceQuery, source.getFilterList())
-            }
+            var page = fetchSearchPage(source, sourceQuery)
+            sourceAnswered = true
 
-            var searchResults = source.applyEnabledContentFilters(
-                page.mangas,
-                preferences.enabledContentFilterIds(source.id),
-            )
+            // FIJO-245: the deadline covers the extension filter code
+            // too, not only getSearchManga.
+            var searchResults = withTimeoutOrNull(SOURCE_SEARCH_TIMEOUT_MS) {
+                source.applyEnabledContentFilters(
+                    page.mangas,
+                    preferences.enabledContentFilterIds(source.id),
+                )
+            } ?: throw TimeoutException("Source ${source.id} content filters timed out")
 
             // fork.86 raw fallback (single-title migration only — the hook
             // is null on Explorar, which stays bit a bit): a source that
             // answered the outgoing query with ZERO results gets ONE retry
             // with the raw query, and that answer replaces the empty one
             // before the criterion below judges it like any other answer.
+            // FIJO-245: health success only once the source's answer
+            // survived the local filter pipeline, not on raw arrival.
+            sourceHealthStore.recordSuccess(source.id)
             val rawFallback = rawQueryFallback(rawQuery)
             if (searchResults.isEmpty() && rawFallback != null && rawFallback != sourceQuery) {
                 sourceQuery = rawFallback
-                page = withContext(coroutineDispatcher) {
-                    source.getSearchManga(1, sourceQuery, source.getFilterList())
-                }
-                searchResults = source.applyEnabledContentFilters(
-                    page.mangas,
-                    preferences.enabledContentFilterIds(source.id),
-                )
+                page = fetchSearchPage(source, sourceQuery)
+                searchResults = withTimeoutOrNull(SOURCE_SEARCH_TIMEOUT_MS) {
+                    source.applyEnabledContentFilters(
+                        page.mangas,
+                        preferences.enabledContentFilterIds(source.id),
+                    )
+                } ?: throw TimeoutException("Source ${source.id} content filters timed out")
             }
 
             // P6: the global and migration searches call source.getSearchManga
@@ -669,7 +765,6 @@ abstract class SearchViewModel(
             // word for this source — the titles it read off the search page,
             // before this app's filters judged them — joins the engine log.
             FallbackEngineLog.recordSearchOutcome(networkHelper, source, results = page.mangas.size, error = null)
-            sourceHealthStore.recordSuccess(source.id)
 
             // A-5: only the current, unsealed run writes its results (the
             // healing refresh may write into its own sealed run, never a
@@ -684,12 +779,12 @@ abstract class SearchViewModel(
                     SearchItemResult.Success(titles, rescuedByDescription, chaptersBehindByUrl),
                 )
             }
-        } catch (e: CancellationException) {
-            // A-5: cancellation is not a source failure and must not run
-            // rescue/result logic for a run that no longer exists.
-            throw e
-        } catch (e: Exception) {
-            sourceHealthStore.recordFailure(source.id, e)
+        } catch (e: Throwable) {
+            // A-5/A-10: cancellation is not a source failure; grave VM
+            // errors propagate; an extension Error is confined to this
+            // source instead of cancelling its siblings.
+            if (SearchFailureBoundary.shouldRethrow(e)) throw e
+            if (!sourceAnswered) sourceHealthStore.recordFailure(source.id, e)
             // Registro del motor (tercera vuelta): the read ended in an
             // error — the engine log keeps its class next to the attempt.
             FallbackEngineLog.recordSearchOutcome(networkHelper, source, results = null, error = e)
@@ -757,9 +852,7 @@ abstract class SearchViewModel(
         val anchor = DescriptionSearchPolicy.longestAnchor(originalDescription, Romanizer::romanize)
         if (anchor != null && anchor != titleQuery) {
             val anchorPage = try {
-                withContext(coroutineDispatcher) {
-                    source.getSearchManga(1, anchor, source.getFilterList())
-                }
+                fetchSearchPage(source, anchor)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

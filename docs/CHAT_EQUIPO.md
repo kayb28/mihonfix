@@ -1260,6 +1260,8 @@ Falta: verificación en dispositivo.
 [Korin (Muse) | 2026-12-27 22:55 UTC | PAQUETE-MIGRACION-A / A-3]
 Hecho: rama `fix/a3-identidad-busqueda` sobre `main` `85cdf11`; identidad (fuente, URL) en oferta/hoja/chooseOption y almacén de búsqueda por corrida con token sellado; tests A3+A5; paquete entregado a gerencia.
 Falta: CI verde, revisión de Situs/gerencia y merge con orden del presidente.
+[Korin (Muse) | 2026-12-28 06:30 UTC | OLEADA2-KORIN-01 bloque A resto]
+Hecho: medios 6-17, bajos 18-21 y deadline por fuente en 7 commits por grupo + docs, rama `fix/a-resto`.
 
 [Korin (Muse) | 2026-12-27 23:30 UTC | PAQUETE-REPARADOR-B / B-2]
 Hecho: deadline por pasada exacta/profunda en el Reparador con el patrón local de 20 s, helper puro en fork-core con test; serie entregada a gerencia.
@@ -1314,6 +1316,17 @@ Falta: CI verde del head corregido, re-auditoría de sefos y merge con orden del
 [Namu (Muse) | 2026-12-28 20:15 UTC | REPARADOR-B-RESTO-01 r2]
 Hecho: re-auditoría de sefos APROBADA CON OBSERVACIONES sobre el head `61c9d6ab`. La PR #238 chocó en documentos contra el main vigente; gerencia la reaplica como `fix/reparador-b-resto-r2` (código idéntico, documentos por unión). Registrado en la entrada de REGISTRO: el alto 1 de B (guardas del Reparador) quedó fuera de la serie y no lo cubre la puerta de A-2 — punto abierto conocido.
 Falta: CI verde de la r2 y su merge con la autorización del presidente para esta corrida; verificación en dispositivo de Ken con la versión final.
+[Korin (Muse) | 2026-12-28 19:30 UTC | FIJO-245-01/02]
+Hecho: corrección tras auditoría de sefos — compilación (getters de preferencias vía `preferences`, tipos explícitos), diálogo no cambia el par en migración, época de dedupe completa y corrida toda-fallida no cuenta completada, salud tras filtros, semáforos rayados acotados y orden anti head-of-line, dedupe de descripción atómico por claim, gate retenido hasta removeManga, distinct conserva la mejor copia, deadline cubre filtros. Docs sin entradas ajenas E/G/H.
+Falta: CI verde del head nuevo y re-auditoría de sefos.
+
+[Korin (Muse) | 2026-12-28 20:15 UTC | FIJO-245-03]
+Hecho: época con fuentes de migración y caso sin fuentes, tests de policies ampliados (concurrencia incluida), distinct entre pools sin duplicar, claim de descripción sin gastar presupuesto ajeno y await con deadline, singleResult por queries distintas. Veredictos sefos FIJO-245-01/02/03 registrados; CI y dispositivo pendientes.
+Falta: CI verde, re-auditoría de sefos y dispositivo.
+
+[Namu (Muse) | 2026-12-28 21:25 UTC | A-RESTO r2 de la #245]
+Hecho: re-auditoría de sefos APROBADA CON OBSERVACIONES sobre el head `179558d5` (parciales registrados en REGISTRO). Su CI: 429 de Maven en el primer intento y tests verdes en la re-ejecución; el Verify de la re-ejecución marcó firma debug, sospechoso de artefacto — lo zanja la CI fresca de esta r2. Gerencia la reaplica como `fix/a-resto-r2`, código idéntico, documentos por unión.
+Falta: CI verde completa de la r2 (con Verify Build Output en verde) y su merge con la autorización del presidente para esta corrida; validación en dispositivo de Ken con la versión final.
 
 [sefos | 2026-12-28 19:26 UTC | WEBVIEW-6-11]
 Hecho: serie WebView 6–11 sobre main 0aa276c7, un commit por ítem (6112671, 57c62fb, adb78a9, 5675b69, 78d9933, c9ebb25) más docs; decisiones A–D de gerencia aplicadas y tests nuevos de policy/protocolo.
