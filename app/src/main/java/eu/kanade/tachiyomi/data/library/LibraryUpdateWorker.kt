@@ -173,6 +173,14 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
             }
         }
 
+        // Auditoría E, alto 1: la pasada de metadatos comparte con esta el
+        // notificador de progreso (mismo id) y el almacén de errores — si está
+        // corriendo, esta espera en vez de pisarla. Antes cada worker solo se
+        // miraba a sí mismo y las dos pasadas podían correr a la vez.
+        if (context.workManager.isRunning(MetadataUpdateWorker.TAG)) {
+            return Result.retry()
+        }
+
         setForegroundSafely()
 
         libraryPreferences.lastUpdatedTimestamp.set(Clock.System.now().toEpochMilliseconds())
@@ -969,7 +977,8 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
     }
 
     companion object {
-        private const val TAG = "LibraryUpdate"
+        /** Visible en el paquete: MetadataUpdateWorker comprueba esta pasada antes de correr (alto 1). */
+        const val TAG = "LibraryUpdate"
         private const val WORK_NAME_AUTO = "LibraryUpdate-auto"
         private const val WORK_NAME_MANUAL = "LibraryUpdate-manual"
 

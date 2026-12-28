@@ -13,6 +13,7 @@ import dev.zacsweers.metro.Inject
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.util.system.isRunning
 import eu.kanade.tachiyomi.util.system.setForegroundSafely
+import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -54,6 +55,14 @@ class MetadataUpdateWorker(context: Context, workerParams: WorkerParameters) :
 
     override suspend fun doWork(): Result {
         graph.inject(this)
+
+        // Auditoría E, alto 1: esta pasada y la de biblioteca comparten el
+        // notificador de progreso y el almacén de errores; si la otra está
+        // corriendo, esta espera (WorkManager reintenta con backoff) en vez de
+        // pisarla. Antes cada worker solo se miraba a sí mismo.
+        if (applicationContext.workManager.isRunning(LibraryUpdateWorker.TAG)) {
+            return Result.retry()
+        }
 
         setForegroundSafely()
 
@@ -171,7 +180,8 @@ class MetadataUpdateWorker(context: Context, workerParams: WorkerParameters) :
     }
 
     companion object {
-        private const val TAG = "MetadataUpdate"
+        /** Visible en el paquete: LibraryUpdateWorker comprueba esta pasada antes de correr (alto 1). */
+        const val TAG = "MetadataUpdate"
         private const val WORK_NAME_MANUAL = "MetadataUpdate"
 
         private const val MANGA_PER_SOURCE_QUEUE_WARNING_THRESHOLD = 60
