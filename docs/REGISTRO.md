@@ -4174,6 +4174,10 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Tests: caso A3 en `ManualSelectionPolicyTest` (misma URL, dos fuentes) y `SearchRunStoreTest` (escritura tardía rechazada, sellado, sanador acotado). No corridos en el entorno de Korin (sin JVM/Gradle local); los corre la CI.
 - Abiertos conocidos: filas A-2 y A-3 de `docs/PROBLEMAS.md` creadas y cerradas en esta serie; marcador `open-issues` por reconteo sin cambio (24).
 - Estado: pendiente confirmar — CI verde, revisión de Situs y verificación en dispositivo.
+### 2026-12-28 — OLEADA2-KORIN-01 bloque F Fuentes (21 ítems)
+- Rama `fix/f-fuentes`, 7 commits por grupo (F-1 sonda segura, F-2 dominios, F-3 detener/fatales, F-4 listas, F-5 flujos de error, F-6 salud/preferencias, F-7 extensiones) + informes. Sin tocar UpdateErrorStore ni GlobalSearch.
+- Policies puras en fork-core (`fork.core.source`) con tests JVM: gate de sonda, dedupe/aplicación parcial, identidad de diálogo/host, validación URL, clasificación/poda de salud y saneo.
+- Estado: pendiente CI, revisión de Situs y dispositivo. Sin JVM local en el entorno de Korin: compilación y tests no verificados localmente.
 
 ### 2026-12-27 — B-2: deadline por pasada en el Reparador (PAQUETE-REPARADOR-B)
 
