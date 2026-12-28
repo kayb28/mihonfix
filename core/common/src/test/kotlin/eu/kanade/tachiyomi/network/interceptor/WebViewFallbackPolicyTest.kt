@@ -703,4 +703,17 @@ class WebViewFallbackPolicyTest {
         WebViewFallbackPolicy.isWarmReusable("https://a.example", "about:blank", "https://a.example") shouldBe false
         WebViewFallbackPolicy.isWarmReusable(null, "https://a.example/", "https://a.example") shouldBe false
     }
+
+    @Test
+    fun `WEBVIEW-7 POST replay only with idempotency key or form search`() {
+        WebViewFallbackPolicy.postReplayAllowed(true, "application/json") shouldBe true
+        WebViewFallbackPolicy.postReplayAllowed(false, "application/x-www-form-urlencoded") shouldBe true
+        WebViewFallbackPolicy.postReplayAllowed(
+            false, "application/x-www-form-urlencoded; charset=UTF-8",
+        ) shouldBe true
+        WebViewFallbackPolicy.postReplayAllowed(false, "application/json") shouldBe false
+        WebViewFallbackPolicy.postReplayAllowed(false, null) shouldBe false
+        WebViewFallbackPolicy.postReplayBlockReason(false, "application/json") shouldNotBe null
+        WebViewFallbackPolicy.postReplayBlockReason(true, "application/json") shouldBe null
+    }
 }

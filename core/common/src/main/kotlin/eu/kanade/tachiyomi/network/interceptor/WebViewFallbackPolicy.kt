@@ -267,6 +267,28 @@ class WebViewFallbackPolicy(
         fun isWarmReusable(loadedOrigin: String?, currentUrl: String?, requestedOrigin: String): Boolean =
             loadedOrigin == requestedOrigin && originOf(currentUrl) == requestedOrigin
 
+        /**
+         * WEBVIEW-7 (decision A): the original request already went out on the OkHttp
+         * path, so replaying a POST through fetch() is a second submission. It is only
+         * allowed with an Idempotency-Key, or for a form-encoded search POST
+         * (application/x-www-form-urlencoded), which in sources is a query without
+         * effects. Any other POST is blocked; [postReplayBlockReason] names why so the
+         * block is recorded instead of silent. GET always loads the destination URL
+         * (decision B); the origin root is only a prior warm-up, never delivered content.
+         */
+        fun postReplayAllowed(hasIdempotencyKey: Boolean, contentType: String?): Boolean =
+            hasIdempotencyKey ||
+                contentType?.substringBefore(';')?.trim()?.lowercase() ==
+                "application/x-www-form-urlencoded"
+
+        fun postReplayBlockReason(hasIdempotencyKey: Boolean, contentType: String?): String? =
+            if (postReplayAllowed(hasIdempotencyKey, contentType)) {
+                null
+            } else {
+                "post replay blocked: no Idempotency-Key and not a form-encoded search " +
+                    "(content-type=" + (contentType ?: "none") + ")"
+            }
+
         /** P1-6 (T-10.11): every per-host map is LRU-bounded to this many entries. */
         const val MAX_HOST_ENTRIES = 128
     }

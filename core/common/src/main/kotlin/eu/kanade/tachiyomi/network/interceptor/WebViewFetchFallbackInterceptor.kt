@@ -271,6 +271,32 @@ class WebViewFetchFallbackInterceptor(
         if (!callGuard.tryMark(call)) return null
         val request = domainOverride.rewriteRequest(request)
         val host = request.url.host
+        // WEBVIEW-7: never replay a non-idempotent POST (see policy). The block is
+        // recorded with its reason; the caller surfaces its original response/exception.
+        if (request.method == "POST") {
+            val contentType = request.body?.contentType()?.toString()
+                ?: request.header("Content-Type")
+            val blockReason = WebViewFallbackPolicy.postReplayBlockReason(
+                hasIdempotencyKey = request.header("Idempotency-Key") != null,
+                contentType = contentType,
+            )
+            if (blockReason != null) {
+                policy.recordAttempt(
+                    host,
+                    RecordedFallbackAttempt(
+                        triggerKind = triggerKind,
+                        triggerCode = triggerCode,
+                        triggerErrorKind = triggerErrorKind,
+                        delivered = false,
+                        resultCode = failureStatusCode,
+                        failureText = blockReason,
+                        usedAtMs = System.currentTimeMillis(),
+                    ),
+                    coolDown = false,
+                )
+                return null
+            }
+        }
         val lock = hostLocks.getOrPut(host) { ReentrantReadWriteLock() }
         var fallback: Response? = null
 
