@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,7 +63,10 @@ class RepairLinksScreen : Screen() {
         val navigator = LocalNavigator.currentOrThrow
         val viewModel = metroViewModel<RepairLinksViewModel>()
         val state by viewModel.state.collectAsStateWithLifecycle()
-        var showRepairAllDialog by remember { mutableStateOf(false) }
+        var showRepairAllDialog by rememberSaveable { mutableStateOf(false) }
+        var repairLimit by rememberSaveable { mutableStateOf<Int?>(null) }
+        var showExitDialog by rememberSaveable { mutableStateOf(false) }
+        var reportPreview by remember { mutableStateOf<String?>(null) }
 
         if (state.isLoading) {
             LoadingScreen()
@@ -73,11 +77,18 @@ class RepairLinksScreen : Screen() {
             topBar = {
                 AppBar(
                     title = stringResource(MR.strings.repair_links_title),
-                    navigateUp = navigator::pop,
+                    navigateUp = {
+                        // Bajo 17: leaving mid-migration/simulation warns first.
+                        if (state.isMigrating || state.isSimulating) {
+                            showExitDialog = true
+                        } else {
+                            navigator.pop()
+                        }
+                    },
                 )
             },
         ) { paddingValues ->
-            if (state.items.isEmpty() && !state.isSimulating) {
+            if (state.items.isEmpty() && !state.isSimulating && !state.isMigrating) {
                 EmptyScreen(
                     message = stringResource(MR.strings.update_errors_empty),
                     modifier = Modifier.padding(paddingValues),
@@ -116,7 +127,7 @@ class RepairLinksScreen : Screen() {
 
                             if (state.isSimulating || state.isMigrating) {
                                 val progress = if (state.progressTotal > 0) {
-                                    state.progressCurrent.toFloat() / state.progressTotal.toFloat()
+                                    (state.progressCurrent.toFloat() / state.progressTotal.toFloat()).coerceIn(0f, 1f)
                                 } else {
                                     0f
                                 }
@@ -168,13 +179,13 @@ class RepairLinksScreen : Screen() {
                             ) {
                                 if (state.matchFoundCount > 0 && !state.isMigrating && !state.isSimulating) {
                                     FilledTonalButton(
-                                        onClick = { viewModel.executeRepair(limit = 10) },
+                                        onClick = { repairLimit = 10; showRepairAllDialog = true },
                                         modifier = Modifier.weight(1f),
                                     ) {
                                         Text(text = stringResource(MR.strings.repair_links_action_repair_10))
                                     }
                                     Button(
-                                        onClick = { showRepairAllDialog = true },
+                                        onClick = { repairLimit = null; showRepairAllDialog = true },
                                         modifier = Modifier.weight(1f),
                                     ) {
                                         Icon(
@@ -237,7 +248,7 @@ class RepairLinksScreen : Screen() {
                                     Text(
                                         text = item.currentManga.title,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        maxLines = 1,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     when (item.status) {
@@ -361,9 +372,13 @@ class RepairLinksScreen : Screen() {
                                 if (item.status == ProposedRepair.Status.CROSS_SOURCE_MATCH ||
                                     item.status == ProposedRepair.Status.NEEDS_REVIEW ||
                                     item.status == ProposedRepair.Status.NO_MATCH ||
-                                    item.status == ProposedRepair.Status.SEARCH_ERROR
+                                    item.status == ProposedRepair.Status.SEARCH_ERROR ||
+                                    item.status == ProposedRepair.Status.FAILED
                                 ) {
-                                    if (item.status == ProposedRepair.Status.CROSS_SOURCE_MATCH) {
+                                    if (item.status == ProposedRepair.Status.CROSS_SOURCE_MATCH ||
+                                        (item.status == ProposedRepair.Status.NEEDS_REVIEW &&
+                                            item.proposedManga != null)
+                                    ) {
                                         // Cross-source migration is never automatic (bulk repair only
                                         // takes same-source exact matches): the user confirms each one.
                                         FilledTonalButton(
@@ -376,7 +391,10 @@ class RepairLinksScreen : Screen() {
                                             )
                                         }
                                     }
-                                    if (item.status == ProposedRepair.Status.SEARCH_ERROR) {
+                                    if (item.status == ProposedRepair.Status.SEARCH_ERROR ||
+                                        item.status == ProposedRepair.Status.FAILED ||
+                                        item.status == ProposedRepair.Status.NEEDS_REVIEW
+                                    ) {
                                         // The pass failed (network, source down): re-running it may
                                         // simply succeed, so retry comes before the manual search.
                                         OutlinedButton(
@@ -396,13 +414,13 @@ class RepairLinksScreen : Screen() {
                                         // Fila «mostrar el MOTIVO del fallo»: compose the report of
                                         // this item and open the system share sheet — the app
                                         // sends NOTHING itself (sin envío a servidores).
-                                        val context = LocalContext.current
                                         val statusLabel = stringResource(MR.strings.repair_links_status_search_error)
                                         val kindLabel = item.failureReason?.let { failureKindLabel(it) }
-                                        val chooserTitle = stringResource(MR.strings.repair_links_report_chooser_title)
                                         OutlinedButton(
                                             onClick = {
-                                                reportRepairError(context, item, statusLabel, kindLabel, chooserTitle)
+                                                reportPreview = buildRepairReport(
+                                                    item, statusLabel, kindLabel,
+                                                )
                                             },
                                             modifier = Modifier.padding(start = MaterialTheme.padding.small),
                                         ) {
@@ -451,14 +469,14 @@ class RepairLinksScreen : Screen() {
                     Text(
                         text = stringResource(
                             MR.strings.repair_links_confirm_message,
-                            state.matchFoundCount,
+                            minOf(state.matchFoundCount, repairLimit ?: state.matchFoundCount),
                         ),
                     )
                 },
                 confirmButton = {
                     TextButton(
                         onClick = {
-                            viewModel.executeRepair(limit = null)
+                            viewModel.executeRepair(limit = repairLimit)
                             showRepairAllDialog = false
                         },
                     ) {
@@ -467,6 +485,62 @@ class RepairLinksScreen : Screen() {
                 },
                 dismissButton = {
                     TextButton(onClick = { showRepairAllDialog = false }) {
+                        Text(text = stringResource(MR.strings.action_cancel))
+                    }
+                },
+            )
+        }
+
+        if (showExitDialog) {
+            AlertDialog(
+                onDismissRequest = { showExitDialog = false },
+                title = { Text(text = stringResource(MR.strings.repair_links_confirm_title)) },
+                text = {
+                    Text(
+                        text = stringResource(
+                            MR.strings.repair_links_running,
+                            state.progressCurrent,
+                            state.progressTotal,
+                        ),
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showExitDialog = false
+                            navigator.pop()
+                        },
+                    ) {
+                        Text(text = stringResource(MR.strings.action_cancel))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showExitDialog = false }) {
+                        Text(text = stringResource(MR.strings.repair_links_action_simulate))
+                    }
+                },
+            )
+        }
+
+        reportPreview?.let { report ->
+            val context = LocalContext.current
+            val chooserTitle = stringResource(MR.strings.repair_links_report_chooser_title)
+            AlertDialog(
+                onDismissRequest = { reportPreview = null },
+                title = { Text(text = chooserTitle) },
+                text = { Text(text = report) },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            shareRepairReport(context, report, chooserTitle)
+                            reportPreview = null
+                        },
+                    ) {
+                        Text(text = stringResource(MR.strings.repair_links_action_report_error))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { reportPreview = null }) {
                         Text(text = stringResource(MR.strings.action_cancel))
                     }
                 },
@@ -533,15 +607,13 @@ private fun FailureReasonDetails(item: ProposedRepair) {
  * sheet ([Intent.createChooser]). The app sends NOTHING itself — the user picks the
  * channel (or none), sin envío a servidores.
  */
-private fun reportRepairError(
-    context: Context,
+private fun buildRepairReport(
     item: ProposedRepair,
     statusLabel: String,
     kindLabel: String?,
-    chooserTitle: String,
-) {
+): String {
     val reason = item.failureReason
-    val report = buildString {
+    return buildString {
         appendLine("MihonFix — reparador de enlaces")
         appendLine("Título: ${item.currentManga.title}")
         appendLine("Manga: ${item.currentManga.id} · fuente ${item.currentManga.source}")
@@ -556,10 +628,18 @@ private fun reportRepairError(
             }
         }
     }
+}
+
+private fun shareRepairReport(context: Context, report: String, chooserTitle: String) {
     val send = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_SUBJECT, "MihonFix — error del reparador de enlaces")
         putExtra(Intent.EXTRA_TEXT, report)
     }
+    // Bajo 18: a failed share is surfaced, not swallowed.
     runCatching { context.startActivity(Intent.createChooser(send, chooserTitle)) }
+        .onFailure {
+            android.widget.Toast.makeText(context, it.message ?: chooserTitle, android.widget.Toast.LENGTH_LONG)
+                .show()
+        }
 }

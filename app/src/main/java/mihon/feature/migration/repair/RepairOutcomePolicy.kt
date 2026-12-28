@@ -43,6 +43,8 @@ object RepairOutcomePolicy {
     data class CrossOutcome(
         val candidateCount: Int,
         val hadError: Boolean,
+        /** Bajo 20: false when no source was eligible to search at all. */
+        val hadEligibleSources: Boolean = true,
     )
 
     /** The decision: the status plus the fields the UI needs beyond it. */
@@ -107,6 +109,8 @@ object RepairOutcomePolicy {
                             "Multiple identical titles"
                         TitleMatcher.MatchResult.NeedsReview.Reason.SAME_URL ->
                             "Same URL as current"
+                        TitleMatcher.MatchResult.NeedsReview.Reason.CONTRADICTORY_EVIDENCE ->
+                            "Contradictory author/genre evidence"
                         else -> null
                     },
                 )
@@ -147,10 +151,13 @@ object RepairOutcomePolicy {
                 crossSourceExtraMatches = cross.candidateCount - 1,
             )
         }
-        return if (cross?.hadError == true || otherFailed) {
-            Outcome(Status.SEARCH_ERROR)
-        } else {
-            Outcome(Status.NO_MATCH)
+        return when {
+            cross?.hadError == true || otherFailed -> Outcome(Status.SEARCH_ERROR)
+            // Bajo 20: "no match" when nothing could even be searched is a
+            // lie; it needs review with the reason visible.
+            cross != null && !cross.hadEligibleSources ->
+                Outcome(Status.NEEDS_REVIEW, reason = "No eligible sources to search")
+            else -> Outcome(Status.NO_MATCH)
         }
     }
 }
