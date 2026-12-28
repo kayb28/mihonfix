@@ -108,6 +108,17 @@ class LibraryViewModel(
 
     private val subscriberGate = SubscriberGate()
 
+    /**
+     * Auditoría E, alto 7: TODOS los favoritos por id, sin filtrar. Las acciones de
+     * la selección se resuelven contra este mapa — el de [LibraryData] lleva los
+     * favoritos YA filtrados (filtros de vista + búsqueda), y un título
+     * seleccionado que el filtro ocultaba quedaba fuera de la acción en silencio
+     * mientras el contador de selección lo seguía contando.
+     */
+    private val allFavoritesById: StateFlow<Map<Long, LibraryManga>> = getLibraryManga.subscribe()
+        .map { list -> list.associateBy { it.manga.id } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
     private val searchQuery = MutableStateFlow<String?>(null)
 
     private val selection = MutableStateFlow(emptySet</* Manga */ Long>())
@@ -736,10 +747,7 @@ class LibraryViewModel(
      * hold the previous selection immediately after a toggle.
      */
     private val selectedManga: List<Manga>
-        get() {
-            val favoritesById = state.value.libraryData.favoritesById
-            return selection.value.mapNotNull { favoritesById[it]?.libraryManga?.manga }
-        }
+        get() = selection.value.mapNotNull { allFavoritesById.value[it]?.manga }
 
     fun clearSelection() {
         lastSelection = null
