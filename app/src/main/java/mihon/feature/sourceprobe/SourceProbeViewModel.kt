@@ -16,6 +16,8 @@ import eu.kanade.tachiyomi.source.online.HttpSource
 import fork.core.repair.RepairFailureKind
 import fork.core.repair.RepairFailureReason
 import fork.core.repair.RepairFailureReasonPolicy
+import fork.core.source.ProbeApplyGuard
+import fork.core.source.ProbeRunGate
 import fork.core.sources.SourceProbeApplyPolicy
 import fork.core.sources.SourceProbePolicy
 import fork.core.sources.SourceProbeReport
@@ -27,6 +29,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -58,6 +62,8 @@ data class SourceProbeState(
     val total: Int = 0,
     /** (disabledNow, enabledNow) of the last «apply results», null until applied. */
     val appliedSummary: Pair<Int, Int>? = null,
+    val partial: Boolean = false,
+    val awaitingPartialConfirm: Boolean = false,
 )
 
 @Inject
@@ -74,9 +80,14 @@ class SourceProbeViewModel(
     val state: StateFlow<SourceProbeState> = _state.asStateFlow()
 
     private var probeJob: Job? = null
+    private val gate = ProbeRunGate()
+    private var disabledSnapshot: Set<String> = emptySet()
+
+    @Volatile private var stopped = false
 
     fun runProbe() {
-        if (_state.value.running) return
+        if (!gate.tryAcquire()) return
+        stopped = false
         probeJob = viewModelScope.launch {
             // The probe's set is the global search's set (the languages the user reads),
             // PLUS the disabled sources: a run must be able to find one that came back
@@ -84,11 +95,22 @@ class SourceProbeViewModel(
             // Both preference sets are read fresh on every run.
             val enabledLanguages = sourcePreferences.enabledLanguages.get()
             val disabled = sourcePreferences.disabledSources.get()
-            val sources = sourceManager.getOnlineSources().filter {
-                it.lang in enabledLanguages
-            }
+            disabledSnapshot = disabled
+            // F-1/medio 9: disabled sources are probed whatever their language,
+            // as the comment above always promised; dedupe by id (alto 4).
+            val sources = sourceManager.getOnlineSources()
+                .filter { it.lang in enabledLanguages || it.id.toString() in disabled }
+                .distinctBy { it.id }
             _state.update {
-                it.copy(rows = emptyList(), running = true, done = 0, total = sources.size, appliedSummary = null)
+                it.copy(
+                    rows = emptyList(),
+                    running = true,
+                    done = 0,
+                    total = sources.size,
+                    appliedSummary = null,
+                    partial = false,
+                    awaitingPartialConfirm = false,
+                )
             }
             try {
                 supervisorScope {
@@ -107,12 +129,19 @@ class SourceProbeViewModel(
                     }.awaitAll()
                 }
             } finally {
-                _state.update { it.copy(running = false) }
+                gate.release()
+                _state.update {
+                    it.copy(
+                        running = false,
+                        partial = ProbeApplyGuard.isPartial(it.done, it.total, stopped),
+                    )
+                }
             }
         }
     }
 
     fun stopProbe() {
+        stopped = true
         probeJob?.cancel()
     }
 
@@ -125,10 +154,22 @@ class SourceProbeViewModel(
     fun applyResults() {
         val state = _state.value
         if (state.running || state.rows.isEmpty()) return
+        if (!ProbeApplyGuard.mayApply(state.partial, state.awaitingPartialConfirm)) {
+            _state.update { it.copy(awaitingPartialConfirm = true) }
+            return
+        }
         val currentDisabled = sourcePreferences.disabledSources.get()
+        // Alto 1: never overwrite manual toggles made after the run started,
+        // and alto 4: ambiguous duplicate verdicts are dropped, not last-wins.
+        val deduped = ProbeApplyGuard.dedupe(
+            state.rows.map { it.sourceId },
+            state.rows.map { it.verdict.status },
+        ).filterKeys { id ->
+            (id.toString() in currentDisabled) == (id.toString() in disabledSnapshot)
+        }
         val change = SourceProbeApplyPolicy.apply(
             currentDisabled = currentDisabled,
-            results = state.rows.associate { it.sourceId.toString() to it.verdict.status },
+            results = deduped.mapKeys { it.key.toString() },
         )
         val toDisable = (change.newDisabled - currentDisabled).mapNotNull { it.toLongOrNull() }
         val toEnable = (currentDisabled - change.newDisabled).mapNotNull { it.toLongOrNull() }
@@ -140,6 +181,7 @@ class SourceProbeViewModel(
                     row.copy(disabled = row.sourceId.toString() in change.newDisabled)
                 },
                 appliedSummary = change.disabledNow to change.enabledNow,
+                awaitingPartialConfirm = false,
             )
         }
     }
@@ -150,24 +192,32 @@ class SourceProbeViewModel(
      * run — the record accumulates from all the app's traffic and survives
      * the process. The mapping and rendering live in [FallbackEngineLog].
      */
-    fun buildEngineReport(): String = FallbackEngineLog.fullReport(networkHelper)
+    fun buildEngineReport(): String = sanitizeReport(FallbackEngineLog.fullReport(networkHelper))
 
     /** The shareable plain-text report of the current rows, for the screen's share button. */
     fun buildReport(): String {
         val generatedAt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date())
-        return SourceProbeReport.format(
-            generatedAt = generatedAt,
-            rows = _state.value.rows.map {
-                SourceProbeReportRow(
-                    name = it.name,
-                    lang = it.lang,
-                    verdict = it.verdict,
-                    elapsedMs = it.elapsedMs,
-                    disabled = it.disabled,
-                )
-            },
+        return sanitizeReport(
+            SourceProbeReport.format(
+                generatedAt = generatedAt,
+                rows = _state.value.rows.map {
+                    SourceProbeReportRow(
+                        name = it.name,
+                        lang = it.lang,
+                        verdict = it.verdict,
+                        elapsedMs = it.elapsedMs,
+                        disabled = it.disabled,
+                    )
+                },
+            ),
         )
     }
+
+    /** Medio 9: cap share text and strip URL query strings (possible tokens). */
+    private fun sanitizeReport(report: String): String =
+        report.replace(Regex("https?://[^\\s?]+\\?[^\\s]+")) {
+            it.value.substringBefore('?') + "?…"
+        }.take(MAX_REPORT_CHARS)
 
     private suspend fun probeSource(source: HttpSource, isDisabled: Boolean) {
         val started = System.nanoTime()
@@ -175,6 +225,7 @@ class SourceProbeViewModel(
         var searchAttempts = 0
         var searchFailure: RepairFailureReason? = null
         while (searchAttempts < SourceProbePolicy.SEARCH_ATTEMPTS && !searchOk) {
+            currentCoroutineContext().ensureActive()
             searchAttempts++
             val failure = runPathCall { source.getSearchManga(1, PROBE_QUERY, source.getFilterList()) }
             if (failure == null) {
@@ -206,9 +257,13 @@ class SourceProbeViewModel(
             elapsedMs = (System.nanoTime() - started) / 1_000_000,
             disabled = isDisabled,
         )
+        // Alto 3, honest bound: blocking extension calls cannot be killed;
+        // stop cancels everything cancellable, no new attempts start, and a
+        // late row from a call that ignored cancellation is discarded.
+        if (stopped) return
         _state.update { state ->
             state.copy(
-                rows = (state.rows + row).sortedWith(ROW_ORDER),
+                rows = (state.rows.filterNot { it.sourceId == row.sourceId } + row).sortedWith(ROW_ORDER),
                 done = state.done + 1,
             )
         }
@@ -232,6 +287,8 @@ class SourceProbeViewModel(
             }
         } catch (e: CancellationException) {
             throw e
+        } catch (e: Error) {
+            throw e
         } catch (e: Throwable) {
             RepairFailureReasonPolicy.classify(e)
         }
@@ -246,6 +303,7 @@ class SourceProbeViewModel(
 
         /** Sources probed in parallel — the same fan-out scale the searches themselves use. */
         private const val MAX_PARALLEL_SOURCES = 5
+        private const val MAX_REPORT_CHARS = 100_000
 
         /** Failures first (down, then false errors), then retry-recovered, then healthy; name inside each group. */
         private val ROW_ORDER: Comparator<SourceProbeRow> =
