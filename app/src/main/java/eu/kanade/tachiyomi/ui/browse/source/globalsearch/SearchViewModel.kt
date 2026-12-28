@@ -40,12 +40,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.withTimeoutOrNull
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeoutException
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
 import logcat.asLog
 import logcat.logcat
@@ -61,6 +58,9 @@ import tachiyomi.source.local.isLocal
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicInteger
 
 abstract class SearchViewModel(
     initialState: State = State(),
@@ -144,6 +144,7 @@ abstract class SearchViewModel(
     // only dedupes when the epoch is unchanged AND the run completed;
     // a failed/cancelled run or a preference change re-runs.
     private var lastSearchEpoch: String? = null
+
     @Volatile
     private var lastSearchCompleted: Boolean = false
 
@@ -565,8 +566,7 @@ abstract class SearchViewModel(
      * mass search they drown (anti-bot solver saturated, waits expiring, requests
      * starving). [force] reruns a source whose item is not Loading (it holds the
      * first pass's Error).
-     */
-    /**
+     *
      * A-R (conditional risk): per-source deadline, B-2 pattern (20 s).
      * A hung source used to block the run's close and the calm rescue;
      * now it fails as a source failure at the deadline.
