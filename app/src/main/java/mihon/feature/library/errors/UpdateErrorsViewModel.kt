@@ -28,6 +28,10 @@ data class ErrorMangaItem(
 )
 
 data class SourceErrorGroup(
+    // Auditoría E, alto 6: la identidad del grupo es el sourceId, no el nombre —
+    // dos fuentes con el mismo nombre visible generaban dos grupos con la misma
+    // clave de LazyColumn y la pantalla crasheaba.
+    val sourceId: Long,
     val sourceName: String,
     val brokenLinkErrors: List<ErrorMangaItem>,
     val temporaryErrors: List<ErrorMangaItem>,
@@ -174,6 +178,7 @@ class UpdateErrorsViewModel(
                     val sourceBroken = broken.filter { it.manga.source == sourceId }
                     val sourceTemp = temporary.filter { it.manga.source == sourceId }
                     SourceErrorGroup(
+                        sourceId = sourceId,
                         sourceName = source.name.ifBlank { "Source ($sourceId)" },
                         brokenLinkErrors = sourceBroken,
                         temporaryErrors = sourceTemp,
