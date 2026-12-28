@@ -69,14 +69,20 @@ object SourceSearchIsolationPolicy {
         // boundary — grave VM errors propagate, recoverable source
         // failures (linkage included) are confined.
         val callerJob = currentCoroutineContext()[Job]
+        val childJob = Job(callerJob)
         return try {
-            SourceSearchOutcome.Success(withContext(Job(callerJob)) { block() })
+            SourceSearchOutcome.Success(withContext(childJob) { block() })
         } catch (e: CancellationException) {
             if (callerJob?.isCancelled == true) throw e
             SourceSearchOutcome.SourceFailed(e)
         } catch (e: Throwable) {
             if (SearchFailureBoundary.shouldRethrow(e)) throw e
             SourceSearchOutcome.SourceFailed(e)
+        } finally {
+            // FIJO-254: the child job must complete with the block —
+            // left active it hangs any parent waiting on its children
+            // (TestScope found it active after 1m in CI).
+            childJob.complete()
         }
     }
 }
