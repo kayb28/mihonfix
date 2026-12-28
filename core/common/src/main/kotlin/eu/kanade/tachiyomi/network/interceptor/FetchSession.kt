@@ -158,9 +158,10 @@ internal class FetchSession(
                 val encoded = obj.optString("b")
                 // WEBVIEW-8: estimate the decoded size from the base64 length BEFORE
                 // decoding, so an oversized chunk is refused without allocating it.
-                // The estimate is an upper bound (padding only shrinks the result).
-                val estimated = (encoded.length.toLong() / 4) * 3 + 3
-                if (receivedBytes.get() + estimated > maxBytes + 3) {
+                // Padding is subtracted so a body exactly at the cap is accepted.
+                val padding = encoded.takeLast(2).count { it == '=' }
+                val estimated = (encoded.length.toLong() / 4) * 3 - padding
+                if (receivedBytes.get() + estimated > maxBytes) {
                     fail("response too large")
                     return false
                 }

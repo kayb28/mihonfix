@@ -731,9 +731,9 @@ class WebViewFallbackPolicyTest {
             WebViewFallbackPolicy.MAX_RETRY_AFTER_MS
         WebViewFallbackPolicy.parseRetryAfterMs(null, now) shouldBe null
         WebViewFallbackPolicy.parseRetryAfterMs("garbage", now) shouldBe null
-        // Wed, 15 Nov 2023 00:13:20 GMT == 1_700_000_000_000; +60s date:
-        WebViewFallbackPolicy.parseRetryAfterMs("Wed, 15 Nov 2023 00:14:20 GMT", now) shouldBe 60_000L
-        WebViewFallbackPolicy.parseRetryAfterMs("Wed, 15 Nov 2023 00:12:20 GMT", now) shouldBe 0L
+        // Tue, 14 Nov 2023 22:13:20 GMT == 1_700_000_000_000; +60s date:
+        WebViewFallbackPolicy.parseRetryAfterMs("Tue, 14 Nov 2023 22:14:20 GMT", now) shouldBe 60_000L
+        WebViewFallbackPolicy.parseRetryAfterMs("Tue, 14 Nov 2023 22:12:20 GMT", now) shouldBe 0L
     }
 
     @Test
