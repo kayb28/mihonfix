@@ -260,7 +260,14 @@ data object LibraryTab : Tab {
                 LibrarySettingsDialog(
                     onDismissRequest = onDismissRequest,
                     viewModel = settingsViewModel,
-                    category = state.activeCategory,
+                    // Auditoría E, alto 8: con el agrupamiento por fuente la pestaña
+                    // activa es una categoría VIRTUAL (su id es el de la fuente) y no
+                    // debe llegar al diálogo de ordenación: SetSortModeForCategory
+                    // escribiría los flags sobre la categoría real que comparta ese
+                    // id. La guarda sale del MISMO State que produjo la categoría —
+                    // la del diálogo leía el flow de agrupamiento por su cuenta y
+                    // ambos podían discrepar en la ventana del cambio.
+                    category = state.activeCategory.takeIf { !state.isGroupedBySource },
                 )
             }
             is LibraryViewModel.Dialog.ChangeCategory -> {
