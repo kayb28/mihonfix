@@ -12,10 +12,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -151,11 +153,17 @@ internal suspend fun sha256OfFile(path: String, onProgress: (Float) -> Unit): St
 internal fun AboutDiagnosticsSection(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val diagnostics = remember { collectAboutDiagnostics(context) }
-    var expanded by remember { mutableStateOf(false) }
-    var apkSha256 by remember { mutableStateOf<String?>(null) }
-    var hashing by remember { mutableStateOf(false) }
-    var progress by remember { mutableStateOf(0f) }
+    // Collected off the main thread (PackageManager IPC does not belong in
+    // composition); the interactive state below is saveable so a rotation
+    // does not lose an expanded section or an already-computed hash.
+    var diagnostics by remember { mutableStateOf<AboutDiagnostics?>(null) }
+    LaunchedEffect(Unit) {
+        diagnostics = withContext(Dispatchers.IO) { collectAboutDiagnostics(context) }
+    }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var apkSha256 by rememberSaveable { mutableStateOf<String?>(null) }
+    var hashing by rememberSaveable { mutableStateOf(false) }
+    var progress by rememberSaveable { mutableStateOf(0f) }
 
     Column(modifier = modifier.fillMaxWidth()) {
         TextPreferenceWidget(
@@ -163,7 +171,8 @@ internal fun AboutDiagnosticsSection(modifier: Modifier = Modifier) {
             subtitle = stringResource(MR.strings.about_diagnostic_hint),
             onPreferenceClick = { expanded = !expanded },
         )
-        if (expanded) {
+        val diagnostics = diagnostics
+        if (expanded && diagnostics != null) {
             TextPreferenceWidget(
                 title = stringResource(MR.strings.about_diagnostic_package),
                 subtitle = diagnostics.packageName,
