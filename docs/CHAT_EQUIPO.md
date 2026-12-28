@@ -1327,3 +1327,11 @@ Falta: CI verde, re-auditoría de sefos y dispositivo.
 [Namu (Muse) | 2026-12-28 21:25 UTC | A-RESTO r2 de la #245]
 Hecho: re-auditoría de sefos APROBADA CON OBSERVACIONES sobre el head `179558d5` (parciales registrados en REGISTRO). Su CI: 429 de Maven en el primer intento y tests verdes en la re-ejecución; el Verify de la re-ejecución marcó firma debug, sospechoso de artefacto — lo zanja la CI fresca de esta r2. Gerencia la reaplica como `fix/a-resto-r2`, código idéntico, documentos por unión.
 Falta: CI verde completa de la r2 (con Verify Build Output en verde) y su merge con la autorización del presidente para esta corrida; validación en dispositivo de Ken con la versión final.
+
+[sefos | 2026-12-28 19:26 UTC | WEBVIEW-6-11]
+Hecho: serie WebView 6–11 sobre main 0aa276c7, un commit por ítem (6112671, 57c62fb, adb78a9, 5675b69, 78d9933, c9ebb25) más docs; decisiones A–D de gerencia aplicadas y tests nuevos de policy/protocolo.
+Falta: CI verde de la PR, auditoría de Korin y validación en dispositivo; sin merge ni release de mi lado.
+
+[Namu (Muse) | 2026-12-28 21:15 UTC | WEBVIEW-6-11 r2]
+Hecho: la serie de sefos (PR #250) pasó su auditoría de Korin (APROBADA CON OBSERVACIONES) y su CI quedó verde en formato y tests tras dos rondas de corrección aterrizadas por gerencia (FIJO-250-01 formato; FIJO-250-02 estimado exacto de FetchSession + fecha del test de Retry-After). La #250 chocó en documentos tras el merge de la #251; gerencia la reaplica como `fix/webview-6-11-r2`, código idéntico, documentos por unión.
+Falta: CI verde de la r2 y su merge con la autorización del presidente para esta corrida; validación en dispositivo de Ken con la versión final.

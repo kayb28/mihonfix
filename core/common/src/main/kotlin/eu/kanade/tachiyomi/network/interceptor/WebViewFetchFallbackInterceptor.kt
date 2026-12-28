@@ -105,7 +105,28 @@ class WebViewFetchFallbackInterceptor(
     // the same downed host in parallel. An unbounded ReentrantReadWriteLock per touched host
     // is tiny (bounded in practice by unique hosts with in-flight fallbacks); the LRU cap
     // stays on activations/cooldowns/tracker, which hold no synchronization invariant.
-    private val hostLocks = ConcurrentHashMap<String, ReentrantReadWriteLock>()
+    // WEBVIEW-11: reference-counted so entries are removed at zero instead of growing
+    // by one per host ever attempted. The refcount is taken under [hostLocksMutex]
+    // BEFORE waiting on the lock, so a held or queued lock is never evicted (the E2
+    // invariant above): removal only happens when nobody holds or waits for it.
+    private class HostLockEntry {
+        val lock = ReentrantReadWriteLock()
+        var refs = 0
+    }
+
+    private val hostLocks = ConcurrentHashMap<String, HostLockEntry>()
+    private val hostLocksMutex = Any()
+
+    private fun acquireHostLock(host: String): HostLockEntry = synchronized(hostLocksMutex) {
+        hostLocks.getOrPut(host) { HostLockEntry() }.also { it.refs++ }
+    }
+
+    private fun releaseHostLock(host: String, entry: HostLockEntry) {
+        synchronized(hostLocksMutex) {
+            entry.refs--
+            if (entry.refs <= 0) hostLocks.remove(host, entry)
+        }
+    }
 
     // Fallback activations per host, used to decide when to keep a warm WebView (level 2).
     // P1-6 (T-10.11): bounded like every per-host map.
@@ -237,6 +258,10 @@ class WebViewFetchFallbackInterceptor(
             triggerKind = triggerKind,
             triggerCode = if (triggerKind == FallbackTriggerKind.HTTP_CODE) response.code else null,
             remainingBudgetMs = remainingBudgetMs(chain),
+            retryAfterMs = WebViewFallbackPolicy.parseRetryAfterMs(
+                response.header("Retry-After"),
+                System.currentTimeMillis(),
+            ),
         )
 
         return if (fallback != null) {
@@ -262,6 +287,7 @@ class WebViewFetchFallbackInterceptor(
         triggerCode: Int?,
         triggerErrorKind: String? = null,
         remainingBudgetMs: Long? = null,
+        retryAfterMs: Long? = null,
     ): Response? {
         // D3: the WebView fetch follows the same domain move as the OkHttp path — the
         // helper is the single implementation, so both callers rewrite identically.
@@ -271,7 +297,37 @@ class WebViewFetchFallbackInterceptor(
         if (!callGuard.tryMark(call)) return null
         val request = domainOverride.rewriteRequest(request)
         val host = request.url.host
-        val lock = hostLocks.getOrPut(host) { ReentrantReadWriteLock() }
+        // WEBVIEW-7: never replay a non-idempotent POST (see policy). The block is
+        // recorded with its reason; the caller surfaces its original response/exception.
+        if (request.method == "POST") {
+            val contentType = request.body?.contentType()?.toString()
+                ?: request.header("Content-Type")
+            val blockReason = WebViewFallbackPolicy.postReplayBlockReason(
+                hasIdempotencyKey = request.header("Idempotency-Key") != null,
+                contentType = contentType,
+            )
+            if (blockReason != null) {
+                policy.recordAttempt(
+                    host,
+                    RecordedFallbackAttempt(
+                        triggerKind = triggerKind,
+                        triggerCode = triggerCode,
+                        triggerErrorKind = triggerErrorKind,
+                        delivered = false,
+                        resultCode = failureStatusCode,
+                        failureText = blockReason,
+                        usedAtMs = System.currentTimeMillis(),
+                        method = request.method,
+                        failureKind = "declined",
+                        declinedReason = blockReason,
+                    ),
+                    coolDown = false,
+                )
+                return null
+            }
+        }
+        val lockEntry = acquireHostLock(host)
+        val lock = lockEntry.lock
         var fallback: Response? = null
 
         // P1 (auditoría Situs, hallazgo 1): the queue wait is bounded by the call's
@@ -287,7 +343,10 @@ class WebViewFetchFallbackInterceptor(
                 lock.writeLock().tryLock(remainingBudgetMs.coerceAtLeast(0), TimeUnit.MILLISECONDS)
             }.getOrDefault(false)
         }
-        if (!acquired) return null
+        if (!acquired) {
+            releaseHostLock(host, lockEntry)
+            return null
+        }
         try {
             // P1: revalidate inside the lock. The attempt decision was taken before
             // queueing; if a previous attempt failed during the wait, the host is
@@ -307,6 +366,7 @@ class WebViewFetchFallbackInterceptor(
                 return null
             }
             val trace = FallbackAttemptTrace()
+            val attemptStartMs = System.currentTimeMillis()
             fallback = runCatching { fetchViaWebView(request, headersJson, bodyJson, trace) }
                 .onFailure {
                     logcat(LogPriority.WARN, it) { "WebView fallback failed for $host" }
@@ -354,6 +414,14 @@ class WebViewFetchFallbackInterceptor(
                     failureText = trace.failureText,
                     warmEngine = trace.warmEngine,
                     usedAtMs = System.currentTimeMillis(),
+                    durationMs = System.currentTimeMillis() - attemptStartMs,
+                    queueWaitMs = attemptStartMs - waitStartMs,
+                    bytesTransferred = trace.bytesTransferred,
+                    method = request.method,
+                    finalHost = trace.finalUrl?.let { WebViewFallbackPolicy.originOf(it) },
+                    retryAfterMs = retryAfterMs,
+                    failureKind = trace.failureText?.substringBefore(':')?.trim(),
+                    setCookieDropped = trace.setCookieDropped,
                 ),
                 coolDown = delivery == FallbackDeliveryPolicy.Decision.REJECT_COOL ||
                     delivery == FallbackDeliveryPolicy.Decision.DELIVER_COOL,
@@ -367,6 +435,7 @@ class WebViewFetchFallbackInterceptor(
             }
         } finally {
             lock.writeLock().unlock()
+            releaseHostLock(host, lockEntry)
         }
 
         return fallback
@@ -465,7 +534,8 @@ class WebViewFetchFallbackInterceptor(
             var listenerInjected = false
             e.webview.webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, url: String) {
-                    e.loadedOrigin = origin
+                    // WEBVIEW-6: record where the page actually landed, not what was asked for.
+                    e.loadedOrigin = WebViewFallbackPolicy.originOf(url)
                     if (!e.useIsolatedWorld && !listenerInjected && url == challengeUrl) {
                         listenerInjected = true
                         // Legacy route: only the mihonfix interface exists in the page.
@@ -495,6 +565,7 @@ class WebViewFetchFallbackInterceptor(
                 }
 
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                    if (request.isForMainFrame) e.loadedOrigin = null
                     if (request.isForMainFrame && !session.fetchStarted) {
                         session.fail("load error: ${error.description}")
                     }
@@ -529,7 +600,7 @@ class WebViewFetchFallbackInterceptor(
                 // request (with it, up to MAX_RESPONSE_BYTES of buffer) and could act on
                 // them when the engine was reused without a navigation.
                 installClient(e)
-                if (e.loadedOrigin != origin) {
+                if (!WebViewFallbackPolicy.isWarmReusable(e.loadedOrigin, e.webview.url, origin)) {
                     e.webview.loadUrl(challengeUrl, loadHeaders)
                     // If no clearance ever shows up (non-Cloudflare WAF) or the challenge takes
                     // too long, run the fetch anyway; its result tells the truth.
@@ -566,11 +637,12 @@ class WebViewFetchFallbackInterceptor(
                 session.fail("interrupted")
                 Thread.currentThread().interrupt()
             }
-            result = assembleResponse(request, session)
+            result = assembleResponse(request, session, trace)
             // Registro del motor: what the session settled with — the controlled
             // failure text (null on a silent timeout) and whether the browser's
             // own answer was still a challenge page.
             trace.failureText = session.failed
+            trace.bytesTransferred = session.receivedByteCount()
             trace.stillChallenged = result == null && session.headers["cf-mitigated"] == "challenge"
         } finally {
             // Every exit path (success, failure, timeout, interruption) releases the engine;
@@ -608,7 +680,11 @@ class WebViewFetchFallbackInterceptor(
         return result
     }
 
-    private fun assembleResponse(request: Request, session: FetchSession): Response? {
+    private fun assembleResponse(
+        request: Request,
+        session: FetchSession,
+        trace: FallbackAttemptTrace,
+    ): Response? {
         val failed = session.failed
         if (failed != null) {
             logcat(LogPriority.INFO) { "WebView fallback did not complete: $failed" }
@@ -627,14 +703,24 @@ class WebViewFetchFallbackInterceptor(
         val bytes = session.body() ?: return null
 
         val headers = Headers.Builder()
-        for ((name, value) in session.headers) {
+        // WEBVIEW-9: every header pair, repeats included; set-cookie is not forwarded
+        // to the caller (decision C) but its discard is counted for telemetry.
+        for ((name, value) in session.headerPairs()) {
+            if (name == "set-cookie") trace.setCookieDropped++
             if (name in STRIPPED_RESPONSE_HEADERS) continue
             runCatching { headers.add(name, value) }
         }
         headers.add(FALLBACK_HEADER, "1")
 
+        // WEBVIEW-9 (decision C): the substitute carries the real final URL after
+        // redirects, even when it differs from the requested one.
+        trace.finalUrl = session.finalUrl
+        val finalRequest = session.finalUrl
+            ?.let { runCatching { request.newBuilder().url(it).build() }.getOrNull() }
+            ?: request
+
         return Response.Builder()
-            .request(request)
+            .request(finalRequest)
             .protocol(Protocol.HTTP_1_1)
             .code(session.status)
             .message(session.statusText.take(64))
@@ -968,6 +1054,13 @@ class WebViewFetchFallbackInterceptor(
         @Volatile var stillChallenged: Boolean = false
 
         @Volatile var failureText: String? = null
+
+        // WEBVIEW-9/10: set-cookie pairs stripped from the substitute, counted for telemetry.
+        @Volatile var setCookieDropped: Int = 0
+
+        @Volatile var finalUrl: String? = null
+
+        @Volatile var bytesTransferred: Long = 0L
     }
 
     private class Engine(
@@ -1110,8 +1203,11 @@ private val fetchScriptTemplate = """
                     init.body = P.body;
                 }
                 var resp = await fetch(P.url, init);
-                var h = {};
-                resp.headers.forEach(function(v, k) { h[k] = v; });
+                var h = [];
+                resp.headers.forEach(function(v, k) { if (k !== "set-cookie") h.push([k, v]); });
+                if (resp.headers.getSetCookie) {
+                    resp.headers.getSetCookie().forEach(function(v) { h.push(["set-cookie", v]); });
+                }
                 send({ t: "head", k: P.k, s: resp.status, m: resp.statusText || "", u: resp.url, h: h });
                 if (!resp.body) {
                     send({ t: "end", k: P.k });
