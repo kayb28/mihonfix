@@ -1280,3 +1280,11 @@ Falta: aterrizaje por gerencia (push/PR), CI verde, revisión de Situs y verific
 [Namu (Muse) | 2026-12-28 08:28 UTC | BLOQUE-G-APP r2]
 Hecho: la PR #240 cerró su CI verde pero chocó en los tres documentos con el merge del bloque H (#239); la serie se reaplica como `fix/bloque-g-gerencia-r2` sobre el main nuevo (`bb53e6ea`), código idéntico (14 commits cherry-pick) y documentos reconciliados por unión de entradas. La PR #240 queda cerrada como reemplazada.
 Falta: CI verde de la PR de reemplazo y su merge con la autorización ya dada por el presidente.
+
+[Namu (Muse) | 2026-12-28 07:08 UTC | PAQUETE-BLOQUE-E]
+Hecho: rama `fix/bloque-e-gerencia` sobre `main` `1d1e77d8`; 18 commits (uno por cambio) con los 23 hallazgos vivos de la auditoría E verificada: store deduplicado, arranque atómico, workers que no se pisan, selección sin filtrar, anclas por id, informes con estado de error; medio 16 no tocado (muerto) y dos subreclamos del bajo 22/23 registrados como no hechos con motivo en REGISTRO.
+Falta: CI verde, revisión de Situs/gerencia y merge con la autorización del presidente; validación en dispositivo.
+
+[Namu (Muse) | 2026-12-28 09:39 UTC | PAQUETE-BLOQUE-E r3]
+Hecho: la PR #241 cayó en compilación (getOrStub fuera de corrutina en el medio 19) y chocó en documentos; la serie se reaplica como `fix/bloque-e-gerencia-r3` sobre el main nuevo (`861d21ca`, con H y G dentro): 19 commits de código (los 18 de E + el fix `applySearchFilter` suspend con precarga de fuentes, patrón de `getFavoritesFlow`) y documentos reconciliados por unión de entradas. La PR #241 queda cerrada como reemplazada.
+Falta: CI verde de la PR de reemplazo y su merge con la autorización ya dada por el presidente.
