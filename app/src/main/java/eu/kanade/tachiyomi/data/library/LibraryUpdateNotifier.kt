@@ -32,9 +32,12 @@ import eu.kanade.tachiyomi.util.system.getBitmapOrNull
 import eu.kanade.tachiyomi.util.system.notificationBuilder
 import eu.kanade.tachiyomi.util.system.notify
 import fork.core.library.LibraryUpdateProgressPolicy
+import kotlinx.coroutines.CancellationException
+import logcat.LogPriority
 import tachiyomi.core.common.Constants
 import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.domain.manga.model.Manga
@@ -174,6 +177,11 @@ class LibraryUpdateNotifier(
             val updatingText = listOfNotNull(countLine, titlesText).filter { it.isNotEmpty() }
                 .joinToString("\n")
             progressNotificationBuilder.setStyle(NotificationCompat.BigTextStyle().bigText(updatingText))
+        } else {
+            // Auditoría E, alto 5: el builder es compartido y cacheado — si el
+            // contenido se ocultó DESPUÉS de una pasada con títulos, el estilo con
+            // los títulos ya escritos seguía publicándose. Al ocultar, se limpia.
+            progressNotificationBuilder.setStyle(null)
         }
 
         val shownCount = lastShownCount
@@ -387,14 +395,25 @@ class LibraryUpdateNotifier(
 
         // Per-manga notification
         if (!securityPreferences.hideNotificationContent.get()) {
-            context.notify(
-                updates.map { (manga, chapters) ->
+            // Auditoría E, medio 15: un fallo al construir la notificación de UN
+            // manga (p. ej. su icono en Coil) no debe tumbar las de todos los
+            // demás — antes el map entero saltaba y no se publicaba ninguna.
+            val notifications = updates.mapNotNull { (manga, chapters) ->
+                try {
                     NotificationManagerCompat.NotificationWithIdAndTag(
                         manga.id.hashCode(),
                         createNewChaptersNotification(manga, chapters),
                     )
-                },
-            )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    logcat(LogPriority.ERROR, e) {
+                        "Failed to build the new-chapters notification for manga ${manga.id}"
+                    }
+                    null
+                }
+            }
+            context.notify(notifications)
         }
     }
 
@@ -462,7 +481,14 @@ class LibraryUpdateNotifier(
     /**
      * Cancels the progress notification.
      */
+    @Synchronized
     fun cancelProgressNotification() {
+        // Auditoría E, medio 15: el contador recordado es de ESTA pasada. Sin
+        // reiniciarlo, la siguiente re-renderizaba el conteo viejo al arrancar
+        // (y buildForegroundProgressNotification lo republicaba como propio).
+        lastShownCount = null
+        lastShownScopeLabel = null
+        lastProgressNotificationTime = 0L
         context.cancelNotification(Notifications.ID_LIBRARY_PROGRESS)
     }
 
