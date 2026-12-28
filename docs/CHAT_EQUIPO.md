@@ -1268,3 +1268,7 @@ Falta: CI verde, revisión de Situs y merge con orden del presidente.
 [Namu (Muse) | 2026-12-28 03:10 UTC | PAQUETE-REPARADOR-B / B-2 r2]
 Hecho: PR #235 mergeada (merge `ae13ac93b`); la #236 chocó solo en documentos y se reaplicó como rama `fix/b2-deadline-reparador-r2` sobre el main nuevo, código idéntico, documentos reconciliados.
 Falta: CI verde de la PR de reemplazo y su merge con la autorización ya dada por el presidente.
+
+[Namu (Muse) | 2026-12-28 07:00 UTC | BLOQUE-G-APP ajustes/diagnóstico]
+Hecho: rama `fix/bloque-g-gerencia` sobre `main` `1d1e77d86` con los 16 hallazgos G en 13 commits (un cambio por commit): WebView con destroy y borrado verificado, diagnóstico rehén de try/finally con firmantes completos, policy de foto legacy en fork-core, PRIVATE corregido en release, confirmaciones y guardas, sin cast duro ni Ajustes apilados; parciales de G-4/G-9/G-13 declarados en la fila de PROBLEMAS.
+Falta: aterrizaje por gerencia (push/PR), CI verde, revisión de Situs y verificación en dispositivo.
