@@ -805,7 +805,8 @@ class MigrationListViewModel(
         manga.options.value = ManualSelectionPolicy.offer(
             candidates = options,
             url = { it.manga.url },
-            autoPickUrl = null,
+            sourceId = { it.manga.source },
+            autoPick = null,
         )
         manga.searchResult.value = SearchResult.ChooseDestination
         updateMigrationProgress()
@@ -931,10 +932,14 @@ class MigrationListViewModel(
      * selection the strict rule demands; a still-broken sheet is refused until
      * it loads. The chosen row joins the bulk run as any manual pick does.
      */
-    fun chooseOption(mangaId: Long, optionUrl: String) {
+    fun chooseOption(mangaId: Long, optionSourceId: Long, optionUrl: String) {
         val manga = items.find { it.manga.id == mangaId } ?: return
+        // A-3: resolve by (source, URL) — the URL alone can name another
+        // source's ficha with the same relative URL.
         val option = manga.options.value.firstOrNull {
-            it.candidate.manga.url == optionUrl && ManualSelectionPolicy.isChoosable(it)
+            it.candidate.manga.source == optionSourceId &&
+                it.candidate.manga.url == optionUrl &&
+                ManualSelectionPolicy.isChoosable(it)
         } ?: return
         val chosen = option.candidate
         manga.searchResult.value = SearchResult.Searching
@@ -1004,7 +1009,8 @@ class MigrationListViewModel(
                 manga.options.value = ManualSelectionPolicy.offer(
                     candidates = collected.options,
                     url = { it.manga.url },
-                    autoPickUrl = current.manga.url,
+                    sourceId = { it.manga.source },
+                    autoPick = current.manga.source to current.manga.url,
                 )
                 // Open only if the row still holds the very pick the owner
                 // asked about — a pick that changed mid-collection (manual

@@ -41,7 +41,7 @@ fun MigrationOptionsSheet(
     onDismissRequest: () -> Unit,
     options: List<ManualSelectionPolicy.Option<MigratingManga.SearchResult.Success>>,
     autoPickUrl: String?,
-    onChoose: (String) -> Unit,
+    onChoose: (Long, String) -> Unit,
     onPreview: (Long) -> Unit,
     // fork.86 (Bloque B): when the sheet is opened on demand over a RESOLVED
     // row, the destination the row already holds — identified by source id
@@ -74,14 +74,14 @@ fun MigrationOptionsSheet(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
             LazyColumn {
-                items(options, key = { it.candidate.manga.url }) { option ->
+                items(options, key = { it.candidate.manga.source to it.candidate.manga.url }) { option ->
                     MigrationOptionRow(
                         option = option,
                         isAutoPick = option.candidate.manga.url == autoPickUrl,
                         isCurrentPick = currentPickUrl != null &&
                             option.candidate.manga.url == currentPickUrl &&
                             option.candidate.manga.source == currentPickSource,
-                        onChoose = { onChoose(option.candidate.manga.url) },
+                        onChoose = { onChoose(option.candidate.manga.source, option.candidate.manga.url) },
                         onPreview = { onPreview(option.candidate.manga.id) },
                     )
                 }

@@ -169,8 +169,8 @@ class MigrationListScreen(private val mangaIds: Collection<Long>, private val ex
                     autoPickUrl = viewModel.autoPickUrl(mangaId),
                     currentPickSource = currentPick?.manga?.source,
                     currentPickUrl = currentPick?.manga?.url,
-                    onChoose = { optionUrl ->
-                        viewModel.chooseOption(mangaId, optionUrl)
+                    onChoose = { optionSourceId, optionUrl ->
+                        viewModel.chooseOption(mangaId, optionSourceId, optionUrl)
                         viewModel.closeOptionsSheet()
                     },
                     onPreview = { candidateId ->

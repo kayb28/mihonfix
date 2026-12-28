@@ -22,16 +22,17 @@ import org.junit.jupiter.api.Test
 class ManualSelectionPolicyTest {
 
     /** A rated, gate-passed survivor of one source — what the offer receives. */
-    private data class Ficha(val url: String, val title: String)
+    private data class Ficha(val url: String, val title: String, val sourceId: Long = 1L)
 
     private fun option(
         url: String,
+        sourceId: Long = 1L,
         similarity: Double? = null,
         isExactTitle: Boolean = false,
         matchedByDescription: Boolean = false,
         broken: Boolean = false,
     ) = ManualSelectionPolicy.Option(
-        candidate = Ficha(url, url),
+        candidate = Ficha(url, url, sourceId),
         isExactTitle = isExactTitle,
         similarity = similarity,
         matchedByDescription = matchedByDescription,
@@ -52,7 +53,8 @@ class ManualSelectionPolicyTest {
                 option("fuzzy50", similarity = 0.50),
             ),
             url = { it.url },
-            autoPickUrl = "auto/exacta",
+            sourceId = { it.sourceId },
+            autoPick = 1L to "auto/exacta",
         )
         urls(offered) shouldContainExactly listOf("auto/exacta", "fuzzy91", "fuzzy62", "fuzzy50")
     }
@@ -69,7 +71,8 @@ class ManualSelectionPolicyTest {
                 option("fuzzy62", similarity = 0.62),
             ),
             url = { it.url },
-            autoPickUrl = null,
+            sourceId = { it.sourceId },
+            autoPick = null,
         )
         // Two exact matches: stable — first seen wins the tie; then similarity.
         urls(offered) shouldContainExactly listOf("exacta2", "exacta1", "fuzzy91", "fuzzy62")
@@ -87,7 +90,8 @@ class ManualSelectionPolicyTest {
                 option("otra", similarity = 0.6),
             ),
             url = { it.url },
-            autoPickUrl = null,
+            sourceId = { it.sourceId },
+            autoPick = null,
         )
         offered shouldHaveSize 2
     }
@@ -105,7 +109,8 @@ class ManualSelectionPolicyTest {
         val offered = ManualSelectionPolicy.offer(
             candidates = listOf(option("titulo", similarity = 0.7), descMatch),
             url = { it.url },
-            autoPickUrl = "titulo",
+            sourceId = { it.sourceId },
+            autoPick = 1L to "titulo",
         )
         urls(offered) shouldContainExactly listOf("titulo", "por-descripcion")
         offered.last().matchedByDescription shouldBe true
@@ -130,11 +135,30 @@ class ManualSelectionPolicyTest {
         val offered = ManualSelectionPolicy.offer(
             candidates = listOf(broken, option("sana", similarity = 0.7)),
             url = { it.url },
-            autoPickUrl = null,
+            sourceId = { it.sourceId },
+            autoPick = null,
         )
         urls(offered) shouldContainExactly listOf("ficha-rota", "sana")
         offered.first().destinationSheetBroken shouldBe true
         ManualSelectionPolicy.isChoosable(offered.first()) shouldBe false
         ManualSelectionPolicy.isChoosable(offered.last()) shouldBe true
+    }
+
+    @Test
+    fun `A-3 same URL on two sources does not collapse and auto pick is by source`() {
+        // Two sources wrap the same page: same relative URL, different
+        // fichas. URL-only identity offered one and could choose the other.
+        val offered = ManualSelectionPolicy.offer(
+            candidates = listOf(
+                option("misma/url", sourceId = 10L, similarity = 0.9),
+                option("misma/url", sourceId = 20L, similarity = 0.8),
+                option("misma/url", sourceId = 10L, similarity = 0.7),
+            ),
+            url = { it.url },
+            sourceId = { it.sourceId },
+            autoPick = 20L to "misma/url",
+        )
+        offered shouldHaveSize 2
+        offered.map { it.candidate.sourceId } shouldContainExactly listOf(20L, 10L)
     }
 }

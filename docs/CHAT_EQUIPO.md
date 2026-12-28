@@ -1252,3 +1252,11 @@ Falta: CI verde y release v0.21.3-fork.90; verificaciones en dispositivo del bot
 [Korin (Muse) | 2026-12-27 21:30 UTC | PAQUETE-MIGRACION-A / A-1]
 Hecho: rama `fix/a1-migracion-atomica` sobre fork.90; planificación sin persistir, tramo final único de escrituras y descargas solo tras reemplazo efectivo confirmado; test de atomicidad nuevo.
 Falta: CI verde, revisión de Situs/gerencia y merge con orden del presidente.
+
+[Korin (Muse) | 2026-12-27 22:30 UTC | PAQUETE-MIGRACION-A / A-2]
+Hecho: puerta de corrida CAS `MigrationRunGate`; cancelar el bulk no libera hasta desenrollar y el diálogo no lanza dos veces; mergeado (PR #234). Entrada documental en la serie A-3, como se declaró al entregar.
+Falta: verificación en dispositivo.
+
+[Korin (Muse) | 2026-12-27 22:55 UTC | PAQUETE-MIGRACION-A / A-3]
+Hecho: rama `fix/a3-identidad-busqueda` sobre `main` `85cdf11`; identidad (fuente, URL) en oferta/hoja/chooseOption y almacén de búsqueda por corrida con token sellado; tests A3+A5; paquete entregado a gerencia.
+Falta: CI verde, revisión de Situs/gerencia y merge con orden del presidente.

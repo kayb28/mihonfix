@@ -49,7 +49,7 @@ object ManualSelectionPolicy {
 
     /**
      * Builds the offer for one title's pass: the per-source survivors the search
-     * collected, de-duplicated by candidate URL (a source that answers several
+     * collected, de-duplicated by candidate identity (source, URL) (a source that answers several
      * queries with the same ficha shows once), ordered so the owner scans
      * usefully — the automatic winner first when it is among them, then the
      * exact-title matches, then the rest by similarity descending.
@@ -57,11 +57,17 @@ object ManualSelectionPolicy {
     fun <T> offer(
         candidates: List<Option<T>>,
         url: (T) -> String,
-        autoPickUrl: String? = null,
+        sourceId: (T) -> Long,
+        autoPick: Pair<Long, String>? = null,
     ): List<Option<T>> {
-        val deduped = candidates.distinctBy { url(it.candidate) }
+        // A-3: identity is (source, URL), never the URL alone — two sources
+        // can wrap the same page and share a relative URL, and collapsing
+        // them offered (and chose) the wrong source's ficha.
+        val deduped = candidates.distinctBy { sourceId(it.candidate) to url(it.candidate) }
         return deduped.sortedWith(
-            compareByDescending<Option<T>> { if (url(it.candidate) == autoPickUrl) 1 else 0 }
+            compareByDescending<Option<T>> {
+                if ((sourceId(it.candidate) to url(it.candidate)) == autoPick) 1 else 0
+            }
                 .thenByDescending { if (it.isExactTitle) 1 else 0 }
                 .thenByDescending { it.similarity ?: 0.0 },
         )

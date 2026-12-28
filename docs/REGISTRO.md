@@ -4158,3 +4158,19 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - `MigrateMangaUseCase` planifica capítulos, categorías y tracks sin persistir; el aborto por track no migrado ocurre antes de cualquier escritura y todo se escribe en un solo tramo final. Las descargas solo se borran con reemplazo efectivo y tras confirmar el update final; en modo copia las del original se conservan. La portada personalizada también se copia tras el update final.
 - Test nuevo `MigrateMangaUseCaseAtomicityTest`: aborto por track sin persistir nada, modo copia sin borrado de descargas y reemplazo efectivo con borrado tras el update. No corrido en el entorno de Korin (sin JVM/Gradle local); lo corre la CI.
 - Estado: pendiente confirmar — CI verde, revisión de Situs y verificación en dispositivo.
+
+### 2026-12-27 — PAQUETE-MIGRACION-A / A-2: guardas de concurrencia de la migración
+
+- Rama `fix/a2-guardas-migracion` sobre `main` `53b2182`, mergeada (PR #234). Entrada documental registrada en la serie A-3: la serie A-2 dejó los docs fuera a propósito para no pisar los archivos de la PR #233 (A-1) entonces abierta.
+- Puerta de corrida pura `MigrationRunGate` (CAS, fork-core): una sola migración bulk activa; cancelar no libera la puerta, la libera el `finally` de la corrida tras desenrollarse, así una corrida nueva no se solapa con la cancelada. El diálogo adquiere la puerta por CAS al lanzar: el segundo toque no lanza nada.
+- Estado: mergeado; verificación en dispositivo pendiente.
+
+### 2026-12-27 — PAQUETE-MIGRACION-A / A-3: identidad (fuente, URL) y búsqueda aislada por corrida
+
+- Diseño aprobado por el presidente y Situs; rama `fix/a3-identidad-busqueda` sobre `main` `85cdf11` (A-1 #233 y A-2 #234 ya mergeados), paquete entregado a gerencia para aterrizar push/PR.
+- A3: la identidad del destino es (fuente, URL) en el dedupe y orden de la oferta (`ManualSelectionPolicy`), la clave y el callback de la hoja de opciones y la resolución de `chooseOption`; dos fuentes con la misma URL relativa ya no se cruzan. Dentro de una misma fila y fuente, la semántica no cambia.
+- A5: almacén de resultados por corrida con token (`SearchRunStore` puro en fork-core): se vacía al empezar, se sella al terminar y una escritura tardía de la corrida cancelada se rechaza; el refresco sanador de la fuente visitada solo escribe en su propia corrida. `CancellationException` se relanza en vez de contar como fallo de fuente.
+- Intactos: criterios del presidente (título, descripción, diferencia de capítulos de máximo 6, mapa de búsquedas), selector, filtro de irrelevantes y registro de salud de fuentes.
+- Tests: caso A3 en `ManualSelectionPolicyTest` (misma URL, dos fuentes) y `SearchRunStoreTest` (escritura tardía rechazada, sellado, sanador acotado). No corridos en el entorno de Korin (sin JVM/Gradle local); los corre la CI.
+- Abiertos conocidos: filas A-2 y A-3 de `docs/PROBLEMAS.md` creadas y cerradas en esta serie; marcador `open-issues` por reconteo sin cambio (24).
+- Estado: pendiente confirmar — CI verde, revisión de Situs y verificación en dispositivo.
