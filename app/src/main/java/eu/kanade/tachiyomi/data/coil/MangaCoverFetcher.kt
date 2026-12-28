@@ -121,6 +121,11 @@ class MangaCoverFetcher(
             if (snapshot != null) {
                 val snapshotCoverCache = moveSnapshotToCoverCache(snapshot, libraryCoverCacheFile)
                 if (snapshotCoverCache != null) {
+                    // The snapshot's data is already copied into the cover cache:
+                    // release the snapshot here (its only other close lives in the
+                    // catch below, which this return path never reaches).
+                    snapshot.close()
+                    snapshot = null
                     // Read from cover cache after added to library
                     return fileLoader(snapshotCoverCache)
                 }
@@ -240,13 +245,20 @@ class MangaCoverFetcher(
 
     private fun writeSourceToCoverCache(input: Source, cacheFile: File) {
         cacheFile.parentFile?.mkdirs()
-        cacheFile.delete()
+        // Atomic publish: write to a sibling temp file and rename over the target,
+        // so a partial write (crash, full disk, cancelled fetch) is never served
+        // as the cover and a previous good cover survives a failed rewrite.
+        val tempFile = File(cacheFile.parentFile, cacheFile.name + TEMP_SUFFIX)
+        tempFile.delete()
         try {
-            cacheFile.sink().buffer().use { output ->
+            tempFile.sink().buffer().use { output ->
                 output.writeAll(input)
             }
+            if (!tempFile.renameTo(cacheFile)) {
+                error("Failed to publish cover cache file ${cacheFile.name}")
+            }
         } catch (e: Exception) {
-            cacheFile.delete()
+            tempFile.delete()
             throw e
         }
     }
@@ -352,6 +364,8 @@ class MangaCoverFetcher(
         private val CACHE_CONTROL_NO_NETWORK_NO_CACHE = CacheControl.Builder().noCache().onlyIfCached().build()
 
         private const val HTTP_NOT_MODIFIED = 304
+
+        private const val TEMP_SUFFIX = ".tmp"
 
         private val concurrentRequests = DeDupeConcurrentRequests<FetchResult>()
     }
