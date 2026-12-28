@@ -27,13 +27,29 @@ object ShortcutDestinationsPolicy {
 
         /** Último manga leído («Seguir leyendo»): abre sus detalles. */
         data class ResumeManga(val mangaId: Long, val title: String) : Destination {
-            override val shortcutId: String = "resume-manga-$mangaId"
+            // Id FIJO por tipo de destino, sin el id del manga: el destino cambia
+            // con cada lectura, y un id que cambia con él deja huérfano el atajo
+            // que el usuario fijó en el launcher (seguía abriendo el manga viejo).
+            override val shortcutId: String = "resume-manga"
         }
 
         /** Fuente usada más recientemente («Última fuente»): abre su catálogo. */
         data class LastSource(val sourceId: Long, val name: String) : Destination {
-            override val shortcutId: String = "last-source-$sourceId"
+            override val shortcutId: String = "last-source"
         }
+    }
+
+    /** Largo máximo de la etiqueta corta (la recomendación del sistema es ~25). */
+    const val MAX_SHORT_LABEL_LENGTH = 25
+
+    /**
+     * Etiqueta corta del atajo: el texto propio del destino (título/nombre),
+     * recortado al máximo, con [fallback] genérico si viene vacío. Antes las
+     * etiquetas cortas eran cadenas genéricas fijas e indistinguibles entre
+     * destinos; la larga sigue llevando el texto completo.
+     */
+    fun shortLabel(text: String, fallback: String): String {
+        return text.ifBlank { fallback }.take(MAX_SHORT_LABEL_LENGTH)
     }
 
     /**
