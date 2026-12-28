@@ -10,6 +10,7 @@ import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.library.UpdateErrorStore
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.SManga
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
@@ -51,6 +52,7 @@ class UpdateMangaFromRemote(
             fetchDetails = fetchDetails,
             fetchChapters = fetchChapters,
             manualFetch = manualFetch,
+            fetchWindow = fetchWindow,
         )
     }
 
@@ -71,7 +73,7 @@ class UpdateMangaFromRemote(
                 fetchDetails = fetchDetails,
                 fetchChapters = fetchChapters,
             )
-            awaitUpdateFromSource(manga, update.manga, fetchDetails, manualFetch)
+            val applied = awaitUpdateFromSource(manga, update.manga, fetchDetails, manualFetch)
             val newChapters = syncChaptersWithSource.await(
                 rawSourceChapters = update.chapters,
                 manga = manga,
@@ -80,9 +82,21 @@ class UpdateMangaFromRemote(
                 fetchWindow = fetchWindow,
             )
             val updatedManga = mangaRepository.getMangaById(manga.id)
-            updateErrorStore.removeErrorsForManga(manga.id)
+            // Auditoría E, alto 4 + medio 10: los errores guardados son de la
+            // actualización de CAPÍTULOS. Solo se borran cuando esta llamada fue a
+            // por capítulos de verdad (la pasada de biblioteca, o un refresco
+            // manual como el reintento de la pantalla de errores) y la ficha remota
+            // se aplicó — la pasada de metadatos (fetchDetails sin fetchChapters
+            // ni manualFetch) ya no limpia errores que nunca reintentó, y un
+            // updateRemote fallido tampoco los limpia.
+            if (applied && (fetchChapters || manualFetch)) {
+                updateErrorStore.removeErrorsForManga(manga.id)
+            }
 
             Result.success(RemoteMangaUpdate(manga = updatedManga, newChapters = newChapters))
+        } catch (e: CancellationException) {
+            // Auditoría E, medio 10: la cancelación no es un fallo del título.
+            throw e
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e)
             Result.failure(e)
@@ -128,9 +142,6 @@ class UpdateMangaFromRemote(
                     "is off and this is not a manual fetch"
             }
         }
-        if (cover.deleteCachedCover) {
-            coverCache.deleteFromCache(localManga, cover.deleteCustomCover)
-        }
         val coverLastModified = if (cover.stampLastModified) Clock.System.now() else null
         val thumbnailUrl = if (cover.applyRemoteUrl) remoteManga.thumbnail_url?.takeIf { it.isNotEmpty() } else null
 
@@ -150,6 +161,12 @@ class UpdateMangaFromRemote(
                 memo = remoteManga.memo,
             ),
         )
+        // Auditoría E, medio 10: la portada cacheada solo se borra cuando la ficha
+        // remota quedó aplicada — antes se borraba antes de saber si updateRemote
+        // tendría éxito, y un fallo dejaba el título sin portada cacheada.
+        if (success && cover.deleteCachedCover) {
+            coverCache.deleteFromCache(localManga, cover.deleteCustomCover)
+        }
         if (success && title != null) {
             downloadManager.renameManga(localManga, title)
         }
