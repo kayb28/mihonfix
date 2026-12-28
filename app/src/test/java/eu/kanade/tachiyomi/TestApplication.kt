@@ -10,8 +10,9 @@ import mihon.core.metro.GraphProvider
  * through the same [GraphProvider] seam the production [App] uses, so
  * `Context.appGraph` works unchanged.
  *
- * It is NOT registered in any manifest; tests opt in with
- * `@Config(application = TestApplication::class)`.
+ * It is NOT registered in any manifest; it is the default
+ * Application for Robolectric tests via `robolectric.properties`,
+ * and `@Config` can override it per test class.
  */
 class TestApplication : Application(), GraphProvider<AppGraph> {
 
