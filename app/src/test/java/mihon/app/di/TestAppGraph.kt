@@ -72,9 +72,10 @@ import kotlin.reflect.KClass
  * `ReaderTextPageView` (reader theme for its contrast safety net).
  *
  * [readerPreferences] and [uiPreferences] share a single [preferenceStore] on purpose,
- * mirroring production. A new instance gets a clean store unless one is injected; to
- * pre-seed, build the store with initialPreferences, because a bare get does not
- * register the preference.
+ * mirroring production. A new instance gets a clean store unless one is injected.
+ * Each key returns the same shared instance registered in the store, so set/delete
+ * are visible across reads; pre-seed via initialPreferences or by setting a value
+ * on the preference obtained from the store.
  *
  * [context] returns the real applicationContext when one is supplied. Everything else —
  * every other property and every `inject(...)`, including the members inherited from
