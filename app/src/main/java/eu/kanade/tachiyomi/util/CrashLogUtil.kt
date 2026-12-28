@@ -52,7 +52,7 @@ class CrashLogUtil(
         return """
             App ID: ${BuildConfig.APPLICATION_ID}
             App version: ${BuildConfig.VERSION_NAME} (${BuildConfig.COMMIT_SHA}, ${BuildConfig.VERSION_CODE}, ${BuildConfig.BUILD_TIME})
-            Installation ID: ${preferences.installationId.get()}
+            Installation ID: ${validatedInstallationId(preferences.installationId.get())}
             Skipped app update: ${preferences.skippedAppUpdate.get().ifEmpty { "None" }}
             Android version: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}; build ${Build.DISPLAY})
             Device brand: ${Build.BRAND}
@@ -108,6 +108,19 @@ class CrashLogUtil(
         }
     }
 }
+
+/**
+ * The stored installation ID is generated as a hex-dash UUID
+ * (`FeatureFlags.newInstallationId`). Anything else in that preference —
+ * a corrupt or hand-edited value — is not dumped verbatim into shared logs:
+ * it could contain newlines that forge debug-info lines (audit G-16).
+ */
+private val INSTALLATION_ID_FORMAT = Regex(
+    "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
+)
+
+private fun validatedInstallationId(raw: String): String =
+    if (INSTALLATION_ID_FORMAT.matches(raw)) raw else "Invalid"
 
 private val Extension.NotLoaded.Reason.description: String
     get() = when (this) {
