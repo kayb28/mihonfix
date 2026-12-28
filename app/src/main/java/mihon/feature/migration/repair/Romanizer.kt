@@ -140,8 +140,11 @@ object Romanizer {
                     // (word start), so 이 mid-name no longer collides with 리.
                     val surnamePosition = i == 0 || text[i - 1].isWhitespace()
                     out.append(
-                        if (surnamePosition) SURNAME_SYLLABLES[c] ?: (lead + vowel + trail)
-                        else lead + vowel + trail,
+                        if (surnamePosition) {
+                            SURNAME_SYLLABLES[c] ?: (lead + vowel + trail)
+                        } else {
+                            lead + vowel + trail
+                        },
                     )
                 }
                 c in SOKUON && i + 1 < text.length -> {

@@ -328,7 +328,9 @@ class RepairLinksViewModel(
                         _state.update { current ->
                             // Medio 5: by manga id, never by captured index.
                             val updatedList = RepairItemUpdate.replaceById(
-                                current.items, manga.id, proposedRepair,
+                                current.items,
+                                manga.id,
+                                proposedRepair,
                             ) { it.currentManga.id }
                             publishRepairs(current, updatedList, progressDone = current.progressCurrent + 1)
                         }
@@ -350,8 +352,9 @@ class RepairLinksViewModel(
      * searched in priority order with a shared concurrency cap; once one exact match exists the
      * remaining sources aren't launched, and every search has a hard per-source timeout so a
      * hanging source can't stall the whole item.
+     *
+     * Bajo 20: a full first page may hide the exact title on page two.
      */
-    /** Bajo 20: a full first page may hide the exact title on page two. */
     private suspend fun searchTwoPages(source: Source, title: String): List<SManga> {
         val first = source.getSearchManga(1, title, source.getFilterList()).mangas
         if (first.size < SEARCH_PAGE_FULL) return first
@@ -450,10 +453,13 @@ class RepairLinksViewModel(
             if (item.status != ProposedRepair.Status.SEARCH_ERROR &&
                 item.status != ProposedRepair.Status.FAILED &&
                 item.status != ProposedRepair.Status.NEEDS_REVIEW
-            ) return@launch
+            ) {
+                return@launch
+            }
             _state.update { current ->
                 val updatedList = RepairItemUpdate.replaceById(
-                    current.items, mangaId,
+                    current.items,
+                    mangaId,
                     item.copy(status = ProposedRepair.Status.SIMULATING),
                 ) { it.currentManga.id }
                 publishRepairs(current, updatedList, progressDone = current.progressCurrent)
@@ -478,7 +484,9 @@ class RepairLinksViewModel(
             }
             _state.update { current ->
                 val updatedList = RepairItemUpdate.replaceById(
-                    current.items, mangaId, repaired,
+                    current.items,
+                    mangaId,
+                    repaired,
                 ) { it.currentManga.id }
                 publishRepairs(current, updatedList, progressDone = current.progressCurrent)
             }
@@ -560,59 +568,63 @@ class RepairLinksViewModel(
         // Alto 2 remainder: whole migrateOne under a deadline so a hung
         // target cannot pin isMigrating forever.
         val timed = withTimeoutOrNull(MIGRATE_ONE_TIMEOUT_MS) {
-        try {
-            val localTarget = networkToLocalManga(candidate.toDomainManga(targetSourceId))
-            val verdict = RepairItemUpdate.destinationVerdict(
-                currentId = item.currentManga.id,
-                currentSourceId = item.currentManga.source,
-                currentUrl = item.currentManga.url,
-                targetLocalId = localTarget.id,
-                targetSourceId = targetSourceId,
-                targetUrl = candidate.url,
-                targetIsFavorite = localTarget.favorite,
-            )
-            if (verdict != RepairItemUpdate.DestinationVerdict.OK) {
-                return@withTimeoutOrNull item.copy(
-                    status = ProposedRepair.Status.NEEDS_REVIEW,
-                    reason = when (verdict) {
-                        RepairItemUpdate.DestinationVerdict.SAME_ENTRY ->
-                            "Target is the broken entry itself"
-                        else -> "Target already exists as a favorite"
-                    },
+            try {
+                val localTarget = networkToLocalManga(candidate.toDomainManga(targetSourceId))
+                val verdict = RepairItemUpdate.destinationVerdict(
+                    currentId = item.currentManga.id,
+                    currentSourceId = item.currentManga.source,
+                    currentUrl = item.currentManga.url,
+                    targetLocalId = localTarget.id,
+                    targetSourceId = targetSourceId,
+                    targetUrl = candidate.url,
+                    targetIsFavorite = localTarget.favorite,
                 )
-            }
-            // Verify the target actually has chapters before migrating to it: an exact title
-            // match on an empty entry (or a source glitch) would migrate the user's read
-            // state into a stub and lose it.
-            updateMangaFromRemote(localTarget, fetchChapters = true).getOrThrow()
-            val summary = getChapterSummaryByMangaId.await(localTarget.id)
-            if (summary.chapterCount <= 0L) {
+                if (verdict != RepairItemUpdate.DestinationVerdict.OK) {
+                    return@withTimeoutOrNull item.copy(
+                        status = ProposedRepair.Status.NEEDS_REVIEW,
+                        reason = when (verdict) {
+                            RepairItemUpdate.DestinationVerdict.SAME_ENTRY ->
+                                "Target is the broken entry itself"
+                            else -> "Target already exists as a favorite"
+                        },
+                    )
+                }
+                // Verify the target actually has chapters before migrating to it: an exact title
+                // match on an empty entry (or a source glitch) would migrate the user's read
+                // state into a stub and lose it.
+                updateMangaFromRemote(localTarget, fetchChapters = true).getOrThrow()
+                val summary = getChapterSummaryByMangaId.await(localTarget.id)
+                if (summary.chapterCount <= 0L) {
+                    item.copy(
+                        status = ProposedRepair.Status.NEEDS_REVIEW,
+                        reason = "Target has no chapters",
+                    )
+                } else {
+                    migrateMangaUseCase(
+                        current = item.currentManga,
+                        target = localTarget,
+                        replace = true,
+                    )
+                    updateErrorStore.removeErrorsForManga(item.currentManga.id)
+                    item.copy(
+                        status = ProposedRepair.Status.REPAIRED,
+                        failureReason = null,
+                        failureSources = emptyList(),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                updateErrorStore.incrementRetryCount(item.currentManga.id)
+                // Fila «mostrar el MOTIVO del fallo»: FAILED items carry the classified reason
+                // and the target source, so the report has the same evidence the search errors have.
+                val targetName = item.targetSourceName ?: sourceManager.get(targetSourceId)?.name
                 item.copy(
-                    status = ProposedRepair.Status.NEEDS_REVIEW,
-                    reason = "Target has no chapters",
+                    status = ProposedRepair.Status.FAILED,
+                    failureReason = RepairFailureReasonPolicy.classify(e),
+                    failureSources = listOfNotNull(targetName),
                 )
-            } else {
-                migrateMangaUseCase(
-                    current = item.currentManga,
-                    target = localTarget,
-                    replace = true,
-                )
-                updateErrorStore.removeErrorsForManga(item.currentManga.id)
-                item.copy(status = ProposedRepair.Status.REPAIRED, failureReason = null, failureSources = emptyList())
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            updateErrorStore.incrementRetryCount(item.currentManga.id)
-            // Fila «mostrar el MOTIVO del fallo»: FAILED items carry the classified reason
-            // and the target source, so the report has the same evidence the search errors have.
-            val targetName = item.targetSourceName ?: sourceManager.get(targetSourceId)?.name
-            item.copy(
-                status = ProposedRepair.Status.FAILED,
-                failureReason = RepairFailureReasonPolicy.classify(e),
-                failureSources = listOfNotNull(targetName),
-            )
-        }
         }
         return timed ?: item.copy(
             status = ProposedRepair.Status.FAILED,
@@ -641,7 +653,9 @@ class RepairLinksViewModel(
             _state.update { it.copy(isMigrating = true, progressTotal = 1, progressCurrent = 0) }
             val updatedItem = migrateOne(item)
             val currentItems = RepairItemUpdate.replaceById(
-                _state.value.items, mangaId, updatedItem,
+                _state.value.items,
+                mangaId,
+                updatedItem,
             ) { it.currentManga.id }
             _state.update { state ->
                 state.copy(
@@ -812,7 +826,8 @@ class RepairLinksViewModel(
                 // (or the source itself errored). Second chance: the secondary resolver
                 // looks for an exact title match in the OTHER installed sources.
                 val cross = crossSourceSearch(manga)
-                crossResult = RepairOutcomePolicy.CrossOutcome(cross.candidates.size, cross.hadError, cross.hadEligibleSources)
+                crossResult =
+                    RepairOutcomePolicy.CrossOutcome(cross.candidates.size, cross.hadError, cross.hadEligibleSources)
                 crossCandidates = cross.candidates
                 crossFailedSources = cross.failedSources
                 crossLastError = cross.lastError
@@ -825,7 +840,8 @@ class RepairLinksViewModel(
             // extension missing or uninstalled. Exactly the case where the secondary
             // resolver matters most.
             val cross = crossSourceSearch(manga)
-            crossResult = RepairOutcomePolicy.CrossOutcome(cross.candidates.size, cross.hadError, cross.hadEligibleSources)
+            crossResult =
+                RepairOutcomePolicy.CrossOutcome(cross.candidates.size, cross.hadError, cross.hadEligibleSources)
             crossCandidates = cross.candidates
             crossFailedSources = cross.failedSources
             crossLastError = cross.lastError
@@ -956,7 +972,9 @@ class RepairLinksViewModel(
                 }
 
                 currentItems = RepairItemUpdate.replaceById(
-                    currentItems, mangaId, migrateOne(item),
+                    currentItems,
+                    mangaId,
+                    migrateOne(item),
                 ) { it.currentManga.id }
 
                 processed++

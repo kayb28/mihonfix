@@ -179,13 +179,19 @@ class RepairLinksScreen : Screen() {
                             ) {
                                 if (state.matchFoundCount > 0 && !state.isMigrating && !state.isSimulating) {
                                     FilledTonalButton(
-                                        onClick = { repairLimit = 10; showRepairAllDialog = true },
+                                        onClick = {
+                                            repairLimit = 10
+                                            showRepairAllDialog = true
+                                        },
                                         modifier = Modifier.weight(1f),
                                     ) {
                                         Text(text = stringResource(MR.strings.repair_links_action_repair_10))
                                     }
                                     Button(
-                                        onClick = { repairLimit = null; showRepairAllDialog = true },
+                                        onClick = {
+                                            repairLimit = null
+                                            showRepairAllDialog = true
+                                        },
                                         modifier = Modifier.weight(1f),
                                     ) {
                                         Icon(
@@ -376,8 +382,10 @@ class RepairLinksScreen : Screen() {
                                     item.status == ProposedRepair.Status.FAILED
                                 ) {
                                     if (item.status == ProposedRepair.Status.CROSS_SOURCE_MATCH ||
-                                        (item.status == ProposedRepair.Status.NEEDS_REVIEW &&
-                                            item.proposedManga != null)
+                                        (
+                                            item.status == ProposedRepair.Status.NEEDS_REVIEW &&
+                                                item.proposedManga != null
+                                            )
                                     ) {
                                         // Cross-source migration is never automatic (bulk repair only
                                         // takes same-source exact matches): the user confirms each one.
@@ -419,7 +427,9 @@ class RepairLinksScreen : Screen() {
                                         OutlinedButton(
                                             onClick = {
                                                 reportPreview = buildRepairReport(
-                                                    item, statusLabel, kindLabel,
+                                                    item,
+                                                    statusLabel,
+                                                    kindLabel,
                                                 )
                                             },
                                             modifier = Modifier.padding(start = MaterialTheme.padding.small),

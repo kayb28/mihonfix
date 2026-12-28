@@ -303,7 +303,7 @@ object MetadataMatcher {
         // studio credit, not another person's name tokens.
         val studioWords = setOf("studio", "studios", "redice", "team", "group", "works")
         return tokenPairs.any { (a, b) ->
-            a == b && a.size >= 2 ||
+            (a == b && a.size >= 2) ||
                 (a.size >= 2 && b.containsAll(a) && (b - a).all { it in studioWords }) ||
                 (b.size >= 2 && a.containsAll(b) && (a - b).all { it in studioWords })
         }
@@ -424,7 +424,10 @@ object MetadataMatcher {
         val normalized = normalizeDescription(romanized)
         if (normalized.isEmpty()) return emptySet()
         return normalized.split(" ")
-            .filter { it.length >= MIN_ANCHOR_LENGTH && it !in GENERIC_WORDS && it !in SUBGENRE_WORDS && it.any { c -> c.isLetter() } }
+            .filter {
+                it.length >= MIN_ANCHOR_LENGTH && it !in GENERIC_WORDS && it !in SUBGENRE_WORDS &&
+                    it.any { c -> c.isLetter() }
+            }
             .toSet()
     }
 
@@ -560,8 +563,10 @@ object MetadataMatcher {
                 "shojo", "seinen", "josei", "adventure",
             )
             if (shared.size >= 2 ||
-                (shared.size == 1 && shared.single() !in genericGenres &&
-                    minOf(currentGenreSet.size, candidateGenreSet.size) == 1)
+                (
+                    shared.size == 1 && shared.single() !in genericGenres &&
+                        minOf(currentGenreSet.size, candidateGenreSet.size) == 1
+                    )
             ) {
                 matched += Signal.GENRES
             }
@@ -643,7 +648,7 @@ object MetadataMatcher {
                 SoftVetoPolicy.rejectedIdentifies(
                     strongTitle = titleLevel in STRONG_TITLE_LEVELS,
                     hasEvaluatedContradiction =
-                        (verdict.evaluatedSignals - verdict.matchedSignals).isNotEmpty(),
+                    (verdict.evaluatedSignals - verdict.matchedSignals).isNotEmpty(),
                 ) && verdict.matchedSignals.isNotEmpty()
             }
             // B-1: NoData is neutral — it identifies only on a strong title,
