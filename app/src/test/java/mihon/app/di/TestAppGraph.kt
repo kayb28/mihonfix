@@ -69,11 +69,16 @@ import kotlin.reflect.KClass
  * `Context.createReaderThemeContext()` (theme mode + reader theme) and
  * `ReaderTextPageView` (reader theme for its contrast safety net).
  *
- * Everything else — every other property and every `inject(...)`, including the members
- * inherited from `ViewModelGraph` — throws [UnsupportedOperationException]: a test that
- * reaches for more of the graph must say so explicitly instead of silently getting a fake.
+ * [context] returns the real applicationContext when one is supplied. Everything else —
+ * every other property and every `inject(...)`, including the members inherited from
+ * `ViewModelGraph` — throws [TestGraphAccessError] naming the member: a test that reaches
+ * for more of the graph must say so explicitly instead of silently getting a fake.
  */
-class TestAppGraph : AppGraph {
+class TestAppGraph(
+    context: Context? = null,
+) : AppGraph {
+
+    private val appContext: Context? = context?.applicationContext
 
     private val preferenceStore = InMemoryPreferenceStore()
 
@@ -118,7 +123,8 @@ class TestAppGraph : AppGraph {
     override fun inject(widget: BaseUpdatesGridGlanceWidget): Unit =
         notAvailable("inject(BaseUpdatesGridGlanceWidget)")
 
-    override val context: Context get() = notAvailable("context")
+    override val context: Context
+        get() = appContext ?: notAvailable("context")
 
     override val viewModelFactory: MetroViewModelFactory get() = notAvailable("viewModelFactory")
 
