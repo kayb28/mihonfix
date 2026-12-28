@@ -145,7 +145,7 @@ jobs:
         # telemetry must stay off or :app:processReleaseGoogleServices fails with "No matching client".
         # Scoped to :app so the extension modules (not dependencies of the app) stay out of
         # every build; they have their own gated jobs below.
-        run: ./gradlew :app:assembleRelease -Pdist=ci -Pinclude-telemetry=false
+        run: ./gradlew :app:assembleRelease -Pdist=ci -Pinclude-telemetry=false -PrequireReleaseSigning=true
 
       # Naming convention (user rule, 2026-11-26): the installable APK carries the full
       # identity — version, commit, UTC timestamp, ABI — and its artifact is marked
