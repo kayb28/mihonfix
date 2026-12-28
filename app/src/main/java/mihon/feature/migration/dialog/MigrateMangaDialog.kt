@@ -182,6 +182,8 @@ class MigrateDialogViewModel(
     private var namesJob: Job? = null
 
     fun init(current: Manga, target: Manga) {
+        // FIJO-245: never swap the pair under an in-flight migration.
+        if (state.value.isMigrating) return
         val generation = initGeneration.incrementAndGet()
         namesJob?.cancel()
         val applicableFlags = buildList {
