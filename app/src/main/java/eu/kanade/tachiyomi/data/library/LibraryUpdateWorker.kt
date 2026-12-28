@@ -82,6 +82,7 @@ import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.i18n.MR
 import java.io.BufferedWriter
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
@@ -789,14 +790,31 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
         }
     }
 
-    private fun Throwable.httpExceptionOrNull(): eu.kanade.tachiyomi.network.HttpException? =
-        (this as? eu.kanade.tachiyomi.network.HttpException)
-            ?: (cause as? eu.kanade.tachiyomi.network.HttpException)
+    /**
+     * Auditoría E, medio 11: la HttpException puede venir envuelta a más de un
+     * nivel (la fuente envuelve el fallo de red y la capa de actualización lo
+     * vuelve a envolver); mirar solo `this` y `cause` la perdía y el fallo se
+     * clasificaba como si no tuviera código.
+     */
+    private fun Throwable.httpExceptionOrNull(): eu.kanade.tachiyomi.network.HttpException? {
+        var current: Throwable? = this
+        while (current != null) {
+            if (current is eu.kanade.tachiyomi.network.HttpException) return current
+            current = current.cause
+        }
+        return null
+    }
 
     private fun Throwable.isTransientUpdateFailure(): Boolean {
         if (this is CancellationException || cause is CancellationException) return false
         if (this is SourceNotInstalledException || cause is SourceNotInstalledException) return false
-        return httpExceptionOrNull()?.code?.let { it !in BROKEN_LINK_HTTP_CODES } ?: true
+        val httpException = httpExceptionOrNull()
+        if (httpException != null) return httpException.code !in BROKEN_LINK_HTTP_CODES
+        // Auditoría E, medio 11: sin código HTTP solo lo de red es transitorio.
+        // Antes todo fallo sin HttpException reintentaba (3 intentos + 2 de la
+        // calma), incluidos los deterministas — parseo, datos corruptos — que
+        // reintentar no arregla.
+        return this is IOException || cause is IOException
     }
 
     private fun Throwable.isRateLimitFailure(): Boolean = httpExceptionOrNull()?.code == 429
@@ -840,8 +858,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
     }
 
     private suspend fun updateErrorFor(manga: Manga, e: Throwable): UpdateError {
-        val httpException = (e as? eu.kanade.tachiyomi.network.HttpException)
-            ?: (e.cause as? eu.kanade.tachiyomi.network.HttpException)
+        val httpException = e.httpExceptionOrNull()
         val errorType = if (
             e is SourceNotInstalledException || e.cause is SourceNotInstalledException
         ) {
