@@ -184,8 +184,6 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
 
         setForegroundSafely()
 
-        libraryPreferences.lastUpdatedTimestamp.set(Clock.System.now().toEpochMilliseconds())
-
         val categoryId = inputData.getLong(KEY_CATEGORY, -1L)
         val sourceId = inputData.getLong(KEY_SOURCE_ID, -1L)
         // T-X7: the explicit scope either travels inside Data (small batch) or in a
@@ -211,14 +209,22 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
         // saved library filters — the manual global pass keeps today's full pass.
         addMangaToQueue(categoryId, sourceId, mangaIds, applyAutoFilters = isFullPass && isAutoWork)
 
+        // Auditoría E, medio 14: el timestamp de «última actualización» se escribe
+        // DESPUÉS de construir la cola — antes iba antes de addMangaToQueue, que
+        // queda fuera del try, y un fallo ahí mataba el worker con el timestamp ya
+        // actualizado (la biblioteca figuraba actualizada sin haberse intentado).
+        libraryPreferences.lastUpdatedTimestamp.set(Clock.System.now().toEpochMilliseconds())
+
         return withContext(Dispatchers.IO) {
             try {
                 updateChapterList()
                 Result.success()
             } catch (e: Exception) {
                 if (e is CancellationException) {
-                    // Assume success although cancelled
-                    Result.success()
+                    // Auditoría E, medio 14: una pasada cancelada no es un éxito;
+                    // devolver success() la disfrazaba de completada.
+                    logcat(LogPriority.WARN, e) { "Library update cancelled" }
+                    Result.failure()
                 } else {
                     logcat(LogPriority.ERROR, e)
                     Result.failure()
@@ -465,6 +471,10 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                         semaphore.withPermit {
                             var attemptedUpdate = false
                             var lastFailure: Throwable? = null
+                            // Auditoría E, medios 12/14: la salud de la fuente se decide
+                            // por el CONTEO de fallos, no por el último título — hace
+                            // falta un fallo representativo aunque el último salga bien.
+                            var anyFailure: Throwable? = null
                             var attemptedCount = 0
                             var failureCount = 0
                             val outageCutoff = CalmPassPolicy.CutoffState()
@@ -482,6 +492,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
 
                                 // Don't continue to update if manga is not in library
                                 if (getManga.await(manga.id)?.favorite != true) {
+                                    countTitleWithoutAttempt(currentlyUpdatingManga, mainProgressCount)
                                     return@forEachIndexed
                                 }
 
@@ -511,6 +522,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                                         // nunca persista errores espurios en el almacén.
                                         if (e is CancellationException) throw e
                                         lastFailure = e
+                                        anyFailure = e
                                         failureCount++
                                         if (CalmPassPolicy.shouldRetryInCalmPass(
                                                 isCancellation = false,
@@ -543,11 +555,13 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                             if (attemptedUpdate && sourceId != null && lastFailure !is CancellationException) {
                                 if (calmRetries.any { it.source == sourceId }) {
                                     // Con candidatos en calma, la salud se decide tras la calma.
-                                    lastFailure?.let { pendingHealth[sourceId] = it }
-                                } else if (lastFailure == null) {
+                                    anyFailure?.let { pendingHealth[sourceId] = it }
+                                } else if (failureCount == 0) {
                                     sourceHealthStore.recordSuccess(sourceId)
                                 } else {
-                                    sourceHealthStore.recordFailure(sourceId, lastFailure!!)
+                                    // Éxito parcial NO es éxito: hubo fallos aunque el
+                                    // último título saliera bien (medios 12/14).
+                                    anyFailure?.let { sourceHealthStore.recordFailure(sourceId, it) }
                                 }
 
                                 if (isFullPass) {
@@ -572,7 +586,9 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
         // presupuesto máximo por fuente. Solo lo que también falle aquí se registra
         // como error; lo recuperado desaparece del filtro y del log de errores.
         val calmStats = ConcurrentHashMap<Long, LongArray>()
-        val calmLastFailures = ConcurrentHashMap<Long, Throwable>()
+        // Fallo representativo por fuente en la calma (aunque su último título salga
+        // bien): la salud se decide por conteos, no por el último resultado.
+        val calmAnyFailures = ConcurrentHashMap<Long, Throwable>()
         if (calmRetries.isNotEmpty()) {
             // P4: the calm pass counts its OWN queue — the notification shows its «X de
             // C» (calmPhaseCount) instead of the main pass's frozen «Y de Y».
@@ -591,18 +607,22 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                                 val sourceId = queue.first().source
                                 var attemptedCount = 0
                                 var failureCount = 0
-                                var lastFailure: Throwable? = null
+                                var anyFailure: Throwable? = null
                                 var budgetExhausted = false
                                 val startedAt = SystemClock.elapsedRealtime()
                                 queue.forEachIndexed { queueIndex, manga ->
                                     ensureActive()
-                                    if (queueIndex > 0) delay(CALM_PASS_PACING_MS)
+                                    // Auditoría E, medio 12: el presupuesto se comprueba
+                                    // ANTES de la pausa entre títulos, no solo tras ella.
                                     if (CalmPassPolicy.budgetExhausted(startedAt, SystemClock.elapsedRealtime())) {
                                         budgetExhausted = true
                                         skippedNoAttempt.add(manga.id)
+                                        countTitleWithoutAttempt(calmCurrentlyUpdating, calmProgressCount)
                                         return@forEachIndexed
                                     }
+                                    if (queueIndex > 0) delay(CALM_PASS_PACING_MS)
                                     if (getManga.await(manga.id)?.favorite != true) {
+                                        countTitleWithoutAttempt(calmCurrentlyUpdating, calmProgressCount)
                                         return@forEachIndexed
                                     }
                                     withUpdateNotification(calmCurrentlyUpdating, calmProgressCount, manga) {
@@ -615,12 +635,11 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                                                 transientRetryMs = CALM_PASS_RETRY_MS,
                                             ).sortedByDescending { it.sourceOrder }
                                             handleUpdateSuccess(manga, newChapters, newUpdates, hasDownloads)
-                                            lastFailure = null
                                         } catch (e: CancellationException) {
                                             throw e
                                         } catch (e: Throwable) {
                                             failureCount++
-                                            lastFailure = e
+                                            anyFailure = e
                                             failedUpdates.add(manga to errorMessageFor(e))
                                             updateErrors.add(updateErrorFor(manga, e))
                                         }
@@ -637,7 +656,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                                     failureCount.toLong(),
                                     SystemClock.elapsedRealtime() - startedAt,
                                 )
-                                lastFailure?.let { calmLastFailures[sourceId] = it }
+                                anyFailure?.let { calmAnyFailures[sourceId] = it }
                             }
                         }
                     }
@@ -650,9 +669,15 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                     val existing = sourceStats.indexOfFirst { it.sourceId == sourceId }
                     if (existing >= 0) {
                         val s = sourceStats[existing]
+                        // Auditoría E, medio 12: los títulos de la calma ya contaron
+                        // como intentados (y como fallos) en la pasada principal —
+                        // sumarlos otra vez duplicaba ambos conteos. La fusión
+                        // correcta: attempted no cambia y failures pasa a ser el
+                        // resultado FINAL (se resta lo que la calma reintentó y se
+                        // suma lo que volvió a fallar).
                         sourceStats[existing] = s.copy(
-                            attempted = s.attempted + acc[0].toInt(),
-                            failures = s.failures + acc[1].toInt(),
+                            attempted = s.attempted,
+                            failures = (s.failures - acc[0].toInt() + acc[1].toInt()).coerceAtLeast(0),
                             durationMs = s.durationMs + acc[2],
                         )
                         sourceHealthStore.recordUpdateStat(sourceStats[existing])
@@ -667,10 +692,13 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                         sourceHealthStore.recordUpdateStat(stat)
                     }
                 }
-                val healthFailure = calmLastFailures[sourceId] ?: pendingHealth[sourceId]
+                val healthFailure = calmAnyFailures[sourceId] ?: pendingHealth[sourceId]
                 when {
-                    acc[1] > 0L && healthFailure != null ->
-                        sourceHealthStore.recordFailure(sourceId, healthFailure)
+                    // Hubo fallos en la calma: no es éxito aunque otros títulos
+                    // se recuperaran (medios 12/14).
+                    acc[1] > 0L -> healthFailure?.let {
+                        sourceHealthStore.recordFailure(sourceId, it)
+                    }
                     acc[0] > 0L -> sourceHealthStore.recordSuccess(sourceId)
                     else -> pendingHealth[sourceId]?.let {
                         sourceHealthStore.recordFailure(sourceId, it)
@@ -876,6 +904,39 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
         )
     }
 
+    // P4 (ORDEN COMPLEMENTARIA §1, Prioridad 4 — checklist §2 V10): which pass the
+    // notification counts — with calm retries queued the label follows the CALM
+    // pass's own «X de C»; the old shared counter froze the label at the main pass's
+    // «Y de Y» while the calm pass still worked (read as «the counter never completes
+    // to the last item»). One wire: calmPhaseCount over both passes' counters.
+    private fun visiblePhase(): LibraryUpdateProgressPolicy.Count =
+        LibraryUpdateProgressPolicy.calmPhaseCount(
+            mainCurrent = mainProgressCount.load(),
+            mainTotal = mangaToUpdate.size,
+            calmCurrent = calmProgressCount.load(),
+            calmTotal = calmQueueSize,
+        )
+
+    /**
+     * Auditoría E, medio 12: un título que la pasada descarta sin intentarlo (ya no
+     * es favorito, presupuesto de la calma agotado) también cuenta en el progreso —
+     * antes el contador solo avanzaba dentro de withUpdateNotification y el «X de Y»
+     * nunca llegaba al total cuando había descartes.
+     */
+    private fun countTitleWithoutAttempt(
+        updatingManga: CopyOnWriteArrayList<Manga>,
+        completed: AtomicInt,
+    ) {
+        completed.incrementAndFetch()
+        val phase = visiblePhase()
+        notifier.showProgressNotification(
+            updatingManga,
+            phase.current,
+            phase.total,
+            scopeLabel = autoScopeLabel,
+        )
+    }
+
     private suspend fun withUpdateNotification(
         updatingManga: CopyOnWriteArrayList<Manga>,
         completed: AtomicInt,
@@ -883,19 +944,6 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
         block: suspend () -> Unit,
     ) = coroutineScope {
         ensureActive()
-
-        // P4 (ORDEN COMPLEMENTARIA §1, Prioridad 4 — checklist §2 V10): which pass the
-        // notification counts — with calm retries queued the label follows the CALM
-        // pass's own «X de C»; the old shared counter froze the label at the main pass's
-        // «Y de Y» while the calm pass still worked (read as «the counter never completes
-        // to the last item»). One wire: calmPhaseCount over both passes' counters.
-        fun visiblePhase(): LibraryUpdateProgressPolicy.Count =
-            LibraryUpdateProgressPolicy.calmPhaseCount(
-                mainCurrent = mainProgressCount.load(),
-                mainTotal = mangaToUpdate.size,
-                calmCurrent = calmProgressCount.load(),
-                calmTotal = calmQueueSize,
-            )
 
         updatingManga.add(manga)
         // P4: ONE snapshot per call — each visiblePhase() call re-reads the pass counters,
@@ -1200,8 +1248,17 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
 
         suspend fun stop(context: Context) {
             val workManager = context.workManager
+            // Auditoría E, medio 14: stop() también cancela lo encolado o bloqueado,
+            // no solo lo que ya corre — una pasada ENQUEUED sobrevivía a la parada
+            // y arrancaba después como si nada.
             val workQuery = WorkQuery.Builder.fromTags(listOf(TAG))
-                .addStates(listOf(WorkInfo.State.RUNNING))
+                .addStates(
+                    listOf(
+                        WorkInfo.State.RUNNING,
+                        WorkInfo.State.ENQUEUED,
+                        WorkInfo.State.BLOCKED,
+                    ),
+                )
                 .build()
             workManager.getWorkInfosFlow(workQuery).first()
                 // Should only return one work but just in case
