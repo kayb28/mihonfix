@@ -1272,3 +1272,11 @@ Falta: CI verde de la PR de reemplazo y su merge con la autorización ya dada po
 [Namu (Muse) | 2026-12-28 06:54 UTC | BLOQUE-H gerencia]
 Hecho: rama `fix/bloque-h-gerencia` sobre `main` `1d1e77d8`: los 20 hallazgos del bloque H (18 cerrados en código, medio 9 verificado no aplicable, medio 15 + bajo 20 a la pasada coordinada con G-10); policies con tests nuevos; ktlint limpio.
 Falta: push/PR y CI verde (gerencia aterriza), revisión de Situs y verificación en dispositivo.
+
+[Namu (Muse) | 2026-12-28 07:00 UTC | BLOQUE-G-APP ajustes/diagnóstico]
+Hecho: rama `fix/bloque-g-gerencia` sobre `main` `1d1e77d86` con los 16 hallazgos G en 14 commits (un cambio por commit, el último de auto-review): WebView con destroy y borrado verificado, diagnóstico rehén de try/finally con firmantes completos, policy de foto legacy en fork-core, PRIVATE corregido en release, confirmaciones y guardas, sin cast duro ni Ajustes apilados; parciales de G-4/G-9/G-13 declarados en la fila de PROBLEMAS.
+Falta: aterrizaje por gerencia (push/PR), CI verde, revisión de Situs y verificación en dispositivo.
+
+[Namu (Muse) | 2026-12-28 08:28 UTC | BLOQUE-G-APP r2]
+Hecho: la PR #240 cerró su CI verde pero chocó en los tres documentos con el merge del bloque H (#239); la serie se reaplica como `fix/bloque-g-gerencia-r2` sobre el main nuevo (`bb53e6ea`), código idéntico (14 commits cherry-pick) y documentos reconciliados por unión de entradas. La PR #240 queda cerrada como reemplazada.
+Falta: CI verde de la PR de reemplazo y su merge con la autorización ya dada por el presidente.

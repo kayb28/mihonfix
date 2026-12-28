@@ -2,6 +2,7 @@ package eu.kanade.presentation.more.settings.screen.about
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,10 +12,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -43,10 +46,13 @@ import java.security.MessageDigest
  * 3. Build SHA — `BuildConfig.COMMIT_SHA`, injected by `mihon.gradle.getLatestCommitSha()`
  *    (`git rev-parse --short HEAD`, see `gradle/build-logic/.../BuildInfo.kt`) — the same
  *    short sha that names the CI artifact `MihonFix-0.21.3-build-<sha>-...-arm64.apk`.
- * 4. Signing certificate SHA-256 — from the APK signature block at runtime; the stable
- *    fork certificate is `DE7889F34D731EF961794F0837B78B86D025387F20E036F357C94742D1296AD0`.
+ * 4. Signing certificate SHA-256 — from the APK signature block at runtime, for every
+ *    signer (not just the first); the stable fork certificate is
+ *    `DE7889F34D731EF961794F0837B78B86D025387F20E036F357C94742D1296AD0`.
  * 5. sha256 of the installed APK file — computed ONLY on explicit tap (the file is
- *    ~35 MB; hashing at startup would waste time and battery).
+ *    ~35 MB; hashing at startup would waste time and battery). It covers the base APK
+ *    only; when split APKs are installed the UI says so instead of implying full
+ *    coverage.
  */
 internal data class AboutDiagnostics(
     val packageName: String,
@@ -56,6 +62,7 @@ internal data class AboutDiagnostics(
     val buildTime: String,
     val certSha256: String?,
     val sourceDir: String?,
+    val splitCount: Int,
 )
 
 /** The one actionable diagnostic line (T-15.9), pure so it can be unit-tested. */
@@ -86,22 +93,39 @@ object AboutDiagnosticsLine {
     }
 }
 
+private fun sha256Hex(bytes: ByteArray): String =
+    MessageDigest.getInstance("SHA-256").digest(bytes)
+        .joinToString(separator = "") { byte -> "%02X".format(byte.toInt() and 0xFF) }
+
 /** Reads the four cheap data points; the APK hash is NOT computed here (explicit tap). */
 @Suppress("DEPRECATION")
 internal fun collectAboutDiagnostics(context: Context): AboutDiagnostics {
-    val packageInfo = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES)
-    val certSha256 = packageInfo.signatures?.firstOrNull()?.let { signature ->
-        MessageDigest.getInstance("SHA-256").digest(signature.toByteArray())
-            .joinToString(separator = "") { byte -> "%02X".format(byte.toInt() and 0xFF) }
-    }
+    val useSigningInfo = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+    val packageInfo = context.packageManager.getPackageInfo(
+        context.packageName,
+        if (useSigningInfo) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES,
+    )
+    // All signers, not just the first: a multi-signed APK must not be reported
+    // as if only its first certificate existed.
+    val signers = if (useSigningInfo) {
+        packageInfo.signingInfo?.apkContentsSigners?.toList()
+    } else {
+        packageInfo.signatures?.toList()
+    } ?: emptyList()
+    val certSha256 = signers.map { sha256Hex(it.toByteArray()) }
+        .distinct()
+        .joinToString(", ")
+        .ifEmpty { null }
+    val versionCode = if (useSigningInfo) packageInfo.longVersionCode else packageInfo.versionCode.toLong()
     return AboutDiagnostics(
         packageName = context.packageName,
         versionName = packageInfo.versionName ?: "unknown",
-        versionCode = packageInfo.versionCode.toLong(),
+        versionCode = versionCode,
         buildSha = BuildConfig.COMMIT_SHA,
         buildTime = BuildConfig.BUILD_TIME,
         certSha256 = certSha256,
         sourceDir = packageInfo.applicationInfo?.sourceDir,
+        splitCount = packageInfo.applicationInfo?.splitSourceDirs?.size ?: 0,
     )
 }
 
@@ -129,11 +153,17 @@ internal suspend fun sha256OfFile(path: String, onProgress: (Float) -> Unit): St
 internal fun AboutDiagnosticsSection(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val diagnostics = remember { collectAboutDiagnostics(context) }
-    var expanded by remember { mutableStateOf(false) }
-    var apkSha256 by remember { mutableStateOf<String?>(null) }
-    var hashing by remember { mutableStateOf(false) }
-    var progress by remember { mutableStateOf(0f) }
+    // Collected off the main thread (PackageManager IPC does not belong in
+    // composition); the interactive state below is saveable so a rotation
+    // does not lose an expanded section or an already-computed hash.
+    var diagnostics by remember { mutableStateOf<AboutDiagnostics?>(null) }
+    LaunchedEffect(Unit) {
+        diagnostics = withContext(Dispatchers.IO) { collectAboutDiagnostics(context) }
+    }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var apkSha256 by rememberSaveable { mutableStateOf<String?>(null) }
+    var hashing by rememberSaveable { mutableStateOf(false) }
+    var progress by rememberSaveable { mutableStateOf(0f) }
 
     Column(modifier = modifier.fillMaxWidth()) {
         TextPreferenceWidget(
@@ -141,7 +171,8 @@ internal fun AboutDiagnosticsSection(modifier: Modifier = Modifier) {
             subtitle = stringResource(MR.strings.about_diagnostic_hint),
             onPreferenceClick = { expanded = !expanded },
         )
-        if (expanded) {
+        val diagnostics = diagnostics
+        if (expanded && diagnostics != null) {
             TextPreferenceWidget(
                 title = stringResource(MR.strings.about_diagnostic_package),
                 subtitle = diagnostics.packageName,
@@ -164,7 +195,18 @@ internal fun AboutDiagnosticsSection(modifier: Modifier = Modifier) {
             )
             TextPreferenceWidget(
                 title = stringResource(MR.strings.about_diagnostic_apk_sha),
-                subtitle = apkSha256 ?: stringResource(MR.strings.about_diagnostic_not_calculated),
+                subtitle = buildString {
+                    append(apkSha256 ?: stringResource(MR.strings.about_diagnostic_not_calculated))
+                    if (diagnostics.splitCount > 0) {
+                        append(" · ")
+                        append(
+                            stringResource(
+                                MR.strings.about_diagnostic_apk_sha_base_only,
+                                diagnostics.splitCount,
+                            ),
+                        )
+                    }
+                },
             )
             if (hashing) {
                 LinearProgressIndicator(
@@ -180,9 +222,13 @@ internal fun AboutDiagnosticsSection(modifier: Modifier = Modifier) {
                     onClick = {
                         if (hashing) return@Button
                         hashing = true
+                        progress = 0f
                         scope.launch {
-                            apkSha256 = computeApkSha256(diagnostics.sourceDir)
-                            hashing = false
+                            try {
+                                apkSha256 = computeApkSha256(diagnostics.sourceDir) { progress = it }
+                            } finally {
+                                hashing = false
+                            }
                         }
                     },
                     enabled = !hashing && diagnostics.sourceDir != null,
@@ -193,10 +239,14 @@ internal fun AboutDiagnosticsSection(modifier: Modifier = Modifier) {
                     onClick = {
                         if (hashing) return@Button
                         hashing = true
+                        progress = 0f
                         scope.launch {
-                            val sha256 = apkSha256 ?: computeApkSha256(diagnostics.sourceDir)
+                            val sha256 = try {
+                                apkSha256 ?: computeApkSha256(diagnostics.sourceDir) { progress = it }
+                            } finally {
+                                hashing = false
+                            }
                             apkSha256 = sha256
-                            hashing = false
                             val line = AboutDiagnosticsLine.summaryLine(
                                 appName = "MihonFix",
                                 versionName = diagnostics.versionName,
@@ -220,5 +270,7 @@ internal fun AboutDiagnosticsSection(modifier: Modifier = Modifier) {
     }
 }
 
-private suspend fun computeApkSha256(sourceDir: String?): String? =
-    sourceDir?.let { sha256OfFile(it) { } }
+private suspend fun computeApkSha256(
+    sourceDir: String?,
+    onProgress: (Float) -> Unit,
+): String? = sourceDir?.let { sha256OfFile(it, onProgress) }

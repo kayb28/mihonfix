@@ -3,6 +3,7 @@ package eu.kanade.domain.base
 import android.content.Context
 import eu.kanade.domain.base.BasePreferences.ExtensionInstaller
 import eu.kanade.tachiyomi.util.system.hasMiuiPackageInstaller
+import eu.kanade.tachiyomi.util.system.isReleaseBuildType
 import eu.kanade.tachiyomi.util.system.isShizukuInstalled
 import kotlinx.coroutines.CoroutineScope
 import tachiyomi.core.common.preference.Preference
@@ -39,6 +40,12 @@ class ExtensionInstallerPreference(
             }
             ExtensionInstaller.SHIZUKU -> {
                 if (!context.isShizukuInstalled) return defaultValue()
+            }
+            ExtensionInstaller.PRIVATE -> {
+                // The settings UI hides PRIVATE in release builds, but a value
+                // persisted by a non-release build (or a restored backup) must
+                // not stay in force where it cannot be seen or corrected (G-6).
+                if (isReleaseBuildType) return defaultValue()
             }
             else -> {}
         }

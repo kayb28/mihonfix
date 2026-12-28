@@ -3,10 +3,10 @@ package eu.kanade.tachiyomi.ui.more
 import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.Navigator
@@ -55,14 +55,18 @@ data object MoreTab : Tab {
         }
 
     override suspend fun onReselect(navigator: Navigator) {
-        navigator.push(SettingsScreen())
+        // Re-selecting the tab while Settings is already on top must not
+        // stack another copy of it (audit G-11).
+        if (navigator.lastItem !is SettingsScreen) {
+            navigator.push(SettingsScreen())
+        }
     }
 
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val viewModel = metroViewModel<MoreViewModel>()
-        val downloadQueueState by viewModel.downloadQueueState.collectAsState()
+        val downloadQueueState by viewModel.downloadQueueState.collectAsStateWithLifecycle()
         MoreScreen(
             downloadQueueStateProvider = { downloadQueueState },
             downloadedOnly = viewModel.downloadedOnly,
@@ -74,7 +78,12 @@ data object MoreTab : Tab {
             onClickStats = { navigator.push(StatsScreen()) },
             onClickDataAndStorage = { navigator.push(SettingsScreen(SettingsScreen.Destination.DataAndStorage)) },
             onClickUpdateErrors = { navigator.push(mihon.feature.library.errors.UpdateErrorsScreen()) },
-            onClickSettings = { navigator.push(SettingsScreen()) },
+            onClickSettings = {
+                // A fast double tap must not stack two Settings screens (G-11).
+                if (navigator.lastItem !is SettingsScreen) {
+                    navigator.push(SettingsScreen())
+                }
+            },
             onClickSupport = { navigator.push(SupportUsScreen()) },
             onClickAbout = { navigator.push(SettingsScreen(SettingsScreen.Destination.About)) },
         )

@@ -2,6 +2,7 @@ package eu.kanade.presentation.more.settings.screen
 
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import android.webkit.WebStorage
@@ -47,6 +48,7 @@ import eu.kanade.tachiyomi.util.system.powerManager
 import eu.kanade.tachiyomi.util.system.setDefaultSettings
 import eu.kanade.tachiyomi.util.system.toast
 import eu.kanade.tachiyomi.util.system.workManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -120,7 +122,12 @@ object SettingsAdvancedScreen : SearchableSettings {
                     val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
                         putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
                     }
-                    context.startActivity(intent)
+                    try {
+                        context.startActivity(intent)
+                    } catch (e: ActivityNotFoundException) {
+                        logcat(LogPriority.ERROR, e)
+                        context.toast(MR.strings.battery_optimization_setting_activity_not_found)
+                    }
                 },
             ),
             getBackgroundActivityGroup(),
@@ -165,7 +172,14 @@ object SettingsAdvancedScreen : SearchableSettings {
                 Preference.PreferenceItem.TextPreference(
                     title = "Don't kill my app!",
                     subtitle = stringResource(MR.strings.about_dont_kill_my_app),
-                    onClick = { uriHandler.openUri("https://dontkillmyapp.com/") },
+                    onClick = {
+                        try {
+                            uriHandler.openUri("https://dontkillmyapp.com/")
+                        } catch (e: IllegalArgumentException) {
+                            logcat(LogPriority.ERROR, e)
+                            context.toast(MR.strings.open_link_failed)
+                        }
+                    },
                 ),
             ),
         )
@@ -183,8 +197,13 @@ object SettingsAdvancedScreen : SearchableSettings {
                     title = stringResource(MR.strings.pref_invalidate_download_cache),
                     subtitle = stringResource(MR.strings.pref_invalidate_download_cache_summary),
                     onClick = {
-                        context.appGraph.downloadCache.invalidateCache()
-                        context.toast(MR.strings.download_cache_invalidated)
+                        try {
+                            context.appGraph.downloadCache.invalidateCache()
+                            context.toast(MR.strings.download_cache_invalidated)
+                        } catch (e: Throwable) {
+                            logcat(LogPriority.ERROR, e)
+                            context.toast(MR.strings.cache_delete_error)
+                        }
                     },
                 ),
                 Preference.PreferenceItem.TextPreference(
@@ -213,29 +232,26 @@ object SettingsAdvancedScreen : SearchableSettings {
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(MR.strings.pref_clear_cookies),
                     onClick = {
-                        networkHelper.cookieJar.removeAll()
-                        context.toast(MR.strings.cookies_cleared)
+                        try {
+                            networkHelper.cookieJar.removeAll()
+                            context.toast(MR.strings.cookies_cleared)
+                        } catch (e: Throwable) {
+                            logcat(LogPriority.ERROR, e)
+                            context.toast(MR.strings.cache_delete_error)
+                        }
                     },
                 ),
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(MR.strings.pref_clear_webview_data),
                     onClick = {
-                        try {
-                            WebView(context).run {
-                                setDefaultSettings()
-                                clearCache(true)
-                                clearFormData()
-                                clearHistory()
-                                clearSslPreferences()
+                        scope.launch {
+                            val deleted = clearWebViewData(context)
+                            val message = if (deleted) {
+                                MR.strings.webview_data_deleted
+                            } else {
+                                MR.strings.cache_delete_error
                             }
-                            WebStorage.getInstance().deleteAllData()
-                            scope.launch(Dispatchers.IO) {
-                                context.applicationInfo?.dataDir?.let { File("$it/app_webview/").deleteRecursively() }
-                                withContext(Dispatchers.Main) { context.toast(MR.strings.webview_data_deleted) }
-                            }
-                        } catch (e: Throwable) {
-                            logcat(LogPriority.ERROR, e)
-                            context.toast(MR.strings.cache_delete_error)
+                            context.toast(message)
                         }
                     },
                 ),
@@ -294,6 +310,39 @@ object SettingsAdvancedScreen : SearchableSettings {
         )
     }
 
+    /**
+     * Clears WebView data and reports whether the on-disk `app_webview` directory is
+     * really gone. The throwaway WebView is destroyed (it otherwise stays registered
+     * with the WebView provider), and any failure — including an IO error while
+     * deleting — returns false instead of letting the caller claim success.
+     */
+    private suspend fun clearWebViewData(context: Context): Boolean {
+        return try {
+            WebView(context).run {
+                setDefaultSettings()
+                clearCache(true)
+                clearFormData()
+                clearHistory()
+                clearSslPreferences()
+                destroy()
+            }
+            WebStorage.getInstance().deleteAllData()
+            withContext(Dispatchers.IO) {
+                val dataDir = context.applicationInfo?.dataDir ?: return@withContext false
+                val webViewDir = File("$dataDir/app_webview/")
+                if (webViewDir.exists()) {
+                    webViewDir.deleteRecursively()
+                }
+                !webViewDir.exists()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            logcat(LogPriority.ERROR, e)
+            false
+        }
+    }
+
     @Composable
     private fun getLibraryGroup(
         libraryPreferences: LibraryPreferences,
@@ -306,7 +355,14 @@ object SettingsAdvancedScreen : SearchableSettings {
             preferenceItems = listOf(
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(MR.strings.pref_refresh_library_covers),
-                    onClick = { scope.launch { MetadataUpdateWorker.startNow(context.workManager) } },
+                    onClick = {
+                        scope.launch {
+                            val started = MetadataUpdateWorker.startNow(context.workManager)
+                            if (!started) {
+                                context.toast(MR.strings.update_already_running)
+                            }
+                        }
+                    },
                 ),
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(MR.strings.pref_reset_viewer_flags),
@@ -383,7 +439,33 @@ object SettingsAdvancedScreen : SearchableSettings {
         val uriHandler = LocalUriHandler.current
         val extensionInstallerPref = basePreferences.extensionInstaller
         var shizukuMissing by rememberSaveable { mutableStateOf(false) }
+        var revokeTrustConfirm by rememberSaveable { mutableStateOf(false) }
         val trustExtension = remember { context.appGraph.trustExtension }
+
+        if (revokeTrustConfirm) {
+            val dismiss = { revokeTrustConfirm = false }
+            AlertDialog(
+                onDismissRequest = dismiss,
+                title = { Text(text = stringResource(MR.strings.ext_revoke_trust)) },
+                text = { Text(text = stringResource(MR.strings.ext_revoke_trust_dialog_message)) },
+                dismissButton = {
+                    TextButton(onClick = dismiss) {
+                        Text(text = stringResource(MR.strings.action_cancel))
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            dismiss()
+                            trustExtension.revokeAll()
+                            context.toast(MR.strings.ext_trust_revoked)
+                        },
+                    ) {
+                        Text(text = stringResource(MR.strings.action_ok))
+                    }
+                },
+            )
+        }
 
         if (shizukuMissing) {
             val dismiss = { shizukuMissing = false }
@@ -400,7 +482,12 @@ object SettingsAdvancedScreen : SearchableSettings {
                     TextButton(
                         onClick = {
                             dismiss()
-                            uriHandler.openUri("https://shizuku.rikka.app/download")
+                            try {
+                                uriHandler.openUri("https://shizuku.rikka.app/download")
+                            } catch (e: IllegalArgumentException) {
+                                logcat(LogPriority.ERROR, e)
+                                context.toast(MR.strings.open_link_failed)
+                            }
                         },
                     ) {
                         Text(text = stringResource(MR.strings.action_ok))
@@ -437,7 +524,7 @@ object SettingsAdvancedScreen : SearchableSettings {
                 ),
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(MR.strings.ext_revoke_trust),
-                    onClick = { trustExtension.revokeAll() },
+                    onClick = { revokeTrustConfirm = true },
                 ),
             ),
         )

@@ -477,6 +477,8 @@
     <string name="ext_installer_shizuku_stopped">Shizuku is not running</string>
     <string name="ext_installer_shizuku_unavailable_dialog">Install and start Shizuku to use Shizuku as extension installer.</string>
     <string name="ext_revoke_trust">Revoke trusted unknown extensions</string>
+    <string name="ext_revoke_trust_dialog_message">Are you sure you want to revoke trust for all unknown extensions? They will ask for trust again before they can be used.</string>
+    <string name="ext_trust_revoked">Trust revoked for unknown extensions</string>
     <string name="downloading_with_progress">Downloading… (%d%%)</string>
 
     <!-- Extension repos -->
@@ -779,6 +781,7 @@
     <string name="pref_disable_battery_optimization_summary">Helps with background library updates and backups</string>
     <string name="battery_optimization_disabled">Battery optimization is already disabled</string>
     <string name="battery_optimization_setting_activity_not_found">Couldn\'t open device settings</string>
+    <string name="open_link_failed">Couldn\'t open the link</string>
     <string name="about_dont_kill_my_app">Some manufacturers have additional app restrictions that kill background services. This website has more info on how to fix it.</string>
     <string name="pref_tablet_ui_mode">Tablet UI</string>
     <string name="pref_verbose_logging">Verbose logging</string>
@@ -1359,6 +1362,7 @@
     <string name="about_diagnostic_copied">Diagnostic line copied</string>
     <string name="about_diagnostic_unavailable">unavailable</string>
     <string name="about_diagnostic_not_calculated">not calculated</string>
+    <string name="about_diagnostic_apk_sha_base_only">base APK only, %d split(s) not included</string>
 
     <string name="pref_library_genre_catalog">Library genres</string>
     <string name="pref_library_genre_catalog_summary">Read-only list of the genres saved across your library titles; never queries the sources</string>
