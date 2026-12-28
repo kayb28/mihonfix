@@ -121,7 +121,12 @@ object SettingsAdvancedScreen : SearchableSettings {
                     val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
                         putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
                     }
-                    context.startActivity(intent)
+                    try {
+                        context.startActivity(intent)
+                    } catch (e: ActivityNotFoundException) {
+                        logcat(LogPriority.ERROR, e)
+                        context.toast(MR.strings.battery_optimization_setting_activity_not_found)
+                    }
                 },
             ),
             getBackgroundActivityGroup(),
@@ -166,7 +171,14 @@ object SettingsAdvancedScreen : SearchableSettings {
                 Preference.PreferenceItem.TextPreference(
                     title = "Don't kill my app!",
                     subtitle = stringResource(MR.strings.about_dont_kill_my_app),
-                    onClick = { uriHandler.openUri("https://dontkillmyapp.com/") },
+                    onClick = {
+                        try {
+                            uriHandler.openUri("https://dontkillmyapp.com/")
+                        } catch (e: IllegalArgumentException) {
+                            logcat(LogPriority.ERROR, e)
+                            context.toast(MR.strings.open_link_failed)
+                        }
+                    },
                 ),
             ),
         )
@@ -467,7 +479,12 @@ object SettingsAdvancedScreen : SearchableSettings {
                     TextButton(
                         onClick = {
                             dismiss()
-                            uriHandler.openUri("https://shizuku.rikka.app/download")
+                            try {
+                                uriHandler.openUri("https://shizuku.rikka.app/download")
+                            } catch (e: IllegalArgumentException) {
+                                logcat(LogPriority.ERROR, e)
+                                context.toast(MR.strings.open_link_failed)
+                            }
                         },
                     ) {
                         Text(text = stringResource(MR.strings.action_ok))
