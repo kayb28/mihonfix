@@ -4,6 +4,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.network.HttpException
+import fork.core.source.HealthClassification
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import tachiyomi.core.common.preference.Preference
@@ -123,20 +124,33 @@ class SourceHealthStore(preferenceStore: PreferenceStore) {
                     lastSuccessAt = if (status == SourceHealthStatus.AVAILABLE) now else previous?.lastSuccessAt,
                     lastErrorAt = if (status == SourceHealthStatus.AVAILABLE) previous?.lastErrorAt else now,
                 )
-                (current.filterNot { it.sourceId == sourceId } + record).toSet()
+                HealthClassification.prune(
+                    current.filterNot {
+                        it.sourceId == sourceId
+                    } + record,
+                    { it.checkedAt },
+                    now,
+                ).toSet()
             }
         }
     }
 
     private fun statusFor(error: Throwable): SourceHealthStatus {
-        val causeChain = generateSequence(error) { it.cause }.toList()
+        val causeChain = HealthClassification.causeChain(error)
         val httpCode = causeChain.filterIsInstance<HttpException>().firstOrNull()?.code
-        return when {
-            causeChain.any { it is SourceNotInstalledException } -> SourceHealthStatus.NEEDS_VERIFICATION
-            httpCode != null && httpCode in setOf(401, 403, 429, 451) -> SourceHealthStatus.NEEDS_VERIFICATION
-            causeChain.any { it is UnknownHostException || it is SocketTimeoutException || it is IOException } ->
-                SourceHealthStatus.NETWORK_ERROR
-            else -> SourceHealthStatus.SOURCE_ERROR
+        return when (
+            HealthClassification.classify(
+                httpCode = httpCode,
+                notInstalled = causeChain.any { it is SourceNotInstalledException },
+                network = causeChain.any {
+                    it is UnknownHostException || it is SocketTimeoutException || it is IOException
+                },
+            )
+        ) {
+            HealthClassification.Kind.AVAILABLE -> SourceHealthStatus.AVAILABLE
+            HealthClassification.Kind.NETWORK_ERROR -> SourceHealthStatus.NETWORK_ERROR
+            HealthClassification.Kind.NEEDS_VERIFICATION -> SourceHealthStatus.NEEDS_VERIFICATION
+            HealthClassification.Kind.SOURCE_ERROR -> SourceHealthStatus.SOURCE_ERROR
         }
     }
 }
