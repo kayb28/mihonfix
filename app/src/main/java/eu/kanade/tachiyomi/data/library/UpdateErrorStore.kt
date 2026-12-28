@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.decodeFromJsonElement
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import java.io.File
@@ -67,7 +69,7 @@ class UpdateErrorStore(
     fun setErrors(errors: List<UpdateError>) {
         val previous = _errorsFlow.value.associateBy { it.mangaId }
         val merged = errors.map { err -> mergeWithPrevious(err, previous[err.mangaId]) }
-        saveToFile(merged)
+        saveToFile(dedupeByMangaId(merged))
     }
 
     /**
@@ -93,14 +95,22 @@ class UpdateErrorStore(
     /**
      * Añade errores tal cual, sin merge con lo anterior: para conservar errores previos de
      * títulos que la pasada no llegó a intentar (cola cortada por caída del origen o
-     * presupuesto de la pasada en calma agotado). No debe recibir ids ya presentes.
+     * presupuesto de la pasada en calma agotado). Un id que ya está en el almacén NO se
+     * duplica: gana la entrada ya guardada (la fresca de esta corrida, si la hay), porque
+     * dos filas por manga rompían las claves de la pantalla de errores (auditoría E,
+     * altos 3/6). Antes el contrato era «no debe recibir ids ya presentes» y nadie lo
+     * hacía cumplir: el worker llamaba a [setErrors] y a [retainErrors] sobre el mismo
+     * título en la misma pasada y el duplicado llegaba al archivo.
      */
     @Synchronized
     fun retainErrors(errors: List<UpdateError>) {
         if (errors.isEmpty()) return
+        val presentIds = _errorsFlow.value.mapTo(HashSet()) { it.mangaId }
+        val fresh = errors.filter { it.mangaId !in presentIds }.distinctBy { it.mangaId }
+        if (fresh.isEmpty()) return
         val updated = buildList {
             addAll(_errorsFlow.value)
-            addAll(errors)
+            addAll(fresh)
         }
         saveToFile(updated)
     }
@@ -178,18 +188,67 @@ class UpdateErrorStore(
         }
     }
 
-    private fun loadErrors(): List<UpdateError> {
-        return try {
-            val file = errorFile
-            if (file.exists()) {
-                val content = file.readText()
-                json.decodeFromString<List<UpdateError>>(content)
-            } else {
-                emptyList()
-            }
-        } catch (e: Exception) {
-            logcat(LogPriority.WARN, e) { "Failed to load update errors" }
-            emptyList()
+    /** Una sola fila por manga en todo el almacén: si la entrada trae duplicados, gana la última. */
+    private fun dedupeByMangaId(errors: List<UpdateError>): List<UpdateError> {
+        return errors.associateBy { it.mangaId }.values.toList()
+    }
+
+    /**
+     * Decodifica la lista persistida. Si la decodificación completa falla, se reintenta
+     * elemento a elemento y se conserva lo legible: un JSON dañado a medias ya no descarta
+     * todo el historial en silencio (auditoría E, medio 15). Solo un contenido que ni
+     * siquiera es un array JSON devuelve null (ilegible del todo).
+     */
+    private fun decodeErrors(content: String): List<UpdateError>? {
+        try {
+            return json.decodeFromString<List<UpdateError>>(content)
+        } catch (_: Exception) {
+            // Cae a la recuperación por elemento.
         }
+        val array = try {
+            json.parseToJsonElement(content) as? JsonArray
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        val recovered = array.mapNotNull { element ->
+            try {
+                json.decodeFromJsonElement<UpdateError>(element)
+            } catch (_: Exception) {
+                null
+            }
+        }
+        logcat(LogPriority.WARN) {
+            "Update errors file partially corrupt: recovered ${recovered.size} of ${array.size} entries"
+        }
+        return recovered
+    }
+
+    private fun loadErrors(): List<UpdateError> {
+        val file = errorFile
+        if (file.exists()) {
+            val decoded = try {
+                decodeErrors(file.readText())
+            } catch (e: Exception) {
+                logcat(LogPriority.WARN, e) { "Failed to load update errors" }
+                null
+            }
+            if (decoded != null) return dedupeByMangaId(decoded)
+        }
+        // El .tmp del guardado atómico guarda el contenido más nuevo: si el archivo
+        // principal quedó ilegible (p. ej. una escritura directa interrumpida), el
+        // historial se recupera de ahí en vez de perderse entero.
+        val tempFile = File(context.filesDir, "update_errors.json.tmp")
+        if (tempFile.exists()) {
+            val decoded = try {
+                decodeErrors(tempFile.readText())
+            } catch (_: Exception) {
+                null
+            }
+            if (decoded != null) {
+                logcat(LogPriority.WARN) { "Update errors recovered from the temporary save file" }
+                return dedupeByMangaId(decoded)
+            }
+        }
+        return emptyList()
     }
 }
