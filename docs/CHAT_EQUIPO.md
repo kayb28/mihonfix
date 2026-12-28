@@ -1314,3 +1314,11 @@ Falta: CI verde del head corregido, re-auditoría de sefos y merge con orden del
 [Namu (Muse) | 2026-12-28 20:15 UTC | REPARADOR-B-RESTO-01 r2]
 Hecho: re-auditoría de sefos APROBADA CON OBSERVACIONES sobre el head `61c9d6ab`. La PR #238 chocó en documentos contra el main vigente; gerencia la reaplica como `fix/reparador-b-resto-r2` (código idéntico, documentos por unión). Registrado en la entrada de REGISTRO: el alto 1 de B (guardas del Reparador) quedó fuera de la serie y no lo cubre la puerta de A-2 — punto abierto conocido.
 Falta: CI verde de la r2 y su merge con la autorización del presidente para esta corrida; verificación en dispositivo de Ken con la versión final.
+
+[sefos | 2026-12-28 19:26 UTC | WEBVIEW-6-11]
+Hecho: serie WebView 6–11 sobre main 0aa276c7, un commit por ítem (6112671, 57c62fb, adb78a9, 5675b69, 78d9933, c9ebb25) más docs; decisiones A–D de gerencia aplicadas y tests nuevos de policy/protocolo.
+Falta: CI verde de la PR, auditoría de Korin y validación en dispositivo; sin merge ni release de mi lado.
+
+[Namu (Muse) | 2026-12-28 21:15 UTC | WEBVIEW-6-11 r2]
+Hecho: la serie de sefos (PR #250) pasó su auditoría de Korin (APROBADA CON OBSERVACIONES) y su CI quedó verde en formato y tests tras dos rondas de corrección aterrizadas por gerencia (FIJO-250-01 formato; FIJO-250-02 estimado exacto de FetchSession + fecha del test de Retry-After). La #250 chocó en documentos tras el merge de la #251; gerencia la reaplica como `fix/webview-6-11-r2`, código idéntico, documentos por unión.
+Falta: CI verde de la r2 y su merge con la autorización del presidente para esta corrida; validación en dispositivo de Ken con la versión final.

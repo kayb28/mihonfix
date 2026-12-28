@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.network.interceptor
 
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import org.junit.jupiter.api.Test
 import java.io.IOException
@@ -683,4 +684,76 @@ class WebViewFallbackPolicyTest {
     }
 
     // endregion
+
+    @Test
+    fun `WEBVIEW-6 warm reuse trusts the current URL, not the requested origin`() {
+        WebViewFallbackPolicy.originOf("https://a.example/path?q=1") shouldBe "https://a.example"
+        WebViewFallbackPolicy.originOf("https://a.example:443/") shouldBe "https://a.example"
+        WebViewFallbackPolicy.originOf("http://a.example:8080/") shouldBe "http://a.example:8080"
+        WebViewFallbackPolicy.originOf("about:blank") shouldBe null
+        WebViewFallbackPolicy.originOf(null) shouldBe null
+        // Same origin, still on it: reusable.
+        WebViewFallbackPolicy.isWarmReusable(
+            "https://a.example",
+            "https://a.example/other",
+            "https://a.example",
+        ) shouldBe true
+        // Cross-origin redirect / SPA navigation away: not reusable.
+        WebViewFallbackPolicy.isWarmReusable(
+            "https://a.example",
+            "https://b.example/",
+            "https://a.example",
+        ) shouldBe false
+        // Error page / unknown current URL: not reusable.
+        WebViewFallbackPolicy.isWarmReusable("https://a.example", "about:blank", "https://a.example") shouldBe false
+        WebViewFallbackPolicy.isWarmReusable(null, "https://a.example/", "https://a.example") shouldBe false
+    }
+
+    @Test
+    fun `WEBVIEW-7 POST replay only with idempotency key or form search`() {
+        WebViewFallbackPolicy.postReplayAllowed(true, "application/json") shouldBe true
+        WebViewFallbackPolicy.postReplayAllowed(false, "application/x-www-form-urlencoded") shouldBe true
+        WebViewFallbackPolicy.postReplayAllowed(
+            false,
+            "application/x-www-form-urlencoded; charset=UTF-8",
+        ) shouldBe true
+        WebViewFallbackPolicy.postReplayAllowed(false, "application/json") shouldBe false
+        WebViewFallbackPolicy.postReplayAllowed(false, null) shouldBe false
+        WebViewFallbackPolicy.postReplayBlockReason(false, "application/json") shouldNotBe null
+        WebViewFallbackPolicy.postReplayBlockReason(true, "application/json") shouldBe null
+    }
+
+    @Test
+    fun `WEBVIEW-11 Retry-After parses seconds and HTTP-date, capped at 60 minutes`() {
+        val now = 1_700_000_000_000L
+        WebViewFallbackPolicy.parseRetryAfterMs("120", now) shouldBe 120_000L
+        WebViewFallbackPolicy.parseRetryAfterMs("999999", now) shouldBe
+            WebViewFallbackPolicy.MAX_RETRY_AFTER_MS
+        WebViewFallbackPolicy.parseRetryAfterMs(null, now) shouldBe null
+        WebViewFallbackPolicy.parseRetryAfterMs("garbage", now) shouldBe null
+        // Tue, 14 Nov 2023 22:13:20 GMT == 1_700_000_000_000; +60s date:
+        WebViewFallbackPolicy.parseRetryAfterMs("Tue, 14 Nov 2023 22:14:20 GMT", now) shouldBe 60_000L
+        WebViewFallbackPolicy.parseRetryAfterMs("Tue, 14 Nov 2023 22:12:20 GMT", now) shouldBe 0L
+    }
+
+    @Test
+    fun `WEBVIEW-11 Retry-After extends the cooldown as a floor`() {
+        val c = ControlledClock()
+        val p = policy(c)
+        p.recordAttempt(
+            "dead.example",
+            RecordedFallbackAttempt(
+                triggerKind = FallbackTriggerKind.HTTP_CODE,
+                triggerCode = 429,
+                delivered = false,
+                resultCode = 429,
+                retryAfterMs = 30L * 60_000L,
+                usedAtMs = c.now,
+            ),
+        )
+        c.tick(p.cooldownMs + 1)
+        p.shouldAttempt("dead.example", "GET", statusCode = 429) shouldBe false
+        c.tick(20L * 60_000L)
+        p.shouldAttempt("dead.example", "GET", statusCode = 429) shouldBe true
+    }
 }
