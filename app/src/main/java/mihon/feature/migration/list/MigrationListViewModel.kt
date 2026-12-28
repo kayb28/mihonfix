@@ -22,6 +22,7 @@ import fork.core.migration.ChapterPreferencePolicy
 import fork.core.migration.ManualSelectionPolicy
 import fork.core.migration.MigrationRunGate
 import fork.core.migration.MigrationRunLogEntry
+import fork.core.migration.RowMigrationGate
 import fork.core.migration.SelectionCandidate
 import fork.core.migration.SelectionEntry
 import fork.core.migration.SelectionReport
@@ -69,6 +70,7 @@ import java.util.Collections
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 @AssistedInject
@@ -193,6 +195,8 @@ class MigrationListViewModel(
          * titles' searches overlap in time.
          */
         const val MIGRATION_TITLES_IN_FLIGHT = 10
+        const val GLOBAL_SEARCH_IN_FLIGHT = 10
+        const val PER_SOURCE_IN_FLIGHT = 2
     }
 
     val items
@@ -223,6 +227,26 @@ class MigrationListViewModel(
     // only the run's own finally does, after it has fully unwound, so a
     // new run can never overlap the cancelled one.
     private val migrateGate = MigrationRunGate()
+
+    // A-6: per-row exclusion shared by bulk and migrateNow.
+    private val rowMigrationGate = RowMigrationGate()
+
+    // A-8: amplification cap shared by every title pass. Before, each of
+    // up to 10 titles held its own Semaphore(5): up to 50 concurrent
+    // searchSource calls and one source could receive 10 at once. Now a
+    // global cap plus a per-source cap bound both dimensions.
+    private val globalSearchSemaphore = Semaphore(GLOBAL_SEARCH_IN_FLIGHT)
+
+    // FIJO-245: striped per-source semaphores (bounded map) acquired
+    // BEFORE the global one, so a queued source never holds a global
+    // permit hostage (head-of-line blocking).
+    private val perSourceSemaphores = Array(64) { Semaphore(PER_SOURCE_IN_FLIGHT) }
+
+    private suspend fun <T> withSourceSearchPermit(source: Source, block: suspend () -> T): T =
+        perSourceSemaphores[(source.id.hashCode() and Int.MAX_VALUE) % perSourceSemaphores.size]
+            .withPermit {
+                globalSearchSemaphore.withPermit { block() }
+            }
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -369,8 +393,9 @@ class MigrationListViewModel(
         // never for a catalogue.
         val originalChapterCount = getChapterInfo(manga.manga.id).chapterCount
 
-        var searchHadError = false
-        var searchAnswered = false
+        // A-20: mutated from parallel children — atomic, never stale.
+        val searchHadError = AtomicBoolean(false)
+        val searchAnswered = AtomicBoolean(false)
         // The candidates the winner comparison actually judged, kept for the
         // selection report (the owner's commission of 2026-12-16: the selector
         // must say what it based each score on). Filled by whichever branch
@@ -379,10 +404,9 @@ class MigrationListViewModel(
         val result = try {
             manga.migrationScope.async {
                 if (prioritizeByChapters) {
-                    val sourceSemaphore = Semaphore(5)
                     sources.map { source ->
                         async innerAsync@{
-                            sourceSemaphore.withPermit {
+                            withSourceSearchPermit(source) {
                                 try {
                                     searchSource(
                                         manga.manga,
@@ -391,14 +415,14 @@ class MigrationListViewModel(
                                         originalChapterCount,
                                         byDescription,
                                         trackOutcome = true,
-                                    ).also { searchAnswered = true }
+                                    ).also { searchAnswered.set(true) }
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
                                     logcat(LogPriority.WARN, e) {
                                         "Source ${source.id} search failed for ${manga.manga.id}"
                                     }
-                                    searchHadError = true
+                                    searchHadError.set(true)
                                     // A failure that escaped the engine's own
                                     // per-query catches still counts as one
                                     // failed attempt of this source's pass.
@@ -451,10 +475,9 @@ class MigrationListViewModel(
                     // cost is the requests that exit used to save, and the
                     // semaphore keeps the per-source pressure at the level the
                     // other passes already apply.
-                    val sourceSemaphore = Semaphore(5)
                     val hits = sources.map { source ->
                         async {
-                            sourceSemaphore.withPermit {
+                            withSourceSearchPermit(source) {
                                 try {
                                     searchSource(
                                         manga.manga,
@@ -463,14 +486,14 @@ class MigrationListViewModel(
                                         originalChapterCount,
                                         byDescription,
                                         trackOutcome = true,
-                                    ).also { searchAnswered = true }
+                                    ).also { searchAnswered.set(true) }
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
                                     logcat(LogPriority.WARN, e) {
                                         "Source ${source.id} search failed for ${manga.manga.id}"
                                     }
-                                    searchHadError = true
+                                    searchHadError.set(true)
                                     // A failure that escaped the engine's own
                                     // per-query catches still counts as one
                                     // failed attempt of this source's pass.
@@ -548,13 +571,13 @@ class MigrationListViewModel(
                     scored.destinationSheetBroken,
                 )
             }
-            searchHadError && !searchAnswered -> SearchResult.Error
+            searchHadError.get() && !searchAnswered.get() -> SearchResult.Error
             else -> SearchResult.NotFound
         }
 
         // "Hide unmatched" only hides clean misses: an errored search is not a "no match", and
         // hiding it would take the retry away with it.
-        if (result == null && !(searchHadError && !searchAnswered) && hideUnmatched) {
+        if (result == null && !(searchHadError.get() && !searchAnswered.get()) && hideUnmatched) {
             removeManga(manga)
         }
         if (result != null &&
@@ -679,7 +702,8 @@ class MigrationListViewModel(
         // A row back in Searching invalidates the "all searches finished" flag; without this
         // the bulk buttons stay enabled and the dialog counts can desync from the list.
         state.update { it.copy(migrationComplete = false, unresponsiveReportReady = false) }
-        viewModelScope.launch(Dispatchers.IO) {
+        // A-7: row work lives in the row scope — removing the row cancels it.
+        manga.migrationScope.launch(Dispatchers.IO) {
             val sources = migrationSources()
             if (manualSelector) {
                 runSearchManual(manga, sources)
@@ -711,7 +735,7 @@ class MigrationListViewModel(
         if (current is SearchResult.ChooseDestination) manga.options.value = emptyList()
         manga.searchResult.value = SearchResult.Searching
         state.update { it.copy(migrationComplete = false, unresponsiveReportReady = false) }
-        viewModelScope.launch(Dispatchers.IO) {
+        manga.migrationScope.launch(Dispatchers.IO) {
             runSearch(manga, migrationSources(), byDescription = true)
         }
     }
@@ -734,24 +758,23 @@ class MigrationListViewModel(
         sources: List<Source>,
         originalChapterCount: Int,
     ): CollectedOptions {
-        var searchHadError = false
-        var searchAnswered = false
+        val searchHadError = AtomicBoolean(false)
+        val searchAnswered = AtomicBoolean(false)
         val options = mutableListOf<ManualSelectionPolicy.Option<SearchResult.Success>>()
-        val sourceSemaphore = Semaphore(5)
         coroutineScope {
             sources.map { source ->
                 async {
-                    sourceSemaphore.withPermit {
+                    withSourceSearchPermit(source) {
                         try {
                             collectOptionsForSource(manga.manga, source, originalChapterCount)
-                                .also { searchAnswered = true }
+                                .also { searchAnswered.set(true) }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
                             logcat(LogPriority.WARN, e) {
                                 "Source ${source.id} manual search failed for ${manga.manga.id}"
                             }
-                            searchHadError = true
+                            searchHadError.set(true)
                             emptyList()
                         }
                     }
@@ -760,7 +783,7 @@ class MigrationListViewModel(
                 .awaitAll()
                 .forEach { options.addAll(it) }
         }
-        return CollectedOptions(options, searchHadError, searchAnswered)
+        return CollectedOptions(options, searchHadError.get(), searchAnswered.get())
     }
 
     /**
@@ -944,7 +967,7 @@ class MigrationListViewModel(
         val chosen = option.candidate
         manga.searchResult.value = SearchResult.Searching
         state.update { it.copy(migrationComplete = false) }
-        viewModelScope.launch(Dispatchers.IO) {
+        manga.migrationScope.launch(Dispatchers.IO) {
             // A manual pick is similarity == null (the user chose it by hand),
             // exactly like the ON-mode manual override — the run log's plan row
             // says «elección manual» for it.
@@ -990,7 +1013,7 @@ class MigrationListViewModel(
             return
         }
         if (!optionsCollectionsInFlight.add(mangaId)) return
-        viewModelScope.launch(Dispatchers.IO) {
+        manga.migrationScope.launch(Dispatchers.IO) {
             try {
                 val collected = collectOptions(
                     manga = manga,
@@ -1201,6 +1224,9 @@ class MigrationListViewModel(
         val localManga = networkToLocalManga(detailedManga)
         try {
             updateMangaFromRemote(localManga, fetchChapters = true).getOrThrow()
+        } catch (e: CancellationException) {
+            // A-9: cancellation is not a chapter-fetch failure.
+            throw e
         } catch (e: Exception) {
             // A chapter-fetch failure does not invalidate the match itself; the migration
             // refetches chapters when it runs.
@@ -1255,7 +1281,7 @@ class MigrationListViewModel(
         val migratingManga = items.find { it.manga.id == current } ?: return
         migratingManga.searchResult.value = SearchResult.Searching
         state.update { it.copy(migrationComplete = false) }
-        viewModelScope.launch(Dispatchers.IO) {
+        migratingManga.migrationScope.launch(Dispatchers.IO) {
             val result = migratingManga.migrationScope.async {
                 val manga = getManga.await(target) ?: return@async null
                 try {
@@ -1306,14 +1332,31 @@ class MigrationListViewModel(
         // Progress dialog is shown synchronously so the button visually locks before the
         // coroutine even dispatches, closing the double-tap window entirely.
         state.update { it.copy(dialog = Dialog.Progress(0f)) }
+        // A-6: freeze the plan NOW — (row, target, replace) as confirmed.
+        // The run must not re-read searchResult per row: a pick changed
+        // mid-run would migrate a destination nobody confirmed.
+        data class FrozenPlan(
+            val entry: MigratingManga,
+            val target: Manga?,
+            val successAtFreeze: SearchResult.Success?,
+            val resultAtFreeze: SearchResult,
+        )
+        val plan = items.map { entry ->
+            val result = entry.searchResult.value
+            val success = result as? SearchResult.Success
+            FrozenPlan(
+                entry = entry,
+                target = success?.takeIf { it.isBulkEligible(includeNonExact) }?.manga,
+                successAtFreeze = success,
+                resultAtFreeze = result,
+            )
+        }
         migrateJob = viewModelScope.launch(Dispatchers.IO) {
-            val items = items
+            val items = plan.map { it.entry }
             var failedCount = 0
             val failedIds = mutableSetOf<Long>()
-            val attemptedCount = items.count { entry ->
-                (entry.searchResult.value as? SearchResult.Success)
-                    ?.isBulkEligible(includeNonExact) == true
-            }
+            val migratedIds = mutableSetOf<Long>()
+            val attemptedCount = plan.count { it.target != null }
             // fork.77 traceability: the run log is consulted after the run, so the
             // already-built plan (PENDING rows) records what actually happened to each
             // entry as it happens. Entries the run does not touch (review candidates,
@@ -1331,7 +1374,8 @@ class MigrationListViewModel(
                 )
             }
             try {
-                items.forEachIndexed { index, manga ->
+                plan.forEachIndexed { index, frozen ->
+                    val manga = frozen.entry
                     try {
                         ensureActive()
                         // Preselected entries (exact-title matches and manual picks) migrate
@@ -1340,18 +1384,29 @@ class MigrationListViewModel(
                         // the confirmation dialog, those candidates join the bulk run too —
                         // except description matches, which never join it (strict rule: they
                         // only migrate by explicit per-row selection).
-                        val success = (manga.searchResult.value as? SearchResult.Success)
-                        val eligible = success?.isBulkEligible(includeNonExact) == true
-                        val target = success?.takeIf { eligible }?.manga
+                        val success = frozen.successAtFreeze
+                        val eligible = frozen.target != null
+                        val target = frozen.target
                         if (target != null) {
-                            migrateManga(current = manga.manga, target = target, replace = replace)
-                            updateRunLogEntry(manga.manga.id, MigrationRunLogEntry.Outcome.APPLIED)
+                            // A-6: row exclusion — a migrateNow already
+                            // running on this row wins; bulk skips it.
+                            if (!rowMigrationGate.tryAcquire(manga.manga.id)) {
+                                updateRunLogEntry(manga.manga.id, MigrationRunLogEntry.Outcome.SKIPPED)
+                            } else {
+                                try {
+                                    migrateManga(current = manga.manga, target = target, replace = replace)
+                                    migratedIds.add(manga.manga.id)
+                                    updateRunLogEntry(manga.manga.id, MigrationRunLogEntry.Outcome.APPLIED)
+                                } finally {
+                                    rowMigrationGate.release(manga.manga.id)
+                                }
+                            }
                         } else if (success == null) {
                             // No destination chosen (no match / search error): the row stays
                             // for review; the log records it as left behind.
                             updateRunLogEntry(
                                 manga.manga.id,
-                                if (manga.searchResult.value is SearchResult.NotFound) {
+                                if (frozen.resultAtFreeze is SearchResult.NotFound) {
                                     MigrationRunLogEntry.Outcome.SKIPPED
                                 } else {
                                     MigrationRunLogEntry.Outcome.ERROR
@@ -1385,11 +1440,7 @@ class MigrationListViewModel(
                 // dropped; the ones whose migration threw are flipped to SearchResult.Error —
                 // visible, retryable — instead of silently vanishing as fake successes.
                 // Intentionally skipped entries (no match / non-exact without opt-in) stay.
-                items.filter { entry ->
-                    entry.manga.id !in failedIds &&
-                        (entry.searchResult.value as? SearchResult.Success)
-                            ?.isBulkEligible(includeNonExact) == true
-                }
+                items.filter { entry -> entry.manga.id in migratedIds }
                     .forEach { removeManga(it) }
                 items.filter { it.manga.id in failedIds }
                     .forEach { it.searchResult.value = SearchResult.Error }
@@ -1464,11 +1515,17 @@ class MigrationListViewModel(
     }
 
     fun migrateNow(mangaId: Long, replace: Boolean) {
+        // A-6: freeze the target at tap time and claim the row; a second
+        // tap or a bulk run on the same row is refused, not overlapped.
+        val manga = items.find { it.manga.id == mangaId } ?: return
+        val target = (manga.searchResult.value as? SearchResult.Success)?.manga ?: return
+        if (!rowMigrationGate.tryAcquire(mangaId)) return
         viewModelScope.launch(Dispatchers.IO) {
-            val manga = items.find { it.manga.id == mangaId } ?: return@launch
-            val target = (manga.searchResult.value as? SearchResult.Success)?.manga ?: return@launch
             try {
                 migrateManga(current = manga.manga, target = target, replace = replace)
+                // FIJO-245: remove the row while the gate is still held,
+                // so no second tap can re-migrate a vanishing row.
+                removeManga(mangaId)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1479,9 +1536,10 @@ class MigrationListViewModel(
                 manga.searchResult.value = SearchResult.Error
                 singleMigrationFailedChannel.trySend(Unit)
                 return@launch
+            } finally {
+                rowMigrationGate.release(mangaId)
             }
-
-            removeManga(mangaId)
+            // (removeManga moved inside the try above — FIJO-245)
         }
     }
 

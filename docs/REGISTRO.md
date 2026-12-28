@@ -4178,6 +4178,12 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Rama `fix/reparador-b-resto`. Seis commits por grupo (veto suave B-1; migrateOne deadline/identidad + actualizaciones por mangaId; cruzado determinista acotado; señales autor/metadatos; coste/romanización; estados/pantalla/contadores) más este docs. Alto 1 y B-2 fuera.
 - Políticas puras nuevas en fork-core con tests JVM: `SoftVetoPolicy`, `RepairItemUpdate`.
 - Estado: pendiente CI, revisión de Situs y dispositivo. Sin JVM/Gradle local: compilación y tests no verificados por Korin.
+### 2026-12-28 — OLEADA2-KORIN-01 bloque A resto (medios 6-17, bajos 18-21, deadline)
+- Rama `fix/a-resto`, un commit por grupo (7) + docs. Vigencia al empezar: 0 cerrados, parciales 7 y 21, resto vigente.
+- Grupos: 1) plan congelado + exclusión por fila y generación de diálogo; 2) scope por fila, cancelación relanzada, flags atómicos; 3) frontera única de fallos (`SearchFailureBoundary` fork-core) y deadline 20 s por fuente patrón B-2; 4) semáforo global (10) y por fuente (2); 5) marcas `manualFrom`, conteo bruto, fetch de descripción aislado, dedupe URL/presupuesto; 6) época de dedupe, NPE/query pisada; 7) clamp de score, query vacía, salud/informe por peticiones.
+- Tests JVM nuevos: `RowMigrationGateTest`, `SearchFailureBoundaryTest`. No corridos en el entorno de Korin (sin JVM/Gradle local); los corre la CI. Sin verificación en dispositivo.
+- Criterios del presidente intactos (título, descripción, diferencia de capítulos máx. 6, mapa de búsquedas).
+- Estado: pendiente CI, revisión de Situs y merge con orden del presidente.
 
 ### 2026-12-27 — B-2: deadline por pasada en el Reparador (PAQUETE-REPARADOR-B)
 
@@ -4263,3 +4269,22 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Estado: pendiente CI verde del head corregido y re-auditoría de sefos. Sin compilación local: decide la CI.
 - Re-auditoría de sefos (2026-12-28): APROBADA CON OBSERVACIONES — romanización, autores, similitud, etiquetas, preview y error de página 2 verificados corregidos; observaciones: el «nothing was migrated» del timeout merece matiz (la preparación sí toca la base) y el género de un solo token queda parcial contra esta misma entrada. El alto 1 de la auditoría B (guardas no atómicas del Reparador) quedó FUERA de esta serie, como declaró la entrada original del paquete; no lo cubre la puerta de A-2, que vive en las pantallas de Migración — queda como punto abierto conocido.
 - Re-aplicación r2 (2026-12-28): la PR #238 (base `1d1e77d8`) chocó en los tres documentos tras los merges de H/G/E/J/I; se reaplicó sobre el main vigente (`0aa276c7`) como rama `fix/reparador-b-resto-r2` con el código idéntico y los documentos reconciliados por unión de entradas. La PR #238 queda cerrada como reemplazada al fusionarse esta.
+### 2026-12-28 — FIJO-245-01/02: corrección tras auditoría de sefos (PR #245)
+
+- Compilación primero: los getters A-11 leían `sourcePreferences`, parámetro de constructor sin `val`, inaccesible desde un getter; ahora leen `preferences` con tipos explícitos `Set<String>`.
+- Diálogo: `init` no reemplaza el par current/target con una migración en curso.
+- Dedupe: época con modo descripción, filtro global y onlyShowHasResults; una corrida donde toda fuente falló no marca completada.
+- Medios: salud registrada tras el pipeline de filtros; semáforos por fuente rayados (64, acotados) adquiridos antes del global; claim atómico por URL para fetch de descripción; fila removida con el gate aún retenido; distinct conserva la copia de mejor score; deadline de 20 s también sobre los filtros de contenido.
+- Docs: retiradas entradas ajenas E/G/H de los tres documentos; marcador open-issues por reconteo sin cambio vs base.
+
+### 2026-12-28 — FIJO-245-03: segunda corrección tras re-auditoría de sefos
+
+- Época de dedupe incluye selección de fuentes de migración y conjunto de fuentes presentes; sin fuentes la corrida no marca completada.
+- Tests ampliados: SearchFailureBoundary (cancelación, VM, confinados, linkage) y RowMigrationGate (independencia, release inocuo, concurrencia 16 hilos admite uno).
+- Distinct entre pools: un candidato en entries no aparece también en rescued.
+- Claim de descripción: presupuesto solo del dueño del claim; await con deadline de 20 s.
+- singleResult cuenta queries distintas.
+- Marcador open-issues recontado contra esta rama; descripción con veredictos FIJO-245-01/02/03, CI y dispositivo pendientes.
+- Re-auditoría de sefos sobre FIJO-245-03 (2026-12-28): APROBADA CON OBSERVACIONES — distinct entre pools y singleResult corregidos; parciales que quedan como abiertos conocidos: la época aún no incluye el conjunto instalado como tal ni los filtros por fuente; los tests nuevos cubren boundary/gate pero no época/deadline/claim/distinct/diálogo a nivel app; si el dueño del claim agota o cancela, el resultado es null sin reintento.
+- CI de la rama original (head `179558d55`): el primer intento cayó en UN test por un 429 de Maven Central al bajar el artefacto de Robolectric (ReaderTextPageViewTest no pudo ni cargar su entorno; 558 de 569 en verde, formato en verde) — infraestructura, no código. La re-ejecución de los jobs fallidos dejó Spotless & Unit Tests VERDE, pero su Verify Build Output marcó el APK release como firmado con la clave debug: se sospecha artefacto de la re-ejecución (las corridas frescas del día de otras PR verificaron firma estable); lo zanja la CI fresca de esta r2 — si se repite, no se fusiona y se investiga la firma antes.
+- Re-aplicación r2 (2026-12-28): la PR #245 (base `1d1e77d8`) chocó en los tres documentos tras los merges de G/H/E/J/I/B; se reaplicó sobre el main vigente (`f28db0d1`) como rama `fix/a-resto-r2` con el código idéntico y los documentos reconciliados por unión. La PR #245 queda cerrada como reemplazada al fusionarse esta.
