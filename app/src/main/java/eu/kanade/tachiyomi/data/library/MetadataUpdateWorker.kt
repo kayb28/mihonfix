@@ -7,11 +7,13 @@ import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import dev.zacsweers.metro.Inject
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.util.system.isRunning
+import eu.kanade.tachiyomi.util.system.isUniqueWorkActive
 import eu.kanade.tachiyomi.util.system.setForegroundSafely
 import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.CancellationException
@@ -136,6 +138,14 @@ class MetadataUpdateWorker(context: Context, workerParams: WorkerParameters) :
                                             manga = manga,
                                             fetchDetails = true,
                                         ).getOrThrow()
+                                    } catch (e: CancellationException) {
+                                        // Auditoría E, medio 13: la cancelación detiene
+                                        // la pasada; no es un error más del título.
+                                        throw e
+                                    } catch (e: Error) {
+                                        // Un Error (p. ej. OOM) tampoco se traga: la
+                                        // pasada debe parar, no seguir sin memoria.
+                                        throw e
                                     } catch (e: Throwable) {
                                         // Ignore errors and continue
                                         logcat(LogPriority.ERROR, e)
@@ -187,8 +197,18 @@ class MetadataUpdateWorker(context: Context, workerParams: WorkerParameters) :
         private const val MANGA_PER_SOURCE_QUEUE_WARNING_THRESHOLD = 60
 
         suspend fun startNow(workManager: WorkManager): Boolean {
-            if (workManager.isRunning(TAG)) {
-                // Already running either as a scheduled or manual job
+            // Auditoría E, medio 13: el veredicto mira el trabajo único en
+            // RUNNING, ENQUEUED y BLOCKED — isRunning(TAG) solo veía RUNNING, así
+            // un arranque con la pasada encolada era descartado por KEEP y aun
+            // así devolvía true («arrancó»).
+            val active = workManager.isUniqueWorkActive(
+                WORK_NAME_MANUAL,
+                WorkInfo.State.RUNNING,
+                WorkInfo.State.ENQUEUED,
+                WorkInfo.State.BLOCKED,
+            )
+            if (active) {
+                // Already running or queued, either as a scheduled or manual job
                 return false
             }
             val request = OneTimeWorkRequestBuilder<MetadataUpdateWorker>()
