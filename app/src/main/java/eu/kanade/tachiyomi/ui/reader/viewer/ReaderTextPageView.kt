@@ -35,6 +35,13 @@ class ReaderTextPageView(context: Context) : AppCompatTextView(context) {
 
     fun bind(page: TextReaderPage) {
         text = page.text
+        // D-14: background may have changed since init; re-resolve colour.
+        setTextColor(ensureReadableTextColor(resolveThemeTextColor()))
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        setTextColor(ensureReadableTextColor(resolveThemeTextColor()))
     }
 
     /**

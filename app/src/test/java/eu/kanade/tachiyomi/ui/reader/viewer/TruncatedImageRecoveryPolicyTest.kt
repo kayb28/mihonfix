@@ -68,7 +68,9 @@ class TruncatedImageRecoveryPolicyTest {
                 attempts = 0,
             ),
         )
-        assertTrue(
+        // FIJO-256-01/D-5: only decode/truncation failures recover by
+        // re-downloading; a generic RuntimeException must surface.
+        assertFalse(
             TruncatedImageRecoveryPolicy.shouldRecoverFromCache(
                 "java.lang.RuntimeException",
                 attempts = 0,

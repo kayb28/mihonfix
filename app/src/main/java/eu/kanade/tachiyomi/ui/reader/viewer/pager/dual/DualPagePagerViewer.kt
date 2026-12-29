@@ -39,7 +39,6 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import mihon.app.di.appGraph
 import tachiyomi.core.common.util.system.logcat
-import kotlin.math.min
 
 /**
  * A11 (traspaso backlog): the EXPERIMENTAL dual-page viewer — the era-Tachiyomi "double
@@ -230,7 +229,10 @@ class DualPagePagerViewer(val activity: ReaderActivity, val isReversed: Boolean)
             logcat { "Dual pager first layout" }
             val pages = chapters.currChapter.pages
             if (pages != null) {
-                moveToPage(pages[min(chapters.currChapter.requestedPage, pages.lastIndex)])
+                // D-7: negative requestedPage / empty list must not crash.
+                if (pages.isNotEmpty()) {
+                    moveToPage(pages[chapters.currChapter.requestedPage.coerceIn(0, pages.lastIndex)])
+                }
                 pager.isVisible = true
             }
         }

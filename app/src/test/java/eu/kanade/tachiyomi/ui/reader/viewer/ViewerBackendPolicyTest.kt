@@ -66,7 +66,9 @@ class ViewerBackendPolicyTest {
                 val success = rng.nextBoolean()
                 if (success) {
                     breaker.onPageSuccess()
-                    consecutive = 0
+                    // FIJO-256-01/D-10: latched once tripped — a late
+                    // success does not disarm the breaker.
+                    if (consecutive < 3) consecutive = 0
                 } else {
                     consecutive++
                     assertEquals(consecutive >= 3, breaker.onPageFailure())

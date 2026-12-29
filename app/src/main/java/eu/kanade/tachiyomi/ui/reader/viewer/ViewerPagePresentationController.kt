@@ -23,7 +23,9 @@ internal class ViewerPagePresentationController(
     /** Loader picked the page up: overlay shows loading, attempt budget is preserved. */
     fun start(page: Any, presentation: SnapshotStateMap<ReaderPage, PagePresentation>? = null) {
         machine.start(page)
-        if (page is ReaderPage) {
+        if (page is ReaderPage &&
+            machine.stateOf(page).phase == ViewerPageStateMachine.Phase.LOADING
+        ) {
             presentation?.put(page, PagePresentation.Loading(-1))
         }
     }
@@ -66,7 +68,7 @@ internal class ViewerPagePresentationController(
         presentation: SnapshotStateMap<ReaderPage, PagePresentation>? = null,
     ) {
         machine.failed(page, ViewerPageStateMachine.classify(error))
-        if (page is ReaderPage) {
+        if (page is ReaderPage && machine.stateOf(page).isFailed) {
             presentation?.put(
                 page,
                 PagePresentation.Failed(error ?: IllegalStateException("unknown")),

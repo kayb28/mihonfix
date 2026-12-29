@@ -41,13 +41,19 @@ object ViewerGesturePolicy {
         zoomRatio: Float,
         centroidX: Float,
         centroidY: Float,
-    ): Pair<Float, Float> = Pair(
-        centroidX - (centroidX - oldPanX) * zoomRatio,
-        centroidY - (centroidY - oldPanY) * zoomRatio,
-    )
+    ): Pair<Float, Float> {
+        // D-18: non-finite inputs must not poison the pan.
+        fun finite(v: Float) = if (v.isFinite()) v else 0f
+        val ratio = if (zoomRatio.isFinite() && zoomRatio > 0f) zoomRatio else 1f
+        return Pair(
+            finite(centroidX) - (finite(centroidX) - finite(oldPanX)) * ratio,
+            finite(centroidY) - (finite(centroidY) - finite(oldPanY)) * ratio,
+        )
+    }
 
     /** Zoom is clamped to [1, MAX_ZOOM]; 1 is fit and cannot be undershot by a pinch. */
-    fun clampZoom(zoom: Float): Float = zoom.coerceIn(1f, MAX_ZOOM)
+    fun clampZoom(zoom: Float): Float =
+        if (zoom.isFinite()) zoom.coerceIn(1f, MAX_ZOOM) else 1f
 
     /** A double tap toggles between fit and [DOUBLE_TAP_ZOOM]; zoomed → back to fit. */
     fun doubleTapTargetZoom(currentZoom: Float): Float = if (currentZoom > 1f) 1f else DOUBLE_TAP_ZOOM
@@ -80,9 +86,13 @@ object ViewerGesturePolicy {
             viewportHeight: Float,
         ): Int {
             val delta = if (isVertical) panY else panX
+            if (!delta.isFinite()) return 0
+            val viewport = if (isVertical) viewportHeight else viewportWidth
+            // D-18: zero/NaN viewport produced spurious steps.
+            if (!viewport.isFinite() || viewport <= 0f) return 0
             val readingDelta = if (isRightToLeft) -delta else delta
             accumulated += readingDelta
-            val threshold = (if (isVertical) viewportHeight else viewportWidth) * SWIPE_THRESHOLD_FRACTION
+            val threshold = viewport * SWIPE_THRESHOLD_FRACTION
             if (kotlin.math.abs(accumulated) >= threshold) {
                 val step = if (accumulated > 0) 1 else -1
                 accumulated = 0f

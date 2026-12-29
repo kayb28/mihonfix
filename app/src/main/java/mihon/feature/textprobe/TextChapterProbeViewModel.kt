@@ -75,7 +75,13 @@ class TextChapterProbeViewModel(
     private var probeJob: Job? = null
 
     fun runProbe() {
-        if (_state.value.running) return
+        // D-22/FIJO-256-02: CAS claim with no side-effect inside update
+        // (its lambda may run more than once under contention).
+        while (true) {
+            val current = _state.value
+            if (current.running) return
+            if (_state.compareAndSet(current, current.copy(running = true))) break
+        }
         probeJob = viewModelScope.launch {
             // Same set as the source status probe: the online sources in the
             // languages the user reads, read fresh on every run.
@@ -126,7 +132,9 @@ class TextChapterProbeViewModel(
         )
         _state.update { state ->
             state.copy(
-                rows = (state.rows + row).sortedWith(ROW_ORDER),
+                // D-22: duplicate sourceId replaces, never duplicates keys.
+                rows = (state.rows.filterNot { it.sourceId == row.sourceId } + row)
+                    .sortedWith(ROW_ORDER),
                 done = state.done + 1,
             )
         }
@@ -333,16 +341,26 @@ class TextChapterProbeViewModel(
         // rebuilt from the accessible pieces (client, headers, baseUrl):
         // GET(baseUrl + chapter.url, headers) — HttpSource.pageListRequest's default.
         val html = try {
-            val request = GET(source.baseUrl + chapter.url, source.headers)
+            val request = GET(
+                eu.kanade.tachiyomi.ui.reader.loader.TextChapterRescue.joinUrl(source.baseUrl, chapter.url),
+                source.headers,
+            )
             source.client.newCall(request).awaitSuccess().use { response ->
-                response.body.string()
+                response.peekBody(2_000_000L).string()
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
             return ChapterOutcome.Error("HTML: ${e.javaClass.simpleName}: ${e.message ?: "sin mensaje"}")
         }
-        val verdict = TextChapterProbePolicy.classifyHtml(html)
+        // D-13: a classifier failure is this source's error, not the probe's.
+        val verdict = try {
+            TextChapterProbePolicy.classifyHtml(html)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            return ChapterOutcome.Error("clasificación: ${e.javaClass.simpleName}")
+        }
         return if (verdict.hasProse) {
             ChapterOutcome.WithText(
                 "párrafos: ${verdict.paragraphs} · caracteres: ${verdict.substantiveChars}" +
