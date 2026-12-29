@@ -27,9 +27,10 @@ import java.util.concurrent.Executors
  * string) on its own short-lived single thread (EGL calls are thread-affine), releases
  * everything it touched, and never throws: any failure is reported as false.
  *
- * The first call probes the runtime; later calls reuse the process-wide result, so viewers
- * rebuilt on mode changes neither re-pay a known-good runtime nor re-probe one known bad
- * (that viewer falls back instead) — the exact discipline the WebGPU-era probe had.
+ * The first passing call probes the runtime; later calls reuse that process-wide result,
+ * so viewers rebuilt on mode changes do not re-pay a known-good runtime. A failure is
+ * NOT cached: it may be transient (driver busy, surface churn), so the next viewer
+ * re-probes instead of falling back for the whole process lifetime.
  */
 object GlesProbe {
 
@@ -50,7 +51,8 @@ object GlesProbe {
     suspend fun probe(): Boolean {
         cachedResult?.let { return it }
         return mutex.withLock {
-            cachedResult ?: probeRuntime().also { cachedResult = it }
+            // Only a pass is cached; a failure leaves the next call free to re-probe.
+            cachedResult ?: probeRuntime().also { if (it) cachedResult = it }
         }
     }
 
@@ -83,33 +85,26 @@ object GlesProbe {
             if (d == EGL14.EGL_NO_DISPLAY) return false
             display = d
             if (!EGL14.eglInitialize(d, IntArray(1), 0, IntArray(1), 0)) return false
-            val attribs = intArrayOf(
-                EGL14.EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT,
-                EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT,
-                EGL14.EGL_RED_SIZE, 8,
-                EGL14.EGL_GREEN_SIZE, 8,
-                EGL14.EGL_BLUE_SIZE, 8,
-                EGL14.EGL_NONE,
-            )
-            val configs = arrayOfNulls<EGLConfig>(1)
-            val count = IntArray(1)
-            if (!EGL14.eglChooseConfig(d, attribs, 0, configs, 0, 1, count, 0) || count[0] <= 0) return false
+            // Probe exactly what the pool needs: same attribs (window+pbuffer, alpha-less
+            // preferred, alpha-8 fallback), or a green probe can precede a pool that
+            // cannot start.
+            val config = choosePoolConfig(d) ?: return false
             val ctx = EGL14.eglCreateContext(
                 d,
-                configs[0],
+                config,
                 EGL14.EGL_NO_CONTEXT,
                 intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE),
                 0,
             )
-                ?: return false
+            if (ctx == null || ctx == EGL14.EGL_NO_CONTEXT) return false
             context = ctx
             val pbuffer = EGL14.eglCreatePbufferSurface(
                 d,
-                configs[0],
+                config,
                 intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE),
                 0,
             )
-                ?: return false
+            if (pbuffer == null || pbuffer == EGL14.EGL_NO_SURFACE) return false
             surface = pbuffer
             if (!EGL14.eglMakeCurrent(d, pbuffer, pbuffer, ctx)) return false
             // The version string is the honest answer a broken driver cannot fake cheaply:
@@ -128,5 +123,26 @@ object GlesProbe {
                 }
             }
         }
+    }
+
+    /** The pool's config choice, mirrored: RGB888 ES3 window/pbuffer, alpha 0 then 8. */
+    private fun choosePoolConfig(display: EGLDisplay): EGLConfig? {
+        for (alphaSize in intArrayOf(0, 8)) {
+            val attribs = intArrayOf(
+                EGL14.EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT,
+                EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT or EGL14.EGL_PBUFFER_BIT,
+                EGL14.EGL_RED_SIZE, 8,
+                EGL14.EGL_GREEN_SIZE, 8,
+                EGL14.EGL_BLUE_SIZE, 8,
+                EGL14.EGL_ALPHA_SIZE, alphaSize,
+                EGL14.EGL_NONE,
+            )
+            val configs = arrayOfNulls<EGLConfig>(1)
+            val count = IntArray(1)
+            if (EGL14.eglChooseConfig(display, attribs, 0, configs, 0, 1, count, 0) && count[0] > 0) {
+                configs[0]?.let { return it }
+            }
+        }
+        return null
     }
 }

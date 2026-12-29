@@ -25,5 +25,5 @@ object GpuDeviceLeakPolicy {
      * phone survives.
      */
     fun shouldDegrade(openDevices: Int, threshold: Int = OPEN_DEVICE_DEGRADE_THRESHOLD): Boolean =
-        openDevices > threshold
+        openDevices > threshold.coerceAtLeast(0)
 }
