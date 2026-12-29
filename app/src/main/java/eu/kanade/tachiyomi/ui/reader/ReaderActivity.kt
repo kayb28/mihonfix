@@ -400,11 +400,12 @@ class ReaderActivity : BaseActivity() {
             .distinctUntilChanged()
             .filterNotNull()
             .onEach {
-                updateViewer()
-                // D-2: like the dual/degradation paths, re-push chapters so
-                // isLoadingViewer cannot stay true waiting for a re-emission
-                // that distinctUntilChanged will never deliver.
-                viewModel.state.value.viewerChapters?.let(::setChapters)
+                // D-2/FIJO-256-02: re-push only when the viewer was
+                // recreated (chapter-less); re-pushing into a live viewer
+                // resets position.
+                if (updateViewer()) {
+                    viewModel.state.value.viewerChapters?.let(::setChapters)
+                }
             }
             .launchIn(lifecycleScope)
 
@@ -690,7 +691,7 @@ class ReaderActivity : BaseActivity() {
     /**
      * Called from the presenter when a manga is ready. Used to instantiate the appropriate viewer.
      */
-    private fun updateViewer() {
+    private fun updateViewer(): Boolean {
         val prevViewer = viewer
         val readingMode = viewModel.getMangaReadingMode()
         settingsViewModel.setViewerReadingMode(ReadingMode.fromPreference(readingMode))
@@ -703,8 +704,10 @@ class ReaderActivity : BaseActivity() {
         val signature = "$readingMode|$sessionBackend|$pagerDualPage"
         if (prevViewer != null && signature == viewerSignature) {
             // D-8: same viewer configuration (e.g. manga re-emission) must
-            // not recreate the viewer and lose position.
-            return
+            // not recreate the viewer and lose position. Orientation is
+            // not viewer state: still apply it (FIJO-256-02).
+            setOrientation(viewModel.getMangaOrientation())
+            return false
         }
         // D-8: destroy the previous viewer BEFORE creating the new one so
         // two GPU viewers never coexist on the shared GLES pool.
@@ -723,6 +726,7 @@ class ReaderActivity : BaseActivity() {
         }
 
         isLoadingViewer = true
+        return true
     }
 
     /**
@@ -733,13 +737,13 @@ class ReaderActivity : BaseActivity() {
      * the stock viewer is live — STOCK cannot degrade further — e.g. when a stale report races
      * a manual mode change. Never writes the user preference (T5).
      */
-    fun requestAndroidxWebGpuFallback() {
-        val reportGeneration = viewerGeneration
+    fun requestAndroidxWebGpuFallback(origin: Viewer? = null) {
         runOnUiThread {
             if (isFinishing || isDestroyed) return@runOnUiThread
-            // D-1: duplicate/late reports from a previous viewer generation
-            // must not degrade the viewer that replaced it.
-            if (reportGeneration != viewerGeneration) return@runOnUiThread
+            // D-1/FIJO-256-02: the origin token is the reporting viewer
+            // itself; a late report from a replaced viewer must not
+            // degrade its replacement.
+            if (origin != null && viewer !== origin) return@runOnUiThread
             // Degrade one step (EXPERIMENTAL→HQ→STOCK); STOCK cannot degrade further, so a
             // report arriving after the stock viewer is live is a no-op (also covers stale
             // reports racing a manual mode change).
