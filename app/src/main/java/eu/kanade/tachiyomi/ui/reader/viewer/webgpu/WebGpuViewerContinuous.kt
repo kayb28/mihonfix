@@ -119,21 +119,26 @@ class WebGpuViewerContinuous(activity: ReaderActivity, val useGap: Boolean = fal
         }
         if (!shouldLaunch) return
         scope.launch {
-            while (true) {
-                var item: Triple<ImagePage?, Int, Boolean>? = null
-                synchronized(viewportLock) {
-                    if (pendingSet) {
-                        item = Triple(pendingReadThrough, pendingGeneration, pendingAtEdge)
-                        pendingSet = false
-                        pendingReadThrough = null
-                    } else {
-                        viewportJobQueued = false
+            // FIJO-255-04 R3: a throw must not leave viewportJobQueued set.
+            try {
+                while (true) {
+                    var item: Triple<ImagePage?, Int, Boolean>? = null
+                    synchronized(viewportLock) {
+                        if (pendingSet) {
+                            item = Triple(pendingReadThrough, pendingGeneration, pendingAtEdge)
+                            pendingSet = false
+                            pendingReadThrough = null
+                        } else {
+                            viewportJobQueued = false
+                        }
+                    }
+                    val (latest, generation, atEdge) = item ?: return@launch
+                    if (generation == viewportGeneration.get() && !destroyed) {
+                        processViewport(latest, generation, atEdge)
                     }
                 }
-                val (latest, generation, atEdge) = item ?: return@launch
-                if (generation == viewportGeneration.get() && !destroyed) {
-                    processViewport(latest, generation, atEdge)
-                }
+            } finally {
+                synchronized(viewportLock) { viewportJobQueued = false }
             }
         }
     }
