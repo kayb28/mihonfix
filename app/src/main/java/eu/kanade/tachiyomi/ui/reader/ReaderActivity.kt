@@ -238,11 +238,12 @@ class ReaderActivity : BaseActivity() {
 
             LaunchedEffect(brightness) { setWindowBrightness(brightness) }
 
-            val forceNavigationOverlay = remember { settingsViewModel.takeNavigationOverlayForNewUser() }
+            val forceNavigationOverlay = remember { settingsViewModel.peekNavigationOverlayForNewUser() }
             LaunchedEffect(navigation) {
                 if (navigation == null) return@LaunchedEffect
                 val showOnStart = forceNavigationOverlay || settingsViewModel.general.value.navigationOverlayOnStart
                 navigationOverlayState.setNavigation(navigation, showOnStart)
+                if (forceNavigationOverlay) settingsViewModel.consumeNavigationOverlayForNewUser()
             }
 
             val focusRequester = remember { FocusRequester() }
