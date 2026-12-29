@@ -228,7 +228,11 @@ object GlesContextPool {
         val currentCore = core ?: createCore().also { core = it }
         // Exclusive lease: the newest environment supersedes any previous one, so two
         // environments never share the context and stomp each other's current surface.
-        currentCore.activeEnv?.close()
+        currentCore.activeEnv?.let {
+            // FIJO-255-04 R4: superseding closes the previous lease; say so.
+            S1Diag.record { "GLES lease superseded: previous environment closed by new acquire" }
+            it.close()
+        }
         currentCore.activeEnv = null
         val (context, createdNewContext) = ensureContext(currentCore)
         val windowSurface = try {

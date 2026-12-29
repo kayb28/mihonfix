@@ -180,7 +180,7 @@ internal object ContinuousZoomPolicy {
     }
 
     // Non-finite inputs collapse to a neutral value instead of propagating NaN.
-    private fun Float.finiteOrZero(): Float = if (isFinite()) this else 0f
+    private fun Float.finiteOrZero(): Float = if (isFinite()) coerceIn(-1e7f, 1e7f) else 0f // R5
 
-    private fun Float.saneZoom(): Float = if (isFinite() && this > 0f) this else 1f
+    private fun Float.saneZoom(): Float = if (isFinite() && this > 0f) coerceAtMost(1e4f) else 1f // R5
 }

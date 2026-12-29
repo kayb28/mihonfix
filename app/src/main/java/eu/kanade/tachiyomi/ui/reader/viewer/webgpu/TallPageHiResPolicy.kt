@@ -82,6 +82,12 @@ object TallPageHiResPolicy {
     ): VisibleRect? {
         if (!scaleX.isFinite() || !scaleY.isFinite() || !offsetX.isFinite() || !offsetY.isFinite()) return null
         if (scaleX <= 0f || scaleY <= 0f || frameWidth <= 0 || frameHeight <= 0) return null
+        // FIJO-255-04 R5: Float.MAX_VALUE is finite but offset+scale
+        // overflows to Infinity; clamp to a sane NDC neighbourhood first.
+        val scaleX = scaleX.coerceAtMost(1e6f)
+        val scaleY = scaleY.coerceAtMost(1e6f)
+        val offsetX = offsetX.coerceIn(-1e6f, 1e6f)
+        val offsetY = offsetY.coerceIn(-1e6f, 1e6f)
         val leftNdc = maxOf(-1f, offsetX - scaleX)
         val rightNdc = minOf(1f, offsetX + scaleX)
         val topNdc = minOf(1f, offsetY + scaleY)
