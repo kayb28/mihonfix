@@ -7,8 +7,11 @@ import eu.kanade.tachiyomi.data.download.DownloadProvider
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import mihon.core.archive.archiveReader
 import mihon.core.archive.epubReader
@@ -39,9 +42,13 @@ class ChapterLoader(
      * Assigns the chapter's page loader and loads the its pages. Returns immediately if the chapter
      * is already loaded.
      */
-    suspend fun loadChapter(chapter: ReaderChapter) {
+    // D-12: concurrent loadChapter calls are serialized; a replaced
+    // loader is recycled instead of leaking its readers/jobs.
+    private val loadMutex = Mutex()
+
+    suspend fun loadChapter(chapter: ReaderChapter) = loadMutex.withLock {
         if (chapterIsReady(chapter)) {
-            return
+            return@withLock
         }
 
         chapter.state = ReaderChapter.State.Loading
@@ -49,6 +56,7 @@ class ChapterLoader(
             logcat { "Loading pages for ${chapter.chapter.name}" }
             try {
                 val loader = getPageLoader(chapter)
+                chapter.pageLoader?.takeIf { it !== loader }?.recycle()
                 chapter.pageLoader = loader
 
                 val fetchedPages = loader.getPages()
@@ -75,9 +83,13 @@ class ChapterLoader(
                 // otherwise use the requested page.
                 if (!chapter.chapter.read) {
                     chapter.requestedPage = chapter.chapter.lastPageRead
+                        .coerceIn(0, (pages.size - 1).coerceAtLeast(0))
                 }
 
                 chapter.state = ReaderChapter.State.Loaded(pages)
+            } catch (e: CancellationException) {
+                // D-12: cancellation is not a chapter error.
+                throw e
             } catch (e: Throwable) {
                 chapter.state = ReaderChapter.State.Error(e)
                 throw e

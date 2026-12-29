@@ -41,6 +41,10 @@ abstract class PageLoader {
      * [eu.kanade.tachiyomi.ui.reader.viewer.TruncatedImageRecoveryPolicy.MAX_RECOVERY_ATTEMPTS]
      * times per page.
      */
+
+    // D-5: only loaders that really re-download may suppress the error.
+    open val supportsTruncatedRecovery: Boolean = false
+
     open fun retryAfterTruncatedImage(page: ReaderPage) {
         retryPage(page)
     }

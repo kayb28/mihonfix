@@ -29,12 +29,19 @@ object TruncatedImageRecoveryPolicy {
     /**
      * Failures that another download cannot fix.
      */
-    private val NOT_RECOVERABLE_CLASS_SUFFIXES = listOf("CancellationException", "OutOfMemoryError")
+    // D-5: only decode/truncation failures can be fixed by re-downloading;
+    // any other error class must surface instead of being suppressed.
+    private val RECOVERABLE_CLASS_SUFFIXES = listOf(
+        "DecodeException",
+        "EOFException",
+        "IOException",
+        "ImageDecoderException",
+    )
 
     fun shouldRecoverFromCache(errorClassName: String?, attempts: Int): Boolean =
         errorClassName != null &&
             attempts < MAX_RECOVERY_ATTEMPTS &&
-            NOT_RECOVERABLE_CLASS_SUFFIXES.none { errorClassName.endsWith(it) }
+            RECOVERABLE_CLASS_SUFFIXES.any { errorClassName.endsWith(it) }
 }
 
 /**
@@ -44,10 +51,15 @@ object TruncatedImageRecoveryPolicy {
  */
 fun ReaderPage.recoverFromImageDecodeFailure(error: Throwable?): Boolean {
     val loader = chapter.pageLoader ?: return false
-    if (!TruncatedImageRecoveryPolicy.shouldRecoverFromCache(error?.javaClass?.name, imageRecoveryAttempts)) {
-        return false
+    // D-5/D-23: a no-op loader (local chapters) must not suppress the
+    // error; the attempt claim is atomic so holders cannot double-spend it.
+    if (!loader.supportsTruncatedRecovery) return false
+    synchronized(this) {
+        if (!TruncatedImageRecoveryPolicy.shouldRecoverFromCache(error?.javaClass?.name, imageRecoveryAttempts)) {
+            return false
+        }
+        imageRecoveryAttempts++
     }
-    imageRecoveryAttempts++
     loader.retryAfterTruncatedImage(this)
     return true
 }
