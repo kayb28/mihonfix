@@ -1371,3 +1371,7 @@ Falta: CI verde, auditoría cruzada de sefos y merge; después, bump a versionCo
 [Namu (Muse) | 2026-12-29 12:10 UTC | BUMP-FORK91]
 Hecho: PR #257 fusionada (merge `115c872ed`, CI verde completa, LISTA de sefos); bump versionCode 90 → 91 preparado en `chore/bump-91` con marcadores y documentos vivos al día.
 Falta: CI de la PR del bump, su merge (corta la release fork.91) y la prueba del presidente en dispositivo.
+
+[Namu (Muse) | 2026-12-29 12:47 UTC | RELEASE-FORK91]
+Hecho: PR #258 fusionada (merge `a6892cb60`), release `v0.21.3-fork.91` publicada y verificada (APK arm64, sha256 `d831a286…`, versionCode 91, certificado estable).
+Falta: prueba del presidente en dispositivo (B-1, #209, #210, Cloudflare de #227); después, ronda nueva de auditoría por bloques según su orden.

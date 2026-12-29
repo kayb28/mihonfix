@@ -4371,3 +4371,10 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Bump: `versionCode` 90 → 91 en `app/build.gradle.kts`, con los marcadores `build-state` de AGENTS.md, README.md, docs/HISTORIA.md y docs/ESTADO.md actualizados en el mismo commit y las afirmaciones vigentes de AGENTS.md/README/ESTADO llevadas a fork.91. Checker de documentos SIN ERRORES.
 - Este bump corta la release `v0.21.3-fork.91` al fusionarse su PR: la versión final de la corrida del reparto — los 11 frentes de la auditoría A–J + WebView en main. Los datos de la build (APK, tamaño, sha256 y runs) se registran cuando la release exista.
 - Abiertos conocidos que viajan con esta versión: las filas «Abierto» de docs/PROBLEMAS.md (32 tras el cierre del grafo), entre ellas la puerta unificada del Reparador (decisión del presidente) y las verificaciones en dispositivo pendientes (#209, #210, aceptación Cloudflare de #227 y la prueba de B-1).
+
+### 2026-12-29 — Release fork.91 publicada (versión final de la corrida del reparto)
+
+- PR #258 (bump versionCode 90 → 91) FUSIONADA: merge `a6892cb60cae9a6f962684993358b6019f9385e5`; CI de la PR verde completa (7 checks en éxito, 3 omitidos propios de la corrida de publicación, 0 fallos). Publicación confirmada por el presidente.
+- Release `v0.21.3-fork.91` publicada por el job «Publish GitHub Release» de la corrida #1098 (push a main `a6892cb6`): «Spotless & Unit Tests» en verde (4m 3s) y «Verify Build Output» en verde antes de publicar.
+- Datos de la build (de la propia release): package `app.mihonfix`, versionName 0.21.3, versionCode 91, commit `a6892cb`; APK `MihonFix-0.21.3-build-a6892cb-20261229-1222-arm64.apk`; sha256 `d831a286cd32885680c75eb51d2dcb4929beb02e130ff39dba239d2b04f95387`; tamaño 35.639.800 B; certSha256 `DE7889F34D731EF961794F0837B78B86D025387F20E036F357C94742D1296AD0` (certificado estable: instala encima de fork.90).
+- Contenido: los 11 frentes de la auditoría A–J + WebView, la pasada final de gerencia (grafo + G-10) y los parciales declarados en cada bloque. Pendiente: la prueba del presidente en dispositivo (incluye B-1, #209, #210 y la aceptación Cloudflare de #227).
