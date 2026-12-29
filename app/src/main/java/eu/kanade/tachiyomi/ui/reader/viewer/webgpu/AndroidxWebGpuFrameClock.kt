@@ -18,6 +18,8 @@ internal val choreographerFrameClock = object : MonotonicFrameClock {
         suspendCancellableCoroutine { cont ->
             val choreographer = Choreographer.getInstance()
             val callback = Choreographer.FrameCallback { frameTimeNanos ->
+                // A callback racing cancellation must not run onFrame or resume.
+                if (!cont.isActive) return@FrameCallback
                 try {
                     cont.resume(onFrame(frameTimeNanos))
                 } catch (e: Throwable) {

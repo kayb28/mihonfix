@@ -8,6 +8,7 @@ import android.opengl.EGLSurface
 import android.view.Surface
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
@@ -16,6 +17,7 @@ import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * The app-level EGL context pool of the GLES backend — ONE GL context reused across every
@@ -84,10 +86,19 @@ object GlesContextPool {
         val thread: Thread,
     ) {
         /** The live pooled context; null after a loss until the next acquire rebuilds it. */
+        @Volatile
         var context: EGLContext? = null
 
         /** Set when EGL reported the context lost: the next acquire destroys and rebuilds. */
+        @Volatile
         var contextLost = false
+
+        /** Bumped on every context rebuild; environments of older generations are stale. */
+        @Volatile
+        var generation = 0
+
+        /** The one live environment (exclusive lease); only touched under the creation mutex. */
+        var activeEnv: PooledGles? = null
 
         /**
          * The surface the context is current on — ONLY touched from the pool's single GL
@@ -100,17 +111,27 @@ object GlesContextPool {
     private class PooledGles(
         val core: Core,
         override val windowSurface: EGLSurface,
+        override val contextGeneration: Int,
     ) : GlesEnvironment {
         override val display: EGLDisplay get() = core.display
         override val dispatcher: CoroutineDispatcher get() = core.dispatcher
+
+        private val closed = AtomicBoolean(false)
+
+        /** True while this environment may still draw/upload on the live context. */
+        private fun isLive(): Boolean =
+            !closed.get() && !core.contextLost && core.generation == contextGeneration
 
         /**
          * Makes the context current on this environment's window surface when it is not
          * already — the ONLY transition a GL block needs before touching the GPU. Must run
          * on the pool's GL thread (inside [execute]); eglMakeCurrent is not free, so the
-         * pool skips it when the thread already holds this surface.
+         * pool skips it when the thread already holds this surface. A stale environment
+         * (closed, superseded, or built on a lost/rebuilt context) throws instead of
+         * drawing with dead or recycled GL names.
          */
         override fun ensureCurrent() {
+            if (!isLive()) throw IllegalStateException("GLES: stale environment (context lost or superseded)")
             if (core.currentSurface === windowSurface) return
             if (!EGL14.eglMakeCurrent(core.display, windowSurface, windowSurface, core.context)) {
                 val error = EGL14.eglGetError()
@@ -123,8 +144,27 @@ object GlesContextPool {
             core.currentSurface = windowSurface
         }
 
+        /**
+         * Teardown variant: parks the context on the pbuffer so names of THIS generation
+         * can still be deleted after the window surface closed. False when the names are
+         * already dead (lost/rebuilt context) — deleting them could hit recycled names.
+         */
+        override fun makeCurrentForRelease(): Boolean {
+            if (core.contextLost || core.generation != contextGeneration) return false
+            if (core.currentSurface === core.pbuffer) return true
+            if (!EGL14.eglMakeCurrent(core.display, core.pbuffer, core.pbuffer, core.context)) {
+                val error = EGL14.eglGetError()
+                if (error == EGL14.EGL_CONTEXT_LOST) core.contextLost = true
+                core.currentSurface = null
+                return false
+            }
+            core.currentSurface = core.pbuffer
+            return true
+        }
+
         /** Presents the frame on the window surface; marks the context stale on a loss. */
         override fun present(): Boolean {
+            if (!isLive()) return false
             if (!EGL14.eglSwapBuffers(core.display, windowSurface)) {
                 val error = EGL14.eglGetError()
                 if (error == EGL14.EGL_CONTEXT_LOST) {
@@ -140,19 +180,34 @@ object GlesContextPool {
          * The Fallo H lifecycle, one surface per environment: parks the context on the pbuffer
          * FIRST (a context must never stay current on a surface being destroyed), then
          * destroys this environment's window surface. The display, the config, the context
-         * and the GL thread stay pooled for the next environment.
+         * and the GL thread stay pooled for the next environment. Idempotent; if the
+         * surface cannot be unbound it is left for the driver rather than destroyed current.
          */
         override fun close() {
+            if (!closed.compareAndSet(false, true)) return
             runBlocking(core.dispatcher) {
                 runCatching {
-                    if (core.currentSurface === windowSurface || core.currentSurface == null) {
-                        if (EGL14.eglMakeCurrent(core.display, core.pbuffer, core.pbuffer, core.context)) {
+                    var unbound = core.currentSurface !== windowSurface
+                    if (!unbound) {
+                        unbound = EGL14.eglMakeCurrent(core.display, core.pbuffer, core.pbuffer, core.context)
+                        if (unbound) {
                             core.currentSurface = core.pbuffer
                         } else {
-                            core.currentSurface = null
+                            // Fall back to no current surface/context before destroying.
+                            unbound = EGL14.eglMakeCurrent(
+                                core.display,
+                                EGL14.EGL_NO_SURFACE,
+                                EGL14.EGL_NO_SURFACE,
+                                EGL14.EGL_NO_CONTEXT,
+                            )
+                            if (unbound) core.currentSurface = null
                         }
                     }
-                    EGL14.eglDestroySurface(core.display, windowSurface)
+                    if (unbound) {
+                        EGL14.eglDestroySurface(core.display, windowSurface)
+                    } else {
+                        logcat(LogPriority.WARN) { "GLES: window surface still current; not destroying it" }
+                    }
                 }.onFailure { e ->
                     logcat(LogPriority.WARN, e) { "GLES: window surface teardown failed" }
                 }
@@ -171,26 +226,45 @@ object GlesContextPool {
      */
     suspend fun acquire(surface: Surface): GlesEnvironment = creationMutex.withLock {
         val currentCore = core ?: createCore().also { core = it }
+        // Exclusive lease: the newest environment supersedes any previous one, so two
+        // environments never share the context and stomp each other's current surface.
+        currentCore.activeEnv?.let {
+            // FIJO-255-04 R4: superseding closes the previous lease; say so.
+            S1Diag.record { "GLES lease superseded: previous environment closed by new acquire" }
+            it.close()
+        }
+        currentCore.activeEnv = null
         val (context, createdNewContext) = ensureContext(currentCore)
-        val windowSurface = withContext(currentCore.dispatcher) {
-            val created = EGL14.eglCreateWindowSurface(
-                currentCore.display,
-                currentCore.config,
-                surface,
-                intArrayOf(EGL14.EGL_NONE),
-                0,
-            )
-            if (created == null || created == EGL14.EGL_NO_SURFACE) {
-                val error = EGL14.eglGetError()
-                throw IllegalStateException(
-                    "GLES: eglCreateWindowSurface failed (eglError 0x${Integer.toHexString(error)})",
+        val windowSurface = try {
+            // NonCancellable: a cancelled acquire must not orphan a created surface/context.
+            withContext(NonCancellable + currentCore.dispatcher) {
+                val created = EGL14.eglCreateWindowSurface(
+                    currentCore.display,
+                    currentCore.config,
+                    surface,
+                    intArrayOf(EGL14.EGL_NONE),
+                    0,
                 )
+                if (created == null || created == EGL14.EGL_NO_SURFACE) {
+                    val error = EGL14.eglGetError()
+                    throw IllegalStateException(
+                        "GLES: eglCreateWindowSurface failed (eglError 0x${Integer.toHexString(error)})",
+                    )
+                }
+                created
             }
-            created
+        } catch (e: Throwable) {
+            // The context exists even though the environment does not: count it, or the
+            // safety net undercounts open contexts after a failed start.
+            if (createdNewContext) {
+                GpuDeviceObservatory.onEnvAcquired(createdNewDevice = true, source = SOURCE_POOL)
+                checkSafetyNet()
+            }
+            throw e
         }
         GpuDeviceObservatory.onEnvAcquired(createdNewContext, SOURCE_POOL)
         if (createdNewContext) checkSafetyNet()
-        PooledGles(currentCore, windowSurface)
+        PooledGles(currentCore, windowSurface, currentCore.generation).also { currentCore.activeEnv = it }
     }
 
     /**
@@ -202,7 +276,7 @@ object GlesContextPool {
         val alive = core.context?.takeIf { !core.contextLost }
         if (alive != null) return alive to false
         core.context?.let { discardLostContext(core, it) }
-        val context = withContext(core.dispatcher) {
+        val context = withContext(NonCancellable + core.dispatcher) {
             val created = EGL14.eglCreateContext(
                 core.display,
                 core.config,
@@ -218,6 +292,7 @@ object GlesContextPool {
         }
         core.context = context
         core.contextLost = false
+        core.generation++
         return context to true
     }
 
@@ -228,9 +303,9 @@ object GlesContextPool {
                     EGL14.eglMakeCurrent(core.display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
                 }
                 runCatching { EGL14.eglDestroyContext(core.display, lost) }
+                core.currentSurface = null
             }
         }
-        core.currentSurface = null
         core.context = null
     }
 
@@ -239,18 +314,26 @@ object GlesContextPool {
         val dispatcher = Executors.newSingleThreadExecutor { runnable ->
             Thread(runnable, "GLES-Fork-Pool").apply { isDaemon = true }
         }.asCoroutineDispatcher()
-        return withContext(dispatcher) {
-            val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
-            check(display != null && display != EGL14.EGL_NO_DISPLAY) { "GLES: no EGL display" }
-            if (!EGL14.eglInitialize(display, IntArray(1), 0, IntArray(1), 0)) {
-                val error = EGL14.eglGetError()
-                throw IllegalStateException("GLES: eglInitialize failed (eglError 0x${Integer.toHexString(error)})")
+        try {
+            return withContext(NonCancellable + dispatcher) {
+                val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+                check(display != null && display != EGL14.EGL_NO_DISPLAY) { "GLES: no EGL display" }
+                if (!EGL14.eglInitialize(display, IntArray(1), 0, IntArray(1), 0)) {
+                    val error = EGL14.eglGetError()
+                    throw IllegalStateException("GLES: eglInitialize failed (eglError 0x${Integer.toHexString(error)})")
+                }
+                val config = chooseConfig(display)
+                    ?: throw IllegalStateException("GLES: no RGBA8888 ES3 window/pbuffer config")
+                val pbuffer = EGL14.eglCreatePbufferSurface(display, config, PBUFFER_ATTRIBS, 0)
+                check(pbuffer != null && pbuffer != EGL14.EGL_NO_SURFACE) {
+                    "GLES: eglCreatePbufferSurface failed"
+                }
+                Core(dispatcher, display, config, pbuffer, Thread.currentThread())
             }
-            val config = chooseConfig(display)
-                ?: throw IllegalStateException("GLES: no RGBA8888 ES3 window/pbuffer config")
-            val pbuffer = EGL14.eglCreatePbufferSurface(display, config, PBUFFER_ATTRIBS, 0)
-                ?: throw IllegalStateException("GLES: eglCreatePbufferSurface failed")
-            Core(dispatcher, display, config, pbuffer, Thread.currentThread())
+        } catch (e: Throwable) {
+            // Do not leak the GL thread when the foundation fails; a retry starts clean.
+            dispatcher.close()
+            throw e
         }
     }
 
@@ -306,8 +389,14 @@ interface GlesEnvironment {
     /** Runs [block] on the GL thread; the ONLY place GL is touched. */
     suspend fun <T> execute(block: () -> T): T = withContext(dispatcher) { block() }
 
+    /** Context generation this environment was built on; GL names die with their generation. */
+    val contextGeneration: Int
+
     /** Makes the context current on this environment's surface; GL thread only. */
     fun ensureCurrent()
+
+    /** Parks the context for name deletion; false when this generation's names are dead. */
+    fun makeCurrentForRelease(): Boolean
 
     /** Swaps the frame onto the surface; false on failure (the pool marks a loss itself). */
     fun present(): Boolean

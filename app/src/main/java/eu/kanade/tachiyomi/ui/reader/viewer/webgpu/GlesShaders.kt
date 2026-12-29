@@ -43,7 +43,11 @@ internal object GlesShaders {
     /** The fragment stage — the WebGPU pipeline's same sampling, same color math. */
     val FRAGMENT_SHADER = """
         #version 300 es
+        #ifdef GL_FRAGMENT_PRECISION_HIGH
         precision highp float;
+        #else
+        precision mediump float;
+        #endif
         in vec2 vUv;
         uniform sampler2D uPage;
         uniform vec2 uColorOp;

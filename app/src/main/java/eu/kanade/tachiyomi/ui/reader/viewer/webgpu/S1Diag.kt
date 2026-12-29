@@ -39,14 +39,19 @@ object S1Diag {
     @Volatile
     private var outputFile: File? = null
 
+    // Serializes appends against dump()/attach() so lines never interleave or tear.
+    private val lock = Any()
+
     /**
      * Wires the sink to the app: [context] locates the log file, [isEnabled] reads the
      * diagnosis preference live on every [record] (cheap: [record] runs per page state
      * change, never per scroll tick). Idempotent; called by the androidx viewers on bring-up.
      */
     fun attach(context: Context, isEnabled: () -> Boolean) {
-        enabledProvider = isEnabled
-        outputFile = File(context.applicationContext.filesDir, "s1diag.log")
+        synchronized(lock) {
+            enabledProvider = isEnabled
+            outputFile = File(context.applicationContext.filesDir, "s1diag.log")
+        }
     }
 
     /** True while the preference is on; the recording paths short-circuit on it. */
@@ -61,9 +66,11 @@ object S1Diag {
         val line = "S1DIAG|${stamp()}|${message()}"
         logcat(LogPriority.INFO, tag = TAG) { line }
         try {
-            val file = outputFile ?: return
-            if (file.length() > MAX_FILE_BYTES) file.delete()
-            file.appendText(line + "\n")
+            synchronized(lock) {
+                val file = outputFile ?: return
+                if (file.length() > MAX_FILE_BYTES) file.delete()
+                file.appendText(line + "\n")
+            }
         } catch (_: Exception) {
             // The observatory never breaks the reading it observes.
         }
@@ -71,7 +78,9 @@ object S1Diag {
 
     /** The file's current content (the share row's payload); empty when nothing was recorded. */
     fun dump(): String = try {
-        outputFile?.takeIf { it.isFile }?.readText() ?: ""
+        synchronized(lock) {
+            outputFile?.takeIf { it.isFile }?.readText() ?: ""
+        }
     } catch (_: Exception) {
         ""
     }

@@ -42,8 +42,10 @@ object ContinuousPageHeightPolicy {
      * value can reach it.
      */
     fun pageHeightPx(pageWidthPx: Float, aspect: Float): Float {
+        if (!pageWidthPx.isFinite() || pageWidthPx <= 0f) return 0f
         val shape = if (aspect > 0f && aspect.isFinite()) aspect else DEFAULT_PAGE_ASPECT
-        return pageWidthPx / shape
+        val height = pageWidthPx / shape
+        return if (height.isFinite()) height else Float.MAX_VALUE
     }
 
     /**
@@ -51,5 +53,6 @@ object ContinuousPageHeightPolicy {
      * clamped to [MAX_OVERLAY_PX] so Compose's Constraints never overflow on ultra-tall pages
      * (the GPU and the scroll math still use the true height — only measurement clamps).
      */
-    fun overlayHeightPx(pageHeightPx: Float): Float = pageHeightPx.coerceAtMost(MAX_OVERLAY_PX.toFloat())
+    fun overlayHeightPx(pageHeightPx: Float): Float =
+        if (pageHeightPx.isNaN()) 0f else pageHeightPx.coerceIn(0f, MAX_OVERLAY_PX.toFloat())
 }

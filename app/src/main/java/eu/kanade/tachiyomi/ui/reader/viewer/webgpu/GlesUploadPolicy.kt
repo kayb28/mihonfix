@@ -33,22 +33,33 @@ object GlesUploadPolicy {
      * pixels per row from the tile's X band, hopping [frameWidth]-pixel rows, starting at the
      * tile's source rectangle. Zero staging bytes — the frame buffer is read in place.
      */
-    fun bandedTileUpload(frameWidth: Int, tile: GpuTilePlanPolicy.Tile): StridedUpload = StridedUpload(
-        rowLengthPx = frameWidth,
-        skipPixels = tile.sourceX,
-        skipRows = tile.sourceY,
-        stagingBytes = 0,
-    )
+    fun bandedTileUpload(frameWidth: Int, tile: GpuTilePlanPolicy.Tile): StridedUpload {
+        require(frameWidth > 0) { "Invalid frame width $frameWidth" }
+        require(tile.width > 0 && tile.height > 0) { "Invalid tile size ${tile.width}x${tile.height}" }
+        require(tile.sourceX >= 0 && tile.sourceY >= 0) { "Negative tile origin ${tile.sourceX},${tile.sourceY}" }
+        require(tile.sourceX.toLong() + tile.width <= frameWidth) {
+            "Tile band ${tile.sourceX}+${tile.width} exceeds frame width $frameWidth"
+        }
+        return StridedUpload(
+            rowLengthPx = frameWidth,
+            skipPixels = tile.sourceX,
+            skipRows = tile.sourceY,
+            stagingBytes = 0,
+        )
+    }
 
     /**
      * A tight region-tile buffer (one band decoded alone by the decoder's
      * `decode(region, sampleSize)` — its pixels are exactly [width] x [height]): tight rows,
      * no skips, zero staging.
      */
-    fun tightUpload(width: Int, height: Int): StridedUpload = StridedUpload(
-        rowLengthPx = 0,
-        skipPixels = 0,
-        skipRows = 0,
-        stagingBytes = 0,
-    )
+    fun tightUpload(width: Int, height: Int): StridedUpload {
+        require(width > 0 && height > 0) { "Invalid tile size ${width}x$height" }
+        return StridedUpload(
+            rowLengthPx = 0,
+            skipPixels = 0,
+            skipRows = 0,
+            stagingBytes = 0,
+        )
+    }
 }

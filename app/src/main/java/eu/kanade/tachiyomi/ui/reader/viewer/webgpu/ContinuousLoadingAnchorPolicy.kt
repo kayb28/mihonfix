@@ -43,9 +43,11 @@ object ContinuousLoadingAnchorPolicy {
     ): Float? {
         if (!placeholdersPending) return null
         if (oldOffsets.isEmpty() || oldHeights.isEmpty()) return null
-        if (oldOffsets.size != newOffsets.size || oldHeights.size != newHeights.size) return null
+        if (oldOffsets.size != oldHeights.size || newOffsets.size != newHeights.size) return null
+        if (oldOffsets.size != newOffsets.size) return null
+        if (!scrollPos.isFinite()) return null
 
-        val viewport = viewportHeight.coerceAtLeast(0f)
+        val viewport = if (viewportHeight.isFinite()) viewportHeight.coerceAtLeast(0f) else 0f
         val center = scrollPos + viewport / 2f
 
         // The page the center falls inside: first page whose end is past the center.
@@ -66,6 +68,7 @@ object ContinuousLoadingAnchorPolicy {
             0f
         }
         val newCenter = newOffsets[index] + fraction * newHeights[index]
-        return newCenter - viewport / 2f
+        val result = newCenter - viewport / 2f
+        return if (result.isFinite()) result else null
     }
 }

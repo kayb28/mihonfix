@@ -3,7 +3,6 @@ package eu.kanade.tachiyomi.ui.reader.viewer.webgpu
 import android.content.Context
 import android.graphics.Rect
 import android.os.SystemClock
-import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -86,8 +85,6 @@ private const val STREAM_WAIT_MS = 1000L
 /** Least time between feeds, so a trickle of small reads decodes and uploads in batches. */
 private const val STREAM_BATCH_MS = 33L
 
-private const val TAG = "WebGpuViewer"
-
 open class WebGpuViewer(
     val activity: ReaderActivity,
     val isReversed: Boolean,
@@ -141,9 +138,60 @@ open class WebGpuViewer(
     // Guards pageCache, decodeQueue, deferredCleanup and chapterPreloadsInFlight.
     private val lock = Object()
 
+    // Serializes preview texture updates against destroying that texture. Taken
+    // inside [lock] by cleanup, and alone (volatile checks only) by updates:
+    // never take [lock] while holding it.
+    // FIJO-255-02: claim, not a held lock — preview updates suspend
+    // (update/createMipMaps/measure) and destroy() is not a coroutine,
+    // so neither a monitor nor a Mutex can span the update. The claim
+    // is taken under [imageLock]; a destroy that finds the image claimed
+    // defers to [deferredDestroy] and the update flushes it on release.
+    private val imageLock = Object()
+    private val updatingImages = mutableMapOf<ImagePage, Int>()
+    private val deferredDestroy = mutableSetOf<ImagePage>()
+
+    private fun claimImageUpdate(page: ViewerPage, candidate: ImagePage): Boolean =
+        synchronized(imageLock) {
+            if (destroyed || page.imagePage !== candidate || imageBackend.isDestroyed(candidate)) {
+                false
+            } else {
+                updatingImages[candidate] = (updatingImages[candidate] ?: 0) + 1
+                true
+            }
+        }
+
+    private fun releaseImageUpdate(candidate: ImagePage) {
+        // FIJO-255-04 R1: refcounted claim; the deferred destroy runs
+        // OUTSIDE the monitor once the last claim drops.
+        val toDestroy = synchronized(imageLock) {
+            val remaining = (updatingImages[candidate] ?: 1) - 1
+            if (remaining > 0) {
+                updatingImages[candidate] = remaining
+                false
+            } else {
+                updatingImages.remove(candidate)
+                deferredDestroy.remove(candidate)
+            }
+        }
+        if (toDestroy) imageBackend.destroy(candidate)
+    }
+
+    private fun destroyImageClaimAware(image: ImagePage) {
+        val claimed = synchronized(imageLock) {
+            if ((updatingImages[image] ?: 0) > 0) {
+                deferredDestroy.add(image)
+                true
+            } else {
+                false
+            }
+        }
+        if (!claimed) imageBackend.destroy(image)
+    }
+
     /** Without it the worker parks in [lock].wait() after [destroy], keeping the activity alive. */
     @Volatile
-    private var destroyed = false
+    protected var destroyed = false
+        private set
 
     private val pageCache = LinkedHashMap<PageKey, ViewerPage>()
 
@@ -157,8 +205,23 @@ open class WebGpuViewer(
     // Each page's status watcher, from startPageLoad. Under [lock].
     private val watchJobs = HashMap<PageKey, Job>()
 
-    /** Chapters [preloadChapterThenRetry] is already waiting on, by id. */
-    private val chapterPreloadsInFlight = HashSet<Long?>()
+    /** Chapters [preloadChapterThenRetry] is already waiting on. */
+    private val chapterPreloadsInFlight = HashSet<ReaderChapter>()
+
+    // Animation decoder releases by page, so eviction/destroy can close the
+    // decoder even if the library never calls the release itself. Under [lock];
+    // the release itself never takes [lock].
+    private val animationReleases = HashMap<PageKey, () -> Unit>()
+    private val pendingAnimationReleases = mutableListOf<() -> Unit>()
+
+    private fun flushPendingAnimationReleases() {
+        val pending = synchronized(lock) {
+            val copy = pendingAnimationReleases.toList()
+            pendingAnimationReleases.clear()
+            copy
+        }
+        pending.forEach { it.invoke() }
+    }
 
     /**
      * Which side of a dual-page spread a [ViewerReaderPage] belongs on - app-level bookkeeping
@@ -172,14 +235,18 @@ open class WebGpuViewer(
      */
     private val wideZoomAspectTolerance = 0.1f
 
+    // Keyed by chapter, not chapter id: ids can be null (not yet in the
+    // database), and two such chapters would collide on id + index.
+    // ReaderChapter equality is on the chapter it was loaded with, so the
+    // key stays stable while reading progress drifts.
     private sealed class PageKey {
-        data class Reader(val chapterId: Long?, val index: Int) : PageKey()
-        data class Transition(val prevId: Long?, val nextId: Long?) : PageKey()
+        data class Reader(val chapter: ReaderChapter, val index: Int) : PageKey()
+        data class Transition(val prevChapter: ReaderChapter?, val nextChapter: ReaderChapter?) : PageKey()
     }
 
     private fun pageKey(page: ViewerPage): PageKey = when (page) {
-        is ViewerReaderPage -> PageKey.Reader(page.page.chapter.chapter.id, page.page.index)
-        is ViewerTransitionPage -> PageKey.Transition(page.prevChapter?.chapter?.id, page.nextChapter?.chapter?.id)
+        is ViewerReaderPage -> PageKey.Reader(page.page.chapter, page.page.index)
+        is ViewerTransitionPage -> PageKey.Transition(page.prevChapter, page.nextChapter)
         else -> PageKey.Transition(null, null)
     }
 
@@ -193,13 +260,56 @@ open class WebGpuViewer(
     private fun pageInCache(page: ViewerPage): Boolean = pageCache[pageKey(page)] === page
 
     /**
+     * Marks [page] failed and shows its error page, replacing a placeholder or
+     * a streaming preview. Call under [lock] with the page in cache. FAILED is
+     * set first, so even if building the error page runs out of memory the
+     * page is not queued again in a retry loop.
+     */
+    private fun showErrorPage(page: ViewerReaderPage, error: Throwable) {
+        page.state = PageState.FAILED
+        val old = page.imagePage
+        if (old !is ProgressPage && old !== page.preview && old !is ErrorPage) return
+        try {
+            page.imagePage = ErrorPage(this, page, error)
+            page.preview = null
+            cleanupImage(old)
+            viewerState.invalidate()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            // Already FAILED: no requeue, and no crash out of the handler.
+        }
+    }
+
+    /**
+     * Drops [page] from every queue and map and releases its images. Call
+     * under [lock]. Cancelling the jobs matters: left alone, a download and
+     * its watcher outlive the eviction and keep the activity reachable.
+     */
+    private fun removeCachedPage(key: PageKey, page: ViewerPage) {
+        if (pageCache[key] === page) pageCache.remove(key)
+        decodeQueue.remove(page)
+        loadJobs.remove(key)?.cancel()
+        watchJobs.remove(key)?.cancel()
+        // FIJO-255-04 R2: the release waits out a frame decode; queue it
+        // and flush OUTSIDE [lock] (flushPendingAnimationReleases).
+        animationReleases.remove(key)?.let { pendingAnimationReleases.add(it) }
+        page.state = PageState.IDLE
+        // Through the pin: a decode that swapped this page's image leaves its spread unguarded.
+        (page as? ViewerReaderPage)?.spreadPage?.let(::cleanupImage)
+        cleanupImage(page.imagePage)
+    }
+
+    /**
      * Queue a page for decoding if not already queued/loading/decoded.
      * If prioritize=true and page is already queued, moves it to front.
      * Must be called while holding lock.
      */
     private fun queueForDecode(page: ViewerReaderPage, prioritize: Boolean = false) {
-        // Already has a decoded image
-        if (page.isDecoded) return
+        // Already has a decoded image. A failed page stays failed until its
+        // Retry: re-queueing it on every preload repeats the same decode
+        // (or download) failure in a loop.
+        if (destroyed || page.isDecoded || page.state == PageState.FAILED || page.imagePage is ErrorPage) return
 
         when (page.state) {
             PageState.IDLE -> {
@@ -218,7 +328,7 @@ open class WebGpuViewer(
                 }
             }
 
-            PageState.LOADING, PageState.DECODING -> {}
+            PageState.LOADING, PageState.DECODING, PageState.FAILED -> {}
         }
     }
 
@@ -233,10 +343,14 @@ open class WebGpuViewer(
                             lock.wait()
                         }
                         val candidate = decodeQueue.removeLast()
-                        if (pageInCache(candidate) && !candidate.isDecoded) {
+                        if (pageInCache(candidate) && !candidate.isDecoded &&
+                            candidate.state != PageState.FAILED && candidate.imagePage !is ErrorPage
+                        ) {
                             candidate.apply { state = PageState.DECODING }
                         } else {
-                            if (pageInCache(candidate)) candidate.state = PageState.IDLE
+                            if (pageInCache(candidate) && candidate.state != PageState.FAILED) {
+                                candidate.state = PageState.IDLE
+                            }
                             null
                         }
                     } ?: continue
@@ -247,18 +361,42 @@ open class WebGpuViewer(
                         // Caught below, the loop would park in wait() on a dead scope.
                         throw e
                     } catch (e: Throwable) {
-                        if (e !is Exception && e !is OutOfMemoryError) throw e
-                        logcat(LogPriority.ERROR, e) { "decodeReaderPage: ${e.message}" }
-                        synchronized(lock) {
-                            if (pageInCache(page) && !page.isDecoded && !imageBackend.isDestroyed(page.imagePage)) {
-                                val oldImagePage = page.imagePage
-                                page.imagePage = ErrorPage(this@WebGpuViewer, page, e)
-                                page.preview = null
-                                page.state = PageState.IDLE
-                                cleanupImage(oldImagePage)
-                                imageBackend.invalidate(page.imagePage)
+                        // An Error (OOM, linkage, stack overflow in the native
+                        // decoder) must not kill the only decode worker and
+                        // leave a live viewer that decodes nothing more. The
+                        // page is marked FAILED, so it is not retried in a
+                        // loop, and the worker goes on with the next page.
+                        // No throwable in the log for an Error: formatting a
+                        // stack trace is exactly the allocation OOM cannot do.
+                        try {
+                            if (e is Exception) {
+                                logcat(LogPriority.ERROR, e) { "decodeReaderPage: ${e.message}" }
                             } else {
-                                if (pageInCache(page)) page.state = PageState.IDLE
+                                logcat(LogPriority.WARN) { "decodeReaderPage failed with an Error" }
+                            }
+                        } catch (_: Throwable) {
+                            // Logging must not kill the worker either.
+                        }
+                        try {
+                            synchronized(lock) {
+                                if (pageInCache(page) && !page.isDecoded &&
+                                    !imageBackend.isDestroyed(page.imagePage)
+                                ) {
+                                    showErrorPage(page, e)
+                                } else if (pageInCache(page) && page.state != PageState.FAILED) {
+                                    page.state = PageState.IDLE
+                                }
+                            }
+                        } catch (handlerError: CancellationException) {
+                            throw handlerError
+                        } catch (_: Throwable) {
+                            // Best effort: still keep the page out of the queue.
+                            try {
+                                synchronized(lock) {
+                                    if (pageInCache(page) && !page.isDecoded) page.state = PageState.FAILED
+                                }
+                            } catch (_: Throwable) {
+                                // The next pop re-vets the page anyway.
                             }
                         }
                     }
@@ -267,8 +405,14 @@ open class WebGpuViewer(
                 // destroy()'s shutdownNow, out of lock.wait().
             } catch (_: CancellationException) {
                 // Scope cancelled with the viewer.
-            } catch (e: Exception) {
-                logcat(LogPriority.ERROR, e) { "Decode worker died" }
+            } catch (e: Throwable) {
+                // Only the pop/wait machinery reaches here; per-page failures
+                // are handled above. Nothing sensible left to restart into.
+                try {
+                    logcat(LogPriority.ERROR) { "Decode worker died" }
+                } catch (_: Throwable) {
+                    // Dying quietly beats crashing the process.
+                }
             }
         }
     }
@@ -355,7 +499,13 @@ open class WebGpuViewer(
 
     /** Cleans up [image], or defers it while [pinnedFromPage] draws it. Call under [lock]. */
     private fun cleanupImage(image: ImagePage) {
-        if (isPinnedImage(image)) deferredCleanup.add(image) else imageBackend.destroy(image)
+        if (isPinnedImage(image)) {
+            deferredCleanup.add(image)
+        } else {
+            // Under imageLock, so a preview texture update in flight either
+            // finishes first or sees the image destroyed and stops.
+            destroyImageClaimAware(image)
+        }
     }
 
     /** Releases what [pinnedFromPage] no longer protects. Call under [lock]. */
@@ -364,7 +514,7 @@ open class WebGpuViewer(
         while (iterator.hasNext()) {
             val image = iterator.next()
             if (!isPinnedImage(image)) {
-                imageBackend.destroy(image)
+                destroyImageClaimAware(image)
                 iterator.remove()
             }
         }
@@ -384,6 +534,9 @@ open class WebGpuViewer(
         QUEUED,
         LOADING,
         DECODING,
+
+        /** Load/decode failed; only the error page's Retry (or a rebuild) clears it. */
+        FAILED,
     }
 
     /**
@@ -405,24 +558,26 @@ open class WebGpuViewer(
         // Read once - the getter measures the viewport.
         val reach = cacheSize
 
+        // Chapters compared as chapters, not ids: a null id would match
+        // every other chapter that also has no id yet.
         fun findNext(page: ViewerPage): ViewerPage? = when (page) {
             is ViewerReaderPage -> {
-                val chapterId = page.page.chapter.chapter.id
+                val chapter = page.page.chapter
                 val nextIndex = page.page.index + 1
                 candidates.find {
-                    it is ViewerReaderPage && it.page.chapter.chapter.id == chapterId && it.page.index == nextIndex
-                } ?: candidates.find { it is ViewerTransitionPage && it.prevChapter?.chapter?.id == chapterId }
-                    ?: page.nextChapter?.chapter?.id?.let { nextChapterId ->
+                    it is ViewerReaderPage && it.page.chapter == chapter && it.page.index == nextIndex
+                } ?: candidates.find { it is ViewerTransitionPage && it.prevChapter == chapter }
+                    ?: page.nextChapter?.let { nextChapter ->
                         candidates.find {
-                            it is ViewerReaderPage && it.page.chapter.chapter.id == nextChapterId && it.page.index == 0
+                            it is ViewerReaderPage && it.page.chapter == nextChapter && it.page.index == 0
                         }
                     }
             }
 
             is ViewerTransitionPage -> {
-                val nextChapterId = page.nextChapter?.chapter?.id
+                val nextChapter = page.nextChapter
                 candidates.find {
-                    it is ViewerReaderPage && it.page.chapter.chapter.id == nextChapterId && it.page.index == 0
+                    it is ViewerReaderPage && it.page.chapter == nextChapter && it.page.index == 0
                 }
             }
 
@@ -431,15 +586,15 @@ open class WebGpuViewer(
 
         fun findPrev(page: ViewerPage): ViewerPage? = when (page) {
             is ViewerReaderPage -> {
-                val chapterId = page.page.chapter.chapter.id
+                val chapter = page.page.chapter
                 val prevIndex = page.page.index - 1
                 candidates.find {
-                    it is ViewerReaderPage && it.page.chapter.chapter.id == chapterId && it.page.index == prevIndex
-                } ?: candidates.find { it is ViewerTransitionPage && it.nextChapter?.chapter?.id == chapterId }
+                    it is ViewerReaderPage && it.page.chapter == chapter && it.page.index == prevIndex
+                } ?: candidates.find { it is ViewerTransitionPage && it.nextChapter == chapter }
                     ?: page.prevChapter?.let { prevChapter ->
                         prevChapter.pages?.lastIndex?.let { lastIndex ->
                             candidates.find {
-                                it is ViewerReaderPage && it.page.chapter.chapter.id == prevChapter.chapter.id &&
+                                it is ViewerReaderPage && it.page.chapter == prevChapter &&
                                     it.page.index == lastIndex
                             }
                         }
@@ -447,10 +602,10 @@ open class WebGpuViewer(
             }
 
             is ViewerTransitionPage -> {
-                val prevChapterId = page.prevChapter?.chapter?.id
-                page.prevChapter?.pages?.lastIndex?.let { lastIndex ->
+                val prevChapter = page.prevChapter
+                prevChapter?.pages?.lastIndex?.let { lastIndex ->
                     candidates.find {
-                        it is ViewerReaderPage && it.page.chapter.chapter.id == prevChapterId &&
+                        it is ViewerReaderPage && it.page.chapter == prevChapter &&
                             it.page.index == lastIndex
                     }
                 }
@@ -474,13 +629,19 @@ open class WebGpuViewer(
 
         val toRemove = candidates.firstOrNull() ?: farthest ?: return false
 
-        pageCache.remove(pageKey(toRemove))
-        decodeQueue.remove(toRemove)
-        toRemove.state = PageState.IDLE
-        // Through the pin: a decode that swapped this page's image leaves its spread unguarded.
-        (toRemove as? ViewerReaderPage)?.spreadPage?.let(::cleanupImage)
-        cleanupImage(toRemove.imagePage)
+        removeCachedPage(pageKey(toRemove), toRemove)
         return true
+    }
+
+    /** Evicts down to [cacheSize] after the window shrank, with no new page to trigger it. */
+    protected fun trimCache() {
+        if (destroyed) return
+        synchronized(lock) {
+            while (pageCache.size > cacheSize) {
+                if (!evictFarthestPage(currentPage)) break
+            }
+        }
+        flushPendingAnimationReleases()
     }
 
     /**
@@ -488,16 +649,31 @@ open class WebGpuViewer(
      * @param referencePage The page to use as reference for eviction (defaults to currentPage)
      */
     fun getPage(page: ReaderPage, referencePage: ViewerPage? = null): ViewerPage {
-        val key = PageKey.Reader(page.chapter.chapter.id, page.index)
-        return synchronized(lock) {
-            findInCache(key) ?: ViewerReaderPage(page).also { newPage ->
-                pageCache[key] = newPage
-                val limit = cacheSize
-                while (pageCache.size > limit) {
-                    if (!evictFarthestPage(referencePage ?: newPage, keep = newPage)) break
+        // A late frame after destroy must not resurrect cache entries that
+        // nobody will ever clean up.
+        if (destroyed) return ViewerReaderPage(page)
+        val key = PageKey.Reader(page.chapter, page.index)
+        val result = synchronized(lock) {
+            if (destroyed) return@synchronized ViewerReaderPage(page)
+            val cached = findInCache(key)
+            // Same chapter and index but a different ReaderPage: the chapter
+            // was reloaded and the cached page wraps the stale one (old
+            // stream, old status). Replace it instead of serving it.
+            if (cached is ViewerReaderPage && cached.page === page) {
+                cached
+            } else {
+                cached?.let { removeCachedPage(key, it) }
+                ViewerReaderPage(page).also { newPage ->
+                    pageCache[key] = newPage
+                    val limit = cacheSize
+                    while (pageCache.size > limit) {
+                        if (!evictFarthestPage(referencePage ?: newPage, keep = newPage)) break
+                    }
                 }
             }
         }
+        flushPendingAnimationReleases()
+        return result
     }
 
     fun getPage(
@@ -505,16 +681,28 @@ open class WebGpuViewer(
         nextChapter: ReaderChapter?,
         referencePage: ViewerPage? = null,
     ): ViewerPage {
-        val key = PageKey.Transition(prevChapter?.chapter?.id, nextChapter?.chapter?.id)
-        return synchronized(lock) {
-            findInCache(key) ?: ViewerTransitionPage(prevChapter, nextChapter).also { newPage ->
-                pageCache[key] = newPage
-                val limit = cacheSize
-                while (pageCache.size > limit) {
-                    if (!evictFarthestPage(referencePage ?: newPage, keep = newPage)) break
+        if (destroyed) return ViewerTransitionPage(prevChapter, nextChapter)
+        val key = PageKey.Transition(prevChapter, nextChapter)
+        val result = synchronized(lock) {
+            if (destroyed) return@synchronized ViewerTransitionPage(prevChapter, nextChapter)
+            val cached = findInCache(key)
+            if (cached is ViewerTransitionPage &&
+                cached.prevChapter === prevChapter && cached.nextChapter === nextChapter
+            ) {
+                cached
+            } else {
+                cached?.let { removeCachedPage(key, it) }
+                ViewerTransitionPage(prevChapter, nextChapter).also { newPage ->
+                    pageCache[key] = newPage
+                    val limit = cacheSize
+                    while (pageCache.size > limit) {
+                        if (!evictFarthestPage(referencePage ?: newPage, keep = newPage)) break
+                    }
                 }
             }
         }
+        flushPendingAnimationReleases()
+        return result
     }
 
     /**
@@ -525,24 +713,29 @@ open class WebGpuViewer(
      * decode. Gives up after 5 seconds if the chapter never finishes loading.
      */
     private fun preloadChapterThenRetry(chapter: ReaderChapter) {
+        if (destroyed) return
         // fetchPage reaches prev/next per frame - unguarded, each frame starts another 5s poll.
-        val chapterId = chapter.chapter.id
         synchronized(lock) {
-            if (!chapterPreloadsInFlight.add(chapterId)) return
+            if (!chapterPreloadsInFlight.add(chapter)) return
         }
 
         scope.launch(Dispatchers.IO) {
             try {
                 activity.viewModel.preload(chapter)
                 repeat(25) {
+                    if (destroyed) return@launch
                     if (chapter.state is ReaderChapter.State.Loaded) {
                         currentPage?.let { preloadPages(it) }
                         return@launch
                     }
                     delay(200.milliseconds)
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e) { "preloadChapterThenRetry" }
             } finally {
-                synchronized(lock) { chapterPreloadsInFlight.remove(chapterId) }
+                synchronized(lock) { chapterPreloadsInFlight.remove(chapter) }
             }
         }
     }
@@ -577,6 +770,7 @@ open class WebGpuViewer(
 
     inner class ViewerReaderPage(val page: ReaderPage) : ViewerPage() {
         /** Cached spread ImagePage when this page is the anchor of a dual-page spread */
+        @Volatile
         var spreadPage: ImagePage.ImageSpread? = null
 
         /** The side the file names, or null for none. Never a value merely derived from the index. */
@@ -709,27 +903,59 @@ open class WebGpuViewer(
 
     private val partnerPosition get() = if (isReversed) SpreadPosition.LEFT else SpreadPosition.RIGHT
 
+    // Last pairing computed, keyed by everything pair() depends on. Under [lock].
+    private data class CachedSlots(
+        val count: Int,
+        val shift: Boolean,
+        val kinds: Map<Int, DualPageLayoutPolicy.PageKind>,
+        val slots: List<DualPageLayoutPolicy.Slot>,
+    )
+
+    private var cachedSlots: CachedSlots? = null
+
     /**
      * The slot the shared policy puts [page] in, among its chapter's pages — computed live
      * from the kinds the cache knows right now, so a decode re-pairs the chapter without
      * any stored pairing state (the old lone-indices table is gone). Pages not decoded
      * yet read as NORMAL and pair; the shift is the shared checkbox, same as stock.
-     * Reads the cache under [lock].
+     *
+     * fetchPage asks several times per frame, and pair() is O(chapter pages):
+     * only the cached pages' kinds are snapshotted under [lock] (the cache is
+     * small), the pairing itself runs outside the lock, and an unchanged
+     * snapshot reuses the last pairing. The snapshot is the whole input, so
+     * a decode, an eviction or a shift toggle re-pairs on the next ask.
      */
     private fun slotOf(page: ReaderPage): DualPageLayoutPolicy.Slot? {
         val pages = page.chapter.pages ?: return null
-        val chapterId = page.chapter.chapter.id
-        val slots = synchronized(lock) {
-            DualPageLayoutPolicy.pair(
-                pages.size,
-                kind = { index ->
-                    (findInCache(PageKey.Reader(chapterId, index)) as? ViewerReaderPage)?.pageKind
-                        ?: DualPageLayoutPolicy.PageKind.NORMAL
-                },
-                shift = settingsViewModel.preferences.pagerDualPageShift.get(),
-            )
+        val count = pages.size
+        val shift = settingsViewModel.preferences.pagerDualPageShift.get()
+        val (kinds, cached) = synchronized(lock) {
+            val kinds = pageCache.values
+                .filterIsInstance<ViewerReaderPage>()
+                .filter { it.page.chapter == page.chapter }
+                .mapNotNull { cachedPage ->
+                    val kind = cachedPage.pageKind
+                    if (kind == DualPageLayoutPolicy.PageKind.NORMAL) {
+                        null
+                    } else {
+                        cachedPage.page.index to kind
+                    }
+                }
+                .toMap()
+            kinds to cachedSlots?.takeIf { it.count == count && it.shift == shift && it.kinds == kinds }?.slots
         }
-        return slots.firstOrNull { it.first == page.index || it.second == page.index }
+        val slots = cached ?: DualPageLayoutPolicy.pair(
+            count,
+            kind = { index -> kinds[index] ?: DualPageLayoutPolicy.PageKind.NORMAL },
+            shift = shift,
+        ).also { computed ->
+            synchronized(lock) { cachedSlots = CachedSlots(count, shift, kinds, computed) }
+        }
+        // Slots are in reading order and pair consecutive pages, so the slot
+        // holding this page starts at its index or the one before.
+        val position = slots.binarySearchBy(page.index) { it.first }
+        if (position >= 0) return slots[position]
+        return slots.getOrNull(-position - 2)?.takeIf { it.second == page.index }
     }
 
     /**
@@ -812,6 +1038,9 @@ open class WebGpuViewer(
     init {
         viewerState.apply {
             fetchPage = fetch@{ index ->
+                // A frame already in flight when destroy() ran: serving it
+                // would resurrect pages in the cleared cache.
+                if (destroyed) return@fetch null
                 val current = currentPage ?: return@fetch null
 
                 // For index 0, return the current spread
@@ -829,7 +1058,8 @@ open class WebGpuViewer(
                 return@fetch buildSpreadPage(page)
             }
 
-            onTap = { offset ->
+            onTap = onTap@{ offset ->
+                if (destroyed) return@onTap
                 // ca.mpreg delivers the tap as a fraction of its own state.width/height -
                 // the SURFACE BUFFER size (ViewerSurface -> renderer), which can differ
                 // from the screen. Multiplying back yields the tap in the gesture node's
@@ -855,13 +1085,11 @@ open class WebGpuViewer(
                 // owns that conversion. Zones must not touch documentY: subtracting it
                 // here would drag the zone toward the chapter's top as the user scrolls
                 // (a center tap far down the strip would resolve above the PREV line).
-                // contentY is only logged so the live probe shows the separation.
                 val dm = activity.resources.displayMetrics
                 val bufW = viewerState.width
                 val bufH = viewerState.height
                 val vpW = viewportSize.width.takeIf { it > 0 } ?: dm.widthPixels
                 val vpH = viewportSize.height.takeIf { it > 0 } ?: dm.heightPixels
-                val scrollY = contentScrollY
                 val localX = offset.x * bufW
                 val localY = offset.y * bufH
                 val pos = if (bufW > 0 && bufH > 0 && vpW > 0 && vpH > 0) {
@@ -873,19 +1101,11 @@ open class WebGpuViewer(
                     // No surface size yet: treat the library fraction as viewport-space.
                     Offset(offset.x.coerceIn(0f, 1f), offset.y.coerceIn(0f, 1f))
                 }
-                val contentY = scrollY + localY
-                // [DIAGNOSTIC probe 1] library offset + every space the decision uses.
-                // The tap mapping is validated: this stays as a logcat line only — the
-                // on-screen toast made every tap look like an error to the tester.
-                val probe =
-                    "① tap=(${offset.x}, ${offset.y}) buf=${bufW}x$bufH scr=${dm.widthPixels}x${dm.heightPixels} " +
-                        "viewport=${vpW}x$vpH scroll=${scrollY.toInt()} contentY=${contentY.toInt()}"
-                Log.d(TAG, "$probe -> pos=(${pos.x}, ${pos.y})")
                 activity.onViewerTap(pos)
             }
 
             onLongTap = { _ ->
-                if (activity.viewModel.state.value.menuVisible || general.longTapEnabled) {
+                if (!destroyed && (activity.viewModel.state.value.menuVisible || general.longTapEnabled)) {
                     (currentPage as? ViewerReaderPage)?.let { activity.onPageLongTap(it.page) }
                 }
             }
@@ -1003,12 +1223,16 @@ open class WebGpuViewer(
             }
         }
 
-        synchronized(lock) {
+        if (destroyed) return
+        val releases = synchronized(lock) {
             decodeQueue.clear()
             loadJobs.values.forEach { it.cancel() }
             loadJobs.clear()
             watchJobs.values.forEach { it.cancel() }
             watchJobs.clear()
+            val releases = animationReleases.values.toList()
+            animationReleases.clear()
+            cachedSlots = null
             pageCache.values.forEach {
                 it.state = PageState.IDLE
                 (it as? ViewerReaderPage)?.spreadPage?.let(::cleanupImage)
@@ -1022,9 +1246,12 @@ open class WebGpuViewer(
                 }
 
             currentPage?.let { preloadPages(it) }
+            releases
         }
 
-        viewerState.invalidate()
+        // Outside the lock: a release waits out a frame decode in flight.
+        releases.forEach { it.invoke() }
+        if (!destroyed) viewerState.invalidate()
     }
 
     private var imageFiltersJob: Job? = null
@@ -1035,6 +1262,8 @@ open class WebGpuViewer(
         shaders.mapNotNull { shader ->
             try {
                 WebGpuShaders.load(activity, shader)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 logcat(LogPriority.ERROR, e) { "filter ${shader.name}" }
                 null
@@ -1044,30 +1273,52 @@ open class WebGpuViewer(
 
     override fun destroy() {
         // Before the interrupt: taken mid-decode, only the flag stops the worker parking.
+        // The callbacks the library holds (fetchPage, onTap, onPageChange,
+        // animation frames) check it too, so a frame already in flight
+        // cannot resurrect pages in the cleared cache or reach the activity.
         destroyed = true
         scope.cancel()
 
-        // shutdownNow interrupts the worker out of lock.wait().
+        // shutdownNow interrupts the worker out of lock.wait(). Not awaited:
+        // destroy() runs on the main thread and a native decode can ignore
+        // the interrupt; the guards above make a late thread harmless.
         decodeExecutor.shutdownNow()
         decodeDispatcher.close()
         streamExecutor.shutdownNow()
         streamDispatcher.close()
 
-        synchronized(lock) {
+        val (images, releases) = synchronized(lock) {
             decodeQueue.clear()
+            loadJobs.values.forEach { it.cancel() }
+            loadJobs.clear()
+            watchJobs.values.forEach { it.cancel() }
+            watchJobs.clear()
+            val releases = animationReleases.values.toList()
+            animationReleases.clear()
+            cachedSlots = null
+            val images = mutableListOf<ImagePage>()
             // Nothing can still be animating, so the pin has nothing left to protect.
+            pinnedFromPage?.let { images.add(it) }
             pinnedFromPage = null
             pageCache.values.forEach {
                 it.state = PageState.IDLE
-                (it as? ViewerReaderPage)?.spreadPage?.let { spread -> imageBackend.destroy(spread) }
-                imageBackend.destroy(it.imagePage)
+                (it as? ViewerReaderPage)?.spreadPage?.let { spread -> images.add(spread) }
+                images.add(it.imagePage)
             }
             pageCache.clear()
-            deferredCleanup.forEach { imageBackend.destroy(it) }
+            images.addAll(deferredCleanup)
             deferredCleanup.clear()
             chapterPreloadsInFlight.clear()
+            currentPage = null
             lock.notifyAll()
+            images to releases
         }
+
+        // Outside [lock], under imageLock: a preview update in flight either
+        // finishes first or sees destroyed / the image destroyed and stops.
+        images.forEach { destroyImageClaimAware(it) }
+        // Closes animation decoders the library may not have released.
+        releases.forEach { it.invoke() }
     }
 
     @Composable
@@ -1093,6 +1344,9 @@ open class WebGpuViewer(
         val loader = page.page.chapter.pageLoader ?: return
         if (page.page.downloadStream == null) page.page.downloadStream = DownloadStream()
         synchronized(lock) {
+            // Evicted or destroyed since the caller decided: registering a
+            // load job now would resurrect it in the maps.
+            if (destroyed || !pageInCache(page) || page.state == PageState.FAILED) return
             loadJobs.remove(pageKey(page))?.cancel()
             // Undispatched for the HTTP loader, which queues before suspending, so requests queue in
             // order. Other loaders may work first, which mustn't happen here under the lock.
@@ -1106,9 +1360,11 @@ open class WebGpuViewer(
     /** [ErrorPage]'s Retry: back to the ring, then loaded and decoded afresh. */
     internal fun retryLoad(page: ViewerReaderPage) {
         synchronized(lock) {
-            if (!pageInCache(page) || page.imagePage !is ErrorPage) return
+            if (destroyed || !pageInCache(page)) return
+            if (page.imagePage !is ErrorPage && page.state != PageState.FAILED) return
             val old = page.imagePage
             page.imagePage = ProgressPage(this)
+            page.preview = null
             cleanupImage(old)
             if (page.state != PageState.LOADING) page.state = PageState.IDLE
         }
@@ -1116,30 +1372,42 @@ open class WebGpuViewer(
         synchronized(lock) {
             if (pageInCache(page)) queueForDecode(page, prioritize = true)
         }
-        viewerState.invalidate()
+        if (!destroyed) viewerState.invalidate()
     }
 
     /** Downloads [page] if needed, then re-queues it for decode once ready. */
     private fun startPageLoad(page: ViewerReaderPage) {
-        val loader = page.page.chapter.pageLoader ?: run {
-            synchronized(lock) { if (pageInCache(page)) page.state = PageState.IDLE }
+        if (destroyed) return
+        page.page.chapter.pageLoader ?: run {
+            synchronized(lock) {
+                if (pageInCache(page) && page.state != PageState.FAILED) page.state = PageState.IDLE
+            }
             return
         }
 
         if (page.page.status == Page.State.Ready) {
             synchronized(lock) {
-                if (pageInCache(page) && !page.isDecoded && !page.streaming) {
+                if (!pageInCache(page) || page.state == PageState.FAILED || page.imagePage is ErrorPage) {
+                    return@synchronized
+                }
+                if (!page.isDecoded && !page.streaming && page.state != PageState.LOADING) {
                     page.state = PageState.IDLE
                     queueForDecode(page, prioritize = currentPage?.let { pageKey(it) == pageKey(page) } ?: false)
-                } else if (pageInCache(page)) {
+                } else if (page.state != PageState.LOADING) {
                     page.state = PageState.IDLE
                 }
             }
             return
         }
 
+        // Claim the load atomically: a second caller that finds LOADING
+        // leaves the download and the watcher to the first, instead of
+        // replacing both and racing its registration below.
         synchronized(lock) {
-            if (!pageInCache(page)) return
+            if (destroyed || !pageInCache(page)) return
+            if (page.state == PageState.LOADING || page.state == PageState.FAILED) return
+            if (page.imagePage is ErrorPage) return
+            decodeQueue.remove(page)
             page.state = PageState.LOADING
         }
 
@@ -1183,13 +1451,12 @@ open class WebGpuViewer(
 
                 synchronized(lock) {
                     val status = page.page.status
+                    // Placeholder or preview alike: whichever order the
+                    // stream and this watcher finish in, a failed download
+                    // ends on the error page, not spinning forever. While
+                    // streaming, the stream's own finally does it instead.
                     if (pageInCache(page) && status is Page.State.Error && !page.streaming) {
-                        val old = page.imagePage
-                        if (old is ProgressPage) {
-                            page.imagePage = ErrorPage(this@WebGpuViewer, page, status.error)
-                            cleanupImage(old)
-                            viewerState.invalidate()
-                        }
+                        showErrorPage(page, status.error)
                     }
                     if (pageInCache(page) && page.state == PageState.LOADING) {
                         page.state = PageState.IDLE
@@ -1204,9 +1471,17 @@ open class WebGpuViewer(
             } catch (e: CancellationException) {
                 // Reset or destroy; whoever cancelled has already put the state right.
                 throw e
-            } catch (e: Exception) {
-                logcat(LogPriority.ERROR, e) { "startPageLoad error" }
-                synchronized(lock) { if (pageInCache(page)) page.state = PageState.IDLE }
+            } catch (e: Throwable) {
+                try {
+                    logcat(LogPriority.ERROR) { "startPageLoad error" }
+                } catch (_: Throwable) {
+                    // Keep the state fix below reachable.
+                }
+                synchronized(lock) {
+                    if (pageInCache(page) && page.state == PageState.LOADING) {
+                        showErrorPage(page, e)
+                    }
+                }
             } finally {
                 val self = coroutineContext[Job]
                 synchronized(lock) {
@@ -1214,28 +1489,40 @@ open class WebGpuViewer(
                 }
             }
         }
-        synchronized(lock) {
-            watchJobs.remove(pageKey(page))?.cancel()
-            watchJobs[pageKey(page)] = watch
+        val registered = synchronized(lock) {
+            // Evicted, reset or destroyed since the claim: registering now
+            // would resurrect the watcher in the map.
+            if (destroyed || !pageInCache(page) || page.state != PageState.LOADING) {
+                false
+            } else {
+                watchJobs.remove(pageKey(page))?.cancel()
+                watchJobs[pageKey(page)] = watch
+                true
+            }
         }
-        watch.start()
+        if (registered) watch.start() else watch.cancel()
     }
 
     private suspend fun decodeReaderPage(page: ViewerReaderPage) {
+        if (destroyed || page.state == PageState.FAILED || page.imagePage is ErrorPage) return
         if (page.page.status != Page.State.Ready) {
             startPageLoad(page)
             return
         }
 
         val stream = page.page.stream?.invoke() ?: run {
-            synchronized(lock) { if (pageInCache(page)) page.state = PageState.IDLE }
+            synchronized(lock) {
+                if (pageInCache(page) && page.state != PageState.FAILED) page.state = PageState.IDLE
+            }
             return
         }
 
         stream.use { input ->
             synchronized(lock) {
-                if (!pageInCache(page) || page.isDecoded || page.streaming) {
-                    if (pageInCache(page)) page.state = PageState.IDLE
+                if (destroyed || !pageInCache(page) || page.isDecoded || page.streaming ||
+                    page.state == PageState.FAILED || page.imagePage is ErrorPage
+                ) {
+                    if (pageInCache(page) && page.state != PageState.FAILED) page.state = PageState.IDLE
                     return
                 }
             }
@@ -1265,12 +1552,15 @@ open class WebGpuViewer(
     /** Decodes [page] while it downloads; on failure the whole-file decode takes over. */
     private fun startStreamDecode(page: ViewerReaderPage, live: DownloadStream) {
         synchronized(lock) {
-            if (!pageInCache(page) || page.isDecoded || page.streamedFrom?.get() === live) return
+            if (destroyed || !pageInCache(page) || page.isDecoded || page.streamedFrom?.get() === live) return
+            if (page.state == PageState.FAILED || page.imagePage is ErrorPage) return
             page.streamedFrom = WeakReference(live)
         }
         scope.launch(streamDispatcher) {
             val claimed = synchronized(lock) {
-                val ok = pageInCache(page) && !page.isDecoded && page.page.status == Page.State.DownloadImage
+                val ok = !destroyed && pageInCache(page) && !page.isDecoded &&
+                    page.state != PageState.FAILED && page.imagePage !is ErrorPage &&
+                    page.page.status == Page.State.DownloadImage
                 if (ok) page.streaming = true
                 ok
             }
@@ -1290,14 +1580,21 @@ open class WebGpuViewer(
                         var fedAt = 0L
                         // Blocks for new bytes: decoding again on none only repeats work.
                         buildPage(page, dec, streaming = true) {
-                            if (fed) return@buildPage false
+                            if (fed || destroyed) return@buildPage false
                             while (reader.available() == 0 && !reader.ended) {
                                 if (!synchronized(lock) { pageInCache(page) }) return@buildPage false
                                 reader.await(1, STREAM_WAIT_MS)
                             }
                             val gap = fedAt + STREAM_BATCH_MS - SystemClock.uptimeMillis()
                             if (gap > 0) reader.await(Int.MAX_VALUE, gap)
-                            while (reader.available() > 0) dec.pushData(chunk, 0, reader.read(chunk))
+                            while (reader.available() > 0) {
+                                // read() can still return -1 if the stream
+                                // ended between available() and here; a -1
+                                // length must never reach the decoder.
+                                val read = reader.read(chunk)
+                                if (read <= 0) break
+                                dec.pushData(chunk, 0, read)
+                            }
                             fedAt = SystemClock.uptimeMillis()
                             if (reader.ended) {
                                 dec.markComplete()
@@ -1318,17 +1615,23 @@ open class WebGpuViewer(
                 }
             } catch (e: OutOfMemoryError) {
                 logcat(LogPriority.WARN) { "Streaming decode ran out of memory" }
+            } catch (e: Throwable) {
+                // The whole-file decode takes over and fails the page there
+                // if the Error is real; this thread must not die with it.
+                try {
+                    logcat(LogPriority.WARN) { "Streaming decode gave up with an Error" }
+                } catch (_: Throwable) {
+                    // The finally below still has to run.
+                }
             } finally {
                 synchronized(lock) {
                     page.streaming = false
-                    // Failed download: the error, with Retry.
-                    val preview = page.preview
+                    // Failed download: the error, with Retry. With no
+                    // preview shown the placeholder is still up, and it
+                    // must not spin forever either.
                     val status = page.page.status
-                    if (pageInCache(page) && page.imagePage === preview && status is Page.State.Error) {
-                        page.preview = null
-                        page.imagePage = ErrorPage(this@WebGpuViewer, page, status.error)
-                        cleanupImage(preview)
-                        viewerState.invalidate()
+                    if (pageInCache(page) && status is Page.State.Error) {
+                        showErrorPage(page, status.error)
                     }
                     if (pageInCache(page) && !page.isDecoded && page.state == PageState.IDLE &&
                         page.page.status == Page.State.Ready
@@ -1381,13 +1684,20 @@ open class WebGpuViewer(
             )
         }
 
-        if (isDualPageMode()) {
-            page.taggedSpreadPosition = when (dec.getTag("PageName")) {
+        // Read in every mode, not only dual: rotating or toggling into dual
+        // later reuses this decoded page, and the tag is gone by then.
+        page.taggedSpreadPosition = try {
+            when (dec.getTag("PageName")) {
                 "Left" -> SpreadPosition.LEFT
                 "Right" -> SpreadPosition.RIGHT
                 null -> null
                 else -> SpreadPosition.SINGLE
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logcat(LogPriority.DEBUG) { "PageName tag: ${e.message}" }
+            null
         }
 
         // The reader's background colour, always: with the automatic theme this used to pass
@@ -1403,7 +1713,7 @@ open class WebGpuViewer(
         // Null once the page is unwanted.
         suspend fun nextWhole(onPartial: (suspend (ImageDecoder.Frame) -> Unit)? = null): ImageDecoder.Frame? {
             while (true) {
-                if (!synchronized(lock) { pageInCache(page) }) return null
+                if (destroyed || !synchronized(lock) { pageInCache(page) }) return null
                 val f = try {
                     dec.decodeNext()
                 } catch (e: ImageDecoder.NeedMoreDataException) {
@@ -1438,7 +1748,10 @@ open class WebGpuViewer(
                 }
                 val installed = synchronized(lock) {
                     val old = page.imagePage
-                    (pageInCache(page) && old is ProgressPage && !imageBackend.isDestroyed(old)).also { ok ->
+                    (
+                        !destroyed && pageInCache(page) && page.state != PageState.FAILED &&
+                            old is ProgressPage && !imageBackend.isDestroyed(old)
+                        ).also { ok ->
                         if (!ok) return@also
                         page.preview = single
                         page.imagePage = single
@@ -1451,16 +1764,29 @@ open class WebGpuViewer(
                 if (installed) preview = single else imageBackend.destroy(single)
                 previewing = installed
             } else {
-                // Replaced, as by an error page.
-                if (synchronized(lock) { page.imagePage !== shown } || imageBackend.isDestroyed(shown)) {
+                // Check and update under imageLock, the same lock cleanup
+                // destroys under: a concurrent destroy/evict/settings reset
+                // either waits for this update or lands first and the check
+                // sees it. Volatile reads only here, never [lock], so the
+                // lock order (lock -> imageLock) cannot invert.
+                val rect = Rect(f.dirtyX, f.dirtyY, f.dirtyX + f.dirtyWidth, f.dirtyY + f.dirtyHeight)
+                val updated = if (!claimImageUpdate(page, shown)) {
+                    false
+                } else {
+                    try {
+                        shown.image?.update(f.image, rect)
+                        true
+                    } finally {
+                        releaseImageUpdate(shown)
+                    }
+                }
+                if (!updated) {
                     previewing = false
                     return
                 }
-                val rect = Rect(f.dirtyX, f.dirtyY, f.dirtyX + f.dirtyWidth, f.dirtyY + f.dirtyHeight)
-                shown.image?.update(f.image, rect)
                 imageBackend.invalidate(shown)
                 // A spread's page isn't on screen itself.
-                viewerState.invalidate()
+                if (!destroyed) viewerState.invalidate()
             }
         }
 
@@ -1508,17 +1834,34 @@ open class WebGpuViewer(
             }
 
             // The preview's textures become the image, or frame 0; one since replaced or freed
-            // (a settings reset) leaves a fresh image to install instead.
-            val shown = preview?.takeIf {
-                synchronized(lock) { page.imagePage === it && !imageBackend.isDestroyed(it) }
-            }
+            // (a settings reset) leaves a fresh image to install instead. The
+            // check and the update hold imageLock, as in showPartial, so a
+            // concurrent destroy cannot free the texture mid-update.
+            var shown = preview
             // Only a page the reader hasn't moved re-homes for its trim.
             val wasHome = shown?.atHome == true
-            val firstImage = shown?.image?.also {
-                it.update(firstFrame.image)
-                if (!animated) it.createMipMaps(firstFrame.image)
-                it.measure(firstFrame.image, trimColors, trimThreshold = 0.15f, backgroundColor = backgroundColor)
-            } ?: Image(
+            val previewImage = shown?.let { candidate ->
+                if (!claimImageUpdate(page, candidate)) {
+                    null
+                } else {
+                    try {
+                        candidate.image?.also {
+                            it.update(firstFrame.image)
+                            if (!animated) it.createMipMaps(firstFrame.image)
+                            it.measure(
+                                firstFrame.image,
+                                trimColors,
+                                trimThreshold = 0.15f,
+                                backgroundColor = backgroundColor,
+                            )
+                        }
+                    } finally {
+                        releaseImageUpdate(candidate)
+                    }
+                }
+            }
+            if (previewImage == null) shown = null
+            val firstImage = previewImage ?: Image(
                 firstFrame.image,
                 firstFrame.width,
                 firstFrame.height,
@@ -1535,8 +1878,9 @@ open class WebGpuViewer(
 
             synchronized(lock) {
                 val target = when {
-                    // Evicted.
-                    !pageInCache(page) -> null
+                    // Evicted, destroyed, or failed while decoding.
+                    destroyed || !pageInCache(page) || page.state == PageState.FAILED ||
+                        page.imagePage is ErrorPage -> null
 
                     // The preview becomes the image in place, keeping pan and zoom - unless
                     // something replaced it meanwhile.
@@ -1570,7 +1914,7 @@ open class WebGpuViewer(
 
                     else -> null
                 }
-                if (pageInCache(page)) page.state = PageState.IDLE
+                if (pageInCache(page) && page.state != PageState.FAILED) page.state = PageState.IDLE
                 target?.also { installedPage ->
                     if (animated) {
                         // The page takes the decoder, which loops, and the second frame decoded
@@ -1579,26 +1923,68 @@ open class WebGpuViewer(
                         var ahead = secondFrame
                         secondFrame = null
                         val name = pageName(page)
+                        // Frame decode and release serialize on this lock, so
+                        // the decoder is never closed under a decode, and a
+                        // frame asked for after eviction/destroy decodes
+                        // nothing. It never takes [lock]: eviction holds
+                        // [lock] while invoking the release.
+                        val animationLock = Object()
+                        var released = false
                         val release = {
-                            ahead?.close()
-                            ahead = null
-                            dec.close()
+                            synchronized(animationLock) {
+                                if (!released) {
+                                    released = true
+                                    ahead?.close()
+                                    ahead = null
+                                    dec.close()
+                                }
+                            }
                         }
-                        installedPage.animate(firstDuration, release) {
-                            withContext(animationDispatcher) {
-                                val f = ahead?.also { ahead = null } ?: if (dec.hasNext) {
-                                    val started = SystemClock.uptimeMillis()
-                                    dec.decodeNext().also {
-                                        logcat(LogPriority.DEBUG) {
-                                            "Decoded frame ${it.index} of $name in " +
-                                                "${SystemClock.uptimeMillis() - started} ms"
+                        // Registered so eviction/destroy can close the
+                        // decoder even if the library never releases it.
+                        animationReleases.put(pageKey(page), release)?.invoke()
+                        try {
+                            installedPage.animate(firstDuration, release) {
+                                withContext(animationDispatcher) {
+                                    synchronized(animationLock) {
+                                        if (released || destroyed || imageBackend.isDestroyed(installedPage)) {
+                                            null
+                                        } else {
+                                            try {
+                                                val f = ahead?.also { ahead = null } ?: if (dec.hasNext) {
+                                                    val started = SystemClock.uptimeMillis()
+                                                    dec.decodeNext().also {
+                                                        logcat(LogPriority.DEBUG) {
+                                                            "Decoded frame ${it.index} of $name in " +
+                                                                "${SystemClock.uptimeMillis() - started} ms"
+                                                        }
+                                                    }
+                                                } else {
+                                                    null
+                                                }
+                                                f?.let { AnimationFrame(it.image, it.duration) { it.close() } }
+                                            } catch (e: CancellationException) {
+                                                throw e
+                                            } catch (e: Throwable) {
+                                                // A bad frame stops the animation;
+                                                // it must not crash the frame loop.
+                                                try {
+                                                    logcat(LogPriority.WARN) { "Animation frame failed" }
+                                                } catch (_: Throwable) {
+                                                    // Returning null is the point.
+                                                }
+                                                null
+                                            }
                                         }
                                     }
-                                } else {
-                                    null
                                 }
-                                f?.let { AnimationFrame(it.image, it.duration) { it.close() } }
                             }
+                        } catch (e: Throwable) {
+                            if (animationReleases[pageKey(page)] === release) {
+                                animationReleases.remove(pageKey(page))
+                            }
+                            release.invoke()
+                            throw e
                         }
                     }
                     // The decode finished: the page's kind is now known, so the chapter's
@@ -1736,10 +2122,31 @@ open class WebGpuViewer(
         page.y = page.homeY
     }
 
+    /**
+     * The live cache entry for [page], replacing a stale one left by a
+     * chapter reload; null when the page is not cached at all.
+     */
+    private fun resolveCached(page: ViewerPage): ViewerPage? {
+        val cached = synchronized(lock) { findInCache(pageKey(page)) } ?: return null
+        return when {
+            page is ViewerReaderPage && (cached !is ViewerReaderPage || cached.page !== page.page) ->
+                getPage(page.page)
+            page is ViewerTransitionPage && (
+                cached !is ViewerTransitionPage ||
+                    cached.prevChapter !== page.prevChapter || cached.nextChapter !== page.nextChapter
+                ) ->
+                getPage(page.prevChapter, page.nextChapter)
+            else -> cached
+        }
+    }
+
     protected fun preloadPage(page: ViewerPage, prioritize: Boolean = false) {
+        if (destroyed) return
+        // A stale cache entry for a reloaded chapter is replaced rather
+        // than queued; an evicted page stays evicted.
+        val cachedPage = resolveCached(page) ?: return
         synchronized(lock) {
-            val cachedPage = findInCache(pageKey(page)) ?: return
-            if (cachedPage is ViewerReaderPage) {
+            if (cachedPage is ViewerReaderPage && pageInCache(cachedPage)) {
                 queueForDecode(cachedPage, prioritize)
             }
         }
@@ -1780,9 +2187,13 @@ open class WebGpuViewer(
      * waiting. Ready then queues the decode.
      */
     private fun startDownload(page: ViewerPage) {
+        if (destroyed) return
+        val resolved = resolveCached(page) ?: return
         synchronized(lock) {
-            val cachedPage = findInCache(pageKey(page)) as? ViewerReaderPage ?: return
+            val cachedPage = resolved as? ViewerReaderPage ?: return
+            if (!pageInCache(cachedPage)) return
             if (cachedPage.page.status == Page.State.Ready || cachedPage.isDecoded) return
+            if (cachedPage.imagePage is ErrorPage) return
             when (cachedPage.state) {
                 // Watched already: only re-request, in this order.
                 PageState.LOADING -> {
@@ -1790,7 +2201,7 @@ open class WebGpuViewer(
                     return
                 }
 
-                PageState.DECODING -> return
+                PageState.DECODING, PageState.FAILED -> return
                 // Ready requeues it, once downloaded.
                 PageState.QUEUED -> decodeQueue.remove(cachedPage)
                 PageState.IDLE -> {}
@@ -1801,9 +2212,9 @@ open class WebGpuViewer(
     }
 
     protected fun preloadPages(page: ViewerPage) {
+        if (destroyed) return
         // page may be a stale copy - resolve the live cache entry.
-        val key = pageKey(page)
-        val cachedPage = synchronized(lock) { findInCache(key) } ?: return
+        val cachedPage = resolveCached(page) ?: return
 
         // prev, then next, then current+partner - the last prioritized call ends up highest.
         val prevPages = mutableListOf<ViewerPage>()
@@ -1838,6 +2249,7 @@ open class WebGpuViewer(
      * it sets the chapters immediately, otherwise they are saved and set when it becomes idle.
      */
     override fun setChapters(chapters: ViewerChapters) {
+        if (destroyed) return
         // Empty too: lastIndex would be -1, and the requested page is read from it.
         val pages = chapters.currChapter.pages
         if (pages.isNullOrEmpty()) return
@@ -1853,6 +2265,7 @@ open class WebGpuViewer(
 
         viewerState.apply {
             onPageChange = onPageChange@{ delta ->
+                if (destroyed) return@onPageChange
                 // The viewer already showed the page at fetchPage(delta).
                 // We need to update currentPage to match that.
                 val current = currentPage ?: return@onPageChange
@@ -1882,6 +2295,7 @@ open class WebGpuViewer(
                 // MainScope, not the state's: that one dispatches inside the frame callback.
                 val settled = page
                 this@WebGpuViewer.scope.launch {
+                    if (destroyed) return@launch
                     if (!isContinuous) {
                         if (!activity.isScrollingThroughPages) {
                             activity.hideMenu()
@@ -1909,12 +2323,14 @@ open class WebGpuViewer(
      * In dual page mode, aligns to the start of the spread containing the page.
      */
     override fun moveToPage(page: ReaderPage) {
+        if (destroyed) return
         // Pin first: resolving a target outside the cached window trims the cache.
         pinnedFromPage = currentPage?.let { buildSpreadPage(it) }
         moveToPage(getSpreadAnchor(getPage(page)))
     }
 
     private fun moveToPage(newPage: ViewerPage) {
+        if (destroyed) return
         val previousPage = currentPage
         // Before preloadPages below trims the cache - see [pinnedFromPage].
         val fromSpread = previousPage?.let { buildSpreadPage(it) }
@@ -2026,10 +2442,17 @@ open class WebGpuViewer(
         var page = getSpreadAnchor(from)
 
         page = if (direction > 0) {
-            if (page is ViewerReaderPage && spreadPartner(page) != null) {
-                page.next?.next ?: return null
+            val partner = (page as? ViewerReaderPage)?.let { spreadPartner(it) }
+            val next = page.next ?: return null
+            // Skip only the verified partner. If the chapter's page list
+            // changed under us and next is something else (the transition
+            // page, say), skipping it would jump straight past it.
+            if (partner != null && next is ViewerReaderPage &&
+                next.page.chapter == partner.page.chapter && next.page.index == partner.page.index
+            ) {
+                next.next ?: return null
             } else {
-                page.next ?: return null
+                next
             }
         } else {
             page.prev ?: return null

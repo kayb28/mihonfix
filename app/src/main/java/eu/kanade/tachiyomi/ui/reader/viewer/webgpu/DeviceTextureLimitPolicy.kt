@@ -62,5 +62,8 @@ object DeviceTextureLimitPolicy {
      * real limit is unreadable.
      */
     fun slicingCeiling(deviceLimit: Int?, adapterClaim: Int? = null): Int =
-        deviceLimit?.takeIf { it > 0 } ?: GpuTilePlanPolicy.SPEC_DEFAULT_TEXTURE_DIMENSION_2D
+        // Cap absurd reads: no real device exceeds 32768, and an unbounded ceiling
+        // would defeat tiling (and overflow downstream size math).
+        deviceLimit?.takeIf { it > 0 }?.coerceAtMost(32768)
+            ?: GpuTilePlanPolicy.SPEC_DEFAULT_TEXTURE_DIMENSION_2D
 }

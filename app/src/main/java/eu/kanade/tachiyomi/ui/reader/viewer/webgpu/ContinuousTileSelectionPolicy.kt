@@ -39,6 +39,13 @@ object ContinuousTileSelectionPolicy {
      * outside the viewport on any axis is skipped.
      */
     fun intersectsViewport(quad: TileQuad<*>): Boolean {
+        // NaN/infinite or negative half-extents are not drawable quads.
+        if (!quad.scaleX.isFinite() || !quad.scaleY.isFinite() ||
+            !quad.offsetX.isFinite() || !quad.offsetY.isFinite() ||
+            quad.scaleX < 0f || quad.scaleY < 0f
+        ) {
+            return false
+        }
         if (quad.offsetX + quad.scaleX <= -1f) return false
         if (quad.offsetX - quad.scaleX >= 1f) return false
         if (quad.offsetY + quad.scaleY <= -1f) return false
@@ -60,7 +67,8 @@ object ContinuousTileSelectionPolicy {
                 selected.add(quad)
             }
         }
-        if (selected.size > maxQuads) throw OverBudgetException(selected.size, maxQuads)
+        val budget = maxQuads.coerceAtLeast(0)
+        if (selected.size > budget) throw OverBudgetException(selected.size, budget)
         return selected
     }
 }

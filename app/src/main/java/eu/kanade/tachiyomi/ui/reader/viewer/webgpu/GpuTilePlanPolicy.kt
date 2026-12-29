@@ -22,6 +22,9 @@ object GpuTilePlanPolicy {
      */
     const val SPEC_DEFAULT_TEXTURE_DIMENSION_2D = 8192
 
+    /** Hard cap on tiles per frame; beyond it the plan is degenerate (empty). */
+    const val MAX_TILES = 4096
+
     /** One tile: a source rectangle of the decoded frame, at ([sourceX], [sourceY]). */
     data class Tile(
         val sourceX: Int = 0,
@@ -45,6 +48,12 @@ object GpuTilePlanPolicy {
         pageOffsetX: Float,
         pageOffsetY: Float,
     ): Quad {
+        if (frameWidth <= 0 || frameHeight <= 0 || tile.width <= 0 || tile.height <= 0 ||
+            !pageScaleX.isFinite() || !pageScaleY.isFinite() ||
+            !pageOffsetX.isFinite() || !pageOffsetY.isFinite()
+        ) {
+            return Quad(scaleX = 0f, scaleY = 0f, offsetX = 0f, offsetY = 0f)
+        }
         val cx = (tile.sourceX + tile.width / 2f) / frameWidth * 2f - 1f
         val cy = 1f - (tile.sourceY + tile.height / 2f) / frameHeight * 2f
         return Quad(
@@ -73,6 +82,10 @@ object GpuTilePlanPolicy {
      */
     fun planTiles(width: Int, height: Int, maxDimension: Int): List<Tile> {
         if (width <= 0 || height <= 0 || maxDimension <= 0) return emptyList()
+        // Bound the plan: absurd frames/limits must not allocate an unbounded tile list.
+        val columns = (width.toLong() + maxDimension - 1) / maxDimension
+        val rows = (height.toLong() + maxDimension - 1) / maxDimension
+        if (columns > MAX_TILES || rows > MAX_TILES || columns * rows > MAX_TILES) return emptyList()
         val tiles = ArrayList<Tile>()
         var bandY = 0
         while (bandY < height) {

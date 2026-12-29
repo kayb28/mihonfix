@@ -100,7 +100,12 @@ class GlesSurfaceRenderer : GpuImageBackend<GlesSurfaceRenderer.PageImage> {
         internal val textureHeight: Int = height,
         /** Set once this texture's mipmap chain was generated — the lazy quality upgrade. */
         internal var mipmapped: Boolean = false,
-    )
+        /** Context generation that created [texture]; the name is dead in any other. */
+        internal val contextGeneration: Int = 0,
+    ) {
+        /** Claimed by the first deleter; GL names get recycled, so never delete twice. */
+        internal val textureClaimed = AtomicBoolean(false)
+    }
 
     /**
      * One page quad the next frame draws, placed by the viewer: NDC half-extents and center
@@ -118,7 +123,21 @@ class GlesSurfaceRenderer : GpuImageBackend<GlesSurfaceRenderer.PageImage> {
     private val lock = Any()
 
     private var environment: GlesEnvironment? = null
+
+    /** Last environment, kept so loose tiles can still be released after [stop]. */
+    @Volatile
+    private var lastEnvironment: GlesEnvironment? = null
+
+    /** Bumped by every start claim and every stop; a start that loses the race aborts. */
+    private var lifecycleEpoch = 0
+
+    /** Serializes concurrent starts; [stop] deliberately does not take it. */
+    private val startMutex = Mutex()
+
     private var program = 0
+
+    /** Generation [program] was built on (GL thread only); -1 = none. */
+    private var programGeneration = -1
 
     /** Set as soon as a stop begins; kills uploads and frames that race the teardown. */
     @Volatile
@@ -282,11 +301,19 @@ class GlesSurfaceRenderer : GpuImageBackend<GlesSurfaceRenderer.PageImage> {
      * Brings up the GL environment bound to [surface], configured for [width] x [height], and
      * creates the pipeline the frames use. Replaces any environment still running.
      */
-    suspend fun start(surface: Surface, width: Int, height: Int) {
+    suspend fun start(surface: Surface, width: Int, height: Int) = startMutex.withLock {
         if (isRunning) stop()
+        // Claim an epoch: a stop() during bring-up bumps it, and this start then aborts
+        // instead of resurrecting a renderer on a released surface.
+        val epoch = synchronized(lock) {
+            stopped = true
+            ++lifecycleEpoch
+        }
         // The Fallo H lesson lives in the pool: the context is session-scoped, only this
         // environment's window surface is new.
         val environment = GlesContextPool.acquire(surface)
+        lastEnvironment = environment
+        var maxTextureDimension = GpuTilePlanPolicy.SPEC_DEFAULT_TEXTURE_DIMENSION_2D
         try {
             environment.execute {
                 environment.ensureCurrent()
@@ -307,9 +334,9 @@ class GlesSurfaceRenderer : GpuImageBackend<GlesSurfaceRenderer.PageImage> {
 
                 val maxTexture = IntArray(1)
                 GLES30.glGetIntegerv(GLES30.GL_MAX_TEXTURE_SIZE, maxTexture, 0)
-                cachedMaxTextureDimension = DeviceTextureLimitPolicy.slicingCeiling(deviceLimit = maxTexture[0])
+                maxTextureDimension = DeviceTextureLimitPolicy.slicingCeiling(deviceLimit = maxTexture[0])
 
-                buildProgram()
+                buildProgram(environment)
 
                 GLES30.glViewport(0, 0, surfaceWidth, surfaceHeight)
                 GLES30.glDisable(GLES30.GL_BLEND)
@@ -324,24 +351,38 @@ class GlesSurfaceRenderer : GpuImageBackend<GlesSurfaceRenderer.PageImage> {
                 checkGlError("start")
                 environment.present()
             }
-        } catch (e: Exception) {
-            runCatching {
-                runBlocking {
-                    environment.execute {
-                        environment.ensureCurrent()
-                        releaseProgram()
-                    }
-                }
-            }
-            environment.close()
+        } catch (e: Throwable) {
+            releaseEnvironment(environment)
+            // A stop during bring-up already decided the outcome: stay down quietly
+            // (the caller's surface-died check handles it) instead of triggering fallback.
+            if (synchronized(lock) { epoch != lifecycleEpoch }) return@withLock
             throw e
         }
-        synchronized(lock) {
-            stopped = false
-            this.environment = environment
-            renderScope = CoroutineScope(SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
-            startFrameLoop()
+        val installed = synchronized(lock) {
+            if (epoch != lifecycleEpoch) {
+                false
+            } else {
+                stopped = false
+                this.environment = environment
+                cachedMaxTextureDimension = maxTextureDimension
+                renderScope = CoroutineScope(SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
+                startFrameLoop()
+                true
+            }
         }
+        if (!installed) releaseEnvironment(environment)
+    }
+
+    /** Releases a never-installed environment's program and surface; GL-thread safe. */
+    private fun releaseEnvironment(environment: GlesEnvironment) {
+        runCatching {
+            runBlocking {
+                environment.execute {
+                    if (environment.makeCurrentForRelease()) releaseProgram(environment)
+                }
+            }
+        }
+        environment.close()
     }
 
     /** Starts the paced frame loop on [pacingScope]; callers hold [lock]. */
@@ -426,10 +467,12 @@ class GlesSurfaceRenderer : GpuImageBackend<GlesSurfaceRenderer.PageImage> {
         val environment: GlesEnvironment
         val toRelease: List<PageImage>
         synchronized(lock) {
+            // Always bump: a start still bringing up must lose even if nothing is installed.
+            lifecycleEpoch++
+            stopped = true
             val current = this.environment ?: return
             environment = current
             this.environment = null
-            stopped = true
             toRelease = liveImages.toList()
             liveImages.clear()
             toRelease.forEach { it.destroyed = true }
@@ -444,11 +487,15 @@ class GlesSurfaceRenderer : GpuImageBackend<GlesSurfaceRenderer.PageImage> {
         runBlocking {
             environment.execute {
                 runCatching {
-                    environment.ensureCurrent()
-                    toRelease.forEach { image ->
-                        deleteTextures(image.tiles.map { it.texture }.toIntArray())
+                    val tiles = toRelease.flatMap { it.tiles }
+                    if (environment.makeCurrentForRelease()) {
+                        deleteTiles(tiles, environment)
+                        releaseProgram(environment)
+                    } else {
+                        // Names already dead with their context; burn the claims so a
+                        // later delete cannot hit recycled names in a new context.
+                        claimTiles(tiles)
                     }
-                    releaseProgram()
                 }.onFailure { e ->
                     logcat(LogPriority.WARN, e) { "GLES teardown failed" }
                 }
@@ -479,30 +526,33 @@ class GlesSurfaceRenderer : GpuImageBackend<GlesSurfaceRenderer.PageImage> {
                 GLES30.glGetIntegerv(GLES30.GL_MAX_TEXTURE_SIZE, out, 0)
                 DeviceTextureLimitPolicy.slicingCeiling(deviceLimit = out[0])
             }.getOrNull()
-        } ?: GpuTilePlanPolicy.SPEC_DEFAULT_TEXTURE_DIMENSION_2D
-        cachedMaxTextureDimension = value
+        } ?: return GpuTilePlanPolicy.SPEC_DEFAULT_TEXTURE_DIMENSION_2D
+        // Never cache a value read from an environment that died during the read.
+        synchronized(lock) {
+            if (this.environment === environment && !stopped) cachedMaxTextureDimension = value
+        }
         return value
     }
 
     override fun isDestroyed(image: PageImage): Boolean = image.destroyed
 
     override fun destroy(image: PageImage) {
-        if (image.destroyed) return
-        image.destroyed = true
         val environment = synchronized(lock) {
-            // Absent from liveImages: either already released or owned by a torn-down environment.
+            if (image.destroyed) return
+            image.destroyed = true
+            // Absent from liveImages: already released or owned by a torn-down environment
+            // (stop already claimed its tiles).
             if (!liveImages.remove(image)) return
-            this.environment
-        } ?: return
-        // Non-blocking: release on the GL thread without waiting. stop() keeps the
-        // synchronous drain required by surfaceDestroyed.
-        renderScope.launch {
-            environment.execute {
-                runCatching {
-                    environment.ensureCurrent()
-                    deleteTextures(image.tiles.map { it.texture }.toIntArray())
-                }
-            }
+            this.environment ?: lastEnvironment
+        }
+        if (environment == null) {
+            claimTiles(image.tiles)
+            return
+        }
+        // On the GL dispatcher directly, not renderScope: stop() cancels renderScope and
+        // would silently drop this delete, leaking textures in the pooled context.
+        CoroutineScope(environment.dispatcher).launch {
+            runCatching { releaseTiles(image.tiles, environment) }
         }
     }
 
@@ -529,7 +579,9 @@ class GlesSurfaceRenderer : GpuImageBackend<GlesSurfaceRenderer.PageImage> {
         val environment = synchronized(lock) { this.environment }
             ?: throw IllegalStateException("GLES renderer is not running")
         return environment.execute {
-            if (stopped) throw IllegalStateException("GLES renderer stopped during upload")
+            if (stopped || !isCurrent(environment)) {
+                throw IllegalStateException("GLES renderer stopped during upload")
+            }
             environment.ensureCurrent()
             // Fallo E (T-E) heritage: the device's real texture ceiling decides the tiling.
             val maxDimension = cachedMaxTextureDimension
@@ -549,7 +601,7 @@ class GlesSurfaceRenderer : GpuImageBackend<GlesSurfaceRenderer.PageImage> {
             try {
                 plan.forEach { tile ->
                     val texture = createTileTexture(tile.width, tile.height)
-                    uploadTilePixels(texture, image, width, height, tile)
+                    // Register before uploading: a failed upload must not orphan the name.
                     created.add(
                         PageTile(
                             texture = texture,
@@ -557,19 +609,21 @@ class GlesSurfaceRenderer : GpuImageBackend<GlesSurfaceRenderer.PageImage> {
                             sourceY = tile.sourceY,
                             width = tile.width,
                             height = tile.height,
+                            contextGeneration = environment.contextGeneration,
                         ),
                     )
+                    uploadTilePixels(texture, image, width, height, tile)
                 }
             } catch (e: Throwable) {
-                deleteTextures(created.map { it.texture }.toIntArray())
+                releaseTiles(created, environment)
                 throw e
             }
             try {
-                assemblePage(created, width, height)
+                assemblePage(environment, created, width, height)
             } catch (e: Throwable) {
                 // Stop-race rejection: the registry refused the page, so its tiles die here —
                 // the caller never saw them (the WebGPU-era contract, kept).
-                deleteTextures(created.map { it.texture }.toIntArray())
+                releaseTiles(created, environment)
                 throw e
             }
         }
@@ -594,7 +648,9 @@ class GlesSurfaceRenderer : GpuImageBackend<GlesSurfaceRenderer.PageImage> {
         val environment = synchronized(lock) { this.environment }
             ?: throw IllegalStateException("GLES renderer is not running")
         return environment.execute {
-            if (stopped) throw IllegalStateException("GLES renderer stopped during upload")
+            if (stopped || !isCurrent(environment)) {
+                throw IllegalStateException("GLES renderer stopped during upload")
+            }
             environment.ensureCurrent()
             // The band's guard reads the REAL device limit too — the same ceiling the plan
             // sliced at, so a band that passed the plan always passes its guard.
@@ -606,9 +662,18 @@ class GlesSurfaceRenderer : GpuImageBackend<GlesSurfaceRenderer.PageImage> {
             val texture = createTileTexture(pixelWidth, pixelHeight)
             try {
                 uploadTileBufferPixels(texture, pixels, pixelWidth, pixelHeight)
-                PageTile(texture, tile.sourceX, tile.sourceY, tile.width, tile.height, pixelWidth, pixelHeight)
+                PageTile(
+                    texture,
+                    tile.sourceX,
+                    tile.sourceY,
+                    tile.width,
+                    tile.height,
+                    pixelWidth,
+                    pixelHeight,
+                    contextGeneration = environment.contextGeneration,
+                )
             } catch (e: Throwable) {
-                deleteTextures(intArrayOf(texture))
+                if (environment.makeCurrentForRelease()) deleteTextures(intArrayOf(texture))
                 throw e
             }
         }
@@ -630,16 +695,17 @@ class GlesSurfaceRenderer : GpuImageBackend<GlesSurfaceRenderer.PageImage> {
         val environment = synchronized(lock) { this.environment }
             ?: throw IllegalStateException("GLES renderer is not running")
         return environment.execute {
-            if (stopped) {
-                deleteTextures(tiles.map { it.texture }.toIntArray())
+            if (stopped || !isCurrent(environment)) {
+                releaseTiles(tiles, environment)
                 throw IllegalStateException("GLES renderer stopped during upload")
             }
             try {
-                assemblePage(tiles, frameWidth, frameHeight)
+                assemblePage(environment, tiles, frameWidth, frameHeight)
             } catch (e: Throwable) {
-                // Stop-race rejection: the tiles die here — the caller's finally also releases
-                // them, a harmless no-op on dead names (the WebGPU-era contract, kept).
-                deleteTextures(tiles.map { it.texture }.toIntArray())
+                // Stop-race rejection: the tiles die here. The caller's finally releases
+                // them again, but each tile's claim makes the second delete a no-op —
+                // GL names are recycled, so a real second delete could kill a new texture.
+                releaseTiles(tiles, environment)
                 throw e
             }
         }
@@ -652,12 +718,13 @@ class GlesSurfaceRenderer : GpuImageBackend<GlesSurfaceRenderer.PageImage> {
      */
     suspend fun releaseRegionTiles(tiles: List<PageTile>) {
         if (tiles.isEmpty()) return
-        val environment = synchronized(lock) { this.environment } ?: return
+        val environment = synchronized(lock) { this.environment } ?: lastEnvironment
+        if (environment == null) {
+            claimTiles(tiles)
+            return
+        }
         environment.execute {
-            runCatching {
-                environment.ensureCurrent()
-                deleteTextures(tiles.map { it.texture }.toIntArray())
-            }
+            runCatching { releaseTiles(tiles, environment) }
         }
     }
 
@@ -665,10 +732,15 @@ class GlesSurfaceRenderer : GpuImageBackend<GlesSurfaceRenderer.PageImage> {
      * The live-image registry's acceptance — the same stop-race rejection createFromImage
      * applies; rejected tiles are released by the caller (both call sites close them).
      */
-    private fun assemblePage(tiles: List<PageTile>, frameWidth: Int, frameHeight: Int): PageImage {
+    private fun assemblePage(
+        environment: GlesEnvironment,
+        tiles: List<PageTile>,
+        frameWidth: Int,
+        frameHeight: Int,
+    ): PageImage {
         val page = PageImage(tiles, frameWidth, frameHeight)
         val accepted = synchronized(lock) {
-            if (stopped) {
+            if (stopped || this.environment !== environment) {
                 false
             } else {
                 liveImages.add(page)
@@ -686,13 +758,16 @@ class GlesSurfaceRenderer : GpuImageBackend<GlesSurfaceRenderer.PageImage> {
     // ------------------------------------------------------------------
 
     /** Compiles and links the two-shader pipeline; stores [program] and its uniform locations. */
-    private fun buildProgram() {
-        releaseProgram()
-        val vertex = compileShader(GLES30.GL_VERTEX_SHADER, GlesShaders.VERTEX_SHADER)
-        val fragment = compileShader(GLES30.GL_FRAGMENT_SHADER, GlesShaders.FRAGMENT_SHADER)
-        val linked = GLES30.glCreateProgram()
-        if (linked == 0) throw IllegalStateException("GLES: glCreateProgram failed")
+    private fun buildProgram(environment: GlesEnvironment) {
+        releaseProgram(environment)
+        var vertex = 0
+        var fragment = 0
+        var linked = 0
         try {
+            vertex = compileShader(GLES30.GL_VERTEX_SHADER, GlesShaders.VERTEX_SHADER)
+            fragment = compileShader(GLES30.GL_FRAGMENT_SHADER, GlesShaders.FRAGMENT_SHADER)
+            linked = GLES30.glCreateProgram()
+            if (linked == 0) throw IllegalStateException("GLES: glCreateProgram failed")
             GLES30.glAttachShader(linked, vertex)
             GLES30.glAttachShader(linked, fragment)
             GLES30.glLinkProgram(linked)
@@ -703,13 +778,22 @@ class GlesSurfaceRenderer : GpuImageBackend<GlesSurfaceRenderer.PageImage> {
                 throw IllegalStateException("GLES: program link failed: $log")
             }
             program = linked
+            programGeneration = environment.contextGeneration
             uQuadLocation = GLES30.glGetUniformLocation(linked, "uQuad")
             uColorOpLocation = GLES30.glGetUniformLocation(linked, "uColorOp")
             uPageLocation = GLES30.glGetUniformLocation(linked, "uPage")
             checkGlError("buildProgram")
+        } catch (e: Throwable) {
+            // No orphan shader/program names on any failure route.
+            if (linked != 0 && linked != program) runCatching { GLES30.glDeleteProgram(linked) }
+            if (program == linked) {
+                program = 0
+                programGeneration = -1
+            }
+            throw e
         } finally {
-            GLES30.glDeleteShader(vertex)
-            GLES30.glDeleteShader(fragment)
+            if (vertex != 0) GLES30.glDeleteShader(vertex)
+            if (fragment != 0) GLES30.glDeleteShader(fragment)
         }
     }
 
@@ -717,10 +801,15 @@ class GlesSurfaceRenderer : GpuImageBackend<GlesSurfaceRenderer.PageImage> {
     private var uColorOpLocation = -1
     private var uPageLocation = -1
 
-    private fun releaseProgram() {
+    private fun releaseProgram(environment: GlesEnvironment) {
         if (program != 0) {
-            runCatching { GLES30.glDeleteProgram(program) }
+            // Only delete in the generation that created it; elsewhere the name is dead
+            // or recycled and deleting could kill an unrelated program.
+            if (programGeneration == environment.contextGeneration) {
+                runCatching { GLES30.glDeleteProgram(program) }
+            }
             program = 0
+            programGeneration = -1
         }
     }
 
@@ -750,8 +839,9 @@ class GlesSurfaceRenderer : GpuImageBackend<GlesSurfaceRenderer.PageImage> {
 
     private fun drawFrameInternal(environment: GlesEnvironment) {
         val currentProgram = program
-        if (currentProgram == 0) return
+        if (currentProgram == 0 || programGeneration != environment.contextGeneration) return
         environment.ensureCurrent()
+        drainGlErrors("before frame")
         GLES30.glViewport(0, 0, surfaceWidth, surfaceHeight)
         GLES30.glDisable(GLES30.GL_BLEND)
         GLES30.glClearColor(
@@ -767,7 +857,8 @@ class GlesSurfaceRenderer : GpuImageBackend<GlesSurfaceRenderer.PageImage> {
         GLES30.glUniform1i(uPageLocation, 0)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
 
-        val placed = placedPages.filter { !it.image.destroyed }.take(PARAMS_SLOTS)
+        // No truncation here: tile selection culls off-viewport quads and fails loud.
+        val placed = placedPages.filter { !it.image.destroyed }
         if (placed.isNotEmpty()) {
             drawPlacedPages(placed)
         } else {
@@ -939,6 +1030,16 @@ class GlesSurfaceRenderer : GpuImageBackend<GlesSurfaceRenderer.PageImage> {
         GLES30.glGenTextures(1, names, 0)
         val texture = names[0]
         if (texture == 0) throw IllegalStateException("GLES: glGenTextures failed")
+        try {
+            configureTileTexture(texture, width, height)
+        } catch (e: Throwable) {
+            runCatching { deleteTextures(intArrayOf(texture)) }
+            throw e
+        }
+        return texture
+    }
+
+    private fun configureTileTexture(texture: Int, width: Int, height: Int) {
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texture)
         GLES30.glTexParameteri(
             GLES30.GL_TEXTURE_2D,
@@ -967,7 +1068,6 @@ class GlesSurfaceRenderer : GpuImageBackend<GlesSurfaceRenderer.PageImage> {
             null,
         )
         checkGlError("createTileTexture $width x$height")
-        return texture
     }
 
     /**
@@ -1040,13 +1140,15 @@ class GlesSurfaceRenderer : GpuImageBackend<GlesSurfaceRenderer.PageImage> {
     /** The WebGPU-era workaround, kept: some decoder buffers arrive positioned at 0 without
      *  remaining() set — rewind when the remaining bytes cannot hold the frame, then guard. */
     private fun prepareSource(pixels: ByteBuffer, width: Int, height: Int): ByteBuffer {
+        require(width > 0 && height > 0) { "Invalid frame size ${width}x$height" }
         val source = pixels.duplicate().order(ByteOrder.nativeOrder())
-        val rowBytes = width * 4
-        if (source.remaining() < rowBytes * height) {
+        // Long math: width * 4 * height overflows Int for huge frames and would pass.
+        val neededBytes = width.toLong() * 4L * height.toLong()
+        if (source.remaining().toLong() < neededBytes) {
             source.rewind()
         }
-        require(source.remaining() >= rowBytes * height) {
-            "Pixel buffer holds ${source.remaining()} bytes, need ${rowBytes * height} for ${width}x$height"
+        require(source.remaining().toLong() >= neededBytes) {
+            "Pixel buffer holds ${source.remaining()} bytes, need $neededBytes for ${width}x$height"
         }
         return source
     }
@@ -1071,11 +1173,55 @@ class GlesSurfaceRenderer : GpuImageBackend<GlesSurfaceRenderer.PageImage> {
         GLES30.glDeleteTextures(names.size, names, 0)
     }
 
+    /** Burns each tile's delete claim without touching GL (names already dead). */
+    private fun claimTiles(tiles: List<PageTile>) {
+        tiles.forEach { it.textureClaimed.set(true) }
+    }
+
+    /**
+     * Deletes each tile's texture at most once, and only in its own context generation:
+     * GL recycles names, so a second or cross-generation delete can kill a live texture.
+     * GL thread only, context current.
+     */
+    private fun deleteTiles(tiles: List<PageTile>, environment: GlesEnvironment) {
+        val names = tiles
+            .filter { it.textureClaimed.compareAndSet(false, true) }
+            .filter { it.contextGeneration == environment.contextGeneration }
+            .map { it.texture }
+            .toIntArray()
+        deleteTextures(names)
+    }
+
+    /** Release path for tiles: park for deletion, or burn claims if the names are dead. */
+    private fun releaseTiles(tiles: List<PageTile>, environment: GlesEnvironment) {
+        if (environment.makeCurrentForRelease()) {
+            deleteTiles(tiles, environment)
+        } else {
+            claimTiles(tiles)
+        }
+    }
+
+    /** Clears stale GL errors so the next check is not blamed for an earlier failure. */
+    private fun drainGlErrors(where: String) {
+        var error = GLES30.glGetError()
+        var drained = 0
+        while (error != GLES30.GL_NO_ERROR && drained < 16) {
+            logcat(LogPriority.WARN) { "GLES stale error 0x${Integer.toHexString(error)} drained $where" }
+            drained++
+            error = GLES30.glGetError()
+        }
+    }
+
     /** A GL error at upload or draw time fails loud — the viewer's kill-switch catches it. */
     private fun checkGlError(where: String) {
-        val error = GLES30.glGetError()
-        if (error != GLES30.GL_NO_ERROR) {
-            throw IllegalStateException("GLES error 0x${Integer.toHexString(error)} at $where")
+        var error = GLES30.glGetError()
+        if (error == GLES30.GL_NO_ERROR) return
+        val first = error
+        var drained = 0
+        while (error != GLES30.GL_NO_ERROR && drained < 16) {
+            drained++
+            error = GLES30.glGetError()
         }
+        throw IllegalStateException("GLES error 0x${Integer.toHexString(first)} at $where")
     }
 }

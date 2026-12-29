@@ -73,11 +73,12 @@ object SingleTileFramePolicy {
      * rung that fits.
      */
     fun fallbackStartSample(boundsWidth: Int, boundsHeight: Int, deviceLimit: Int): Int {
-        val byPixels = FrameDecodeTrustPolicy.firstSampleFittingBudget(
+        // Null (never fits) caps at MAX_SAMPLE, same start as before.
+        val byPixels = FrameDecodeTrustPolicy.firstSampleFittingBudgetOrNull(
             width = boundsWidth,
             height = boundsHeight,
             maxPixels = FrameDecodeTrustPolicy.FALLBACK_BUDGET_PIXELS,
-        )
+        ) ?: FrameDecodeTrustPolicy.MAX_SAMPLE
         val byTexture = sampleRungFor(boundsWidth, boundsHeight, deviceLimit)
             ?: FrameDecodeTrustPolicy.MAX_SAMPLE
         return maxOf(byPixels, byTexture)
@@ -100,11 +101,11 @@ object SingleTileFramePolicy {
         singleTileGuarantee: Boolean,
     ): Int {
         if (!singleTileGuarantee) {
-            return FrameDecodeTrustPolicy.firstSampleFittingBudget(
+            return FrameDecodeTrustPolicy.firstSampleFittingBudgetOrNull(
                 width = boundsWidth,
                 height = boundsHeight,
                 maxPixels = FrameDecodeTrustPolicy.FALLBACK_BUDGET_PIXELS,
-            )
+            ) ?: FrameDecodeTrustPolicy.MAX_SAMPLE
         }
         return fallbackStartSample(boundsWidth, boundsHeight, deviceLimit)
     }

@@ -67,7 +67,8 @@ object GpuDeviceObservatory {
      * the ledger stays honest the day a safe close exists.
      */
     fun onDeviceClosed(source: String) {
-        closed.incrementAndGet()
+        // Never count more closes than creations: openDevices must not go negative.
+        closed.updateAndGet { current -> minOf(current + 1, created.get()) }
         S1Diag.record {
             val counts = "deviceCount=${created.get()} open=${openDevices()}"
             "H-fuga: deviceClosed $counts (source=$source)"

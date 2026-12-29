@@ -95,7 +95,8 @@ object FrameDecodeTrustPolicy {
      */
     fun nextSample(current: Int): Int? = when {
         current <= 0 -> 2
-        current * 2 <= MAX_SAMPLE -> current * 2
+        // Compare before doubling so huge inputs cannot overflow into range.
+        current <= MAX_SAMPLE / 2 -> current * 2
         else -> null
     }
 
@@ -127,15 +128,22 @@ object FrameDecodeTrustPolicy {
      * inSampleSize; a runtime OutOfMemoryError doubles it through [nextSample], like the
      * native path.
      */
-    fun firstSampleFittingBudget(width: Int, height: Int, maxPixels: Long): Int {
-        if (width <= 0 || height <= 0 || maxPixels <= 0) return MAX_SAMPLE
+    fun firstSampleFittingBudget(width: Int, height: Int, maxPixels: Long): Int =
+        firstSampleFittingBudgetOrNull(width, height, maxPixels) ?: MAX_SAMPLE
+
+    /**
+     * Like [firstSampleFittingBudget] but null when even [MAX_SAMPLE] does not fit (or the
+     * inputs are degenerate), so "fits at the ceiling" is distinguishable from "never fits".
+     */
+    fun firstSampleFittingBudgetOrNull(width: Int, height: Int, maxPixels: Long): Int? {
+        if (width <= 0 || height <= 0 || maxPixels <= 0) return null
         var sample = 1
-        while (sample < MAX_SAMPLE) {
-            val sampled = expectedSampledSize(width, height, sample) ?: return MAX_SAMPLE
+        while (sample <= MAX_SAMPLE) {
+            val sampled = expectedSampledSize(width, height, sample) ?: return null
             if (sampled.width.toLong() * sampled.height.toLong() <= maxPixels) return sample
             sample *= 2
         }
-        return MAX_SAMPLE
+        return null
     }
 
     /** S1 ciclo 2: how far [frame]'s aspect ratio drifts from [reference] (>= 1). */

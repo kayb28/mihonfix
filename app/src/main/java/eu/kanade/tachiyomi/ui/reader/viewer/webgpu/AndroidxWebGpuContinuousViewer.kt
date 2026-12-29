@@ -146,7 +146,8 @@ class AndroidxWebGpuContinuousViewer(
     @Volatile
     private var lastHiResRequests: List<HiResFloorRequest> = emptyList()
 
-    override fun collectHiResFloorRequests(): List<HiResFloorRequest> = lastHiResRequests
+    override fun collectHiResFloorRequests(): List<HiResFloorRequest> =
+        if (viewerDestroyed) emptyList() else lastHiResRequests
 
     override fun onHiResFloorsChanged() {
         drawVisible()
@@ -166,6 +167,9 @@ class AndroidxWebGpuContinuousViewer(
         val consumed = target - scrollPos
         if (consumed != 0f) {
             scrollPos = target
+            // Only a real scroll delta may auto-hide the menu; programmatic jumps
+            // (restore, chapter swap, relayout glue) write scrollPos directly.
+            if (!suppressMenuHide) hideMenuOnUserScroll(consumed * zoom)
             // S1 doble piso, CICLO LIVE: motion — the refresh re-arms (the overlay
             // stays, drawing its native pixels).
             hiResMotionPulse()
@@ -178,18 +182,22 @@ class AndroidxWebGpuContinuousViewer(
     /** The gesture layer's pixel size, for scroll clamping before the surface reports its own. */
     private var viewportSize by mutableStateOf(IntSize.Zero)
 
-    /** Position before the last scroll tick, for the menu auto-hide delta. */
-    private var lastScrollForMenu = 0f
+    /** True while [shiftPage] animates through the scrollable: not a user scroll. */
+    private var suppressMenuHide = false
+
+    /** Set in [onDestroyed]; late hi-res callbacks must not redraw a dead viewer. */
+    @Volatile
+    private var viewerDestroyed = false
 
     /** Largest scroll position: document height minus viewport. Before either is known, no
      *  clamping - a chapter restore that lands before the first frame must survive. */
     private fun maxScrollPx(): Float {
         val viewport = viewportSize.height.takeIf { it > 0 }?.toFloat()
             ?: imageBackend.surfaceHeightPx.takeIf { it > 0 }?.toFloat()
-            ?: totalHeight
+            ?: layout.totalHeight
         // Fallo A's zoom phase: minus the EFFECTIVE viewport (surface / zoom) — a magnified
         // strip scrolls deeper. At fit the number is exactly today's.
-        return ContinuousZoomPolicy.maxScroll(totalHeight, viewport, zoom)
+        return ContinuousZoomPolicy.maxScroll(layout.totalHeight, viewport, zoom)
     }
 
     /**
@@ -204,6 +212,23 @@ class AndroidxWebGpuContinuousViewer(
     /** Width-over-height of every decoded page; a default until its texture arrives. */
     private val aspects = ConcurrentHashMap<ReaderPage, Float>()
 
+    /**
+     * One immutable layout: pages, offsets, heights and total always agree. Readers on
+     * other threads (hi-res redraws on Default) capture this once instead of reading
+     * separate volatile lists mid-relayout, which could pair new pages with old offsets.
+     * Heights are the layout's own, never recomputed from live aspects.
+     */
+    private data class LayoutSnapshot(
+        val pages: List<ReaderPage>,
+        val offsets: List<Float>,
+        val heights: List<Float>,
+        val totalHeight: Float,
+        val pageWidth: Float,
+    )
+
+    @Volatile
+    private var layout = LayoutSnapshot(emptyList(), emptyList(), emptyList(), 0f, 0f)
+
     init {
         // Fallo A's zoom phase: the flag is read once here and live through the collector in
         // [Content] (a toggle mid-read restores the fitted strip without a rebuild).
@@ -212,25 +237,11 @@ class AndroidxWebGpuContinuousViewer(
         // strip out and redraws, mirroring the HQ viewer's settings reconfiguration.
         activity.settingsViewModel.webgpuLongStrip.collectChanges(viewerScope) { old, new ->
             if (old != null && old.page.continuousGap != new.page.continuousGap) {
-                relayout()
+                relayoutPreservingPosition()
                 drawVisible()
             }
         }
     }
-
-    /** The document: pages in reading order and each one's top offset in surface pixels. */
-    @Volatile
-    private var layoutPages: List<ReaderPage> = emptyList()
-
-    @Volatile
-    private var offsets: List<Float> = emptyList()
-
-    /** Page heights of the last [relayout] (surface px) - the loading anchor's old layout. */
-    @Volatile
-    private var heights: List<Float> = emptyList()
-
-    @Volatile
-    private var totalHeight = 0f
 
     /** Bumped whenever the layout changes, so the scroll layer's height recomposes. */
     private var layoutVersion by mutableStateOf(0)
@@ -245,8 +256,9 @@ class AndroidxWebGpuContinuousViewer(
      * aspects stream in — so a snap taken up front stranded the reader at the strip's top:
      * reopening a half-read chapter landed on its first page, and the scroll tracking then
      * even reported (and saved) that first page over the real one. [relayout] re-glues the
-     * scroll to this page until [onPageScrolled] finds it at the viewport center on a surface
-     * with its real width.
+     * scroll to this page until [onPageScrolled] finds it glued on screen (its top at the
+     * viewport top, or the scroll clamped at the document end) on a surface with its real
+     * width. Center-based release never fired for an anchor shorter than half the viewport.
      */
     @Volatile
     private var anchorPending: ReaderPage? = null
@@ -286,7 +298,7 @@ class AndroidxWebGpuContinuousViewer(
                         flingBehavior = flingBehavior,
                     )
                     .pointerInput(zoomGestures) {
-                        val openPageDialog: (Offset) -> Unit = {
+                        val openPageDialog: (Offset) -> Unit = { offset ->
                             // Shared long-press gate (ViewerGesturePolicy, capa T4): the
                             // long-tap dialog is opt-in unless the menu is already open — the
                             // same gate as the stock, HQ and paged experimental viewers.
@@ -295,7 +307,10 @@ class AndroidxWebGpuContinuousViewer(
                                     activity.settingsViewModel.general.value.longTapEnabled,
                                 )
                             ) {
-                                current?.let(activity::onPageLongTap)
+                                // The touched page, not the center one: several pages
+                                // share the viewport in a strip.
+                                val touched = pageAtDocumentY(scrollPos + offset.y / zoom)
+                                (touched ?: current)?.let(activity::onPageLongTap)
                             }
                         }
                         if (zoomGestures) {
@@ -321,6 +336,7 @@ class AndroidxWebGpuContinuousViewer(
                 // ride the SAME transform the GPU draws (placed and sized by the zoom, their
                 // strip rectangle while panned); at fit the layout is exactly today's.
                 val scroll = scrollPos
+                val snap = layout
                 val effectiveViewport = ContinuousZoomPolicy.effectiveViewportHeightPx(
                     viewportSize.height.coerceAtLeast(1).toFloat(),
                     zoom,
@@ -328,9 +344,10 @@ class AndroidxWebGpuContinuousViewer(
                 val viewportBottom = scroll + effectiveViewport
                 val zoomed = zoom > 1f
                 val surfaceWidthPx = viewportSize.width.coerceAtLeast(1).toFloat()
-                val stripLeftPx = surfaceWidthPx / 2f + panX - stripPageWidthPx() * zoom / 2f
+                val stripWidthPx = snap.pageWidth.takeIf { it > 0f } ?: stripPageWidthPx()
+                val stripLeftPx = surfaceWidthPx / 2f + panX - stripWidthPx * zoom / 2f
                 val overlayLeftPx = stripLeftPx.coerceIn(0f, surfaceWidthPx)
-                val overlayRightPx = (stripLeftPx + stripPageWidthPx() * zoom).coerceIn(0f, surfaceWidthPx)
+                val overlayRightPx = (stripLeftPx + stripWidthPx * zoom).coerceIn(0f, surfaceWidthPx)
                 fun overlayBox(topDp: Dp, heightDp: Dp): Modifier = if (zoomed) {
                     Modifier
                         .absoluteOffset(
@@ -349,24 +366,29 @@ class AndroidxWebGpuContinuousViewer(
                         .fillMaxWidth()
                         .height(heightDp)
                 }
-                layoutPages.forEachIndexed { index, page ->
-                    val state = presentation[page] ?: return@forEachIndexed
-                    if (state is PagePresentation.Drawn) return@forEachIndexed
-                    val pageTop = offsets[index]
-                    val pageHeight = pageHeightPx(index)
-                    if (pageTop + pageHeight <= scroll || pageTop >= viewportBottom) {
-                        return@forEachIndexed
-                    }
+                // Only the visible range composes; binary search finds its start
+                // instead of walking every page on each scroll tick.
+                var index = firstIndexEndingAfter(snap, scroll)
+                while (index < snap.pages.size) {
+                    val page = snap.pages[index]
+                    val pageTop = snap.offsets[index]
+                    if (pageTop >= viewportBottom) break
+                    val pageHeight = snap.heights[index]
+                    index++
+                    val state = presentation[page] ?: continue
+                    if (state is PagePresentation.Drawn) continue
+                    // Window the overlay to the page's VISIBLE slice: a page taller
+                    // than the measured-height clamp otherwise placed its spinner /
+                    // error (and Retry) entirely above the viewport once scrolled deep.
+                    val sliceTop = maxOf(pageTop, scroll)
+                    val sliceBottom = minOf(pageTop + pageHeight, viewportBottom)
                     val heightDp = with(density) {
-                        // S1 ciclo 3: only the MEASURED overlay clamps (Compose's Constraints
-                        // cannot represent ~262143px+; build 39 crashed at 274869) — the GPU
-                        // document and the scroll math keep the page's true height; the zoom
-                        // magnifies the measured height and the clamp still guards it.
-                        ContinuousPageHeightPolicy.overlayHeightPx(pageHeight * zoom).toInt()
+                        ContinuousPageHeightPolicy.overlayHeightPx((sliceBottom - sliceTop) * zoom)
+                            .toInt()
                             .coerceAtLeast(1)
                             .toDp()
                     }
-                    val topDp = with(density) { ((pageTop - scroll) * zoom).toInt().toDp() }
+                    val topDp = with(density) { ((sliceTop - scroll) * zoom).toInt().toDp() }
                     when (state) {
                         is PagePresentation.Failed -> Box(
                             modifier = overlayBox(topDp, heightDp),
@@ -433,16 +455,14 @@ class AndroidxWebGpuContinuousViewer(
             launch {
                 prefs.webtoonSidePadding.changes().collect {
                     cachedSidePaddingPct = it
-                    relayout()
-                    reanchorCurrent()
+                    relayoutPreservingPosition()
                     drawVisible()
                 }
             }
             launch {
                 prefs.continuousMinWidth.changes().collect {
                     cachedMinWidthPct = it
-                    relayout()
-                    reanchorCurrent()
+                    relayoutPreservingPosition()
                     drawVisible()
                 }
             }
@@ -461,17 +481,21 @@ class AndroidxWebGpuContinuousViewer(
         resetZoom()
         relayout()
         val page = current ?: return
-        val index = layoutPages.indexOfFirst { it === page }
-        if (index >= 0) {
-            lastNotified = page
-            // External jumps (moveToPage, chapter re-sets) never pass through onPageScrolled
-            // at the target page — lastNotified suppresses it there — so report here or the
-            // reader would never see them (progress saving, chapter tracking).
-            activity.onPageSelected(page)
-            maybePreloadNextChapter(page)
-            viewerScope.launch {
-                snapScrollTo(offsets.getOrNull(index)?.coerceAtLeast(0f) ?: return@launch)
-            }
+        // External jumps (moveToPage, chapter re-sets) never pass through onPageScrolled
+        // at the target page — lastNotified suppresses it there — so report here or the
+        // reader would never see them (progress saving, chapter tracking). Report even
+        // when the page is not laid out yet (chapters not set): the anchor still glues
+        // the scroll when its layout arrives.
+        lastNotified = page
+        activity.onPageSelected(page)
+        maybePreloadNextChapter(page)
+        viewerScope.launch {
+            // Resolve by identity at run time: a captured index can name another
+            // page after an intervening chapter swap. Skip if the user took over.
+            if (anchorPending !== page) return@launch
+            val snap = layout
+            val index = snap.pages.indexOfFirst { it === page }
+            if (index >= 0) snapScrollTo(snap.offsets[index].coerceAtLeast(0f))
         }
     }
 
@@ -488,31 +512,41 @@ class AndroidxWebGpuContinuousViewer(
         // their aspects) survive the swap and identity anchoring is stable.
         val page = current
         val oldOffset = offsetOf(page)
+        val scrollBefore = scrollPos
         relayout()
         val newOffset = offsetOf(page)
         if (oldOffset != null && newOffset != null && oldOffset != newOffset) {
-            scrollPos = (scrollPos + (newOffset - oldOffset)).coerceIn(0f, maxScrollPx())
+            // Absolute target from the pre-relayout scroll: relayout may already have
+            // moved scrollPos (restore/loading anchor), and adding the delta to that
+            // moved value would shift the viewport twice.
+            scrollPos = (scrollBefore + (newOffset - oldOffset)).coerceIn(0f, maxScrollPx())
         }
     }
 
     /** Top offset of [page] in the current layout, or null when it is not laid out. */
     private fun offsetOf(page: ReaderPage?): Float? {
         if (page == null) return null
-        val index = layoutPages.indexOfFirst { it === page }
-        return if (index >= 0) offsets.getOrNull(index) else null
+        val snap = layout
+        val index = snap.pages.indexOfFirst { it === page }
+        return if (index >= 0) snap.offsets[index] else null
     }
 
     override fun onWindowChanged() {
         // The page window just changed and the surface may have reported a size since the last
-        // layout: rebuild the strip's numbers (re-gluing any pending restore anchor) and redraw.
-        relayout()
+        // layout: rebuild the strip's numbers (re-gluing any pending restore anchor, else
+        // keeping the intra-page position if the strip rescaled) and redraw.
+        relayoutPreservingPosition()
         drawVisible()
     }
 
     override fun onPageStored(page: ReaderPage) {
-        val aspect = synchronized(gpuImages) { gpuImages[page] }
-            ?.let { image -> image.width.toFloat() / image.height }
-            ?: return
+        if (viewerDestroyed) return
+        val image = synchronized(gpuImages) { gpuImages[page] } ?: return
+        // A degenerate frame has no shape to learn; storing Infinity/0 would only
+        // be sanitized back to the placeholder by the height policy.
+        if (image.width <= 0 || image.height <= 0) return
+        val aspect = image.width.toFloat() / image.height
+        if (!aspect.isFinite() || aspect <= 0f) return
         aspects[page] = aspect
         // S1 ciclo 3: the observatory records the continuous placement's own numbers — the
         // aspect the layout uses and the height it lays the page out at (fit-width for any
@@ -533,26 +567,43 @@ class AndroidxWebGpuContinuousViewer(
     }
 
     override fun onDestroyed() {
+        viewerDestroyed = true
         viewerScope.cancel()
         anchorPending = null
+        aspects.clear()
+        layout = LayoutSnapshot(emptyList(), emptyList(), emptyList(), 0f, 0f)
+        layoutVersion++
+        lastHiResRequests = emptyList()
+        lastNotified = null
     }
 
     /** Advances the document by one page: [delta] of 1 goes down, -1 up. A page step starts
      *  fitted, like the paged viewer's own page turns. */
     private fun shiftPage(delta: Int) {
         val page = current ?: return
-        val index = layoutPages.indexOfFirst { it === page }.takeIf { it >= 0 } ?: return
-        val target = (index + delta).coerceIn(layoutPages.indices)
-        if (target == index) return
+        val snap = layout
+        val index = snap.pages.indexOfFirst { it === page }.takeIf { it >= 0 } ?: return
+        val targetIndex = (index + delta).coerceIn(snap.pages.indices)
+        if (targetIndex == index) return
+        val targetPage = snap.pages[targetIndex]
         resetZoom()
         viewerScope.launch {
-            val targetOffset = offsets.getOrNull(target)?.coerceAtLeast(0f) ?: return@launch
-            // The scrollable speaks screen pixels: at a zoom the same document distance is
-            // magnified on screen, so the animation asks for the doc delta times the zoom.
-            scrollableState.animateScrollBy(
-                (targetOffset - scrollPos) * zoom,
-                tween(durationMillis = 200),
-            )
+            // Resolve the target page's offset at run time, not a captured index.
+            val currentSnap = layout
+            val resolved = currentSnap.pages.indexOfFirst { it === targetPage }
+            if (resolved < 0) return@launch
+            val targetOffset = currentSnap.offsets[resolved].coerceAtLeast(0f)
+            suppressMenuHide = true
+            try {
+                // The scrollable speaks screen pixels: at a zoom the same document
+                // distance is magnified on screen, so ask for doc delta times zoom.
+                scrollableState.animateScrollBy(
+                    (targetOffset - scrollPos) * zoom,
+                    tween(durationMillis = 200),
+                )
+            } finally {
+                suppressMenuHide = false
+            }
         }
     }
 
@@ -596,11 +647,16 @@ class AndroidxWebGpuContinuousViewer(
             var pinching = false
             var lastSpan = 0f
             var lastCentroid = Offset.Zero
+            var lastCount = 0
             while (true) {
                 val event = awaitPointerEvent()
                 val pressed = event.changes.filter { it.pressed }
                 if (pressed.isEmpty()) break
                 if (pressed.size < 2 && !pinching) continue
+                // A finger landing or lifting moves the centroid by itself; rebase
+                // on that event instead of applying the jump as a pan.
+                val rebasing = pressed.size != lastCount
+                lastCount = pressed.size
                 if (pressed.size >= 2) {
                     val centroid = Offset(
                         pressed.map { it.position.x }.sum() / pressed.size,
@@ -608,7 +664,7 @@ class AndroidxWebGpuContinuousViewer(
                     )
                     val span = pressed.map { (it.position - centroid).getDistance() }.sum() /
                         pressed.size
-                    if (pinching && lastSpan > 0f) {
+                    if (pinching && lastSpan > 0f && !rebasing) {
                         onStripPinch(centroid, span / lastSpan, centroid - lastCentroid)
                     }
                     pinching = true
@@ -617,7 +673,8 @@ class AndroidxWebGpuContinuousViewer(
                 } else if (pinching) {
                     // One finger left over from a pinch: it keeps panning the zoomed strip.
                     val centroid = pressed.first().position
-                    onStripPinch(centroid, 1f, centroid - lastCentroid)
+                    if (!rebasing) onStripPinch(centroid, 1f, centroid - lastCentroid)
+                    lastSpan = 0f
                     lastCentroid = centroid
                 }
                 // Claim the gesture while pinching: consumed changes cancel the scrollable's
@@ -629,7 +686,9 @@ class AndroidxWebGpuContinuousViewer(
 
     /** Applies a pinch/pan through [ContinuousZoomPolicy] and reports the transformed window. */
     private fun onStripPinch(centroid: Offset, zoomRatio: Float, pan: Offset) {
-        if (layoutPages.isEmpty()) return
+        if (layout.pages.isEmpty()) return
+        // A user gesture takes the strip over, like a scroll: the restore glue ends.
+        anchorPending = null
         // S1 doble piso: motion — zoomed states keep the floor-only presentation.
         hiResMotionPulse()
         val next = ContinuousZoomPolicy.applyPinch(
@@ -644,7 +703,7 @@ class AndroidxWebGpuContinuousViewer(
             surfaceWidthPx = viewportSize.width.coerceAtLeast(1).toFloat(),
             surfaceHeightPx = viewportSize.height.coerceAtLeast(1).toFloat(),
             stripWidthPx = stripPageWidthPx(),
-            totalHeight = totalHeight,
+            totalHeight = layout.totalHeight,
         )
         zoom = next.zoom
         panX = next.panX
@@ -658,7 +717,8 @@ class AndroidxWebGpuContinuousViewer(
 
     /** Toggles fit ↔ 2,5× about the tapped point — the paged viewer's own semantics (capa T4). */
     private fun onDoubleTap(offset: Offset, container: IntSize) {
-        if (layoutPages.isEmpty()) return
+        if (layout.pages.isEmpty()) return
+        anchorPending = null
         // S1 doble piso, CICLO LIVE: motion — the refresh re-arms (the overlay stays,
         // drawing its native pixels).
         hiResMotionPulse()
@@ -671,7 +731,7 @@ class AndroidxWebGpuContinuousViewer(
             surfaceWidthPx = container.width.coerceAtLeast(1).toFloat(),
             surfaceHeightPx = container.height.coerceAtLeast(1).toFloat(),
             stripWidthPx = stripPageWidthPx(),
-            totalHeight = totalHeight,
+            totalHeight = layout.totalHeight,
         )
         zoom = next.zoom
         panX = next.panX
@@ -714,6 +774,7 @@ class AndroidxWebGpuContinuousViewer(
 
     /** Rebuilds the document from the loaded chapters and their known page shapes. */
     private fun relayout() {
+        if (viewerDestroyed) return
         val chapters = this.loadedChapters ?: return
         val width = imageBackend.surfaceWidthPx.coerceAtLeast(1)
         val pageWidth = stripPageWidthPx()
@@ -737,23 +798,34 @@ class AndroidxWebGpuContinuousViewer(
             // S1 ciclo 3: the height is the pure policy's — fit-width for ANY aspect (the
             // 0.05 aspect floor that capped the document at 20x the strip width is gone;
             // it squashed every page taller than 20x its width below width-fit scale).
-            val pageHeight = ContinuousPageHeightPolicy.pageHeightPx(
+            val rawHeight = ContinuousPageHeightPolicy.pageHeightPx(
                 pageWidth,
                 aspects[page] ?: ContinuousPageHeightPolicy.DEFAULT_PAGE_ASPECT,
             )
+            // A corrupt aspect must not poison every offset below with Infinity.
+            val pageHeight = if (rawHeight.isFinite() && rawHeight > 0f) {
+                rawHeight
+            } else {
+                ContinuousPageHeightPolicy.pageHeightPx(
+                    pageWidth,
+                    ContinuousPageHeightPolicy.DEFAULT_PAGE_ASPECT,
+                )
+            }
             newHeights.add(pageHeight)
             y += pageHeight
             lastChapter = page.chapter
         }
         // R2b FIX A (orden 2026-12-02): the layout this caller rendered last, so the loading
         // anchor can measure where the viewport's center was before this growth.
-        val oldOffsets = offsets
-        val oldHeights = heights
-        layoutPages = pages
-        offsets = newOffsets
-        heights = newHeights
-        totalHeight = y
+        val old = layout
+        // Publish atomically: no reader can pair new pages with old offsets/heights.
+        layout = LayoutSnapshot(pages, newOffsets, newHeights, y, pageWidth)
         layoutVersion++
+        // Aspects of chapters the strip dropped are dead weight (and retain their
+        // ReaderPages); evict once the map outgrows the strip.
+        if (aspects.size > pages.size) {
+            aspects.keys.retainAll(pages.toHashSet())
+        }
         // Keep the viewport glued to a pending restore target: each relayout moves the strip
         // under a scroll position derived from older numbers (1px pages before the first
         // frame, aspect estimates before textures arrive), so re-derive it from the target's
@@ -776,8 +848,8 @@ class AndroidxWebGpuContinuousViewer(
             // viewport's CENTER with its intra-page fraction; fully loaded, the scroll
             // stays free (bit-for-bit with the pre-existing behavior).
             ContinuousLoadingAnchorPolicy.reanchorScroll(
-                oldOffsets = oldOffsets,
-                oldHeights = oldHeights,
+                oldOffsets = old.offsets,
+                oldHeights = old.heights,
                 newOffsets = newOffsets,
                 newHeights = newHeights,
                 scrollPos = scrollPos,
@@ -788,17 +860,54 @@ class AndroidxWebGpuContinuousViewer(
                 placeholdersPending = pages.any { aspects[it] == null },
             )?.let { scrollPos = it.coerceIn(0f, maxScrollPx()) }
         }
-    }
-
-    /** Keeps the current page anchored after a relayout that changed the strip's shapes. */
-    private fun reanchorCurrent() {
-        val page = current ?: return
-        val index = layoutPages.indexOfFirst { it === page }
-        if (index >= 0) {
-            viewerScope.launch {
-                snapScrollTo(offsets.getOrNull(index)?.coerceAtLeast(0f) ?: return@launch)
+        // A shrinking strip (gap/padding/scale, dropped chapter) must not strand the
+        // scroll past the new end. Only clamp once a viewport is known: before the
+        // first frame maxScrollPx() is 0 and would erase a pending restore.
+        if (viewportSize.height > 0 || imageBackend.surfaceHeightPx > 0) {
+            scrollPos = scrollPos.coerceIn(0f, maxScrollPx())
+            val surfaceWidth = viewportSize.width.takeIf { it > 0 }
+                ?: imageBackend.surfaceWidthPx
+            if (surfaceWidth > 0) {
+                panX = ContinuousZoomPolicy.clampPanX(panX, pageWidth, surfaceWidth.toFloat(), zoom)
             }
         }
+    }
+
+    /**
+     * [relayout] keeping the reader's intra-page position: the viewport center's
+     * fraction inside the current page survives a rescale (side padding, strip
+     * scale, gap, surface width) instead of snapping to the page top. No-op beyond
+     * [relayout] itself when the current page's geometry did not change, while a
+     * restore anchor is pending, or when the center was not inside the current page.
+     */
+    private fun relayoutPreservingPosition() {
+        val page = current
+        val old = layout
+        val oldIndex = if (page == null) -1 else old.pages.indexOfFirst { it === page }
+        val effectiveViewport = ContinuousZoomPolicy.effectiveViewportHeightPx(
+            (viewportSize.height.takeIf { it > 0 } ?: imageBackend.surfaceHeightPx)
+                .coerceAtLeast(0).toFloat(),
+            zoom,
+        )
+        val center = scrollPos + effectiveViewport / 2f
+        val fraction = if (oldIndex >= 0 && old.heights[oldIndex] > 0f) {
+            (center - old.offsets[oldIndex]) / old.heights[oldIndex]
+        } else {
+            -1f
+        }
+        relayout()
+        if (page == null || anchorPending != null || fraction !in 0f..1f) return
+        if (effectiveViewport <= 0f) return
+        val new = layout
+        val newIndex = new.pages.indexOfFirst { it === page }
+        if (newIndex < 0) return
+        if (new.offsets[newIndex] == old.offsets[oldIndex] &&
+            new.heights[newIndex] == old.heights[oldIndex]
+        ) {
+            return
+        }
+        val newCenter = new.offsets[newIndex] + fraction * new.heights[newIndex]
+        scrollPos = (newCenter - effectiveViewport / 2f).coerceIn(0f, maxScrollPx())
     }
 
     /**
@@ -808,22 +917,45 @@ class AndroidxWebGpuContinuousViewer(
      */
     private fun onPageScrolled() {
         val page = pageAtCenter() ?: return
-        // The restore anchor is done once its page sits at the viewport center on a
-        // surface with its real width AND the anchor page's real aspect arrived (R2,
-        // orden 2026-12-02): before the first frame the layout's numbers are placeholder
-        // sized (1px pages), so a center match there says nothing about the landing
-        // spot - and a real width alone says nothing about the page's SHAPE: a
-        // fit-width strip's real offsets are tens of times the 0.7-placeholder ones, so
+        // The restore anchor is done once its page is glued on screen on a surface
+        // with its real width AND the anchor page's real aspect arrived (R2, orden
+        // 2026-12-02): before the first frame the layout's numbers are placeholder
+        // sized (1px pages), so a match there says nothing about the landing spot -
+        // and a real width alone says nothing about the page's SHAPE: a fit-width
+        // strip's real offsets are tens of times the 0.7-placeholder ones, so
         // releasing early let every later relayout grow the strip under a stale scroll
         // and the viewport fell to an early page, which the report policy then saved.
         // [ContinuousRestorePolicy] holds the glue until the anchor's texture lands.
-        if (page === anchorPending && ContinuousRestorePolicy.shouldReleaseAnchor(
-                anchorOnScreen = true,
-                surfaceWidthPx = imageBackend.surfaceWidthPx,
-                anchorAspectKnown = aspects[page] != null,
-            )
-        ) {
-            anchorPending = null
+        // "Glued" is the anchor's top at/above the viewport top with its span still
+        // on screen, or the scroll clamped at the document end with the anchor
+        // visible: requiring the viewport CENTER never released an anchor shorter
+        // than half the viewport, freezing current/report until a manual scroll.
+        // A failed anchor page will never learn an aspect, so it counts as settled.
+        val pending = anchorPending
+        if (pending != null) {
+            val snap = layout
+            val anchorIndex = snap.pages.indexOfFirst { it === pending }
+            val glued = if (anchorIndex >= 0) {
+                val anchorTop = snap.offsets[anchorIndex]
+                val anchorBottom = anchorTop + snap.heights[anchorIndex]
+                val effectiveViewport = ContinuousZoomPolicy.effectiveViewportHeightPx(
+                    imageBackend.surfaceHeightPx.coerceAtLeast(1).toFloat(),
+                    zoom,
+                )
+                val visible = anchorBottom > scrollPos && anchorTop < scrollPos + effectiveViewport
+                visible && (anchorTop <= scrollPos + 1f || scrollPos >= maxScrollPx() - 1f)
+            } else {
+                false
+            }
+            if (ContinuousRestorePolicy.shouldReleaseAnchor(
+                    anchorOnScreen = glued,
+                    surfaceWidthPx = imageBackend.surfaceWidthPx,
+                    anchorAspectKnown = aspects[pending] != null ||
+                        presentation[pending] is PagePresentation.Failed,
+                )
+            ) {
+                anchorPending = null
+            }
         }
         // While a restore anchor is pending the scroll numbers are transitional: the page the
         // tracking derives here is not where the reader will land (the layouts it reads predate
@@ -843,7 +975,6 @@ class AndroidxWebGpuContinuousViewer(
             }
         }
         drawVisible()
-        hideMenuOnScroll()
     }
 
     /**
@@ -856,25 +987,25 @@ class AndroidxWebGpuContinuousViewer(
      * center-based — it anchors the page window and the page-step taps.
      */
     private fun reportedPage(): ReaderPage? {
-        if (layoutPages.isEmpty()) return null
-        // End-visible rule from the shared policy (device fix R1): the deepest page whose END
-        // is on screen, so a restore reports exactly the restored page instead of the next
-        // one peeking below the viewport (the drift +1 the device round showed).
-        val layout = ContinuousPageReportPolicy.Layout(
-            offsets = offsets,
-            heights = List(layoutPages.size) { pageHeightPx(it) },
+        val snap = layout
+        if (snap.pages.isEmpty()) return null
+        // The snapshot's own offsets/heights: no O(N) height rebuild per scroll tick,
+        // and never live aspects against older offsets.
+        val reportLayout = ContinuousPageReportPolicy.Layout(
+            offsets = snap.offsets,
+            heights = snap.heights,
         )
         // Fallo A's zoom phase: P1/P2 evaluate on the TRANSFORMED viewport (surface / zoom).
         val index = ContinuousPageReportPolicy.reportedPageIndex(
-            layout = layout,
+            layout = reportLayout,
             scrollPos = scrollPos,
             viewportHeight = ContinuousZoomPolicy.effectiveViewportHeightPx(
                 imageBackend.surfaceHeightPx.coerceAtLeast(1).toFloat(),
                 zoom,
             ),
         )
-        if (index !in layoutPages.indices) return null
-        return layoutPages[index]
+        if (index !in snap.pages.indices) return null
+        return snap.pages[index]
     }
 
     /**
@@ -883,81 +1014,116 @@ class AndroidxWebGpuContinuousViewer(
      * stayed up forever while scrolling, and reading on after opening it needed a second
      * tap. Mirrors that behavior: only while the menu is up, only past the threshold.
      */
-    private fun hideMenuOnScroll() {
-        val dy = scrollPos - lastScrollForMenu
-        lastScrollForMenu = scrollPos
+    private fun hideMenuOnUserScroll(screenDelta: Float) {
+        if (!activity.viewModel.state.value.menuVisible) return
         val hideThreshold = activity.appGraph.readerPreferences.readerHideThreshold.get().threshold
-        if (abs(dy) > hideThreshold && activity.viewModel.state.value.menuVisible) {
+        if (abs(screenDelta) > hideThreshold) {
             activity.hideMenu()
         }
     }
 
     /** The page holding the viewport center: the one the reader is on. */
     private fun pageAtCenter(): ReaderPage? {
-        if (layoutPages.isEmpty()) return null
+        val snap = layout
+        if (snap.pages.isEmpty()) return null
         // Fallo A's zoom phase: the center of the EFFECTIVE viewport (surface / zoom).
         val center = scrollPos + ContinuousZoomPolicy.effectiveViewportHeightPx(
             imageBackend.surfaceHeightPx.toFloat(),
             zoom,
         ) / 2f
+        return snap.pages[lastIndexStartingAtOrBefore(snap, center)]
+    }
+
+    /** The page whose span contains document [y], or null in a chapter gap / outside. */
+    private fun pageAtDocumentY(y: Float): ReaderPage? {
+        val snap = layout
+        if (snap.pages.isEmpty() || y < 0f) return null
+        val index = lastIndexStartingAtOrBefore(snap, y)
+        return if (y < snap.offsets[index] + snap.heights[index]) snap.pages[index] else null
+    }
+
+    /** Last index whose page top is at or before [y] (0 when [y] precedes the strip). */
+    private fun lastIndexStartingAtOrBefore(snap: LayoutSnapshot, y: Float): Int {
         var lo = 0
-        var hi = layoutPages.lastIndex
+        var hi = snap.pages.lastIndex
         var index = 0
         while (lo <= hi) {
             val mid = (lo + hi) / 2
-            if (offsets[mid] <= center) {
+            if (snap.offsets[mid] <= y) {
                 index = mid
                 lo = mid + 1
             } else {
                 hi = mid - 1
             }
         }
-        return layoutPages[index]
+        return index
+    }
+
+    /** First index whose page ends after [y]: the visible range's start. */
+    private fun firstIndexEndingAfter(snap: LayoutSnapshot, y: Float): Int {
+        var lo = 0
+        var hi = snap.pages.size
+        while (lo < hi) {
+            val mid = (lo + hi) / 2
+            if (snap.offsets[mid] + snap.heights[mid] <= y) {
+                lo = mid + 1
+            } else {
+                hi = mid
+            }
+        }
+        return lo
     }
 
     /** Draws every page intersecting the viewport, placed at its document position. */
     private fun drawVisible() {
+        if (viewerDestroyed) return
         // The shader applies the reader's grayscale/inverted settings; push them per draw so a
         // settings change mid-read is honored by the very next frame.
         applyColorFilter()
-        if (layoutPages.isEmpty()) {
+        // Capture layout and transform once: this also runs on Default (hi-res
+        // callbacks) while gestures move scroll/zoom/pan on Main.
+        val snap = layout
+        if (snap.pages.isEmpty()) {
             lastHiResRequests = emptyList()
             imageBackend.setPages(emptyList())
             imageBackend.requestRender()
             return
         }
+        val zoomNow = zoom
+        val panXNow = panX
         val width = imageBackend.surfaceWidthPx.coerceAtLeast(1)
-        val pageWidth = stripPageWidthPx()
+        val pageWidth = snap.pageWidth.takeIf { it > 0f } ?: stripPageWidthPx()
         val viewport = imageBackend.surfaceHeightPx.coerceAtLeast(1)
         // Fallo A's zoom phase: the visible window is the EFFECTIVE viewport (surface / zoom)
         // — fewer pages compose at a zoom, never more.
-        val effectiveViewport = ContinuousZoomPolicy.effectiveViewportHeightPx(viewport.toFloat(), zoom)
+        val effectiveViewport = ContinuousZoomPolicy.effectiveViewportHeightPx(viewport.toFloat(), zoomNow)
         val scroll = scrollPos.coerceAtLeast(0f)
         val top = scroll
         val bottom = scroll + effectiveViewport
         val draws = ArrayList<GlesSurfaceRenderer.PageDraw>()
         val requests = ArrayList<HiResFloorRequest>()
-        for (index in layoutPages.indices) {
-            val pageTop = offsets[index]
-            val pageHeight = pageHeightPx(index, pageWidth)
-            if (pageTop + pageHeight <= top) continue
+        // Start at the first visible page instead of walking the whole strip per tick.
+        for (index in firstIndexEndingAfter(snap, top) until snap.pages.size) {
+            val pageTop = snap.offsets[index]
+            val pageHeight = snap.heights[index]
             if (pageTop >= bottom) break
-            val image = synchronized(gpuImages) { gpuImages[layoutPages[index]] } ?: continue
-            // Pages draw centered at the padded strip width (stripPageWidthPx); the page center
-            // sits at its document position minus the scroll, magnified by the zoom and panned
-            // by panX — the SAME quad math at fit (zoom 1, panX 0), bit for bit.
-            val scaleX = pageWidth * zoom / width
-            val scaleY = pageHeight * zoom / viewport
-            val offsetY = (viewport / 2f - (pageTop + pageHeight / 2f - scroll) * zoom) /
+            val page = snap.pages[index]
+            val image = synchronized(gpuImages) { gpuImages[page] } ?: continue
+            // Pages draw centered at the padded strip width; the page center sits at
+            // its document position minus the scroll, magnified by the zoom and
+            // panned by panX — the SAME quad math at fit (zoom 1, panX 0), bit for bit.
+            val scaleX = pageWidth * zoomNow / width
+            val scaleY = pageHeight * zoomNow / viewport
+            val offsetY = (viewport / 2f - (pageTop + pageHeight / 2f - scroll) * zoomNow) /
                 viewport * 2f
-            draws.add(GlesSurfaceRenderer.PageDraw(image, scaleX, scaleY, 2f * panX / width, offsetY))
+            draws.add(GlesSurfaceRenderer.PageDraw(image, scaleX, scaleY, 2f * panXNow / width, offsetY))
             // S1 doble piso, CICLO LIVE: snapshot the placement for the live layer's math.
-            requests.add(HiResFloorRequest(layoutPages[index], scaleX, scaleY, 2f * panX / width, offsetY))
+            requests.add(HiResFloorRequest(page, scaleX, scaleY, 2f * panXNow / width, offsetY))
             // S1 doble piso: the floor's overlay draws AFTER its page (painter's order) with
             // the SAME transform — it lands exactly over its source rectangle; the safe floor
             // always stays underneath.
-            hiResOverlayFor(layoutPages[index])?.let {
-                draws.add(GlesSurfaceRenderer.PageDraw(it, scaleX, scaleY, 2f * panX / width, offsetY))
+            hiResOverlayFor(page)?.let {
+                draws.add(GlesSurfaceRenderer.PageDraw(it, scaleX, scaleY, 2f * panXNow / width, offsetY))
             }
         }
         lastHiResRequests = requests
@@ -965,18 +1131,13 @@ class AndroidxWebGpuContinuousViewer(
         imageBackend.requestRender()
     }
 
-    private fun pageHeightPx(index: Int, width: Float = stripPageWidthPx()): Float {
-        // S1 ciclo 3: the same pure policy the layout uses — fit-width for ANY aspect.
-        return ContinuousPageHeightPolicy.pageHeightPx(
-            width,
-            aspects[layoutPages[index]] ?: ContinuousPageHeightPolicy.DEFAULT_PAGE_ASPECT,
-        )
-    }
-
-    /** Webtoon side padding preference (percent), cached - [stripPageWidthPx] runs per page per scroll tick. */
+    /** Webtoon side padding preference (percent), cached. Volatile: written by the
+     *  Main pref collectors, read from Default-thread draws/stores. */
+    @Volatile
     private var cachedSidePaddingPct = Int.MIN_VALUE
 
     /** Strip scale preference (percent), cached with [cachedSidePaddingPct]. */
+    @Volatile
     private var cachedMinWidthPct = Int.MIN_VALUE
 
     /**

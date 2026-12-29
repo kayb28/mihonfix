@@ -56,13 +56,15 @@ object GlesTextureQualityPolicy {
      * Below 1 the draw magnifies (zoom-in), above 1 it minifies (fit-zoom of a big page).
      */
     fun texelsPerPixel(textureWidth: Int, textureHeight: Int, quadWidthPx: Float, quadHeightPx: Float): Float {
-        val w = textureWidth / max(quadWidthPx, 1f)
-        val h = textureHeight / max(quadHeightPx, 1f)
-        return max(w, h)
+        if (textureWidth <= 0 || textureHeight <= 0) return 0f
+        val quadW = if (quadWidthPx.isFinite()) max(quadWidthPx, 1f) else 1f
+        val quadH = if (quadHeightPx.isFinite()) max(quadHeightPx, 1f) else 1f
+        return max(textureWidth / quadW, textureHeight / quadH)
     }
 
     /** A mipmap chain is generated only for genuinely minified draws. */
-    fun shouldGenerateMipmap(texelsPerPixel: Float): Boolean = texelsPerPixel > MIPMAP_TEXELS_PER_PIXEL_THRESHOLD
+    fun shouldGenerateMipmap(texelsPerPixel: Float): Boolean =
+        texelsPerPixel.isFinite() && texelsPerPixel > MIPMAP_TEXELS_PER_PIXEL_THRESHOLD
 
     /** The min filter of a texture that did (or did not) get its mipmap chain. */
     fun minFilter(mipmapped: Boolean): Filter = if (mipmapped) Filter.TRILINEAR else Filter.LINEAR
@@ -77,6 +79,6 @@ object GlesTextureQualityPolicy {
      */
     fun anisotropy(hasExtension: Boolean, deviceMax: Int): Float? {
         if (!hasExtension || deviceMax < 2) return null
-        return deviceMax.toFloat()
+        return deviceMax.coerceAtMost(16).toFloat()
     }
 }

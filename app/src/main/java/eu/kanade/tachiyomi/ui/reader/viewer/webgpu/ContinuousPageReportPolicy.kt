@@ -34,18 +34,21 @@ internal object ContinuousPageReportPolicy {
      * one step and then holds. Outside that cap, P1 governs.
      */
     fun reportedPageIndex(layout: Layout, scrollPos: Float, viewportHeight: Float): Int {
-        if (layout.offsets.isEmpty()) return -1
-        val totalHeight = layout.offsets.last() + layout.heights.last()
-        val viewport = viewportHeight.coerceAtLeast(1f)
-        if (scrollPos + viewport >= totalHeight) return layout.offsets.lastIndex
+        // Mismatched layout lists: only the paired prefix is trustworthy.
+        val count = minOf(layout.offsets.size, layout.heights.size)
+        if (count == 0) return -1
+        val totalHeight = layout.offsets[count - 1] + layout.heights[count - 1]
+        val viewport = if (viewportHeight.isFinite()) viewportHeight.coerceAtLeast(1f) else 1f
+        val scroll = if (scrollPos.isFinite()) scrollPos else 0f
+        if (scroll + viewport >= totalHeight) return count - 1
         // The page whose span contains the viewport top: the last page starting at or
         // before scrollPos (a gap between chapters counts into the page above it).
         var lo = 0
-        var hi = layout.offsets.lastIndex
+        var hi = count - 1
         var index = 0
         while (lo <= hi) {
             val mid = (lo + hi) / 2
-            if (layout.offsets[mid] <= scrollPos) {
+            if (layout.offsets[mid] <= scroll) {
                 index = mid
                 lo = mid + 1
             } else {
