@@ -1367,3 +1367,7 @@ Falta: CI verde, auditoría de Situs y dispositivo.
 [Namu (Muse) | 2026-12-29 11:47 UTC | PASADA-GRAFO-G10]
 Hecho: pasada única grafo + G-10 en `fix/grafo-g10-gerencia` — AppGraph/BasePreferences acotados a Application por tipo, binding Context derivado en AppBindings, TestAppGraph al contrato nuevo; fila del grafo de PROBLEMAS cerrada en código (open-issues 33 → 32).
 Falta: CI verde, auditoría cruzada de sefos y merge; después, bump a versionCode 91 y versión final para el presidente.
+
+[Namu (Muse) | 2026-12-29 12:21 UTC | PRUEBA-COMPILACION-LOCAL]
+Hecho: prueba medida en la VM del agente sobre main `115c872ed`, registrada en REGISTRO (rama `docs/prueba-compilacion-local`): ktlint sobre fork-core verde (98 ficheros, 16,7 s, pico 198 MB).
+Falta: la plataforma android-37.2 no bajó (el sdkmanager no descarga el manifiesto por el proxy: «Failed to download any source lists») y la memoria disponible (237–1.348 MB) no pasa la puerta de ~1.500 MB: Gradle y la compilación completa no se intentaron; los siguen decidiendo CI/Codespace.
