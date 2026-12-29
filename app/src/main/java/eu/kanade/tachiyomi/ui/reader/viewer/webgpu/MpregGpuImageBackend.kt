@@ -26,16 +26,25 @@ object MpregGpuImageBackend : GpuImageBackend<ImagePage> {
     }
 
     override suspend fun createFromBitmap(bitmap: Bitmap): ImagePage {
-        val pixels = if (bitmap.config == Bitmap.Config.ARGB_8888) {
-            bitmap
+        // config may be null (e.g. HARDWARE) and copy() may fail: never read raw
+        // non-ARGB pixels as if they were ARGB_8888.
+        val copied = if (bitmap.config == Bitmap.Config.ARGB_8888) {
+            null
         } else {
             bitmap.copy(Bitmap.Config.ARGB_8888, false)
+                ?: throw IllegalStateException("cannot convert bitmap config ${bitmap.config} to ARGB_8888")
         }
-        val buffer = ByteBuffer.allocate(pixels.byteCount)
-        pixels.copyPixelsToBuffer(buffer)
-        buffer.rewind()
-        val image = Image(buffer, pixels.width, pixels.height, createMipMaps = true)
-        return ImagePage.ImageSingle(image)
+        val pixels = copied ?: bitmap
+        try {
+            val buffer = ByteBuffer.allocate(pixels.byteCount)
+            pixels.copyPixelsToBuffer(buffer)
+            buffer.rewind()
+            val image = Image(buffer, pixels.width, pixels.height, createMipMaps = true)
+            return ImagePage.ImageSingle(image)
+        } finally {
+            // Only the copy we made is ours to recycle; the caller's bitmap is not.
+            copied?.recycle()
+        }
     }
 
     override suspend fun createFromImage(image: ByteBuffer, width: Int, height: Int): ImagePage {

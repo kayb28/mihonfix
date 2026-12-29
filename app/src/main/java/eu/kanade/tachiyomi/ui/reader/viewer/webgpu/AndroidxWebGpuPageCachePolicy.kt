@@ -18,7 +18,10 @@ internal object AndroidxWebGpuPageCachePolicy {
     fun window(anchor: Int, size: Int, behind: Int, ahead: Int): IntRange {
         if (size <= 0) return IntRange.EMPTY
         val clipped = anchor.coerceIn(0, size - 1)
-        return (clipped - behind).coerceAtLeast(0)..(clipped + ahead).coerceAtMost(size - 1)
+        // Negative/overflowing extents clamp instead of inverting the window.
+        val start = (clipped.toLong() - behind.coerceAtLeast(0)).coerceAtLeast(0L).toInt()
+        val end = (clipped.toLong() + ahead.coerceAtLeast(0)).coerceAtMost(size - 1L).toInt()
+        return start..end
     }
 
     /**
@@ -30,9 +33,11 @@ internal object AndroidxWebGpuPageCachePolicy {
      */
     fun <T> victim(candidates: Set<T>, positions: Map<T, Int>, anchor: T?, anchorPosition: Int): T? {
         return candidates
-            .filterNot { it === anchor }
+            .filterNot { it == anchor }
             .maxByOrNull { candidate ->
-                positions[candidate]?.let { position -> abs(position - anchorPosition) } ?: Int.MAX_VALUE
+                // Long distance: Int subtraction/abs overflow at the extremes.
+                positions[candidate]?.let { position -> abs(position.toLong() - anchorPosition) }
+                    ?: Long.MAX_VALUE
             }
     }
 }

@@ -31,6 +31,7 @@ object DualPageModeMigration {
      * nothing happens: the legacy keys become read-only leftovers and never govern
      * behaviour again. Never throws and never overwrites a user choice.
      */
+    @Synchronized
     fun migrateOnce(
         newPref: Preference<ReaderPreferences.DualPageMode>,
         legacyLayoutDual: Boolean,

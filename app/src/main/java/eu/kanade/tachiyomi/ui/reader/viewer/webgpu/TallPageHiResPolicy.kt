@@ -80,6 +80,7 @@ object TallPageHiResPolicy {
         frameWidth: Int,
         frameHeight: Int,
     ): VisibleRect? {
+        if (!scaleX.isFinite() || !scaleY.isFinite() || !offsetX.isFinite() || !offsetY.isFinite()) return null
         if (scaleX <= 0f || scaleY <= 0f || frameWidth <= 0 || frameHeight <= 0) return null
         val leftNdc = maxOf(-1f, offsetX - scaleX)
         val rightNdc = minOf(1f, offsetX + scaleX)
@@ -116,6 +117,8 @@ object TallPageHiResPolicy {
     ): GpuTilePlanPolicy.Tile? {
         if (frameWidth <= 0 || frameHeight <= 0) return null
         if (rect.right <= rect.left || rect.bottom <= rect.top) return null
+        // A rect entirely outside the frame has no region; do not fabricate an edge tile.
+        if (rect.right <= 0 || rect.left >= frameWidth || rect.bottom <= 0 || rect.top >= frameHeight) return null
         val limit = DeviceTextureLimitPolicy.regionBandCeiling(deviceLimit)
         val left = rect.left.coerceIn(0, frameWidth - 1)
         val top = rect.top.coerceIn(0, frameHeight - 1)
@@ -141,10 +144,13 @@ object TallPageHiResPolicy {
      */
     fun coverageTarget(visible: VisibleRect, deviceLimit: Int): VisibleRect {
         val limit = DeviceTextureLimitPolicy.regionBandCeiling(deviceLimit)
+        // Long math: left/top near Int.MAX_VALUE must not overflow the limit cap.
         val left = visible.left.coerceAtLeast(0)
         val top = visible.top.coerceAtLeast(0)
-        val right = visible.right.coerceAtMost(left + limit).coerceAtLeast(left + 1)
-        val bottom = visible.bottom.coerceAtMost(top + limit).coerceAtLeast(top + 1)
+        val right = visible.right.toLong().coerceAtMost(left.toLong() + limit)
+            .coerceAtLeast(left.toLong() + 1).toInt()
+        val bottom = visible.bottom.toLong().coerceAtMost(top.toLong() + limit)
+            .coerceAtLeast(top.toLong() + 1).toInt()
         return VisibleRect(left, top, right, bottom)
     }
 
@@ -165,10 +171,10 @@ object TallPageHiResPolicy {
         val target = coverageTarget(visible, deviceLimit)
         if (covered == null) return true
         val tolerance = COVERAGE_TOLERANCE_PX
-        if (target.left < covered.sourceX - tolerance) return true
-        if (target.right > covered.sourceX + covered.width + tolerance) return true
-        if (target.top < covered.sourceY - tolerance) return true
-        if (target.bottom > covered.sourceY + covered.height + tolerance) return true
+        if (target.left.toLong() < covered.sourceX.toLong() - tolerance) return true
+        if (target.right.toLong() > covered.sourceX.toLong() + covered.width + tolerance) return true
+        if (target.top.toLong() < covered.sourceY.toLong() - tolerance) return true
+        if (target.bottom.toLong() > covered.sourceY.toLong() + covered.height + tolerance) return true
         return false
     }
 
@@ -188,11 +194,16 @@ object TallPageHiResPolicy {
         deviceLimit: Int,
     ): GpuTilePlanPolicy.Tile? {
         if (frameWidth <= 0 || frameHeight <= 0) return null
+        if (visible.right <= 0 || visible.left >= frameWidth ||
+            visible.bottom <= 0 || visible.top >= frameHeight
+        ) {
+            return null
+        }
         val target = coverageTarget(visible, deviceLimit)
         val limit = DeviceTextureLimitPolicy.regionBandCeiling(deviceLimit)
         val margin = (target.height.toFloat() * LIVE_MARGIN_VIEWPORTS).roundToInt()
-        val topMargin = margin.coerceAtMost(target.top)
-        val bottomMargin = margin.coerceAtMost(frameHeight - target.bottom)
+        val topMargin = margin.coerceAtMost(target.top).coerceAtLeast(0)
+        val bottomMargin = margin.coerceAtMost(frameHeight - target.bottom).coerceAtLeast(0)
         // The ceiling bites first on the TRAILING margin — the target and the forward
         // margin survive the cut in reading order.
         val over = (target.height + topMargin + bottomMargin - limit).coerceAtLeast(0)
@@ -306,13 +317,20 @@ object TallPageHiResPolicy {
         if (frameWidth <= 0 || frameHeight <= 0 || storedWidth <= 0 || storedHeight <= 0) {
             return region
         }
+        // Entirely outside the frame: keep the region as-is instead of an edge tile.
+        if (region.width <= 0 || region.height <= 0 ||
+            region.sourceX.toLong() + region.width <= 0 || region.sourceX >= frameWidth ||
+            region.sourceY.toLong() + region.height <= 0 || region.sourceY >= frameHeight
+        ) {
+            return region
+        }
         val sx = storedWidth.toFloat() / frameWidth
         val sy = storedHeight.toFloat() / frameHeight
         val left = (region.sourceX * sx).roundToInt().coerceIn(0, storedWidth - 1)
         val top = (region.sourceY * sy).roundToInt().coerceIn(0, storedHeight - 1)
-        val right = ((region.sourceX + region.width) * sx).roundToInt()
+        val right = ((region.sourceX.toFloat() + region.width) * sx).roundToInt()
             .coerceIn(left + 1, storedWidth)
-        val bottom = ((region.sourceY + region.height) * sy).roundToInt()
+        val bottom = ((region.sourceY.toFloat() + region.height) * sy).roundToInt()
             .coerceIn(top + 1, storedHeight)
         return GpuTilePlanPolicy.Tile(
             sourceX = left,

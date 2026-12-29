@@ -17,5 +17,6 @@ object ContinuousGapPolicy {
      * (the default) paints no band at all.
      */
     fun chapterGapPx(useGap: Boolean, gapPercent: Int, surfaceWidthPx: Int): Float =
-        if (useGap) surfaceWidthPx * gapPercent / 100f else 0f
+        // Float math avoids Int overflow; percent/width clamp to their valid ranges.
+        if (useGap) surfaceWidthPx.coerceAtLeast(0).toFloat() * gapPercent.coerceIn(0, 100) / 100f else 0f
 }

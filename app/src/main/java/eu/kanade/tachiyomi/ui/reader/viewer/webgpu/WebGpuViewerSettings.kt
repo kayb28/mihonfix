@@ -43,7 +43,9 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsViewModel
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import fork.core.reader.DualPageLayoutPolicy
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Add
@@ -123,20 +125,24 @@ internal fun WebGpuViewerSettings(viewModel: ReaderSettingsViewModel) {
             pref = viewModel.preferences.s1LongStripDiag,
         )
         val s1DiagContext = LocalContext.current
+        val s1DiagScope = rememberCoroutineScope()
         TextButton(
             onClick = {
-                val text = S1Diag.dump().ifEmpty {
-                    "s1diag: nothing recorded yet — open a chapter with a long page and the switch on"
+                // dump() reads a file: keep it off the main thread.
+                s1DiagScope.launch {
+                    val text = withContext(Dispatchers.IO) { S1Diag.dump() }.ifEmpty {
+                        "s1diag: nothing recorded yet — open a chapter with a long page and the switch on"
+                    }
+                    s1DiagContext.startActivity(
+                        Intent.createChooser(
+                            Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, text)
+                            },
+                            null,
+                        ),
+                    )
                 }
-                s1DiagContext.startActivity(
-                    Intent.createChooser(
-                        Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_TEXT, text)
-                        },
-                        null,
-                    ),
-                )
             },
         ) {
             Text(stringResource(MR.strings.share_s1_diag))
@@ -200,6 +206,8 @@ internal fun WebGpuViewerSettings(viewModel: ReaderSettingsViewModel) {
                 )
             }
         }
+        // Dual still gets the shader lists; only the single-page rows are skipped.
+        ShaderSections(viewModel.preferences.imageFilters, viewModel.preferences.tileFilters)
         return
     }
 
@@ -208,7 +216,8 @@ internal fun WebGpuViewerSettings(viewModel: ReaderSettingsViewModel) {
         SettingsChipRow(MR.strings.pref_image_scale_type) {
             ReaderPreferences.ImageScaleTypeWebGpuViewer.forEach {
                 FilterChip(
-                    selected = ReaderPreferences.ImageScaleType[imageScaleType - 1] == it,
+                    // Corrupt/stale pref values must not crash composition.
+                    selected = ReaderPreferences.ImageScaleType.getOrNull(imageScaleType - 1) == it,
                     onClick = {
                         viewModel.preferences.imageScaleType.set(ReaderPreferences.ImageScaleType.indexOf(it) + 1)
                     },
@@ -271,19 +280,29 @@ internal fun WebGpuViewerSettings(viewModel: ReaderSettingsViewModel) {
         }
     }
 
+    ShaderSections(viewModel.preferences.imageFilters, viewModel.preferences.tileFilters)
+}
+
+@Composable
+private fun ShaderSections(
+    imageFilters: Preference<List<WebGpuShader>>,
+    tileFilters: Preference<List<WebGpuShader>>,
+) {
     val context = LocalContext.current
     LaunchedEffect(Unit) {
-        WebGpuShaders.prune(context, listOf(viewModel.preferences.imageFilters, viewModel.preferences.tileFilters))
+        WebGpuShaders.prune(context, listOf(imageFilters, tileFilters))
     }
-    ShaderList(MR.strings.pref_image_filters, viewModel.preferences.imageFilters)
-    ShaderList(MR.strings.pref_tile_filters, viewModel.preferences.tileFilters)
+    ShaderList(MR.strings.pref_image_filters, imageFilters)
+    ShaderList(MR.strings.pref_tile_filters, tileFilters)
 }
 
 @Composable
 private fun ShaderList(labelRes: StringResource, pref: Preference<List<WebGpuShader>>) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val filters by pref.collectAsState()
+    val collectedFilters by pref.collectAsState()
+    // Duplicate files would crash key() below; first occurrence wins.
+    val filters = remember(collectedFilters) { collectedFilters.distinctBy { it.file } }
     var error by remember { mutableStateOf<String?>(null) }
 
     val pickShader = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -325,9 +344,11 @@ private fun ShaderList(labelRes: StringResource, pref: Preference<List<WebGpuSha
     ReorderableColumn(
         list = filters,
         onSettle = { from, to ->
+            // A stale list (pref changed under the drag) must not crash the reorder.
+            if (from !in filters.indices || to !in filters.indices) return@ReorderableColumn
             // The indices are into the list as drawn, which the preference may have moved past.
-            val moved = filters.toMutableList().apply { add(to, removeAt(from)) }
-            val current = pref.get()
+            val moved = filters.toMutableList().apply { add(to, removeAt(from)) }.distinctBy { it.file }
+            val current = pref.get().distinctBy { it.file }
             val files = current.mapTo(HashSet()) { it.file }
             val kept = moved.filter { it.file in files }
             val keptFiles = kept.mapTo(HashSet()) { it.file }

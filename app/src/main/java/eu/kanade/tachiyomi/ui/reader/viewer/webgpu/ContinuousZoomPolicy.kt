@@ -45,28 +45,38 @@ internal object ContinuousZoomPolicy {
      * The viewport's height in DOCUMENT pixels at [zoom]: the magnified window the surface
      * shows. At 1 it is the surface height bit for bit.
      */
-    fun effectiveViewportHeightPx(surfaceHeightPx: Float, zoom: Float): Float =
-        if (zoom <= 1f) surfaceHeightPx else surfaceHeightPx / zoom
+    fun effectiveViewportHeightPx(surfaceHeightPx: Float, zoom: Float): Float {
+        val surface = surfaceHeightPx.finiteOrZero().coerceAtLeast(0f)
+        val saneZoom = zoom.saneZoom()
+        return if (saneZoom <= 1f) surface else surface / saneZoom
+    }
 
     /**
      * Largest scroll position at [zoom]: the document height minus the effective viewport —
      * a magnified strip scrolls deeper than a fitted one, page by page.
      */
     fun maxScroll(totalHeight: Float, surfaceHeightPx: Float, zoom: Float): Float =
-        (totalHeight - effectiveViewportHeightPx(surfaceHeightPx, zoom)).coerceAtLeast(0f)
+        (totalHeight.finiteOrZero().coerceAtLeast(0f) - effectiveViewportHeightPx(surfaceHeightPx, zoom))
+            .coerceAtLeast(0f)
 
     /**
      * The horizontal pan range at [zoom]: ±half of what the magnified strip exceeds the
      * surface by, or nothing when it still fits — a zoomed strip never shows empty side
      * margins, the clamp the paged viewer's renderer applies per frame.
      */
-    fun panXRange(stripWidthPx: Float, surfaceWidthPx: Float, zoom: Float): Float =
-        ((stripWidthPx * zoom - surfaceWidthPx) / 2f).coerceAtLeast(0f)
+    fun panXRange(stripWidthPx: Float, surfaceWidthPx: Float, zoom: Float): Float {
+        val range = (
+            stripWidthPx.finiteOrZero().coerceAtLeast(0f) * zoom.saneZoom() -
+                surfaceWidthPx.finiteOrZero().coerceAtLeast(0f)
+            ) / 2f
+        // Cap overflow so callers always get a usable finite clamp bound.
+        return if (range.isFinite()) range.coerceAtLeast(0f) else Float.MAX_VALUE
+    }
 
     /** [panX] clamped to its range at [zoom]. */
     fun clampPanX(panX: Float, stripWidthPx: Float, surfaceWidthPx: Float, zoom: Float): Float {
         val range = panXRange(stripWidthPx, surfaceWidthPx, zoom)
-        return panX.coerceIn(-range, range)
+        return panX.finiteOrZero().coerceIn(-range, range)
     }
 
     /**
@@ -74,8 +84,11 @@ internal object ContinuousZoomPolicy {
      * bit (the gesture layer's scroll pipeline behaves exactly as today), and a magnified
      * strip moves by the magnification so the content tracks the finger exactly.
      */
-    fun scrollDelta(screenDelta: Float, zoom: Float): Float =
-        if (zoom <= 1f) screenDelta else screenDelta / zoom
+    fun scrollDelta(screenDelta: Float, zoom: Float): Float {
+        val delta = screenDelta.finiteOrZero()
+        val saneZoom = zoom.saneZoom()
+        return if (saneZoom <= 1f) delta else delta / saneZoom
+    }
 
     /**
      * The transform of a pinch at [centroid] with [zoomRatio] (span new/old) and the fingers'
@@ -99,15 +112,18 @@ internal object ContinuousZoomPolicy {
         stripWidthPx: Float,
         totalHeight: Float,
     ): Transform {
-        val newZoom = ViewerGesturePolicy.clampZoom(zoom * zoomRatio)
-        val movedX = centroidX + panDeltaX
-        val movedY = centroidY + panDeltaY
+        // Sanitize first: a NaN/zero zoom or ratio must not poison the whole transform.
+        val oldZoom = zoom.saneZoom().coerceAtLeast(1f)
+        val ratio = if (zoomRatio.isFinite() && zoomRatio > 0f) zoomRatio else 1f
+        val newZoom = ViewerGesturePolicy.clampZoom(oldZoom * ratio)
+        val movedX = centroidX.finiteOrZero() + panDeltaX.finiteOrZero()
+        val movedY = centroidY.finiteOrZero() + panDeltaY.finiteOrZero()
         // The document point under the centroid before the pinch...
-        val docY = scrollPos + centroidY / zoom
-        val docX = (centroidX - surfaceWidthPx / 2f - panX) / zoom
+        val docY = scrollPos.finiteOrZero() + centroidY.finiteOrZero() / oldZoom
+        val docX = (centroidX.finiteOrZero() - surfaceWidthPx.finiteOrZero() / 2f - panX.finiteOrZero()) / oldZoom
         // ...lands under the moved centroid at the new zoom.
         val newScroll = docY - movedY / newZoom
-        val newPanX = movedX - surfaceWidthPx / 2f - docX * newZoom
+        val newPanX = movedX - surfaceWidthPx.finiteOrZero() / 2f - docX * newZoom
         return Transform(
             zoom = newZoom,
             panX = clampPanX(newPanX, stripWidthPx, surfaceWidthPx, newZoom),
@@ -135,15 +151,16 @@ internal object ContinuousZoomPolicy {
         stripWidthPx: Float,
         totalHeight: Float,
     ): Transform {
-        val target = ViewerGesturePolicy.doubleTapTargetZoom(zoom)
+        val saneZoom = zoom.saneZoom().coerceAtLeast(1f)
+        val target = ViewerGesturePolicy.doubleTapTargetZoom(saneZoom)
         return if (target > 1f) {
             applyPinch(
-                zoom = zoom,
+                zoom = saneZoom,
                 panX = panX,
                 scrollPos = scrollPos,
                 centroidX = tapX,
                 centroidY = tapY,
-                zoomRatio = target / zoom,
+                zoomRatio = target / saneZoom,
                 panDeltaX = 0f,
                 panDeltaY = 0f,
                 surfaceWidthPx = surfaceWidthPx,
@@ -153,7 +170,7 @@ internal object ContinuousZoomPolicy {
             )
         } else {
             // Back to fit: keep the document point at the screen center where it is.
-            val docY = scrollPos + surfaceHeightPx / 2f / zoom
+            val docY = scrollPos.finiteOrZero() + surfaceHeightPx.finiteOrZero() / 2f / saneZoom
             Transform(
                 zoom = 1f,
                 panX = 0f,
@@ -161,4 +178,9 @@ internal object ContinuousZoomPolicy {
             )
         }
     }
+
+    // Non-finite inputs collapse to a neutral value instead of propagating NaN.
+    private fun Float.finiteOrZero(): Float = if (isFinite()) this else 0f
+
+    private fun Float.saneZoom(): Float = if (isFinite() && this > 0f) this else 1f
 }
