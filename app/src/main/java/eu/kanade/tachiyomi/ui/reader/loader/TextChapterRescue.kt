@@ -33,6 +33,13 @@ import kotlinx.coroutines.CancellationException
  * page fetch, and the pages it builds carry no image url. The one place that could
  * still leak them into the cache is [HttpPageLoader.recycle], which persists the
  * loaded page list on close; it skips any list holding a [TextReaderPage].
+ *
+ * Truncation (ronda-2 Q2, declared): the HTML read is bounded at
+ * [MAX_HTML_BYTES]; a longer chapter page is judged by the policy on its first
+ * bytes only. Prose that starts past the cut is not rescued, and a container
+ * opened before the cut is extracted incomplete — the bound stays because the
+ * alternative is an unbounded body in memory, but the verdict's basis is a
+ * partial document and this note is where that is written down.
  */
 internal object TextChapterRescue {
 
@@ -78,7 +85,9 @@ internal object TextChapterRescue {
     /** D-13: absolute chapter URLs stand; relative ones join with one slash. */
     internal fun joinUrl(baseUrl: String, url: String): String = when {
         url.startsWith("http://") || url.startsWith("https://") -> url
-        url.startsWith("//") -> "https:$url"
+        // Ronda-2 Q6: a protocol-relative URL inherits the SOURCE's scheme,
+        // not a forced https — an http-only source's rescue used to fail here.
+        url.startsWith("//") -> baseUrl.substringBefore("://", "https") + ":" + url
         else -> baseUrl.trimEnd('/') + "/" + url.trimStart('/')
     }
 }
