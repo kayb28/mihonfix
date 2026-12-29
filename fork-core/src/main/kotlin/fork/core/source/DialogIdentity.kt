@@ -13,7 +13,21 @@ object DialogIdentity {
         // FIJO-248-02: bracketed or bare IPv6 literals are valid hosts.
         val ipv6 = h.removeSurrounding("[", "]")
         if (':' in ipv6) {
-            return ipv6.all { it in "0123456789abcdef:." } && ipv6.count { it == ':' } >= 2
+            if (!ipv6.all { it in "0123456789abcdef:." }) return false
+            if (":::" in ipv6 || ipv6.count { it == ':' } < 2) return false
+            val halves = ipv6.split("::")
+            if (halves.size > 2) return false
+            val groups = halves.flatMap { half -> if (half.isEmpty()) emptyList() else half.split(':') }
+            if (groups.size > 8) return false
+            if (halves.size == 1 && groups.size != 8) return false
+            return groups.all { group ->
+                if ('.' in group) {
+                    val octets = group.split('.')
+                    octets.size == 4 && octets.all { it.toIntOrNull() in 0..255 }
+                } else {
+                    group.length in 1..4
+                }
+            }
         }
         return h.isNotEmpty() && h.length <= 253 && HOST.matches(h) && ".." !in h &&
             h.split('.').all { it.isNotEmpty() && it.length <= 63 }
