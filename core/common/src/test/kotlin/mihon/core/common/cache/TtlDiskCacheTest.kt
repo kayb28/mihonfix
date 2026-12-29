@@ -35,7 +35,7 @@ class TtlDiskCacheTest {
         ttl: Duration = 1.hours,
         saveDelay: Duration = Duration.ZERO,
         dispatcher: CoroutineDispatcher = StandardTestDispatcher(testScheduler),
-    ) = TtlDiskCache(directory, index, ttl, backgroundScope, saveDelay, dispatcher, now = { time })
+    ) = TtlDiskCache(directory, index, ttl, backgroundScope, saveDelay = saveDelay, dispatcher = dispatcher, now = { time })
 
     private suspend fun TtlDiskCache.put(key: String, value: String) = put(key) { it.write(value.toByteArray()) }
 
