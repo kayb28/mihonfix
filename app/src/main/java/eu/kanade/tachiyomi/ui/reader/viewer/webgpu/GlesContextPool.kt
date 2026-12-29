@@ -253,7 +253,7 @@ object GlesContextPool {
             // The context exists even though the environment does not: count it, or the
             // safety net undercounts open contexts after a failed start.
             if (createdNewContext) {
-                GpuDeviceObservatory.onEnvAcquired(createdNewContext = true, SOURCE_POOL)
+                GpuDeviceObservatory.onEnvAcquired(createdNewDevice = true, source = SOURCE_POOL)
                 checkSafetyNet()
             }
             throw e

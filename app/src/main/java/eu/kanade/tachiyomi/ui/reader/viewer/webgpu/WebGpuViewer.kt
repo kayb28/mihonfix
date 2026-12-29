@@ -73,6 +73,7 @@ import tachiyomi.core.common.util.system.logcat
 import java.io.FilterInputStream
 import java.lang.ref.WeakReference
 import java.util.concurrent.Executors
+import kotlin.concurrent.withLock
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.time.Duration.Companion.milliseconds
@@ -141,7 +142,9 @@ open class WebGpuViewer(
     // Serializes preview texture updates against destroying that texture. Taken
     // inside [lock] by cleanup, and alone (volatile checks only) by updates:
     // never take [lock] while holding it.
-    private val imageLock = Object()
+    // FIJO-255-01: ReentrantLock, not a monitor — preview updates suspend
+    // (update/createMipMaps/measure) while holding it.
+    private val imageLock = java.util.concurrent.locks.ReentrantLock()
 
     /** Without it the worker parks in [lock].wait() after [destroy], keeping the activity alive. */
     @Volatile
@@ -449,7 +452,7 @@ open class WebGpuViewer(
         } else {
             // Under imageLock, so a preview texture update in flight either
             // finishes first or sees the image destroyed and stops.
-            synchronized(imageLock) { imageBackend.destroy(image) }
+            imageLock.withLock { imageBackend.destroy(image) }
         }
     }
 
@@ -459,7 +462,7 @@ open class WebGpuViewer(
         while (iterator.hasNext()) {
             val image = iterator.next()
             if (!isPinnedImage(image)) {
-                synchronized(imageLock) { imageBackend.destroy(image) }
+                imageLock.withLock { imageBackend.destroy(image) }
                 iterator.remove()
             }
         }
@@ -1256,7 +1259,7 @@ open class WebGpuViewer(
 
         // Outside [lock], under imageLock: a preview update in flight either
         // finishes first or sees destroyed / the image destroyed and stops.
-        synchronized(imageLock) {
+        imageLock.withLock {
             images.forEach { imageBackend.destroy(it) }
         }
         // Closes animation decoders the library may not have released.
@@ -1712,7 +1715,7 @@ open class WebGpuViewer(
                 // sees it. Volatile reads only here, never [lock], so the
                 // lock order (lock -> imageLock) cannot invert.
                 val rect = Rect(f.dirtyX, f.dirtyY, f.dirtyX + f.dirtyWidth, f.dirtyY + f.dirtyHeight)
-                val updated = synchronized(imageLock) {
+                val updated = imageLock.withLock {
                     if (destroyed || page.imagePage !== shown || imageBackend.isDestroyed(shown)) {
                         false
                     } else {
@@ -1781,7 +1784,7 @@ open class WebGpuViewer(
             // Only a page the reader hasn't moved re-homes for its trim.
             val wasHome = shown?.atHome == true
             val previewImage = shown?.let { candidate ->
-                synchronized(imageLock) {
+                imageLock.withLock {
                     if (destroyed || page.imagePage !== candidate || imageBackend.isDestroyed(candidate)) {
                         null
                     } else {

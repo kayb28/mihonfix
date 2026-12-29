@@ -548,7 +548,7 @@ class AndroidxWebGpuViewer(
             if (!edgeTurn) {
                 // Bounded to the window's traversal: overshoot must not accumulate
                 // into a dead zone the reader has to drag back through.
-                panY = (panY + pan.y).coerceIn(-panRange, 0f)
+                panY = (panY + pan.y).coerceIn(-(panRange ?: 0f), 0f)
                 panX = 0f
                 imageBackend.setTransform(zoom, panX, panY)
                 imageBackend.requestRender()
