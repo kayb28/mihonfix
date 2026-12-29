@@ -1,5 +1,6 @@
 package eu.kanade.domain.base
 
+import android.app.Application
 import android.content.Context
 import dev.icerock.moko.resources.StringResource
 import dev.zacsweers.metro.AppScope
@@ -14,14 +15,14 @@ import tachiyomi.i18n.MR
 @Inject
 @SingleIn(AppScope::class)
 class BasePreferences(
-    context: Context,
+    context: Application,
     preferenceStore: PreferenceStore,
 ) {
 
     /**
      * Always the application context (audit G-10): this singleton outlives every
-     * activity, so it must never retain one. Whatever context is injected, only
-     * its application context is kept and exposed.
+     * activity, so it must never retain one. The injected type is bounded to
+     * [Application], and only its application context is kept and exposed.
      */
     val context: Context = context.applicationContext
 

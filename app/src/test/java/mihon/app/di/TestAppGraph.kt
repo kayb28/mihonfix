@@ -1,5 +1,6 @@
 package mihon.app.di
 
+import android.app.Application
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactory
@@ -88,7 +89,15 @@ class TestAppGraph(
 ) : AppGraph,
     ViewModelGraph by ThrowingViewModelGraph {
 
-    private val appContext: Context? = context?.applicationContext
+    private val appContext: Application? = context?.applicationContext as? Application
+
+    init {
+        // A supplied context that is not an Application must fail loudly here,
+        // not degrade to the same null as "no context supplied".
+        require(context == null || appContext != null) {
+            "TestAppGraph needs an Application context, got ${context?.applicationContext}"
+        }
+    }
 
     override val readerPreferences: ReaderPreferences by lazy {
         ReaderPreferences(preferenceStore)
@@ -137,7 +146,7 @@ class TestAppGraph(
     override fun inject(widget: BaseUpdatesGridGlanceWidget): Unit =
         notAvailable("inject(BaseUpdatesGridGlanceWidget)")
 
-    override val context: Context
+    override val context: Application
         get() = appContext ?: notAvailable("context")
 
     override val viewModelFactory: MetroViewModelFactory get() = notAvailable("viewModelFactory")

@@ -1363,3 +1363,7 @@ Falta: CI verde, auditoría de Situs y dispositivo; sigue bloque D.
 Hecho: bloque D construido en fix/d-lector (24 ítems, parciales declarados en REGISTRO).
 Falta: CI verde, auditoría de Situs y dispositivo.
 
+
+[Namu (Muse) | 2026-12-29 11:47 UTC | PASADA-GRAFO-G10]
+Hecho: pasada única grafo + G-10 en `fix/grafo-g10-gerencia` — AppGraph/BasePreferences acotados a Application por tipo, binding Context derivado en AppBindings, TestAppGraph al contrato nuevo; fila del grafo de PROBLEMAS cerrada en código (open-issues 33 → 32).
+Falta: CI verde, auditoría cruzada de sefos y merge; después, bump a versionCode 91 y versión final para el presidente.
