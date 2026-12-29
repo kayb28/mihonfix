@@ -4341,3 +4341,4 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Serie en `fix/d-lector`: fallback por generación y viewer destruido antes de crear, loaders con generación/reclamo atómico y recuperación honesta, holders con generación y re-attach, breaker/overlay/preferencias, texto acotado, dual por URL, test JVM de policies.
 - No verificado: compilación, tests y dispositivo (decide CI/auditoría de Situs).
 
+- FIJO-256-01 (2026-12-29): CI de la #256 dejó 2 tests rojos; contraste contra el hallazgo: en ambos el test fijaba la semántica anterior. TruncatedImageRecoveryPolicyTest esperaba que RuntimeException recuperara, contra la allowlist D-5 (solo decode/IO recupera, el resto aflora): test corregido a assertFalse. El fuzz del breaker modelaba reset incondicional ante éxito, contra el latch D-10: modelo corregido. Implementación intacta.
