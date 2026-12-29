@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.ui.reader.loader
 
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.awaitSuccess
+import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.TextReaderPage
@@ -41,9 +42,10 @@ internal object TextChapterRescue {
      */
     suspend fun tryRescue(source: HttpSource, chapter: ReaderChapter): List<TextReaderPage>? {
         val html = try {
-            val request = GET(source.baseUrl + chapter.chapter.url, source.headers)
+            val request = GET(joinUrl(source.baseUrl, chapter.chapter.url), source.headers)
             source.client.newCall(request).awaitSuccess().use { response ->
-                response.body.string()
+                // D-13: bounded HTML read, never the whole body unbounded.
+                response.peekBody(MAX_HTML_BYTES).string()
             }
         } catch (e: CancellationException) {
             throw e
@@ -59,11 +61,24 @@ internal object TextChapterRescue {
             return null
         }
 
-        if (!extraction.hasProse) {
+        // D-21: prose verdict with zero pages is not a loaded chapter.
+        if (!extraction.hasProse || extraction.pages.isEmpty()) {
             return null
         }
         return extraction.pages.mapIndexed { index, text ->
-            TextReaderPage(index, chapter.chapter.url, text)
+            // D-14: text pages are Ready as they stand for every consumer.
+            TextReaderPage(index, chapter.chapter.url, text).also {
+                it.status = Page.State.Ready
+            }
         }
+    }
+
+    private const val MAX_HTML_BYTES = 2_000_000L
+
+    /** D-13: absolute chapter URLs stand; relative ones join with one slash. */
+    internal fun joinUrl(baseUrl: String, url: String): String = when {
+        url.startsWith("http://") || url.startsWith("https://") -> url
+        url.startsWith("//") -> "https:$url"
+        else -> baseUrl.trimEnd('/') + "/" + url.trimStart('/')
     }
 }
