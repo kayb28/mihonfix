@@ -144,6 +144,9 @@ private class DualPageImageHolder(
         super.onDetachedFromWindow()
         loadJob?.cancel()
         loadJob = null
+        // FIJO-256-02/D-24: no child of the holder scope survives detach;
+        // the scope itself stays reusable for re-attach.
+        scope.coroutineContext[kotlinx.coroutines.Job]?.children?.forEach { it.cancel() }
     }
 
     // D-15: detach killed the load; re-attach restarts it.

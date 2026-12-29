@@ -51,6 +51,10 @@ class DualPagerItems(
     // D-16: keyed by chapter URL, not id (ids collide across sources/restores).
     private val pageKinds = mutableMapOf<String, MutableMap<Int, DualPageLayoutPolicy.PageKind>>()
 
+    // FIJO-256-02/D-16: URL alone collides across sources; mangaId scopes it.
+    private fun chapterKey(chapter: tachiyomi.domain.chapter.model.Chapter): String =
+        "${chapter.mangaId}|${chapter.url}"
+
     /**
      * Updates the slots with the given [chapters] while the pager is at [currentPosition], and
      * returns where it must go to stay on the same item (null when it already is there).
@@ -59,7 +63,7 @@ class DualPagerItems(
         flatItems = viewerItems(chapters, forceTransition)
         // D-16: purge kinds of chapters no longer present.
         val liveKeys = flatItems.filterIsInstance<ReaderPage>()
-            .map { it.chapter.chapter.url }.toSet()
+            .map { chapterKey(it.chapter.chapter) }.toSet()
         pageKinds.keys.retainAll(liveKeys)
         currentChapter = chapters.currChapter
         nextTransition = ChapterTransition.Next(chapters.currChapter, chapters.nextChapter)
@@ -86,7 +90,7 @@ class DualPagerItems(
      * entry: only spreads and strips need remembering.
      */
     fun onPageAspectKnown(page: ReaderPage, kind: DualPageLayoutPolicy.PageKind): Boolean {
-        val chapterId = page.chapter.chapter.url
+        val chapterId = chapterKey(page.chapter.chapter)
         val known = pageKinds.getOrPut(chapterId) { mutableMapOf() }
         val previous = known[page.index]
         if (previous == kind) return false
@@ -121,11 +125,11 @@ class DualPagerItems(
                 i += 1
                 continue
             }
-            val chapterId = item.chapter.chapter.url
+            val chapterId = chapterKey(item.chapter.chapter)
             var j = i
             while (j < flatItems.size) {
                 val candidate = flatItems[j] as? ReaderPage ?: break
-                if (candidate.chapter.chapter.url != chapterId) break
+                if (chapterKey(candidate.chapter.chapter) != chapterId) break
                 j += 1
             }
             val run = flatItems.subList(i, j).filterIsInstance<ReaderPage>()

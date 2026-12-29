@@ -73,6 +73,8 @@ class ViewerPageStateMachine {
             // D-23: type before message text; OOM is not a decode failure.
             error is java.net.UnknownHostException ||
                 error is java.net.SocketTimeoutException -> FailureReason.NETWORK
+            error is eu.kanade.tachiyomi.network.HttpException -> FailureReason.HTTP
+            // Last resort only: extension errors without a typed HTTP class.
             error.message?.contains("HTTP", ignoreCase = true) == true -> FailureReason.HTTP
             error is java.io.IOException -> FailureReason.NETWORK
             error is java.lang.OutOfMemoryError -> FailureReason.UNKNOWN
