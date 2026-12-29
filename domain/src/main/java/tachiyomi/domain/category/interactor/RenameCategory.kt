@@ -12,8 +12,19 @@ class RenameCategory(
 ) {
 
     suspend fun await(categoryId: Long, name: String): Result {
+        // Ronda-2 P1: same guard as creation — no blank names, and no renaming
+        // onto another category's name (restore resolves categories by name).
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) {
+            return Result.InternalError(IllegalArgumentException("Category name is blank"))
+        }
         return try {
-            categoryRepository.updateName(categoryId = categoryId, name = name)
+            val duplicate = categoryRepository.getAll()
+                .any { it.id != categoryId && it.name.equals(trimmed, ignoreCase = true) }
+            if (duplicate) {
+                return Result.InternalError(IllegalArgumentException("Category name already exists: $trimmed"))
+            }
+            categoryRepository.updateName(categoryId = categoryId, name = trimmed)
             Result.Success
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e)

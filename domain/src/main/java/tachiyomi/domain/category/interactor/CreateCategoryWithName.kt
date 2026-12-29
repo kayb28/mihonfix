@@ -20,8 +20,19 @@ class CreateCategoryWithName(
         }
 
     suspend fun await(name: String): Result {
+        // Ronda-2 P1: names are lookup keys elsewhere (backup restore resolves
+        // categories BY name), so a blank or duplicate name is refused here
+        // instead of silently corrupting those maps later.
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) {
+            return Result.InternalError(IllegalArgumentException("Category name is blank"))
+        }
         return try {
-            categoryRepository.insert(NewCategory(name = name, flags = initialFlags))
+            val duplicate = categoryRepository.getAll().any { it.name.equals(trimmed, ignoreCase = true) }
+            if (duplicate) {
+                return Result.InternalError(IllegalArgumentException("Category name already exists: $trimmed"))
+            }
+            categoryRepository.insert(NewCategory(name = trimmed, flags = initialFlags))
             Result.Success
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e)
