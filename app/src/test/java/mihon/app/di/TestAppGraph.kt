@@ -91,6 +91,14 @@ class TestAppGraph(
 
     private val appContext: Application? = context?.applicationContext as? Application
 
+    init {
+        // A supplied context that is not an Application must fail loudly here,
+        // not degrade to the same null as "no context supplied".
+        require(context == null || appContext != null) {
+            "TestAppGraph needs an Application context, got ${context?.applicationContext}"
+        }
+    }
+
     override val readerPreferences: ReaderPreferences by lazy {
         ReaderPreferences(preferenceStore)
     }
