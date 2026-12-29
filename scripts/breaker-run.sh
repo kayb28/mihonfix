@@ -41,3 +41,7 @@ grep -E "FATAL EXCEPTION|ANR in $PKG|Process $PKG" logcat.txt > crashes.txt || t
 echo "== cierres encontrados =="
 cat crashes.txt
 echo "== fin =="
+if grep -qE "FATAL EXCEPTION|ANR in $PKG" crashes.txt; then
+    echo "ERROR: el rompedor encontro cierres de la app" >&2
+    exit 1
+fi
