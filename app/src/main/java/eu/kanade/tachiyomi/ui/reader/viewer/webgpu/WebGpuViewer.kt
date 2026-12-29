@@ -73,7 +73,6 @@ import tachiyomi.core.common.util.system.logcat
 import java.io.FilterInputStream
 import java.lang.ref.WeakReference
 import java.util.concurrent.Executors
-import kotlin.concurrent.withLock
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.time.Duration.Companion.milliseconds
@@ -142,9 +141,41 @@ open class WebGpuViewer(
     // Serializes preview texture updates against destroying that texture. Taken
     // inside [lock] by cleanup, and alone (volatile checks only) by updates:
     // never take [lock] while holding it.
-    // FIJO-255-01: ReentrantLock, not a monitor — preview updates suspend
-    // (update/createMipMaps/measure) while holding it.
-    private val imageLock = java.util.concurrent.locks.ReentrantLock()
+    // FIJO-255-02: claim, not a held lock — preview updates suspend
+    // (update/createMipMaps/measure) and destroy() is not a coroutine,
+    // so neither a monitor nor a Mutex can span the update. The claim
+    // is taken under [imageLock]; a destroy that finds the image claimed
+    // defers to [deferredDestroy] and the update flushes it on release.
+    private val imageLock = Object()
+    private val updatingImages = mutableSetOf<ImagePage>()
+    private val deferredDestroy = mutableSetOf<ImagePage>()
+
+    private fun claimImageUpdate(page: ViewerPage, candidate: ImagePage): Boolean =
+        synchronized(imageLock) {
+            if (destroyed || page.imagePage !== candidate || imageBackend.isDestroyed(candidate)) {
+                false
+            } else {
+                updatingImages.add(candidate)
+                true
+            }
+        }
+
+    private fun releaseImageUpdate(candidate: ImagePage) {
+        synchronized(imageLock) {
+            updatingImages.remove(candidate)
+            if (deferredDestroy.remove(candidate)) imageBackend.destroy(candidate)
+        }
+    }
+
+    private fun destroyImageClaimAware(image: ImagePage) {
+        synchronized(imageLock) {
+            if (image in updatingImages) {
+                deferredDestroy.add(image)
+            } else {
+                imageBackend.destroy(image)
+            }
+        }
+    }
 
     /** Without it the worker parks in [lock].wait() after [destroy], keeping the activity alive. */
     @Volatile
@@ -452,7 +483,7 @@ open class WebGpuViewer(
         } else {
             // Under imageLock, so a preview texture update in flight either
             // finishes first or sees the image destroyed and stops.
-            imageLock.withLock { imageBackend.destroy(image) }
+            destroyImageClaimAware(image)
         }
     }
 
@@ -462,7 +493,7 @@ open class WebGpuViewer(
         while (iterator.hasNext()) {
             val image = iterator.next()
             if (!isPinnedImage(image)) {
-                imageLock.withLock { imageBackend.destroy(image) }
+                destroyImageClaimAware(image)
                 iterator.remove()
             }
         }
@@ -1259,9 +1290,7 @@ open class WebGpuViewer(
 
         // Outside [lock], under imageLock: a preview update in flight either
         // finishes first or sees destroyed / the image destroyed and stops.
-        imageLock.withLock {
-            images.forEach { imageBackend.destroy(it) }
-        }
+        images.forEach { destroyImageClaimAware(it) }
         // Closes animation decoders the library may not have released.
         releases.forEach { it.invoke() }
     }
@@ -1715,12 +1744,14 @@ open class WebGpuViewer(
                 // sees it. Volatile reads only here, never [lock], so the
                 // lock order (lock -> imageLock) cannot invert.
                 val rect = Rect(f.dirtyX, f.dirtyY, f.dirtyX + f.dirtyWidth, f.dirtyY + f.dirtyHeight)
-                val updated = imageLock.withLock {
-                    if (destroyed || page.imagePage !== shown || imageBackend.isDestroyed(shown)) {
-                        false
-                    } else {
+                val updated = if (!claimImageUpdate(page, shown)) {
+                    false
+                } else {
+                    try {
                         shown.image?.update(f.image, rect)
                         true
+                    } finally {
+                        releaseImageUpdate(shown)
                     }
                 }
                 if (!updated) {
@@ -1784,10 +1815,10 @@ open class WebGpuViewer(
             // Only a page the reader hasn't moved re-homes for its trim.
             val wasHome = shown?.atHome == true
             val previewImage = shown?.let { candidate ->
-                imageLock.withLock {
-                    if (destroyed || page.imagePage !== candidate || imageBackend.isDestroyed(candidate)) {
-                        null
-                    } else {
+                if (!claimImageUpdate(page, candidate)) {
+                    null
+                } else {
+                    try {
                         candidate.image?.also {
                             it.update(firstFrame.image)
                             if (!animated) it.createMipMaps(firstFrame.image)
@@ -1798,6 +1829,8 @@ open class WebGpuViewer(
                                 backgroundColor = backgroundColor,
                             )
                         }
+                    } finally {
+                        releaseImageUpdate(candidate)
                     }
                 }
             }
