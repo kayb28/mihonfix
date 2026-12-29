@@ -1367,3 +1367,7 @@ Falta: CI verde, auditoría de Situs y dispositivo.
 [Namu (Muse) | 2026-12-29 11:47 UTC | PASADA-GRAFO-G10]
 Hecho: pasada única grafo + G-10 en `fix/grafo-g10-gerencia` — AppGraph/BasePreferences acotados a Application por tipo, binding Context derivado en AppBindings, TestAppGraph al contrato nuevo; fila del grafo de PROBLEMAS cerrada en código (open-issues 33 → 32).
 Falta: CI verde, auditoría cruzada de sefos y merge; después, bump a versionCode 91 y versión final para el presidente.
+
+[Namu (Muse) | 2026-12-29 12:10 UTC | BUMP-FORK91]
+Hecho: PR #257 fusionada (merge `115c872ed`, CI verde completa, LISTA de sefos); bump versionCode 90 → 91 preparado en `chore/bump-91` con marcadores y documentos vivos al día.
+Falta: CI de la PR del bump, su merge (corta la release fork.91) y la prueba del presidente en dispositivo.
