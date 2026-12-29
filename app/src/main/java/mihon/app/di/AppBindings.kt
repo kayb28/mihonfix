@@ -1,5 +1,7 @@
 package mihon.app.di
 
+import android.app.Application
+import android.content.Context
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.BindingContainer
 import dev.zacsweers.metro.Provides
@@ -21,6 +23,15 @@ import tachiyomi.core.common.util.system.logcat
 
 @BindingContainer
 object AppBindings {
+
+    /**
+     * The only [Context] binding in app scope is the [Application] itself
+     * (audits H-15/H-20 and G-10): the graph accepts nothing else, so no
+     * app-scope singleton can ever retain an activity context.
+     */
+    @Provides
+    @SingleIn(AppScope::class)
+    fun providesContext(application: Application): Context = application
 
     @Provides
     @SingleIn(AppScope::class)
