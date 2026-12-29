@@ -75,12 +75,13 @@ class TextChapterProbeViewModel(
     private var probeJob: Job? = null
 
     fun runProbe() {
-        // D-22: atomic running claim.
-        var claimed = false
-        _state.update {
-            if (it.running) it else it.copy(running = true).also { claimed = true }
+        // D-22/FIJO-256-02: CAS claim with no side-effect inside update
+        // (its lambda may run more than once under contention).
+        while (true) {
+            val current = _state.value
+            if (current.running) return
+            if (_state.compareAndSet(current, current.copy(running = true))) break
         }
-        if (!claimed) return
         probeJob = viewModelScope.launch {
             // Same set as the source status probe: the online sources in the
             // languages the user reads, read fresh on every run.

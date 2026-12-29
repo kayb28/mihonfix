@@ -113,17 +113,18 @@ internal class HttpPageLoader(
         if (page.status is Page.State.Error) {
             page.status = Page.State.Queue
         }
-        claimRetry(page) { internalLoadPage(page, force = true) }
+        claimRetry(page) { generation -> internalLoadPage(page, force = true, generation = generation) }
     }
 
     /** D-4: cancel-and-replace under one lock; the loser never runs. */
-    private fun claimRetry(page: ReaderPage, block: suspend () -> Unit) {
+    private fun claimRetry(page: ReaderPage, block: suspend (Long) -> Unit) {
         val pageIndex = page.index
         synchronized(chunkProcessLock) {
             downloadJobs.remove(pageIndex)?.cancel()
+            // FIJO-256-02: the claimed generation travels with the job;
+            // reading it later would let an old job adopt the new one.
             val generation = nextGeneration(pageIndex)
-            scope.launch { block() }.trackAsDownloadJob(pageIndex)
-            check(isCurrent(pageIndex, generation))
+            scope.launch { block(generation) }.trackAsDownloadJob(pageIndex)
         }
     }
 
@@ -146,9 +147,9 @@ internal class HttpPageLoader(
             page.status = Page.State.Queue
         }
 
-        claimRetry(page) {
+        claimRetry(page) { generation ->
             runCatching { chapterCache.removeImage(imageUrl) }
-            internalLoadPage(page, force = true)
+            internalLoadPage(page, force = true, generation = generation)
         }
     }
 
@@ -287,7 +288,9 @@ internal class HttpPageLoader(
         try {
             if (page.imageUrl.isNullOrEmpty()) {
                 if (current()) page.status = Page.State.LoadPage
-                page.imageUrl = source.getImageUrl(page)
+                val resolved = source.getImageUrl(page)
+                if (!current()) return
+                page.imageUrl = resolved
             }
             val imageUrl = page.imageUrl!!
 

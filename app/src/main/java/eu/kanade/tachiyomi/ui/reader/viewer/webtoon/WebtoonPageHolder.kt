@@ -192,16 +192,20 @@ class WebtoonPageHolder(
                 }
             }
             page.statusFlow.collectLatest { state ->
+                // FIJO-256-02/D-6: every branch is generation-guarded.
+                if (generation != bindGeneration) return@collectLatest
                 when (state) {
                     Page.State.Queue -> setQueued()
                     Page.State.LoadPage -> setLoading()
                     Page.State.DownloadImage -> {
                         setDownloading()
                         page.progressFlow.collectLatest { value ->
-                            progressIndicator.setProgress(value)
+                            if (generation == bindGeneration) {
+                                progressIndicator.setProgress(value)
+                            }
                         }
                     }
-                    Page.State.Ready -> if (generation == bindGeneration) setImage(page, generation)
+                    Page.State.Ready -> setImage(page, generation)
                     is Page.State.Error -> setError(state.error)
                 }
             }
