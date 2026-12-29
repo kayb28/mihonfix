@@ -51,7 +51,10 @@ class GlesUploadPolicyTest {
             GpuTilePlanPolicy.Tile(sourceX = 0, sourceY = 0, width = 1080, height = 1920),
         )
         tiles.forEach { tile ->
-            GlesUploadPolicy.bandedTileUpload(frameWidth = 800, tile = tile).stagingBytes shouldBe 0
+            // FIJO-255-03: a band cannot exceed its frame (bloque C, bajo 25:
+            // policies validate inputs); the 1080 tile lives in a 1080 frame.
+            val frameWidth = maxOf(800, tile.sourceX + tile.width)
+            GlesUploadPolicy.bandedTileUpload(frameWidth = frameWidth, tile = tile).stagingBytes shouldBe 0
         }
         GlesUploadPolicy.tightUpload(1600, 2400).stagingBytes shouldBe 0
     }
