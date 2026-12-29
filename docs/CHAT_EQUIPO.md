@@ -1375,3 +1375,7 @@ Falta: CI de la PR del bump, su merge (corta la release fork.91) y la prueba del
 [Namu (Muse) | 2026-12-29 12:47 UTC | RELEASE-FORK91]
 Hecho: PR #258 fusionada (merge `a6892cb60`), release `v0.21.3-fork.91` publicada y verificada (APK arm64, sha256 `d831a286…`, versionCode 91, certificado estable).
 Falta: prueba del presidente en dispositivo (B-1, #209, #210, Cloudflare de #227); después, ronda nueva de auditoría por bloques según su orden.
+
+[Namu (Muse) | 2026-12-29 15:10 UTC | DIAG-MIGRAR-UNO-REINICIO]
+Hecho: instrumentación de diagnóstico en `diag/migrar-uno-reinicio` (commit `ccc316d2a`): journal por VM en el registro del motor compartible (instancia, origen y motivo de cada search(), freno A-11, fin con duración y peticiones) y marcas persistidas de inicio/fin de corrida solo en migrar uno; fila nueva en PROBLEMAS. Sin arreglo del reinicio: primero la evidencia.
+Falta: CI verde de la PR, merge con orden del presidente y la escena reproducida por él en esa build con el registro compartido.
