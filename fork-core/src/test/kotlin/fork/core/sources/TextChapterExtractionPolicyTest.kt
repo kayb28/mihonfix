@@ -293,4 +293,42 @@ class TextChapterExtractionPolicyTest {
         extraction.paragraphCount shouldBe 8
         extraction.charCount shouldBe 8 * proseParagraph.length
     }
+
+    @Test
+    fun `tce_15 prose laid out with br runs and no p tags is extracted by the fallback`() {
+        // Ronda-2 Q1: no <p> anywhere; the prose blocks are separated by <br><br>.
+        val blocks = (1..20).joinToString("<br><br>") { proseParagraph }
+        val html = "<html><body><div class=\"text\">$blocks</div></body></html>"
+        val extraction = TextChapterExtractionPolicy.extract(html)
+        extraction.hasProse shouldBe true
+        extraction.paragraphCount shouldBe 20
+        extraction.pages.joinToString("\n\n").split("\n\n").size shouldBe 20
+    }
+
+    @Test
+    fun `tce_16 a tag quoted inside an html comment does not end the container early`() {
+        // Ronda-2 Q4: the comment holds a closing div; the real container
+        // continues past it and its prose must still be found whole.
+        val html = """
+            <html><body>
+            <div id="chapter-video-frame"><!-- </div> -->${paragraphs(10)}</div>
+            </body></html>
+        """.trimIndent()
+        val extraction = TextChapterExtractionPolicy.extract(html)
+        extraction.container shouldBe "chapter-video-frame"
+        extraction.hasProse shouldBe true
+        extraction.paragraphCount shouldBe 10
+    }
+
+    @Test
+    fun `tce_17 a numeric entity in the surrogate range stays literal`() {
+        // Ronda-2 Q5: &#55296; is 0xD800, a surrogate half, not a character.
+        val paragraph = proseParagraph + " &#55296; " + proseParagraph
+        val html = "<html><body><div id=\"chapter-video-frame\">" +
+            (1..6).joinToString("") { "<p>$paragraph</p>" } + "</div></body></html>"
+        val extraction = TextChapterExtractionPolicy.extract(html)
+        extraction.hasProse shouldBe true
+        extraction.pages.first().contains("&#55296;") shouldBe true
+        extraction.pages.first().contains('\uD800') shouldBe false
+    }
 }
