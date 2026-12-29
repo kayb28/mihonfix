@@ -148,7 +148,7 @@ class ExtensionStoreRepositoryImpl(
             ?: throw IllegalArgumentException("Extension store signing key is not a SHA-256 fingerprint")
     }
 
-    private fun upsertInternal(store: ExtensionStore) {
+    private suspend fun upsertInternal(store: ExtensionStore) {
         val normalized = normalizedKey(store)
         database.extension_storeQueries.upsert(
             indexUrl = store.indexUrl,
