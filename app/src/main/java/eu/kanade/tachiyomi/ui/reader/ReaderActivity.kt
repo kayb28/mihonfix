@@ -972,6 +972,7 @@ class ReaderActivity : BaseActivity() {
             }
             is ReaderViewModel.SaveImageResult.Error -> {
                 logcat(LogPriority.ERROR, result.error)
+                if (!isFinishing && !isDestroyed) toast(result.error.message)
             }
         }
     }

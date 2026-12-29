@@ -146,6 +146,14 @@ private class DualPageImageHolder(
         loadJob = null
     }
 
+    // D-15: detach killed the load; re-attach restarts it.
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (loadJob == null && page !is TextReaderPage) {
+            loadJob = scope.launch { loadPageAndProcessStatus() }
+        }
+    }
+
     private fun initProgressIndicator() {
         if (progressIndicator == null) {
             progressIndicator = ReaderProgressIndicator(context)
@@ -162,7 +170,12 @@ private class DualPageImageHolder(
 
         supervisorScope {
             launch(Dispatchers.IO) {
-                loader.loadPage(page)
+                try {
+                    loader.loadPage(page)
+                } catch (e: Throwable) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    page.status = Page.State.Error(e)
+                }
             }
             page.statusFlow.collectLatest { state ->
                 when (state) {
