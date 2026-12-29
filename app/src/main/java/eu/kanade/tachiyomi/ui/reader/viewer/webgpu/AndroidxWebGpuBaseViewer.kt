@@ -132,7 +132,7 @@ abstract class AndroidxWebGpuBaseViewer(
         // without a close in one session), the EXPERIMENTAL backend degrades to HQ for the
         // rest of the session through the reader's own degradation path (which never writes
         // the user preference). Rewired per viewer bring-up; the hook hops threads itself.
-        GpuDeviceObservatory.wireDegradeToHq { activity.requestAndroidxWebGpuFallback() }
+        GpuDeviceObservatory.wireDegradeToHq { activity.requestAndroidxWebGpuFallback(this) }
     }
 
     protected var loadedChapters: ViewerChapters? = null
@@ -2001,6 +2001,6 @@ abstract class AndroidxWebGpuBaseViewer(
     private fun requestFallback() {
         if (!fallbackRequested.compareAndSet(false, true)) return
         logcat(LogPriority.WARN) { "EXPERIMENTAL (GLES) viewer cannot draw; falling back to the HQ/stock viewer" }
-        activity.requestAndroidxWebGpuFallback()
+        activity.requestAndroidxWebGpuFallback(this)
     }
 }

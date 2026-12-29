@@ -70,16 +70,16 @@ class ViewerPageStateMachine {
         fun classify(error: Throwable?): FailureReason = when {
             error == null -> FailureReason.UNKNOWN
             error is java.util.concurrent.CancellationException -> FailureReason.CANCELLED
+            // D-23: type before message text; OOM is not a decode failure.
+            error is java.net.UnknownHostException ||
+                error is java.net.SocketTimeoutException -> FailureReason.NETWORK
+            error is eu.kanade.tachiyomi.network.HttpException -> FailureReason.HTTP
+            // Last resort only: extension errors without a typed HTTP class.
             error.message?.contains("HTTP", ignoreCase = true) == true -> FailureReason.HTTP
-            else -> when (error) {
-                is java.net.UnknownHostException,
-                is java.net.SocketTimeoutException,
-                is java.io.IOException,
-                -> FailureReason.NETWORK
-                is java.lang.IllegalStateException -> FailureReason.DECODE
-                is java.lang.OutOfMemoryError -> FailureReason.DECODE
-                else -> FailureReason.UNKNOWN
-            }
+            error is java.io.IOException -> FailureReason.NETWORK
+            error is java.lang.OutOfMemoryError -> FailureReason.UNKNOWN
+            error is java.lang.IllegalStateException -> FailureReason.DECODE
+            else -> FailureReason.UNKNOWN
         }
 
         /**
@@ -99,15 +99,20 @@ class ViewerPageStateMachine {
         }
     }
 
-    /** Per-page states, main thread only. */
+    /** Per-page states; synchronized (D-17: not main-thread-only by comment). */
     private val states = HashMap<Any, State>()
 
+    @Synchronized
     fun stateOf(page: Any): State = states[page] ?: State(Phase.QUEUED)
 
+    @Synchronized
     fun start(page: Any) {
+        // D-17: a drawn page does not go back to loading on a late start.
+        if (stateOf(page).phase == Phase.READY) return
         states[page] = State(Phase.LOADING, progressPercent = -1, attempt = stateOf(page).attempt)
     }
 
+    @Synchronized
     fun progress(page: Any, percent: Int) {
         val s = stateOf(page)
         if (s.phase == Phase.LOADING || s.phase == Phase.QUEUED) {
@@ -115,13 +120,19 @@ class ViewerPageStateMachine {
         }
     }
 
+    @Synchronized
     fun ready(page: Any) {
         states[page] = State(Phase.READY)
     }
 
     /** Records a failure; the previous attempt count is preserved and incremented. */
+    @Synchronized
     fun failed(page: Any, reason: FailureReason) {
         val s = stateOf(page)
+        // D-17: duplicate failure reports do not burn retry attempts, and
+        // a late failure does not un-draw a ready page.
+        if (s.phase == Phase.READY) return
+        if (s.phase == Phase.FAILED && s.reason == reason) return
         states[page] = State(Phase.FAILED, reason = reason, attempt = s.attempt + 1)
     }
 
@@ -130,17 +141,20 @@ class ViewerPageStateMachine {
      * a page that spent MAX_RELOAD/REUPLOAD attempts automatically must still be
      * manually retryable.
      */
+    @Synchronized
     fun resetAttempts(page: Any) {
         val s = stateOf(page)
         states[page] = s.copy(attempt = 0)
     }
 
     /** Clears one page (viewer rebuilt, page evicted). */
+    @Synchronized
     fun clear(page: Any) {
         states.remove(page)
     }
 
     /** Resets everything a session may have accumulated. */
+    @Synchronized
     fun reset() {
         states.clear()
     }

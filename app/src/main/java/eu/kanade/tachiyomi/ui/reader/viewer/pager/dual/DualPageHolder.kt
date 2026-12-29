@@ -144,6 +144,17 @@ private class DualPageImageHolder(
         super.onDetachedFromWindow()
         loadJob?.cancel()
         loadJob = null
+        // FIJO-256-02/D-24: no child of the holder scope survives detach;
+        // the scope itself stays reusable for re-attach.
+        scope.coroutineContext[kotlinx.coroutines.Job]?.children?.forEach { it.cancel() }
+    }
+
+    // D-15: detach killed the load; re-attach restarts it.
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (loadJob == null && page !is TextReaderPage) {
+            loadJob = scope.launch { loadPageAndProcessStatus() }
+        }
     }
 
     private fun initProgressIndicator() {
@@ -162,7 +173,12 @@ private class DualPageImageHolder(
 
         supervisorScope {
             launch(Dispatchers.IO) {
-                loader.loadPage(page)
+                try {
+                    loader.loadPage(page)
+                } catch (e: Throwable) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    page.status = Page.State.Error(e)
+                }
             }
             page.statusFlow.collectLatest { state ->
                 when (state) {

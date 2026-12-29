@@ -106,10 +106,16 @@ class ReaderSettingsViewModel(
         .flatMapLatest { enabled ->
             if (enabled) preferences.customBrightnessValue.changes().sample(0.1.seconds) else flowOf(0)
         }
+        // D-19: corrupt/restored values are clamped at the read site.
+        .map { it.coerceIn(-100, 100) }
         .stateIn(
             viewModelScope,
             SharingStarted.Eagerly,
-            if (preferences.customBrightness.get()) preferences.customBrightnessValue.get() else 0,
+            if (preferences.customBrightness.get()) {
+                preferences.customBrightnessValue.get().coerceIn(-100, 100)
+            } else {
+                0
+            },
         )
 
     /**
@@ -239,8 +245,8 @@ class ReaderSettingsViewModel(
     ) {
         WebGpuLongStripSettings(
             page = WebGpuLongStripSettings.Page(
-                continuousMinWidth = continuousMinWidth.get(),
-                continuousGap = continuousGap.get(),
+                continuousMinWidth = continuousMinWidth.get().coerceIn(0, 100),
+                continuousGap = continuousGap.get().coerceIn(0, 200),
             ),
             common = WebGpuSettings(
                 doubleTapGesturesDisabled = disableDoubleTapGestures.get(),
@@ -295,12 +301,13 @@ class ReaderSettingsViewModel(
     /**
      * Whether a viewer must show its tap zones because the reader is new to the user, which it is only once.
      */
-    fun takeNavigationOverlayForNewUser(): Boolean {
-        val show = preferences.showNavigationOverlayNewUser.get()
-        if (show) {
-            preferences.showNavigationOverlayNewUser.set(false)
-        }
-        return show
+    // D-11: peek first; consume only once the overlay actually showed, so
+    // a first composition that never displays it does not eat the help.
+    fun peekNavigationOverlayForNewUser(): Boolean =
+        preferences.showNavigationOverlayNewUser.get()
+
+    fun consumeNavigationOverlayForNewUser() {
+        preferences.showNavigationOverlayNewUser.set(false)
     }
 
     /**

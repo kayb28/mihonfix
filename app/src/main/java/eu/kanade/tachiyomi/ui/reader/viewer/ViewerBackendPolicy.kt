@@ -40,6 +40,9 @@ object ViewerBackendPolicy {
          * the caller degrades and degradation stays active until [reset], so later failures
          * keep reporting true.
          */
+        // D-10: synchronized (decode threads) and latched once tripped —
+        // a late success must not disarm an already-tripped breaker.
+        @Synchronized
         fun onPageFailure(): Boolean {
             if (consecutiveFailures >= threshold) return true
             consecutiveFailures++
@@ -47,14 +50,17 @@ object ViewerBackendPolicy {
         }
 
         /** Records one successfully drawn page: an isolated failure never degrades. */
+        @Synchronized
         fun onPageSuccess() {
-            consecutiveFailures = 0
+            if (consecutiveFailures < threshold) consecutiveFailures = 0
         }
 
+        @Synchronized
         fun reset() {
             consecutiveFailures = 0
         }
 
+        @Synchronized
         fun isTripped(): Boolean = consecutiveFailures >= threshold
     }
 }

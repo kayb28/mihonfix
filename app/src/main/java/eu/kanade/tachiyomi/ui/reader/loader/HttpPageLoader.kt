@@ -20,6 +20,7 @@ import kotlinx.coroutines.withContext
 import mihon.data.cache.ChapterCache
 import java.io.FileNotFoundException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Loader used to load chapters from an online source.
@@ -36,6 +37,14 @@ internal class HttpPageLoader(
     private val chunkProcessLock = Any()
     private var chunkProcessJob: Job? = null
     private val downloadJobs = ConcurrentHashMap<Int, Job>()
+
+    // D-3/D-4: per-page generation; only the current generation may write
+    // page state, so a cancelled job cannot overwrite its replacement.
+    private val pageGenerations = ConcurrentHashMap<Int, AtomicLong>()
+    private fun nextGeneration(index: Int): Long =
+        pageGenerations.getOrPut(index) { AtomicLong(0) }.incrementAndGet()
+    private fun isCurrent(index: Int, generation: Long): Boolean =
+        pageGenerations[index]?.get() == generation
 
     override var isLocal: Boolean = false
 
@@ -100,13 +109,23 @@ internal class HttpPageLoader(
      * Retries a page. This method is only called from user interaction on the viewer.
      */
     override fun retryPage(page: ReaderPage) {
+        if (page is TextReaderPage) return
         if (page.status is Page.State.Error) {
             page.status = Page.State.Queue
         }
+        claimRetry(page) { generation -> internalLoadPage(page, force = true, generation = generation) }
+    }
 
+    /** D-4: cancel-and-replace under one lock; the loser never runs. */
+    private fun claimRetry(page: ReaderPage, block: suspend (Long) -> Unit) {
         val pageIndex = page.index
-        downloadJobs.remove(pageIndex)?.cancel()
-        scope.launch { internalLoadPage(page, force = true) }.trackAsDownloadJob(pageIndex)
+        synchronized(chunkProcessLock) {
+            downloadJobs.remove(pageIndex)?.cancel()
+            // FIJO-256-02: the claimed generation travels with the job;
+            // reading it later would let an old job adopt the new one.
+            val generation = nextGeneration(pageIndex)
+            scope.launch { block(generation) }.trackAsDownloadJob(pageIndex)
+        }
     }
 
     /**
@@ -114,7 +133,10 @@ internal class HttpPageLoader(
      * (route (a): descartar caché + re-descarga única). Without this the half-written
      * file stays cached and every reopen of the page fails the same way.
      */
+    override val supportsTruncatedRecovery: Boolean = true
+
     override fun retryAfterTruncatedImage(page: ReaderPage) {
+        if (page is TextReaderPage) return
         val imageUrl = page.imageUrl
         if (imageUrl == null) {
             retryPage(page)
@@ -125,12 +147,10 @@ internal class HttpPageLoader(
             page.status = Page.State.Queue
         }
 
-        val pageIndex = page.index
-        downloadJobs.remove(pageIndex)?.cancel()
-        scope.launch {
+        claimRetry(page) { generation ->
             runCatching { chapterCache.removeImage(imageUrl) }
-            internalLoadPage(page, force = true)
-        }.trackAsDownloadJob(pageIndex)
+            internalLoadPage(page, force = true, generation = generation)
+        }
     }
 
     override fun recycle() {
@@ -183,7 +203,11 @@ internal class HttpPageLoader(
         downloadJobs[pageIndex]?.takeIf { it.isActive }?.let { return it }
         if (page.status !is Page.State.Queue && page.status !is Page.State.Error) return null
 
-        val job = scope.launch(start = CoroutineStart.LAZY) { internalLoadPage(page) }
+        // Generation is claimed only by the winner: incrementing before
+        // putIfAbsent would invalidate the job already in flight.
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            internalLoadPage(page, generation = nextGeneration(pageIndex))
+        }
         val running = downloadJobs.putIfAbsent(pageIndex, job)
         if (running != null) {
             job.cancel()
@@ -212,10 +236,11 @@ internal class HttpPageLoader(
         val chunks = ContinuousLoadOrderPolicy.loadQueue(items, index)
             .filter { it.index in window }
             .rollingChunked(chunkStartSize, chunkEndSize)
-            .also(onNewChunks)
 
-        // Every visible page holder calls loadPage, so this runs concurrently
+        // Every visible page holder calls loadPage, so this runs concurrently.
+        // D-12: pruning and planning are atomic under the same lock.
         synchronized(chunkProcessLock) {
+            onNewChunks(chunks)
             chunkProcessJob?.cancel()
             chunkProcessJob = scope.launch {
                 for (chunk in chunks) {
@@ -254,17 +279,24 @@ internal class HttpPageLoader(
      *
      * @param page the page whose source image has to be downloaded.
      */
-    private suspend fun internalLoadPage(page: ReaderPage, force: Boolean = false) {
+    private suspend fun internalLoadPage(
+        page: ReaderPage,
+        force: Boolean = false,
+        generation: Long = pageGenerations[page.index]?.get() ?: 0L,
+    ) {
+        fun current() = isCurrent(page.index, generation)
         try {
             if (page.imageUrl.isNullOrEmpty()) {
-                page.status = Page.State.LoadPage
-                page.imageUrl = source.getImageUrl(page)
+                if (current()) page.status = Page.State.LoadPage
+                val resolved = source.getImageUrl(page)
+                if (!current()) return
+                page.imageUrl = resolved
             }
             val imageUrl = page.imageUrl!!
 
             val file = chapterCache.getImageFile(imageUrl).takeUnless { force } ?: run {
                 val live = page.downloadStream
-                page.status = Page.State.DownloadImage
+                if (current()) page.status = Page.State.DownloadImage
                 try {
                     chapterCache.putImage(imageUrl, source.getImage(page), live)
                         .also { live?.finish() }
@@ -274,6 +306,7 @@ internal class HttpPageLoader(
                 }
             }
 
+            if (!current()) return
             page.downloadStream = null
             page.stream = {
                 try {
@@ -285,16 +318,16 @@ internal class HttpPageLoader(
                     throw e
                 }
             }
-            page.status = Page.State.Ready
+            if (current()) page.status = Page.State.Ready
         } catch (e: Throwable) {
-            page.downloadStream = null
+            if (current()) page.downloadStream = null
             if (e is CancellationException) {
                 // Chunk chains get cancelled on every page turn, so a cancelled page isn't an error. Put it back in
                 // the queue, otherwise it's stuck in a state no later pass will pick up.
-                page.status = Page.State.Queue
+                if (current()) page.status = Page.State.Queue
                 throw e
             }
-            page.status = Page.State.Error(e)
+            if (current()) page.status = Page.State.Error(e)
         }
     }
 }

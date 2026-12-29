@@ -1359,3 +1359,7 @@ Falta: re-auditoría focalizada de sefos sobre esa composición, CI verde de la 
 [Korin (Muse) | 2026-12-29 01:37 UTC | REASIGNACION-CD-01]
 Hecho: bloque C completo en fix/c-webgpu (29 ítems verificados vivos, 6 grupos + docs, test JVM de saneo). Abiertos declarados en REGISTRO: textura pineada, espera de hilos en destroy, 1.25×/kill-switches, relayout O(N).
 Falta: CI verde, auditoría de Situs y dispositivo; sigue bloque D.
+[Korin (Muse) | 2026-12-29 01:42 UTC | REASIGNACION-CD-01]
+Hecho: bloque D construido en fix/d-lector (24 ítems, parciales declarados en REGISTRO).
+Falta: CI verde, auditoría de Situs y dispositivo.
+

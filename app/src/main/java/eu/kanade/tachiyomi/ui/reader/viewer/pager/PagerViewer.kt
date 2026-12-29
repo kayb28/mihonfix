@@ -34,7 +34,6 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import mihon.app.di.appGraph
 import tachiyomi.core.common.util.system.logcat
-import kotlin.math.min
 
 /**
  * Implementation of a [Viewer] to display pages with a [ViewPager].
@@ -217,7 +216,10 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
         if (pager.isGone) {
             logcat { "Pager first layout" }
             val pages = chapters.currChapter.pages ?: return
-            moveToPage(pages[min(chapters.currChapter.requestedPage, pages.lastIndex)])
+            // D-7: negative requestedPage / empty list must not crash.
+            if (pages.isNotEmpty()) {
+                moveToPage(pages[chapters.currChapter.requestedPage.coerceIn(0, pages.lastIndex)])
+            }
             pager.isVisible = true
         }
 

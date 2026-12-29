@@ -81,6 +81,9 @@ class WebtoonPageHolder(
      */
     private var loadJob: Job? = null
 
+    // D-6: bind generation; work from a previous page must not write here.
+    private var bindGeneration = 0
+
     init {
         refreshLayoutParams()
 
@@ -98,7 +101,11 @@ class WebtoonPageHolder(
      * Binds the given [page] with this view holder, subscribing to its state.
      */
     fun bind(page: ReaderPage) {
+        bindGeneration++
         this.page = page
+        // D-18: never show the previous page's image/error under the new one.
+        removeErrorLayout()
+        frame.recycle()
         frame.pageColorFilter = viewer.pageColorFilter
         loadJob?.cancel()
         if (page is TextReaderPage) {
@@ -151,6 +158,8 @@ class WebtoonPageHolder(
      * Called when the view is recycled and added to the view pool.
      */
     override fun recycle() {
+        bindGeneration++
+        page = null
         loadJob?.cancel()
         loadJob = null
 
@@ -171,21 +180,32 @@ class WebtoonPageHolder(
     private suspend fun loadPageAndProcessStatus() {
         val page = page ?: return
         val loader = page.chapter.pageLoader ?: return
+        val generation = bindGeneration
         supervisorScope {
             launch(Dispatchers.IO) {
-                loader.loadPage(page)
+                // D-15: a loadPage failure surfaces as page error, not silence.
+                try {
+                    loader.loadPage(page)
+                } catch (e: Throwable) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    if (generation == bindGeneration) page.status = Page.State.Error(e)
+                }
             }
             page.statusFlow.collectLatest { state ->
+                // FIJO-256-02/D-6: every branch is generation-guarded.
+                if (generation != bindGeneration) return@collectLatest
                 when (state) {
                     Page.State.Queue -> setQueued()
                     Page.State.LoadPage -> setLoading()
                     Page.State.DownloadImage -> {
                         setDownloading()
                         page.progressFlow.collectLatest { value ->
-                            progressIndicator.setProgress(value)
+                            if (generation == bindGeneration) {
+                                progressIndicator.setProgress(value)
+                            }
                         }
                     }
-                    Page.State.Ready -> setImage()
+                    Page.State.Ready -> setImage(page, generation)
                     is Page.State.Error -> setError(state.error)
                 }
             }
@@ -222,10 +242,16 @@ class WebtoonPageHolder(
     /**
      * Called when the page is ready.
      */
-    private suspend fun setImage() {
+    private suspend fun setImage(boundPage: ReaderPage, generation: Int) {
+        if (generation != bindGeneration) return
         progressIndicator.setProgress(0)
 
-        val streamFn = page?.stream ?: return
+        // D-15: Ready without stream re-queues instead of spinning forever.
+        val streamFn = boundPage.stream ?: run {
+            boundPage.status = Page.State.Queue
+            boundPage.chapter.pageLoader?.retryPage(boundPage)
+            return
+        }
 
         try {
             val buffer = withContext(Dispatchers.IO) { streamFn().use { Buffer().readFrom(it) } }
@@ -236,6 +262,7 @@ class WebtoonPageHolder(
                 Pair(source, isAnimated)
             }
             withContext(Dispatchers.Main) {
+                if (generation != bindGeneration) return@withContext
                 frame.setImage(
                     source,
                     isAnimated,
@@ -248,9 +275,10 @@ class WebtoonPageHolder(
                 removeErrorLayout()
             }
         } catch (e: Throwable) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             logcat(LogPriority.ERROR, e)
             withContext(Dispatchers.Main) {
-                setError(e)
+                if (generation == bindGeneration) setError(e)
             }
         }
     }
