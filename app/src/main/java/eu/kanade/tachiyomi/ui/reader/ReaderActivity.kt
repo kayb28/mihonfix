@@ -130,7 +130,13 @@ class ReaderActivity : BaseActivity() {
 
     private val graph: AppGraph by lazy { metroGraph() }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(KEY_SESSION_BACKEND, sessionBackend?.name)
+    }
+
     companion object {
+        private const val KEY_SESSION_BACKEND = "session_backend"
         fun newIntent(context: Context, mangaId: Long?, chapterId: Long?): Intent {
             return Intent(context, ReaderActivity::class.java).apply {
                 putExtra("manga", mangaId)
@@ -176,6 +182,13 @@ class ReaderActivity : BaseActivity() {
     @Volatile
     private var sessionBackend: ReadingModePolicy.Backend? = null
 
+    // D-1: generation of the live viewer; a fallback report captured under an
+    // older generation is stale/duplicate and must not degrade the new viewer.
+    @Volatile
+    private var viewerGeneration = 0
+    private var viewerSignature: String? = null
+    private var assistUrlGeneration = 0
+
     var isScrollingThroughPages = false
         private set
 
@@ -203,6 +216,9 @@ class ReaderActivity : BaseActivity() {
         windowInsetsController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
 
         super.onCreate(savedInstanceState)
+        // D-9: rotation must not re-probe a backend that already failed.
+        sessionBackend = savedInstanceState?.getString(KEY_SESSION_BACKEND)
+            ?.let { runCatching { ReadingModePolicy.Backend.valueOf(it) }.getOrNull() }
 
         setComposeContent {
             val state by viewModel.state.collectAsState()
@@ -382,7 +398,13 @@ class ReaderActivity : BaseActivity() {
             .map { it.manga }
             .distinctUntilChanged()
             .filterNotNull()
-            .onEach { updateViewer() }
+            .onEach {
+                updateViewer()
+                // D-2: like the dual/degradation paths, re-push chapters so
+                // isLoadingViewer cannot stay true waiting for a re-emission
+                // that distinctUntilChanged will never deliver.
+                viewModel.state.value.viewerChapters?.let(::setChapters)
+            }
             .launchIn(lifecycleScope)
 
         viewModel.state
@@ -537,11 +559,11 @@ class ReaderActivity : BaseActivity() {
             Key.DirectionUp, Key.PageUp -> Action.BACKWARD
             Key.Menu -> Action.MENU
             Key.N -> {
-                if (isUp) loadNextChapter()
+                if (isUp && !viewModel.state.value.menuVisible) loadNextChapter()
                 return true
             }
             Key.P -> {
-                if (isUp) loadPreviousChapter()
+                if (isUp && !viewModel.state.value.menuVisible) loadPreviousChapter()
                 return true
             }
             else -> return false
@@ -565,9 +587,7 @@ class ReaderActivity : BaseActivity() {
         // [DIAGNOSTIC probe 2] exact position reaching the decision, matched region
         // (rect is AFTER inversion), and resolved action. Logcat only now — the tap
         // mapping is validated, and the toast made every tap look like an error.
-        val region = nav?.getRegions()?.find { pos in it.rect }
-        val probe = "② pos=(${pos.x}, ${pos.y}) → $action zona=${region?.type} rect=${region?.rect}"
-        logcat(LogPriority.DEBUG) { probe }
+        // D-20: tap probe removed from release paths (was logcat-only).
         when (action) {
             Action.MENU -> toggleMenu()
             Action.FORWARD -> viewer?.moveForward()
@@ -679,12 +699,22 @@ class ReaderActivity : BaseActivity() {
             viewportWidth = resources.configuration.screenWidthDp,
             viewportHeight = resources.configuration.screenHeightDp,
         )
+        val signature = "$readingMode|$sessionBackend|$pagerDualPage"
+        if (prevViewer != null && signature == viewerSignature) {
+            // D-8: same viewer configuration (e.g. manga re-emission) must
+            // not recreate the viewer and lose position.
+            return
+        }
+        // D-8: destroy the previous viewer BEFORE creating the new one so
+        // two GPU viewers never coexist on the shared GLES pool.
+        prevViewer?.destroy()
+        viewerFlow.value = null
+        viewerGeneration++
         val newViewer = ReadingMode.toViewer(readingMode, this, sessionBackend, pagerDualPage)
+        viewerSignature = signature
 
         setOrientation(viewModel.getMangaOrientation())
 
-        // Destroy previous viewer if there was one
-        prevViewer?.destroy()
         viewerFlow.value = newViewer
 
         if (readerPreferences.showReadingMode.get()) {
@@ -703,8 +733,12 @@ class ReaderActivity : BaseActivity() {
      * a manual mode change. Never writes the user preference (T5).
      */
     fun requestAndroidxWebGpuFallback() {
+        val reportGeneration = viewerGeneration
         runOnUiThread {
-            if (isFinishing) return@runOnUiThread
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            // D-1: duplicate/late reports from a previous viewer generation
+            // must not degrade the viewer that replaced it.
+            if (reportGeneration != viewerGeneration) return@runOnUiThread
             // Degrade one step (EXPERIMENTAL→HQ→STOCK); STOCK cannot degrade further, so a
             // report arriving after the stock viewer is live is a no-op (also covers stale
             // reports racing a manual mode change).
@@ -800,10 +834,13 @@ class ReaderActivity : BaseActivity() {
         isLoadingViewer = false
         viewer?.setChapters(viewerChapters)
 
+        // D-9: clear the previous chapter's URL before resolving the new
+        // one, and drop late results from an older chapter.
+        assistUrl = null
+        val generation = ++assistUrlGeneration
         lifecycleScope.launch(Dispatchers.IO) {
-            viewModel.getChapterUrl()?.let { url ->
-                assistUrl = url
-            }
+            val url = viewModel.getChapterUrl()
+            if (generation == assistUrlGeneration) assistUrl = url
         }
     }
 
@@ -813,8 +850,8 @@ class ReaderActivity : BaseActivity() {
      */
     private fun setInitialChapterError(error: Throwable) {
         logcat(LogPriority.ERROR, error)
-        finish()
         toast(error.message)
+        finish()
     }
 
     /**
@@ -834,8 +871,9 @@ class ReaderActivity : BaseActivity() {
      */
     private fun loadNextChapter() {
         lifecycleScope.launch {
+            val before = viewModel.state.value.currentChapter
             viewModel.loadNextChapter()
-            moveToPageIndex(0)
+            if (viewModel.state.value.currentChapter !== before) moveToPageIndex(0)
         }
     }
 
@@ -845,8 +883,9 @@ class ReaderActivity : BaseActivity() {
      */
     private fun loadPreviousChapter() {
         lifecycleScope.launch {
+            val before = viewModel.state.value.currentChapter
             viewModel.loadPreviousChapter()
-            moveToPageIndex(0)
+            if (viewModel.state.value.currentChapter !== before) moveToPageIndex(0)
         }
     }
 
