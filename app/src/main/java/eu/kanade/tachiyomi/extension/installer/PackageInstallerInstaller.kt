@@ -32,16 +32,25 @@ class PackageInstallerInstaller(private val service: Service) : Installer(servic
 
     private val packageActionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            // A result is only ours if it names the session of the entry still being processed;
+            // a late broadcast for a cancelled session must not complete the next install
+            val session = activeSession ?: return
+            val (entry, sessionId) = session
+            val resultSessionId = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
+            if (resultSessionId != -1 && resultSessionId != sessionId) return
+            if (getActiveEntry() != entry) return
+
             val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
             when (status) {
                 PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                     val userAction = intent.getParcelableExtraCompat<Intent>(Intent.EXTRA_INTENT)
+                        ?.takeIf { it.action != null }
                         ?.run {
                             // Doesn't actually needed as the receiver is actually not exported
                             // But the warnings can't be suppressed without this
                             IntentSanitizer.Builder()
                                 .allowAction(this.action!!)
-                                .allowExtra(PackageInstaller.EXTRA_SESSION_ID) { id -> id == activeSession?.second }
+                                .allowExtra(PackageInstaller.EXTRA_SESSION_ID) { id -> id == sessionId }
                                 .allowAnyComponent()
                                 .allowPackage {
                                     // There is no way to check the actual installer name so allow all.
@@ -54,7 +63,8 @@ class PackageInstallerInstaller(private val service: Service) : Installer(servic
                         logcat(LogPriority.INFO) {
                             "The system installer asked for an action it didn't provide: $intent"
                         }
-                        continueQueue(InstallStep.Error)
+                        abandonSession(sessionId)
+                        continueQueue(entry, InstallStep.Error)
                         return
                     }
                     userAction.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -63,23 +73,26 @@ class PackageInstallerInstaller(private val service: Service) : Installer(servic
                     } catch (e: ActivityNotFoundException) {
                         // Some devices have the system installer's confirmation screen disabled or removed
                         logcat(LogPriority.WARN, e) { "Nothing can confirm the install" }
-                        activeSession?.let { (_, sessionId) ->
-                            runCatching { packageInstaller.abandonSession(sessionId) }
-                        }
-                        continueQueue(InstallStep.Error)
+                        abandonSession(sessionId)
+                        continueQueue(entry, InstallStep.Error)
                     }
                 }
                 PackageInstaller.STATUS_FAILURE_ABORTED -> {
-                    continueQueue(InstallStep.Idle)
+                    activeSession = null
+                    continueQueue(entry, InstallStep.Idle)
                 }
-                PackageInstaller.STATUS_SUCCESS -> continueQueue(InstallStep.Installed)
+                PackageInstaller.STATUS_SUCCESS -> {
+                    activeSession = null
+                    continueQueue(entry, InstallStep.Installed)
+                }
                 else -> {
                     logcat(LogPriority.INFO) {
                         "The system installer failed ($status): ${intent.getStringExtra(
                             PackageInstaller.EXTRA_STATUS_MESSAGE,
                         )}"
                     }
-                    continueQueue(InstallStep.Error)
+                    activeSession = null
+                    continueQueue(entry, InstallStep.Error)
                 }
             }
         }
@@ -95,17 +108,27 @@ class PackageInstallerInstaller(private val service: Service) : Installer(servic
         super.processEntry(entry)
         activeSession = null
         scope.launch {
+            var sessionId: Int? = null
             try {
+                // Cancelled before the session exists: the queue already moved on, so this
+                // coroutine must not create a session whose result would land on the next entry
+                if (getActiveEntry() != entry) return@launch
+                val fileSize = service.getUriSize(entry.uri) ?: throw IllegalStateException()
                 val installParams = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     installParams.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
                 }
-                activeSession = entry to packageInstaller.createSession(installParams)
-                val fileSize = service.getUriSize(entry.uri) ?: throw IllegalStateException()
                 installParams.setSize(fileSize)
+                val createdSessionId = packageInstaller.createSession(installParams)
+                sessionId = createdSessionId
+                activeSession = entry to createdSessionId
+                if (getActiveEntry() != entry) {
+                    abandonSession(createdSessionId)
+                    return@launch
+                }
 
                 val inputStream = service.contentResolver.openInputStream(entry.uri) ?: throw IllegalStateException()
-                val session = packageInstaller.openSession(activeSession!!.second)
+                val session = packageInstaller.openSession(createdSessionId)
                 val outputStream = session.openWrite(entry.downloadId.toString(), 0, fileSize)
                 session.use {
                     arrayOf(inputStream, outputStream).use {
@@ -114,9 +137,13 @@ class PackageInstallerInstaller(private val service: Service) : Installer(servic
                     }
                     service.contentResolver.delete(entry.uri, null, null)
 
+                    if (getActiveEntry() != entry) {
+                        abandonSession(createdSessionId)
+                        return@launch
+                    }
                     val intentSender = PendingIntent.getBroadcast(
                         service,
-                        activeSession!!.second,
+                        createdSessionId,
                         Intent(INSTALL_ACTION).setPackage(service.packageName),
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0,
                     ).intentSender
@@ -125,25 +152,24 @@ class PackageInstallerInstaller(private val service: Service) : Installer(servic
                 }
             } catch (e: Exception) {
                 logcat(LogPriority.INFO, e) { "Failed to install extension ${entry.downloadId} ${entry.uri}" }
-                activeSession?.let { (_, sessionId) ->
-                    // Already abandoned when the entry was cancelled mid-copy
-                    runCatching { packageInstaller.abandonSession(sessionId) }
-                }
-                if (getActiveEntry() == entry) continueQueue(InstallStep.Error)
+                sessionId?.let { abandonSession(it) }
+                continueQueue(entry, InstallStep.Error)
             }
         }
+    }
+
+    private fun abandonSession(sessionId: Int) {
+        if (activeSession?.second == sessionId) activeSession = null
+        runCatching { packageInstaller.abandonSession(sessionId) }
     }
 
     override fun cancelEntry(entry: Entry): Boolean {
         activeSession?.let { (activeEntry, sessionId) ->
             if (activeEntry == entry) {
-                return try {
-                    packageInstaller.abandonSession(sessionId)
-                    false
-                } catch (_: SecurityException) {
-                    // Highly likely the session has succeeded
-                    true
-                }
+                // Abandon and advance: clearing the session first makes any late broadcast for
+                // it fail validation instead of completing the next entry. Waiting for an
+                // aborted broadcast that may never come (uncommitted session) would stick.
+                abandonSession(sessionId)
             }
         }
         return true
@@ -152,6 +178,8 @@ class PackageInstallerInstaller(private val service: Service) : Installer(servic
     override fun onDestroy() {
         service.unregisterReceiver(packageActionReceiver)
         scope.cancel()
+        // Don't leave a committed session to complete unreported after the service dies
+        activeSession?.let { (_, sessionId) -> abandonSession(sessionId) }
         super.onDestroy()
     }
 

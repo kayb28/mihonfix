@@ -12,6 +12,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 
@@ -27,19 +29,36 @@ internal class ExtensionInstallReceiver(
     private val scope: CoroutineScope,
 ) : BroadcastReceiver() {
 
-    // Handled one at a time in arrival order, so a quick removal can't overtake the load of an earlier install
-    private val events = Channel<Event>(Channel.UNLIMITED)
+    // Handled one at a time, coalesced per package: only the latest event for a package
+    // matters, so a burst can't build an unbounded backlog that delays removals
+    private val pending = LinkedHashMap<String, Event>()
+    private val pendingMutex = Mutex()
+    private val signal = Channel<Unit>(Channel.CONFLATED)
 
     init {
         scope.launch {
-            for (event in events) {
-                try {
-                    handle(event)
-                } catch (e: Exception) {
-                    if (e is CancellationException) throw e
-                    logcat(LogPriority.ERROR, e) { "Failed to handle $event" }
+            for (unit in signal) {
+                while (true) {
+                    val event = pendingMutex.withLock {
+                        val first = pending.entries.firstOrNull() ?: return@withLock null
+                        pending.remove(first.key)
+                        first.value
+                    } ?: break
+                    try {
+                        handle(event)
+                    } catch (e: Exception) {
+                        if (e is CancellationException) throw e
+                        logcat(LogPriority.ERROR, e) { "Failed to handle $event" }
+                    }
                 }
             }
+        }
+    }
+
+    private fun enqueue(event: Event) {
+        scope.launch {
+            pendingMutex.withLock { pending[event.pkgName] = event }
+            signal.trySend(Unit)
         }
     }
 
@@ -67,14 +86,14 @@ internal class ExtensionInstallReceiver(
         when (intent.action) {
             Intent.ACTION_PACKAGE_ADDED, ACTION_EXTENSION_ADDED -> {
                 if (isReplacing(intent)) return
-                getPackageNameFromIntent(intent)?.let { events.trySend(Event.Installed(context, it)) }
+                getPackageNameFromIntent(intent)?.let { enqueue(Event.Installed(context, it)) }
             }
             Intent.ACTION_PACKAGE_REPLACED, ACTION_EXTENSION_REPLACED -> {
-                getPackageNameFromIntent(intent)?.let { events.trySend(Event.Installed(context, it)) }
+                getPackageNameFromIntent(intent)?.let { enqueue(Event.Installed(context, it)) }
             }
             Intent.ACTION_PACKAGE_REMOVED, ACTION_EXTENSION_REMOVED -> {
                 if (isReplacing(intent)) return
-                getPackageNameFromIntent(intent)?.let { events.trySend(Event.Removed(it)) }
+                getPackageNameFromIntent(intent)?.let { enqueue(Event.Removed(it)) }
             }
         }
     }
@@ -98,7 +117,8 @@ internal class ExtensionInstallReceiver(
             ) {
                 is Extension.Loaded -> listener.onExtensionLoaded(extension)
                 is Extension.NotLoaded -> listener.onExtensionNotLoaded(extension)
-                null -> {}
+                // No longer an extension (or gone): drop whatever version was registered before
+                null -> listener.onPackageUninstalled(event.pkgName)
             }
             is Event.Removed -> listener.onPackageUninstalled(event.pkgName)
         }
@@ -121,8 +141,10 @@ internal class ExtensionInstallReceiver(
     }
 
     private sealed interface Event {
-        data class Installed(val context: Context, val pkgName: String) : Event
-        data class Removed(val pkgName: String) : Event
+        val pkgName: String
+
+        data class Installed(val context: Context, override val pkgName: String) : Event
+        data class Removed(override val pkgName: String) : Event
     }
 
     companion object {

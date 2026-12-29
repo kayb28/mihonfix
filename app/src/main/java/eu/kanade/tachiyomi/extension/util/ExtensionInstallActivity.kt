@@ -2,7 +2,9 @@ package eu.kanade.tachiyomi.extension.util
 
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
+import androidx.core.content.pm.PackageInfoCompat
 import dev.zacsweers.metro.Inject
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.extension.model.InstallStep
@@ -30,6 +32,10 @@ class ExtensionInstallActivity : Activity() {
         super.onCreate(savedInstanceState)
         appGraph.inject(this)
 
+        // Recreated (rotation, process death) while the system installer is open: its result is
+        // redelivered to this instance, so launching it again would stack a second install
+        if (savedInstanceState != null) return
+
         @Suppress("DEPRECATION")
         val installIntent = Intent(Intent.ACTION_INSTALL_PACKAGE)
             .setDataAndType(intent.data, intent.type)
@@ -47,6 +53,8 @@ class ExtensionInstallActivity : Activity() {
             // Either install package can't be found (probably bots) or there's a security exception
             // with the download manager. Nothing we can workaround.
             toast(error.message)
+            reportStep(InstallStep.Error)
+            finish()
         }
     }
 
@@ -71,20 +79,42 @@ class ExtensionInstallActivity : Activity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        intent.data?.let { contentResolver.delete(it, null, null) }
+        // Only once finished: on a configuration change the system installer may still be
+        // reading the apk through this uri
+        if (isFinishing) {
+            intent.data?.let { runCatching { contentResolver.delete(it, null, null) } }
+        }
     }
 
     private fun checkInstallationResult(resultCode: Int) {
-        val downloadId = intent.extras!!.getLong(ExtensionInstaller.EXTRA_DOWNLOAD_ID)
         val newStep = when (resultCode) {
-            RESULT_OK -> InstallStep.Installed
+            // RESULT_OK alone doesn't say the picked package/version is what landed
+            RESULT_OK -> if (isExpectedPackageInstalled()) InstallStep.Installed else InstallStep.Error
             RESULT_CANCELED -> InstallStep.Idle
             else -> {
                 logcat(LogPriority.INFO) { "The installer reported a failure ($resultCode)" }
                 InstallStep.Error
             }
         }
-        extensionManager.updateInstallStep(downloadId, newStep)
+        reportStep(newStep)
+    }
+
+    private fun isExpectedPackageInstalled(): Boolean {
+        val pkgName = intent.getStringExtra(ExtensionInstaller.EXTRA_PKG_NAME) ?: return false
+        val versionCode = intent.getLongExtra(ExtensionInstaller.EXTRA_VERSION_CODE, -1L)
+        return try {
+            val installed = packageManager.getPackageInfo(pkgName, 0)
+            versionCode == -1L || PackageInfoCompat.getLongVersionCode(installed) == versionCode
+        } catch (_: PackageManager.NameNotFoundException) {
+            false
+        }
+    }
+
+    private fun reportStep(step: InstallStep) {
+        val downloadId = intent.getLongExtra(ExtensionInstaller.EXTRA_DOWNLOAD_ID, -1L)
+        if (downloadId != -1L) {
+            extensionManager.updateInstallStep(downloadId, step)
+        }
     }
 }
 

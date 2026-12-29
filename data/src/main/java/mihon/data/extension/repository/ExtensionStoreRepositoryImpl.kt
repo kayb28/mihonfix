@@ -26,6 +26,7 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.data.Database
 import tachiyomi.data.subscribeToList
 import tachiyomi.data.subscribeToOne
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -54,7 +55,23 @@ class ExtensionStoreRepositoryImpl(
         )
 
     override suspend fun insert(indexUrl: String): Result<Unit> {
-        return service.fetch(indexUrl).mapCatching { upsert(it) }
+        return service.fetch(indexUrl).mapCatching { store ->
+            // Re-adding a store must not silently re-pin it to a different signing key: rotating
+            // a key is removing the store and adding it again, an explicit user decision
+            val existing = getAll().firstOrNull { it.indexUrl == store.indexUrl }
+            checkPinnedKey(existing, store)
+            upsert(store)
+        }
+    }
+
+    private fun checkPinnedKey(existing: ExtensionStore?, fetched: ExtensionStore) {
+        val pinned = existing?.signingKey
+            ?.takeUnless { it == ExtensionStore.NO_SIGNING_KEY }
+            ?.let { ExtensionStore.normalizeSigningKey(it) }
+            ?: return
+        check(pinned == fetched.signingKey) {
+            "Signing key of '${fetched.name}' changed. Remove the store and add it again to trust the new key."
+        }
     }
 
     override suspend fun insertFromPreference(indexUrl: String, name: String) {
@@ -62,7 +79,7 @@ class ExtensionStoreRepositoryImpl(
             indexUrl = indexUrl,
             name = name,
             badgeLabel = name,
-            signingKey = "NO_SIGNING_KEY",
+            signingKey = ExtensionStore.NO_SIGNING_KEY,
             contactWebsite = indexUrl,
             contactDiscord = null,
             isLegacy = false,
@@ -72,7 +89,8 @@ class ExtensionStoreRepositoryImpl(
 
     override suspend fun refreshAll() {
         try {
-            val refreshed = stores.first().mapNotNull { store ->
+            val currentStores = stores.first()
+            val refreshed = currentStores.mapNotNull { store ->
                 service.fetch(store.indexUrl)
                     .onFailure {
                         logcat(LogPriority.ERROR, it) {
@@ -80,6 +98,23 @@ class ExtensionStoreRepositoryImpl(
                         }
                     }
                     .getOrNull()
+                    ?.takeIf { fetched ->
+                        // A refreshed index may not rotate the pinned signing key (or move the
+                        // store to another host under a new key) without the user re-adding it
+                        runCatching {
+                            checkPinnedKey(store, fetched)
+                            checkPinnedKey(
+                                currentStores.firstOrNull { it.indexUrl == fetched.indexUrl },
+                                fetched,
+                            )
+                        }
+                            .onFailure {
+                                logcat(LogPriority.ERROR, it) {
+                                    "Keeping pinned signing key for '${store.name} (${store.indexUrl})'"
+                                }
+                            }
+                            .isSuccess
+                    }
                     ?.let { store.indexUrl to it }
             }
             database.transaction {
@@ -87,23 +122,39 @@ class ExtensionStoreRepositoryImpl(
                     if (!database.extension_storeQueries.contains(indexUrl).awaitAsOne()) {
                         return@forEach
                     }
-                    upsert(store)
+                    upsertInternal(store)
                     if (indexUrl != store.indexUrl) {
                         database.extension_storeQueries.delete(indexUrl)
                     }
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e)
         }
     }
 
     override suspend fun upsert(store: ExtensionStore) {
+        val normalized = normalizedKey(store)
+        val existing = getAll().firstOrNull { it.indexUrl == store.indexUrl }
+        checkPinnedKey(existing, store.copy(signingKey = normalized))
+        upsertInternal(store.copy(signingKey = normalized))
+    }
+
+    private fun normalizedKey(store: ExtensionStore): String {
+        return ExtensionStore.normalizeSigningKey(store.signingKey)
+            ?: store.signingKey.takeIf { it == ExtensionStore.NO_SIGNING_KEY }
+            ?: throw IllegalArgumentException("Extension store signing key is not a SHA-256 fingerprint")
+    }
+
+    private fun upsertInternal(store: ExtensionStore) {
+        val normalized = normalizedKey(store)
         database.extension_storeQueries.upsert(
             indexUrl = store.indexUrl,
             name = store.name,
             badgeLabel = store.badgeLabel,
-            signingKey = store.signingKey,
+            signingKey = normalized,
             contactWebsite = store.contact.website,
             contactDiscord = store.contact.discord,
             isLegacy = store.isLegacy,
@@ -111,25 +162,25 @@ class ExtensionStoreRepositoryImpl(
         )
     }
 
-    override suspend fun fetchExtensions(): List<Extension.Available> {
-        return try {
-            supervisorScope {
-                database.extension_storeQueries.getAll(::extensionStoreMapper).awaitAsList().map { store ->
-                    async {
-                        service.getExtensions(store).onFailure {
-                            this@ExtensionStoreRepositoryImpl.logcat(LogPriority.ERROR, it) {
-                                "Failed to fetch extensions for store '${store.name} (${store.indexUrl})'"
-                            }
+    override suspend fun fetchExtensions(): ExtensionStoreRepository.FetchResult {
+        val stores = database.extension_storeQueries.getAll(::extensionStoreMapper).awaitAsList()
+        val results = supervisorScope {
+            stores.map { store ->
+                async {
+                    store to service.getExtensions(store).onFailure {
+                        this@ExtensionStoreRepositoryImpl.logcat(LogPriority.ERROR, it) {
+                            "Failed to fetch extensions for store '${store.name} (${store.indexUrl})'"
                         }
                     }
                 }
-                    .awaitAll()
-                    .flatMap { it.getOrDefault(emptyList()) }
-            }
-        } catch (e: Exception) {
-            logcat(LogPriority.ERROR, e)
-            emptyList()
+            }.awaitAll()
         }
+        return ExtensionStoreRepository.FetchResult(
+            extensions = results.flatMap { (_, result) -> result.getOrDefault(emptyList()) },
+            failedStoreIndexUrls = results
+                .filter { (_, result) -> result.isFailure }
+                .mapTo(HashSet()) { (store, _) -> store.indexUrl },
+        )
     }
 
     override suspend fun getAll(): List<ExtensionStore> {
@@ -163,7 +214,7 @@ class ExtensionStoreRepositoryImpl(
         indexUrl = indexUrl,
         name = name,
         badgeLabel = badgeLabel,
-        signingKey = signingKey,
+        signingKey = ExtensionStore.normalizeSigningKey(signingKey) ?: signingKey,
         contact = ExtensionStore.Contact(
             website = contactWebsite,
             discord = contactDiscord,

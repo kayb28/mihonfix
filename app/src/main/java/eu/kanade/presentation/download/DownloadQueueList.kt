@@ -53,6 +53,7 @@ import kotlinx.coroutines.flow.flowOf
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.DragHandle
 import mihon.icons.materialsymbols.rounded.MoreVert
+import mihon.icons.materialsymbols.rounded.Refresh
 import sh.calvin.reorderable.ReorderableCollectionItemScope
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -72,6 +73,7 @@ fun DownloadQueueList(
     onMoveSeries: (Download, toTop: Boolean) -> Unit,
     onCancel: (Download) -> Unit,
     onCancelSeries: (Download) -> Unit,
+    onRetry: (Download) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val sectionsState = remember { sections.toMutableStateList() }
@@ -122,21 +124,46 @@ fun DownloadQueueList(
         }
     }
 
+    // Updates arriving mid-drag are kept and merged on release, not discarded
+    var pendingSections by remember { mutableStateOf<List<DownloadQueueSection>?>(null) }
     LaunchedEffect(sections) {
         if (!reorderableState.isAnyItemDragging) {
             sectionsState.clear()
             sectionsState.addAll(sections)
+            pendingSections = null
+        } else {
+            pendingSections = sections
         }
     }
 
+    // Order when the drag started, so dropping without moving doesn't reorder and restart downloads
+    var dragStartOrder by remember { mutableStateOf<List<String>?>(null) }
+    val captureDragStartOrder = {
+        dragStartOrder = sectionsState.flatMap { section -> listOf(section.key) + section.downloads.map { it.key } }
+    }
     val onDragStopped = {
         isSectionDragging = false
         draggingSectionId = null
-        onReorder(sectionsState.flatMap { it.downloads })
+        val currentOrder = sectionsState.flatMap { section ->
+            listOf(section.key) + section.downloads.map { it.key }
+        }
+        val latest = pendingSections
+        pendingSections = null
+        if (currentOrder == dragStartOrder) {
+            // Nothing moved: no reorder (it would restart downloads); resync with
+            // any updates that arrived while dragging instead
+            sectionsState.clear()
+            sectionsState.addAll(latest ?: sections)
+        } else {
+            if (latest != null) {
+                val merged = mergeSections(sectionsState.toList(), latest)
+                sectionsState.clear()
+                sectionsState.addAll(merged)
+            }
+            onReorder(sectionsState.flatMap { it.downloads })
+        }
+        dragStartOrder = null
     }
-
-    val firstDownload = sectionsState.firstOrNull()?.downloads?.firstOrNull()
-    val lastDownload = sectionsState.lastOrNull()?.downloads?.lastOrNull()
 
     LazyColumn(
         modifier = modifier
@@ -151,7 +178,10 @@ fun DownloadQueueList(
                     DownloadQueueHeader(
                         section = section,
                         isDragging = isDragging,
-                        onDragStarted = { isSectionDragging = true },
+                        onDragStarted = {
+                            isSectionDragging = true
+                            captureDragStartOrder()
+                        },
                         onDragStopped = onDragStopped,
                     )
                 }
@@ -179,23 +209,47 @@ fun DownloadQueueList(
                             } else {
                                 Modifier
                             },
-                            canMoveToTop = download != firstDownload,
-                            canMoveToBottom = download != lastDownload,
+                            // Move goes to the top or bottom of the section, so that is the scope
+                            // the menu items are enabled by, not the whole queue
+                            canMoveToTop = download.chapter.id != section.downloads.first().chapter.id,
+                            canMoveToBottom = download.chapter.id != section.downloads.last().chapter.id,
                             onDragStarted = {
                                 draggingSectionId = section.id
                                 lastDraggedKey = download.key
+                                captureDragStartOrder()
                             },
                             onDragStopped = onDragStopped,
                             onMove = { toTop -> onMove(download, toTop) },
                             onMoveSeries = { toTop -> onMoveSeries(download, toTop) },
                             onCancel = { onCancel(download) },
                             onCancelSeries = { onCancelSeries(download) },
+                            onRetry = { onRetry(download) },
                         )
                     }
                 }
             }
         }
     }
+}
+
+/**
+ * [dragged] order with [latest] membership: downloads removed mid-drag drop out,
+ * ones added mid-drag append to their section, new sections append at the end.
+ */
+private fun mergeSections(
+    dragged: List<DownloadQueueSection>,
+    latest: List<DownloadQueueSection>,
+): List<DownloadQueueSection> {
+    val latestById = latest.associateBy { it.id }
+    val merged = dragged.mapNotNull { section ->
+        val current = latestById[section.id] ?: return@mapNotNull null
+        val currentIds = current.downloads.mapTo(HashSet()) { it.chapter.id }
+        val kept = section.downloads.filter { it.chapter.id in currentIds }
+        val keptIds = kept.mapTo(HashSet()) { it.chapter.id }
+        section.copy(downloads = kept + current.downloads.filter { it.chapter.id !in keptIds })
+    }
+    val mergedIds = merged.mapTo(HashSet()) { it.id }
+    return merged + latest.filter { it.id !in mergedIds }
 }
 
 // Lazy list keys must fit in a Bundle
@@ -307,9 +361,12 @@ private fun ReorderableCollectionItemScope.DownloadQueueItem(
     onMoveSeries: (toTop: Boolean) -> Unit,
     onCancel: () -> Unit,
     onCancelSeries: () -> Unit,
+    onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Download has identity equality, so a replacement instance gets its own flow
     val progress by remember(download) { download.pagesProgressFlow() }.collectAsState(null)
+    val status by download.statusFlow.collectAsState()
     val animatedProgress by animateFloatAsState(progress?.fraction ?: 0f, label = "progress")
 
     Surface(
@@ -353,12 +410,33 @@ private fun ReorderableCollectionItemScope.DownloadQueueItem(
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodySmall,
                 )
-                LinearProgressIndicator(
-                    progress = { animatedProgress },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = MaterialTheme.padding.extraSmall),
-                )
+                if (status == Download.State.ERROR) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
+                    ) {
+                        Text(
+                            text = stringResource(MR.strings.download_queue_error),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = onRetry) {
+                            Icon(
+                                imageVector = MaterialSymbols.Rounded.Refresh,
+                                contentDescription = stringResource(MR.strings.action_retry),
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                } else {
+                    LinearProgressIndicator(
+                        progress = { animatedProgress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = MaterialTheme.padding.extraSmall),
+                    )
+                }
             }
             DownloadQueueItemMenu(
                 canMoveToTop = canMoveToTop,
@@ -472,7 +550,7 @@ private class PagesProgress(
     val downloadedPages: Int,
     totalProgress: Int,
 ) {
-    val fraction = if (pageCount == 0) 0f else totalProgress / (pageCount * 100f)
+    val fraction = if (pageCount == 0) 0f else (totalProgress / (pageCount * 100f)).coerceIn(0f, 1f)
 }
 
 /**
@@ -487,7 +565,8 @@ private fun Download.pagesProgressFlow() = pagesFlow.flatMapLatest { pages ->
                 PagesProgress(
                     pageCount = pages.size,
                     downloadedPages = states.count { (status, _) -> status == Page.State.Ready },
-                    totalProgress = states.sumOf { (_, progress) -> progress },
+                    // -1 is a page without Content-Length: unknown, not negative progress
+                    totalProgress = states.sumOf { (_, progress) -> progress.coerceIn(0, 100) },
                 )
             }
     }

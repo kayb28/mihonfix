@@ -10,9 +10,11 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.browse.ExtensionFilterScreen
 import eu.kanade.presentation.util.Screen
+import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.flow.collectLatest
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
 
 class ExtensionFilterScreen : Screen() {
@@ -24,27 +26,25 @@ class ExtensionFilterScreen : Screen() {
         val viewModel = metroViewModel<ExtensionFilterViewModel>()
         val state by viewModel.state.collectAsStateWithLifecycle()
 
-        if (state is ExtensionFilterState.Loading) {
-            LoadingScreen()
-            return
-        }
-
-        val successState = state as ExtensionFilterState.Success
-
-        ExtensionFilterScreen(
-            navigateUp = navigator::pop,
-            state = successState,
-            onClickToggle = viewModel::toggle,
-        )
-
+        // Collector mounted before any early return, so a failure event is never stranded
         LaunchedEffect(Unit) {
             viewModel.events.collectLatest {
                 when (it) {
                     ExtensionFilterEvent.FailedFetchingLanguages -> {
-                        context.stringResource(MR.strings.internal_error)
+                        context.toast(context.stringResource(MR.strings.internal_error))
                     }
                 }
             }
+        }
+
+        when (state) {
+            ExtensionFilterState.Loading -> LoadingScreen()
+            ExtensionFilterState.Error -> EmptyScreen(MR.strings.internal_error)
+            is ExtensionFilterState.Success -> ExtensionFilterScreen(
+                navigateUp = navigator::pop,
+                state = state,
+                onClickToggle = viewModel::toggle,
+            )
         }
     }
 }

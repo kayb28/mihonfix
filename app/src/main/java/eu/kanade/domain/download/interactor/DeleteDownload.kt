@@ -12,9 +12,14 @@ class DeleteDownload(
     private val downloadManager: DownloadManager,
 ) {
 
-    suspend fun awaitAll(manga: Manga, vararg chapters: Chapter) {
-        sourceManager.get(manga.source)?.let { source ->
-            downloadManager.deleteChapters(chapters.toList(), manga, source)
-        }
+    /**
+     * @return true when every chapter was deleted or already absent. An uninstalled
+     * source still resolves through its stub, whose name is the download folder's,
+     * so its files are not orphaned behind a silent success.
+     */
+    suspend fun awaitAll(manga: Manga, vararg chapters: Chapter): Boolean {
+        val source = sourceManager.getOrStub(manga.source)
+        val deleted = downloadManager.deleteChapters(chapters.toList(), manga, source)
+        return deleted.size == chapters.size
     }
 }

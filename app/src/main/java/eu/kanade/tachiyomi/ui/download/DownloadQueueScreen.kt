@@ -58,6 +58,9 @@ object DownloadQueueScreen : Screen() {
         val downloadCount by remember {
             derivedStateOf { downloadList.sumOf { it.downloads.size } }
         }
+        // Hoisted out of the list and menu, so passing through the empty state keeps scroll and menu
+        val lazyListState = rememberLazyListState()
+        var sortExpanded by remember { mutableStateOf(false) }
 
         val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
         var fabExpanded by remember { mutableStateOf(true) }
@@ -109,7 +112,6 @@ object DownloadQueueScreen : Screen() {
                     navigateUp = navigator::pop,
                     actions = {
                         if (downloadList.isNotEmpty()) {
-                            var sortExpanded by remember { mutableStateOf(false) }
                             val onDismissRequest = { sortExpanded = false }
                             DropdownMenu(
                                 expanded = sortExpanded,
@@ -229,13 +231,14 @@ object DownloadQueueScreen : Screen() {
 
             DownloadQueueList(
                 sections = downloadList,
-                lazyListState = rememberLazyListState(),
+                lazyListState = lazyListState,
                 contentPadding = contentPadding,
                 onReorder = viewModel::reorder,
                 onMove = viewModel::move,
                 onMoveSeries = viewModel::moveSeries,
                 onCancel = { viewModel.cancel(listOf(it)) },
                 onCancelSeries = viewModel::cancelSeries,
+                onRetry = viewModel::retry,
                 modifier = Modifier.nestedScroll(nestedScrollConnection),
             )
         }

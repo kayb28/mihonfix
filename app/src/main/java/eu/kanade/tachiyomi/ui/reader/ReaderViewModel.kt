@@ -295,7 +295,7 @@ class ReaderViewModel(
     }
 
     private var incognitoMode: Boolean = false
-    private val downloadAheadAmount = downloadPreferences.autoDownloadWhileReading.get()
+    private val downloadAheadAmount = downloadPreferences.autoDownloadWhileReadingValue()
 
     init {
         // To save state
@@ -604,7 +604,7 @@ class ReaderViewModel(
      * @param currentChapter current chapter, which is going to be marked as read.
      */
     private suspend fun deleteChapterIfNeeded(currentChapter: ReaderChapter) {
-        val removeAfterReadSlots = downloadPreferences.removeAfterReadSlots.get()
+        val removeAfterReadSlots = downloadPreferences.removeAfterReadSlotsValue()
         if (removeAfterReadSlots == -1) return
 
         // Determine which chapter should be deleted and enqueue

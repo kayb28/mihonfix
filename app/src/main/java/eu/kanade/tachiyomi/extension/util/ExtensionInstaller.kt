@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
 import androidx.core.content.ContextCompat
+import androidx.core.content.pm.PackageInfoCompat
 import androidx.core.net.toUri
 import dev.zacsweers.metro.Inject
 import eu.kanade.domain.base.BasePreferences
@@ -31,6 +32,7 @@ import okhttp3.Request
 import tachiyomi.core.common.util.system.logcat
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * The installer which installs, updates and uninstalls the extensions.
@@ -47,6 +49,7 @@ class ExtensionInstaller(
 
     private val activeJobs = ConcurrentHashMap<String, Job>()
     private val activeSteps = ConcurrentHashMap<Long, MutableStateFlow<InstallStep>>()
+    private val activeDownloads = ConcurrentHashMap<String, Long>()
     private val extensionInstaller = basePreferences.extensionInstaller
 
     private val httpClient: OkHttpClient by lazy { networkHelper.client }
@@ -62,43 +65,78 @@ class ExtensionInstaller(
         extension: Extension.Available,
         isUpdateForPrivatelyInstalled: Boolean = false,
     ): Flow<InstallStep> {
-        val downloadId = extension.pkgName.hashCode().toLong()
+        // Unique per attempt: a package-name hash collides across packages, can be the -1
+        // sentinel, and ties a retry to the previous attempt's step and file
+        val downloadId = nextDownloadId()
         cancelInstall(extension.pkgName)
 
         val step = MutableStateFlow<InstallStep>(InstallStep.Pending)
         activeSteps[downloadId] = step
+        activeDownloads[extension.pkgName] = downloadId
 
         val job = scope.launch {
-            val tmpFile = File(context.cacheDir, "extension_${extension.pkgName}.apk")
+            val tmpFile = File(context.cacheDir, "extension_$downloadId.apk")
             try {
                 step.value = InstallStep.Downloading
+                require(extension.apkUrl.startsWith("https://", ignoreCase = true)) {
+                    "Extension apk url is not https"
+                }
                 val request = Request.Builder().url(extension.apkUrl).build()
                 httpClient.newCall(request).await().use { response ->
                     if (!response.isSuccessful) {
                         throw Exception("Failed to download extension")
                     }
-                    // Interruptible so cancelInstall stops the body read too
+                    if (response.body.contentLength() > MAX_APK_BYTES) {
+                        throw Exception("Extension apk is too large")
+                    }
+                    // Interruptible so cancelInstall stops the body read too, and bounded so a
+                    // hostile or broken server can't fill the cache
                     runInterruptible {
                         response.body.byteStream().use { input ->
                             tmpFile.outputStream().use { output ->
-                                input.copyTo(output)
+                                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                                var total = 0L
+                                while (true) {
+                                    val read = input.read(buffer)
+                                    if (read == -1) break
+                                    total += read
+                                    if (total > MAX_APK_BYTES) {
+                                        throw Exception("Extension apk is too large")
+                                    }
+                                    output.write(buffer, 0, read)
+                                }
                             }
                         }
                     }
                 }
 
-                // The store's index names the apk, but nothing ties what's served there to the store's key
+                // The download must be the listing the user picked, signed with the store's
+                // pinned key as a current signer: same package, same version, an extension,
+                // the advertised lib, and no content warning above the advertised one
                 val packageInfo = ExtensionLoader.getArchivePackageInfo(context, tmpFile)
-                    ?.takeIf { extension.store.signingKey in ExtensionLoader.getSignatures(it).orEmpty() }
-                if (packageInfo == null) {
+                val signatures = packageInfo?.let { ExtensionLoader.getSignatures(it) }.orEmpty()
+                val libVersion = packageInfo?.let { ExtensionLoader.libVersionOf(it) }
+                val matchesListing = packageInfo != null &&
+                    packageInfo.packageName == extension.pkgName &&
+                    PackageInfoCompat.getLongVersionCode(packageInfo) == extension.versionCode &&
+                    ExtensionLoader.isPackageAnExtension(packageInfo) &&
+                    libVersion != null &&
+                    kotlin.math.abs(libVersion - extension.libVersion) < LIB_VERSION_EPSILON &&
+                    ExtensionLoader.contentWarningOf(packageInfo).ordinal <= extension.contentWarning.ordinal &&
+                    extension.store.signingKey in signatures
+                if (!matchesListing) {
                     tmpFile.delete()
-                    throw Exception("Extension isn't signed with the key of ${extension.store.name}")
+                    throw Exception(
+                        "Downloaded apk does not match the listing of ${extension.pkgName} " +
+                            "from ${extension.store.name}",
+                    )
                 }
 
                 ensureActive()
                 step.value = InstallStep.Installing
-                installApk(downloadId, tmpFile, packageInfo, isUpdateForPrivatelyInstalled)
+                installApk(downloadId, tmpFile, packageInfo, extension, isUpdateForPrivatelyInstalled)
             } catch (e: Exception) {
+                tmpFile.delete()
                 if (e is CancellationException) throw e
                 logcat(LogPriority.INFO, e)
                 step.value = InstallStep.Error
@@ -106,11 +144,19 @@ class ExtensionInstaller(
         }
 
         activeJobs[extension.pkgName] = job
+        job.invokeOnCompletion {
+            // Only this attempt's entries: a retry may already have replaced them
+            activeJobs.remove(extension.pkgName, job)
+        }
 
         return step.asStateFlow()
             .onCompletion {
-                activeJobs.remove(extension.pkgName)
-                activeSteps.remove(downloadId)
+                activeJobs.remove(extension.pkgName, job)
+                activeSteps.remove(downloadId, step)
+                activeDownloads.remove(extension.pkgName, downloadId)
+                if (!step.value.isCompleted()) {
+                    Installer.cancelInstallQueue(downloadId)
+                }
                 job.cancel()
             }
     }
@@ -126,6 +172,7 @@ class ExtensionInstaller(
         downloadId: Long,
         tempFile: File,
         packageInfo: PackageInfo,
+        extension: Extension.Available,
         isUpdateForPrivatelyInstalled: Boolean = false,
     ) {
         if (isUpdateForPrivatelyInstalled) {
@@ -138,6 +185,8 @@ class ExtensionInstaller(
                 val intent = Intent(context, ExtensionInstallActivity::class.java)
                     .setDataAndType(tempFile.getUriCompat(context), APK_MIME)
                     .putExtra(EXTRA_DOWNLOAD_ID, downloadId)
+                    .putExtra(EXTRA_PKG_NAME, extension.pkgName)
+                    .putExtra(EXTRA_VERSION_CODE, extension.versionCode)
                     .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
 
                 context.startActivity(intent)
@@ -153,6 +202,7 @@ class ExtensionInstaller(
                     downloadId,
                     tempFile.getUriCompat(context),
                     installer,
+                    extension.pkgName,
                 )
                 ContextCompat.startForegroundService(context, intent)
             }
@@ -176,7 +226,9 @@ class ExtensionInstaller(
      */
     fun cancelInstall(pkgName: String) {
         activeJobs.remove(pkgName)?.cancel()
-        Installer.cancelInstallQueue(pkgName.hashCode().toLong())
+        val downloadId = activeDownloads.remove(pkgName) ?: return
+        Installer.cancelInstallQueue(downloadId)
+        activeSteps.remove(downloadId)?.value = InstallStep.Idle
     }
 
     /**
@@ -190,9 +242,10 @@ class ExtensionInstaller(
             val intent = Intent(Intent.ACTION_UNINSTALL_PACKAGE, "package:$pkgName".toUri())
                 .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(intent)
-        } else {
-            ExtensionLoader.uninstallPrivateExtension(context, pkgName)
+        } else if (ExtensionLoader.uninstallPrivateExtension(context, pkgName)) {
             ExtensionInstallReceiver.notifyRemoved(context, pkgName)
+        } else {
+            logcat(LogPriority.ERROR) { "Could not delete the private copy of $pkgName" }
         }
     }
 
@@ -203,11 +256,27 @@ class ExtensionInstaller(
      * @param step New install step.
      */
     fun updateInstallStep(downloadId: Long, step: InstallStep) {
-        activeSteps[downloadId]?.let { it.value = step }
+        val flow = activeSteps[downloadId] ?: return
+        flow.value = step
+        if (step.isCompleted()) {
+            // Collectors already hold the flow, so dropping the map entry loses nothing and
+            // keeps finished attempts from accumulating
+            activeSteps.remove(downloadId, flow)
+            activeDownloads.entries.removeIf { it.value == downloadId }
+        }
     }
 
     companion object {
         const val APK_MIME = "application/vnd.android.package-archive"
         const val EXTRA_DOWNLOAD_ID = "ExtensionInstaller.extra.DOWNLOAD_ID"
+        const val EXTRA_PKG_NAME = "ExtensionInstaller.extra.PKG_NAME"
+        const val EXTRA_VERSION_CODE = "ExtensionInstaller.extra.VERSION_CODE"
+
+        private val downloadIdCounter = AtomicLong(System.currentTimeMillis())
+
+        private fun nextDownloadId(): Long = downloadIdCounter.incrementAndGet()
     }
 }
+
+private const val MAX_APK_BYTES = 200L * 1024 * 1024
+private const val LIB_VERSION_EPSILON = 0.001

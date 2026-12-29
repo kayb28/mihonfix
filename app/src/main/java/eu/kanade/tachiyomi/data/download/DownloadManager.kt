@@ -8,15 +8,12 @@ import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
+import eu.kanade.tachiyomi.util.lang.compareToCaseInsensitiveNaturalOrder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.asFlow
-import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
@@ -58,6 +55,10 @@ class DownloadManager(
 
     val isDownloaderRunning
         get() = DownloadWorker.isRunningFlow(context)
+
+    /** Whether the downloader is running right now, without waiting for the worker flow. */
+    val isDownloaderRunningNow: Boolean
+        get() = downloader.isRunning
 
     /**
      * Starts the download worker, which runs the downloader.
@@ -105,7 +106,10 @@ class DownloadManager(
         val toAdd = getQueuedDownloadOrNull(chapterId) ?: downloadFromChapterId(chapterId) ?: return
         downloader.updateQueue { queue ->
             val (existing, others) = queue.partition { it.chapter.id == chapterId }
-            listOf(existing.firstOrNull() ?: toAdd) + others
+            // Explicit start is the retry path for an ERROR entry
+            val download = existing.firstOrNull() ?: toAdd
+            download.status = Download.State.QUEUE
+            listOf(download) + others
         }
         startDownloads()
     }
@@ -152,6 +156,8 @@ class DownloadManager(
      */
     suspend fun addDownloadsToStartOfQueue(downloads: List<Download>) {
         if (downloads.isEmpty()) return
+        // Explicitly re-queueing is a retry, including for ERROR entries
+        downloads.forEach { it.status = Download.State.QUEUE }
         downloader.updateQueue { queue ->
             val chapterIds = downloads.mapTo(HashSet()) { it.chapter.id }
             downloads + queue.filter { it.chapter.id !in chapterIds }
@@ -178,7 +184,8 @@ class DownloadManager(
             throw Exception(context.stringResource(MR.strings.page_list_empty_error))
         }
 
-        return files.sortedBy { it.name }
+        // Natural order, so page 2 comes before page 10 in folders not zero-padded
+        return files.sortedWith { a, b -> a.name.orEmpty().compareToCaseInsensitiveNaturalOrder(b.name.orEmpty()) }
             .mapIndexed { i, file ->
                 Page(i, uri = file.uri).apply { status = Page.State.Ready }
             }
@@ -265,25 +272,41 @@ class DownloadManager(
      * @param chapters the list of chapters to delete.
      * @param manga the manga of the chapters.
      * @param source the source of the chapters.
+     * @param applyDeleteFilters apply the delete-on-read exclusions (read/bookmarked);
+     * manual deletion from the UI must delete what the user picked.
+     * @return the chapters actually deleted (or already absent on disk).
      */
-    suspend fun deleteChapters(chapters: List<Chapter>, manga: Manga, source: Source) {
-        withContext(Dispatchers.IO) {
-            val filteredChapters = getChaptersToDelete(chapters, manga)
-            if (filteredChapters.isEmpty()) {
-                return@withContext
-            }
-
-            downloader.dequeue(filteredChapters)
-
-            val (mangaDir, chapterDirs) = provider.findChapterDirs(filteredChapters, manga, source)
-            chapterDirs.forEach { it.delete() }
-            cache.removeChapters(filteredChapters, manga)
-
-            // Delete manga directory if empty
-            if (mangaDir?.listFiles()?.isEmpty() == true) {
-                deleteManga(manga, source, removeQueued = false)
-            }
+    suspend fun deleteChapters(
+        chapters: List<Chapter>,
+        manga: Manga,
+        source: Source,
+        applyDeleteFilters: Boolean = false,
+    ): List<Chapter> = withContext(Dispatchers.IO) {
+        val filteredChapters = if (applyDeleteFilters) getChaptersToDelete(chapters, manga) else chapters
+        if (filteredChapters.isEmpty()) {
+            return@withContext emptyList()
         }
+
+        downloader.dequeue(filteredChapters)
+
+        val (mangaDir, chapterDirs) = provider.findChapterDirs(filteredChapters, manga, source)
+        val deleted = filteredChapters.filter { chapter ->
+            val dir = chapterDirs[chapter.id] ?: return@filter true
+            val ok = dir.delete()
+            if (!ok) {
+                logcat(LogPriority.ERROR) { "Failed to delete downloaded chapter: ${dir.name}" }
+            }
+            ok
+        }
+        // Only what is really gone leaves the index; a failed delete must not
+        // resurrect through the existence shortcut as if it had succeeded
+        cache.removeChapters(deleted, manga)
+
+        // Delete manga directory if empty
+        if (mangaDir?.listFiles()?.isEmpty() == true) {
+            deleteManga(manga, source, removeQueued = false)
+        }
+        deleted
     }
 
     /**
@@ -298,14 +321,21 @@ class DownloadManager(
             if (removeQueued) {
                 downloader.removeFromQueue(manga)
             }
-            provider.findMangaDir(manga.title, source)?.delete()
+            val mangaDir = provider.findMangaDir(manga.title, source)
+            if (mangaDir != null && !mangaDir.delete()) {
+                logcat(LogPriority.ERROR) { "Failed to delete manga download folder: ${mangaDir.name}" }
+                return@withContext
+            }
             cache.removeManga(manga)
 
             // Delete source directory if empty
             val sourceDir = provider.findSourceDir(source)
             if (sourceDir?.listFiles()?.isEmpty() == true) {
-                sourceDir.delete()
-                cache.removeSource(source)
+                if (sourceDir.delete()) {
+                    cache.removeSource(source)
+                } else {
+                    logcat(LogPriority.ERROR) { "Failed to delete source download folder: ${sourceDir.name}" }
+                }
             }
         }
     }
@@ -326,8 +356,18 @@ class DownloadManager(
     suspend fun deletePendingChapters() {
         val pendingChapters = pendingDeleter.getPendingChapters()
         for ((manga, chapters) in pendingChapters) {
+            // No source: keep the entry for a later attempt instead of
+            // consuming it and orphaning the files
             val source = sourceManager.get(manga.source) ?: continue
-            deleteChapters(chapters, manga, source)
+            try {
+                // Only chapters actually deleted leave the pending queue;
+                // a failed delete is retried on the next pass
+                val deleted = deleteChapters(chapters, manga, source)
+                pendingDeleter.confirmDeleted(manga, deleted.map { it.id })
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                logcat(LogPriority.ERROR, e) { "Failed to delete pending chapters of ${manga.title}" }
+            }
         }
     }
 
@@ -341,20 +381,36 @@ class DownloadManager(
         val oldFolder = provider.findSourceDir(oldSource) ?: return@withContext
         val newName = provider.getSourceDirName(newSource)
 
-        if (oldFolder.name == newName) return@withContext
+        // Already under a valid name for this source (legacy or other
+        // non-ASCII setting): nothing to rename, no parallel tree
+        if (oldFolder.name in provider.getSourceDirNames(newSource)) return@withContext
 
-        val capitalizationChanged = oldFolder.name.equals(newName, ignoreCase = true)
-        if (capitalizationChanged) {
-            val tempName = newName + Downloader.TMP_DIR_SUFFIX
-            if (!oldFolder.renameTo(tempName)) {
-                logcat(LogPriority.ERROR) { "Failed to rename source download folder: ${oldFolder.name}" }
-                return@withContext
-            }
-        }
+        // Don't let downloads of this source write into the folder being renamed
+        downloader.removeFromQueue(oldSource)
 
-        if (!oldFolder.renameTo(newName)) {
+        if (renameFolder(oldFolder, newName)) {
+            cache.renameSource(oldSource, newSource)
+        } else {
             logcat(LogPriority.ERROR) { "Failed to rename source download folder: ${oldFolder.name}" }
         }
+    }
+
+    /**
+     * Renames [folder] to [newName], going through a temporary name when only the
+     * capitalization changes. A failed second step rolls back to the original name
+     * instead of stranding the folder under the temporary one.
+     */
+    private fun renameFolder(folder: com.hippo.unifile.UniFile, newName: String): Boolean {
+        val oldName = folder.name ?: return false
+        if (!oldName.equals(newName, ignoreCase = true)) {
+            return folder.renameTo(newName)
+        }
+        // Unique, so a leftover temporary folder from an earlier crash can't block the rename
+        val tempName = newName + Downloader.TMP_DIR_SUFFIX + "-${System.currentTimeMillis()}"
+        if (!folder.renameTo(tempName)) return false
+        if (folder.renameTo(newName)) return true
+        folder.renameTo(oldName)
+        return false
     }
 
     /**
@@ -366,26 +422,22 @@ class DownloadManager(
     suspend fun renameManga(manga: Manga, newTitle: String) = withContext(Dispatchers.IO) {
         val source = sourceManager.getOrStub(manga.source)
         val oldFolder = provider.findMangaDir(manga.title, source) ?: return@withContext
-        val newName = provider.getMangaDirName(newTitle)
+        val newName = provider.getMangaDirName(newTitle, manga.source)
 
-        if (oldFolder.name == newName) return@withContext
+        if (oldFolder.name in provider.getMangaDirNames(newTitle, manga.source)) return@withContext
 
         // just to be safe, don't allow downloads for this manga while renaming it
+        val queued = queueState.value.filter { it.manga.id == manga.id }
         downloader.removeFromQueue(manga)
 
-        val capitalizationChanged = oldFolder.name.equals(newName, ignoreCase = true)
-        if (capitalizationChanged) {
-            val tempName = newName + Downloader.TMP_DIR_SUFFIX
-            if (!oldFolder.renameTo(tempName)) {
-                logcat(LogPriority.ERROR) { "Failed to rename manga download folder: ${oldFolder.name}" }
-                return@withContext
-            }
-        }
-
-        if (oldFolder.renameTo(newName)) {
+        if (renameFolder(oldFolder, newName)) {
             cache.renameManga(manga, oldFolder, newTitle)
         } else {
             logcat(LogPriority.ERROR) { "Failed to rename manga download folder: ${oldFolder.name}" }
+            // A failed rename must not also lose the queue
+            if (queued.isNotEmpty()) {
+                downloader.updateQueue { queue -> queued + queue }
+            }
         }
     }
 
@@ -419,6 +471,9 @@ class DownloadManager(
 
             if (oldDownload.name == newName) return@withContext
 
+            // Wait for any writer of this chapter before moving its folder
+            downloader.dequeue(listOf(oldChapter))
+
             if (oldDownload.renameTo(newName)) {
                 cache.removeChapter(oldChapter, manga)
                 cache.addChapter(newName, mangaDir, manga)
@@ -429,7 +484,7 @@ class DownloadManager(
 
     private suspend fun getChaptersToDelete(chapters: List<Chapter>, manga: Manga): List<Chapter> {
         // Retrieve the categories that are set to exclude from being deleted on read
-        val categoriesToExclude = downloadPreferences.removeExcludeCategories.get().map(String::toLong)
+        val categoriesToExclude = downloadPreferences.removeExcludeCategoryIds()
 
         val categoriesForManga = getCategories.await(manga.id)
             .map { it.id }
@@ -447,32 +502,15 @@ class DownloadManager(
         }
     }
 
+    // No snapshot-then-subscribe gap: each download's flow emits its current value on
+    // subscription and every change after, so no transition can fall between the two
     fun statusFlow(): Flow<Download> = queueState
         .flatMapLatest { downloads ->
-            downloads
-                .map { download ->
-                    download.statusFlow.drop(1).map { download }
-                }
-                .merge()
-        }
-        .onStart {
-            emitAll(
-                queueState.value.filter { download -> download.status == Download.State.DOWNLOADING }.asFlow(),
-            )
+            downloads.map { download -> download.statusFlow.map { download } }.merge()
         }
 
     fun progressFlow(): Flow<Download> = queueState
         .flatMapLatest { downloads ->
-            downloads
-                .map { download ->
-                    download.progressFlow.drop(1).map { download }
-                }
-                .merge()
-        }
-        .onStart {
-            emitAll(
-                queueState.value.filter { download -> download.status == Download.State.DOWNLOADING }
-                    .asFlow(),
-            )
+            downloads.map { download -> download.progressFlow.map { download } }.merge()
         }
 }

@@ -82,26 +82,38 @@ data class NetworkExtensionStore(
             indexUrl = indexUrl,
             name = name,
             badgeLabel = badgeLabel,
-            signingKey = signingKey,
+            signingKey = requireSigningKey(signingKey),
             contact = ExtensionStore.Contact(
-                website = contact.website,
-                discord = contact.discord,
+                website = contact.website.httpsUrlOrEmpty(),
+                discord = contact.discord.httpsUrlOrNull(),
             ),
             isLegacy = false,
-            extensionListUrl = extensionListUrl,
+            extensionListUrl = extensionListUrl?.also {
+                require(it.isHttpsUrl()) { "Extension store list url is not https" }
+            },
         )
     }
 }
 
 fun ExtensionList.toAvailableExtensions(store: ExtensionStore): List<TachiyomiExtension.Available> {
-    return extensions.map { extension ->
+    // One malformed listing must not take the whole store down with it
+    return extensions.mapNotNull { extension ->
+        val libVersion = extension.extensionLib.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }
+            ?: return@mapNotNull null
+        if (!extension.packageName.isValidPackageName() ||
+            extension.versionCode <= 0 ||
+            !extension.resources.apkUrl.isHttpsUrl() ||
+            !extension.resources.iconUrl.isHttpsUrl()
+        ) {
+            return@mapNotNull null
+        }
         val lang = extension.sources.map { it.language }.toSet()
         TachiyomiExtension.Available(
             name = extension.name,
             pkgName = extension.packageName,
             apkUrl = extension.resources.apkUrl,
             iconUrl = extension.resources.iconUrl,
-            libVersion = extension.extensionLib.toDouble(),
+            libVersion = libVersion,
             versionCode = extension.versionCode,
             versionName = extension.versionName,
             lang = if (lang.size == 1) lang.first() else "all",
@@ -109,7 +121,8 @@ fun ExtensionList.toAvailableExtensions(store: ExtensionStore): List<TachiyomiEx
                 ContentWarning.SAFE -> DomainContentWarning.SAFE
                 ContentWarning.MIXED -> DomainContentWarning.MIXED
                 ContentWarning.NSFW -> DomainContentWarning.NSFW
-                else -> DomainContentWarning.SAFE
+                // Unspecified is unknown, not safe: fail closed instead of past the content filter
+                else -> DomainContentWarning.MIXED
             },
             sources = extension.sources.map { source ->
                 TachiyomiExtension.Available.Source(

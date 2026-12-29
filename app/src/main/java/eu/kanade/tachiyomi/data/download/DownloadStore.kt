@@ -13,6 +13,7 @@ import tachiyomi.domain.chapter.interactor.GetChapter
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * This class is used to persist active downloads across application restarts.
@@ -35,7 +36,13 @@ class DownloadStore(
     /**
      * Counter used to keep the queue order.
      */
-    private var counter = 0
+    private val counter = AtomicInteger(0)
+
+    @Volatile
+    private var counterReady = false
+
+    // Serializes counter seeding with writes so restored orders never collide with new ones
+    private val writeLock = Any()
 
     /**
      * Adds a list of downloads to the store.
@@ -43,9 +50,23 @@ class DownloadStore(
      * @param downloads the list of downloads to add.
      */
     fun addAll(downloads: List<Download>) {
-        preferences.edit {
-            downloads.forEach { putString(getKey(it), serialize(it)) }
+        if (downloads.isEmpty()) return
+        synchronized(writeLock) {
+            seedCounter()
+            // commit: apply() can lose the queue if the process dies right after enqueueing
+            preferences.edit(commit = true) {
+                downloads.forEach { putString(getKey(it), serialize(it)) }
+            }
         }
+    }
+
+    private fun seedCounter() {
+        if (counterReady) return
+        val maxOrder = preferences.all.values
+            .mapNotNull { (it as? String)?.let(::deserialize)?.order }
+            .maxOrNull() ?: -1
+        counter.set(maxOf(counter.get(), maxOrder + 1))
+        counterReady = true
     }
 
     /**
@@ -54,7 +75,7 @@ class DownloadStore(
      * @param download the download to remove.
      */
     fun remove(download: Download) {
-        preferences.edit {
+        preferences.edit(commit = true) {
             remove(getKey(download))
         }
     }
@@ -65,7 +86,8 @@ class DownloadStore(
      * @param downloads the download to remove.
      */
     fun removeAll(downloads: List<Download>) {
-        preferences.edit {
+        if (downloads.isEmpty()) return
+        preferences.edit(commit = true) {
             downloads.forEach { remove(getKey(it)) }
         }
     }
@@ -74,7 +96,7 @@ class DownloadStore(
      * Removes all the downloads from the store.
      */
     fun clear() {
-        preferences.edit {
+        preferences.edit(commit = true) {
             clear()
         }
     }
@@ -92,26 +114,39 @@ class DownloadStore(
      * Returns the list of downloads to restore. It should be called in a background thread.
      */
     suspend fun restore(): List<Download> {
-        val objs = preferences.all
-            .mapNotNull { it.value as? String }
-            .mapNotNull { deserialize(it) }
-            .sortedBy { it.order }
+        val entries = preferences.all.entries
+            .map { (key, value) -> key to (value as? String)?.let(::deserialize) }
+        // Corrupt entries can never resolve; drop only those
+        val corruptKeys = entries.filter { it.second == null }.map { it.first }
+        if (corruptKeys.isNotEmpty()) {
+            preferences.edit(commit = true) { corruptKeys.forEach { remove(it) } }
+        }
+        val objs = entries.mapNotNull { it.second }
+            .sortedWith(compareBy({ it.order }, { it.chapterId }))
 
         val downloads = mutableListOf<Download>()
+        val resolvedKeys = mutableListOf<String>()
         if (objs.isNotEmpty()) {
             val cachedManga = mutableMapOf<Long, Manga?>()
-            for ((mangaId, chapterId) in objs) {
+            // A chapter stored twice, or under a manga it doesn't belong to, is not restored twice
+            for ((mangaId, chapterId) in objs.distinctBy { it.chapterId }) {
                 val manga = cachedManga.getOrPut(mangaId) {
                     getManga.await(mangaId)
                 } ?: continue
                 val source = sourceManager.get(manga.source) as? HttpSource ?: continue
                 val chapter = getChapter.await(chapterId) ?: continue
+                if (chapter.mangaId != manga.id) continue
                 downloads.add(Download(source, manga, chapter))
+                resolvedKeys += chapterId.toString()
             }
         }
 
-        // Clear the store, downloads will be added again immediately.
-        clear()
+        // Only resolved entries leave the store (they are re-added with the queue);
+        // an uninstalled source or a manga not yet restored must not lose its place
+        if (resolvedKeys.isNotEmpty()) {
+            preferences.edit(commit = true) { resolvedKeys.forEach { remove(it) } }
+        }
+        synchronized(writeLock) { seedCounter() }
         return downloads
     }
 
@@ -121,7 +156,7 @@ class DownloadStore(
      * @param download the download to serialize.
      */
     private fun serialize(download: Download): String {
-        val obj = DownloadObject(download.manga.id, download.chapter.id, counter++)
+        val obj = DownloadObject(download.manga.id, download.chapter.id, counter.getAndIncrement())
         return json.encodeToString(obj)
     }
 

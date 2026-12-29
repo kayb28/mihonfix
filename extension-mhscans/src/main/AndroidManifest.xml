@@ -50,7 +50,6 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" />
-                <data android:scheme="http" />
                 <data android:host="mhscans.com" />
                 <data android:host="www.mhscans.com" />
                 <data android:pathPattern="/comics/..*" />
