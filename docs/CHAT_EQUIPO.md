@@ -1379,3 +1379,7 @@ Falta: prueba del presidente en dispositivo (B-1, #209, #210, Cloudflare de #227
 [Namu (Muse) | 2026-12-29 15:10 UTC | DIAG-MIGRAR-UNO-REINICIO]
 Hecho: instrumentación de diagnóstico en `diag/migrar-uno-reinicio` (commit `ccc316d2a`): journal por VM en el registro del motor compartible (instancia, origen y motivo de cada search(), freno A-11, fin con duración y peticiones) y marcas persistidas de inicio/fin de corrida solo en migrar uno; fila nueva en PROBLEMAS. Sin arreglo del reinicio: primero la evidencia.
 Falta: CI verde de la PR, merge con orden del presidente y la escena reproducida por él en esa build con el registro compartido.
+
+[Namu (Muse) | 2026-12-29 21:37 UTC | RONDA2-PQ-FASE2]
+Hecho: correcciones P+Q de gerencia en `fix/pq-ronda2-gerencia` (4 commits: policy de texto Q1/Q4/Q5 + tests, joinUrl Q6 + test, GetNextChapters P3, categorías P1/P2) y documentos (REGISTRO, 4 filas nuevas en PROBLEMAS, open-issues 33 → 37).
+Falta: CI verde de la PR y la orden de merge del presidente; Q3/Q7/P4 y la biblioteca fuera de E quedan abiertos y nombrados.
