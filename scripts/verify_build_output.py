@@ -141,6 +141,24 @@ def read_manifest(apk, tool_path, tool_kind):
     return pkg.group(1), int(code.group(1)), name.group(1)
 
 
+def manifest_flags(apk, tool_path, tool_kind):
+    """(profileable, debuggable) segun el manifest; (None, None) si no se lee."""
+    import re
+    if tool_kind == "aapt2":
+        out = subprocess.run(
+            [tool_path, "dump", "xmltree", apk, "--file", "AndroidManifest.xml"],
+            capture_output=True, text=True,
+        )
+    else:
+        out = subprocess.run([tool_path, "manifest", "print", apk], capture_output=True, text=True)
+    if out.returncode != 0:
+        return None, None
+    def flag(name):
+        m = re.search(name + r"[^\n]*?(true|false)", out.stdout, re.IGNORECASE)
+        return (m.group(1).lower() == "true") if m else False
+    return flag("profileable"), flag("debuggable")
+
+
 def scan_ci_log(path):
     """Busca el mensaje de caída a firma debug; devuelve (fichero, línea) o None."""
     files = []
@@ -279,6 +297,16 @@ def main(argv):
             f"APK '{apk_version_name}' = app/build.gradle.kts:{g_name_line} ('{g_name}')"
             if apk_version_name == g_name
             else f"APK '{apk_version_name}' ≠ app/build.gradle.kts:{g_name_line} ('{g_name}')",
+        )
+    )
+    profileable, debuggable = manifest_flags(args.apk, tool_path, tool_kind)
+    checks.append(
+        (
+            profileable is False and debuggable is False,
+            "profileable/debuggable",
+            "manifest sin profileable ni debuggable"
+            if profileable is False and debuggable is False
+            else f"profileable={profileable} debuggable={debuggable}: la release no debe ser profileable ni debuggable",
         )
     )
     if args.ci_log:
