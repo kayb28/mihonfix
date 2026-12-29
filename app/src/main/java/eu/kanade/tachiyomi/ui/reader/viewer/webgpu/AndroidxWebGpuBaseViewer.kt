@@ -32,8 +32,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
@@ -47,6 +50,7 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import java.io.InputStream
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.min
 
 /** What the Compose layer draws over the surface while a page is not on it (yet). */
@@ -81,6 +85,9 @@ private const val HEADER_PARSE_BYTES = 256 * 1024
 /** S1: a page whose largest dimension clears the WebGPU spec's texture ceiling is "big": its
  *  decode gets a logcat line on success too, not only on divergence. */
 private const val BIG_PAGE_DIMENSION = 8192
+
+/** Cap on progressive partial frames consumed before the whole frame must arrive. */
+private const val MAX_PARTIAL_FRAMES = 64
 
 /**
  * Shared page lifecycle for the EXPERIMENTAL viewers (the androidx.webgpu migration's phases
@@ -214,6 +221,9 @@ abstract class AndroidxWebGpuBaseViewer(
     /** CICLO LIVE: the one refresh job — a loop draining [hiResRefreshPending]. */
     private var hiResRefreshJob: Job? = null
 
+    /** Guards the hi-res job references and the refresh loop's exit decision. */
+    private val hiResJobLock = Any()
+
     /** CICLO LIVE: one refresh pass at a time (the loop's own body is the only caller). */
     private val hiResRefreshMutex = Mutex()
 
@@ -242,23 +252,49 @@ abstract class AndroidxWebGpuBaseViewer(
     protected fun hiResMotionPulse() {
         hiResRefreshPending = true
         startHiResRefreshIfNeeded()
-        hiResSettleJob?.cancel()
-        hiResSettleJob = uploadScope.launch {
-            delay(TallPageHiResPolicy.REST_SETTLE_MS)
-            hiResRefreshPending = true
-            startHiResRefreshIfNeeded()
+        synchronized(hiResJobLock) {
+            hiResSettleJob?.cancel()
+            hiResSettleJob = uploadScope.launch {
+                delay(TallPageHiResPolicy.REST_SETTLE_MS)
+                hiResRefreshPending = true
+                startHiResRefreshIfNeeded()
+            }
         }
     }
 
     /** CICLO LIVE: launches the refresh loop unless one is already draining. */
     private fun startHiResRefreshIfNeeded() {
-        if (destroyed) return
-        if (hiResRefreshJob?.isActive == true) return
-        hiResRefreshJob = uploadScope.launch {
-            while (hiResRefreshPending && !destroyed) {
-                hiResRefreshPending = false
-                refreshHiResFloorsOnce()
+        synchronized(hiResJobLock) {
+            if (destroyed || surfaceBringUp) return
+            if (hiResRefreshJob?.isActive == true) return
+            hiResRefreshJob = uploadScope.launch {
+                while (true) {
+                    // The exit decision and a concurrent start share the lock, so a pulse
+                    // landing as the loop drains either keeps it alive or launches a new one.
+                    val drain = synchronized(hiResJobLock) {
+                        if (hiResRefreshPending && !destroyed && !surfaceBringUp) {
+                            hiResRefreshPending = false
+                            true
+                        } else {
+                            hiResRefreshJob = null
+                            false
+                        }
+                    }
+                    if (!drain) break
+                    refreshHiResFloorsOnce()
+                }
             }
+        }
+    }
+
+    /** Cancels the hi-res jobs; a decode ignoring it is rejected at overlay insertion. */
+    private fun cancelHiResJobs() {
+        synchronized(hiResJobLock) {
+            hiResRefreshPending = false
+            hiResSettleJob?.cancel()
+            hiResSettleJob = null
+            hiResRefreshJob?.cancel()
+            hiResRefreshJob = null
         }
     }
 
@@ -343,7 +379,27 @@ abstract class AndroidxWebGpuBaseViewer(
                 )
                 try {
                     val overlay = decodeHiResRegion(page, region, placement, image.width, image.height)
-                    val replaced = synchronized(hiResOverlays) { hiResOverlays.put(page, overlay) }
+                    // Revalidate under both monitors: teardown drains overlays after setting
+                    // its flag, and page removal holds gpuImages, so a late overlay is
+                    // either drained by teardown or rejected here — never orphaned.
+                    var accepted = false
+                    val replaced = synchronized(gpuImages) {
+                        synchronized(hiResOverlays) {
+                            if (!destroyed && surfaceReady && !surfaceBringUp && gpuImages[page] === image) {
+                                accepted = true
+                                hiResOverlays.put(page, overlay)
+                            } else {
+                                null
+                            }
+                        }
+                    }
+                    if (!accepted) {
+                        withContext(NonCancellable) {
+                            overlay.wrapper.destroyed = true
+                            runCatching { imageBackend.releaseRegionTiles(listOf(overlay.tile)) }
+                        }
+                        continue
+                    }
                     // The swapped-out overlay keeps drawing until this release completes —
                     // the swap above was atomic, and the wrapper below dies BEFORE its
                     // texture, so no frame ever samples a closed texture.
@@ -411,27 +467,30 @@ abstract class AndroidxWebGpuBaseViewer(
                     ),
                     sampleSize = 1,
                 )
-                if (!FrameDecodeTrustPolicy.acceptsDeliveredFrame(
-                        referenceWidth = region.width,
-                        referenceHeight = region.height,
-                        frameWidth = frame.width,
-                        frameHeight = frame.height,
-                    )
-                ) {
-                    error(
-                        "hi-res band ${frame.width}x${frame.height} does not keep " +
-                            "${region.width}x${region.height}'s proportions",
+                // The frame owns native memory: close it on every exit, upload included.
+                return frame.use {
+                    if (!FrameDecodeTrustPolicy.acceptsDeliveredFrame(
+                            referenceWidth = region.width,
+                            referenceHeight = region.height,
+                            frameWidth = frame.width,
+                            frameHeight = frame.height,
+                        )
+                    ) {
+                        error(
+                            "hi-res band ${frame.width}x${frame.height} does not keep " +
+                                "${region.width}x${region.height}'s proportions",
+                        )
+                    }
+                    val tile = imageBackend.uploadRegionTile(placement, frame.image, frame.width, frame.height)
+                    HiResFloorOverlay(
+                        tile = tile,
+                        // The wrapper is the overlay's DRAW handle (the loose tile's page-shaped
+                        // view): its tiles land over their source rect inside the page's quad —
+                        // the exact geometry the region route built for its bands.
+                        wrapper = GlesSurfaceRenderer.PageImage(listOf(tile), wrapperWidth, wrapperHeight),
+                        covered = region,
                     )
                 }
-                val tile = imageBackend.uploadRegionTile(placement, frame.image, frame.width, frame.height)
-                return HiResFloorOverlay(
-                    tile = tile,
-                    // The wrapper is the overlay's DRAW handle (the loose tile's page-shaped
-                    // view): its tiles land over their source rect inside the page's quad —
-                    // the exact geometry the region route built for its bands.
-                    wrapper = GlesSurfaceRenderer.PageImage(listOf(tile), wrapperWidth, wrapperHeight),
-                    covered = region,
-                )
             } finally {
                 dec.close()
             }
@@ -497,15 +556,19 @@ abstract class AndroidxWebGpuBaseViewer(
      *  all the others, which showed up as jank while reading. */
     private val preloadGate = Semaphore(1)
 
+    @Volatile
     private var destroyed = false
 
     /** True between surfaceCreated and surfaceDestroyed; guards the async bring-up. */
     @Volatile
     private var surfaceReady = false
 
-    /** Set once this viewer gave the reader back; [requestFallback] fires only once. */
+    /** True while a surface bring-up runs; uploads and overlays wait for the fresh surface. */
     @Volatile
-    private var fallbackRequested = false
+    private var surfaceBringUp = false
+
+    /** Set once this viewer gave the reader back; [requestFallback] fires only once. */
+    private val fallbackRequested = AtomicBoolean(false)
 
     /**
      * Circuit breaker over consecutive page failures (T5): N failed pages in a row trip the
@@ -557,15 +620,36 @@ abstract class AndroidxWebGpuBaseViewer(
     private val surfaceCallback = object : SurfaceHolder.Callback {
         override fun surfaceCreated(holder: SurfaceHolder) {
             surfaceReady = true
+            surfaceBringUp = true
             surfaceJob?.cancel()
             surfaceJob = uploadScope.launch {
-                if (destroyed) return@launch
+                if (destroyed) {
+                    surfaceBringUp = false
+                    return@launch
+                }
                 try {
+                    // A recreation may arrive without a surfaceDestroyed: uploads and
+                    // overlays of the previous environment must not land on the fresh one.
+                    synchronized(gpuImages) {
+                        uploadJobs.values.forEach { it.cancel() }
+                        uploadJobs.clear()
+                    }
+                    cancelHiResJobs()
+                    val staleOverlays = drainHiResOverlays()
+                    if (staleOverlays.isNotEmpty()) {
+                        staleOverlays.forEach { it.wrapper.destroyed = true }
+                        withContext(NonCancellable) {
+                            runCatching {
+                                imageBackend.releaseRegionTiles(staleOverlays.map { it.tile })
+                            }
+                        }
+                    }
                     val width = holder.surfaceFrame.width().coerceAtLeast(1)
                     val height = holder.surfaceFrame.height().coerceAtLeast(1)
                     imageBackend.start(holder.surface, width, height)
                     if (!surfaceReady || destroyed) {
                         // The surface died while bringing the environment up.
+                        surfaceBringUp = false
                         imageBackend.stop()
                         return@launch
                     }
@@ -577,10 +661,14 @@ abstract class AndroidxWebGpuBaseViewer(
                         pageFrameRefs.clear()
                     }
                     presentation.clear()
+                    surfaceBringUp = false
                     updatePageWindow()
+                    // A pulse that landed during bring-up left its pending flag set.
+                    startHiResRefreshIfNeeded()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
+                    surfaceBringUp = false
                     // Throwable, not Exception: the bring-up chain can throw LinkageErrors
                     // (UnsatisfiedLinkError and friends are Errors, not Exceptions — the very
                     // failure family that crashed the probe before it was hardened), and one
@@ -597,13 +685,19 @@ abstract class AndroidxWebGpuBaseViewer(
 
         override fun surfaceDestroyed(holder: SurfaceHolder) {
             surfaceReady = false
+            surfaceBringUp = false
             surfaceJob?.cancel()
+            cancelHiResJobs()
             synchronized(gpuImages) {
                 // The textures died with the renderer about to stop; decodes still running
-                // could only fail against it.
+                // could only fail against it. Watchers go too: the next surfaceCreated
+                // re-presents the window and a fresh watcher replays the loader state.
                 gpuImages.clear()
                 pageFrameRefs.clear()
                 uploadJobs.values.forEach { it.cancel() }
+                uploadJobs.clear()
+                watchJobs.values.forEach { it.cancel() }
+                watchJobs.clear()
             }
             // S1 doble piso: the loose overlay tiles are not page images — they go through
             // their own release before the environment drains (the pool keeps the device
@@ -745,6 +839,7 @@ abstract class AndroidxWebGpuBaseViewer(
         onDestroyed()
         destroyed = true
         surfaceReady = false
+        surfaceBringUp = false
         surfaceJob?.cancel()
         uploadScope.cancel()
         // S1 doble piso: the loose overlay tiles are not page images — release them before
@@ -834,6 +929,7 @@ abstract class AndroidxWebGpuBaseViewer(
             pages.subList(windowRange.first, windowRange.last + 1)
         }
         val released = mutableListOf<GlesSurfaceRenderer.PageImage>()
+        val droppedPages = mutableSetOf<ReaderPage>()
         synchronized(gpuImages) {
             readingOrder.clear()
             pages.forEachIndexed { index, page -> readingOrder[page] = index }
@@ -845,8 +941,10 @@ abstract class AndroidxWebGpuBaseViewer(
                 val (page, image) = textureIterator.next()
                 if (page !in pages) {
                     textureIterator.remove()
+                    pageFrameRefs.remove(page)
                     presentation.remove(page)
                     released.add(image)
+                    droppedPages.add(page)
                 }
             }
             val uploadIterator = uploadJobs.entries.iterator()
@@ -855,7 +953,15 @@ abstract class AndroidxWebGpuBaseViewer(
                 if (page !in pages) {
                     uploadIterator.remove()
                     job.cancel()
+                    droppedPages.add(page)
                 }
+            }
+
+            // A dropped page can hold an overlay or frame ref without a texture (trimmed
+            // floor, release still in flight): sweep both maps for it as well.
+            pageFrameRefs.keys.retainAll(pages.toSet())
+            synchronized(hiResOverlays) {
+                droppedPages.addAll(hiResOverlays.keys.filter { it !in pages })
             }
 
             // Pages outside the window: their texture and overlay stay, their watcher goes —
@@ -871,6 +977,11 @@ abstract class AndroidxWebGpuBaseViewer(
         }
         // destroy() drains through the WebGPU dispatcher, so it stays off the monitor.
         released.forEach(imageBackend::destroy)
+        // Dropped pages lose their loose overlay with their texture; a late overlay
+        // decode for one is rejected at insertion (its floor image is gone).
+        if (droppedPages.isNotEmpty()) {
+            uploadScope.launch { releaseHiResOverlays(droppedPages) }
+        }
         // The visible page presents before its neighbors: it paints first while they queue
         // behind the preload gate instead of racing it for CPU and GPU bandwidth.
         val anchorPage = current
@@ -1015,6 +1126,7 @@ abstract class AndroidxWebGpuBaseViewer(
         synchronized(gpuImages) {
             if (
                 destroyed ||
+                surfaceBringUp ||
                 !imageBackend.isRunning ||
                 page in gpuImages ||
                 uploadJobs[page]?.isActive == true
@@ -1026,13 +1138,18 @@ abstract class AndroidxWebGpuBaseViewer(
                     presentation[page] = PagePresentation.Uploading
                     decodePage(page)
                 } catch (e: CancellationException) {
-                    // Chapter switch or viewer rebuild: not an error, never auto-retried.
-                    pageMachine.failed(page, e, presentation)
+                    // Chapter switch, surface teardown or viewer rebuild: not an error.
+                    // Marking it failed would block re-presentation on the next surface.
                     throw e
-                } catch (e: Exception) {
-                    logcat(LogPriority.ERROR, e) { "uploadPage: page ${page.number}: ${e.message}" }
-                    pageMachine.failed(page, e, presentation)
-                    if (pageFailureBreaker.onPageFailure()) requestFallback()
+                } catch (e: Throwable) {
+                    // Throwable, not Exception: a linkage/native Error must not leave the
+                    // page in Uploading forever. A failure from a cancelled job or a dead
+                    // surface is stale — the fresh surface re-presents and re-decodes.
+                    if (coroutineContext.isActive && surfaceReady && !destroyed) {
+                        logcat(LogPriority.ERROR, e) { "uploadPage: page ${page.number}: ${e.message}" }
+                        pageMachine.failed(page, e, presentation)
+                        if (pageFailureBreaker.onPageFailure()) requestFallback()
+                    }
                 } finally {
                     synchronized(gpuImages) {
                         if (uploadJobs[page] === coroutineContext[Job]) uploadJobs.remove(page)
@@ -1604,10 +1721,17 @@ abstract class AndroidxWebGpuBaseViewer(
     }
 
     /** The pre-S1 full-frame decode: consume progressive steps until the whole frame. */
-    private fun decodeFullFrame(dec: ImageDecoder): ImageDecoder.Frame {
+    private suspend fun decodeFullFrame(dec: ImageDecoder): ImageDecoder.Frame {
         var frame = dec.decodeNext()
+        var partials = 0
         while (frame.partial) {
             frame.use { }
+            // A decoder that never completes must not spin here forever, and a
+            // cancelled upload stops between steps instead of decoding to the end.
+            if (++partials > MAX_PARTIAL_FRAMES) {
+                error("page decode stayed partial after $MAX_PARTIAL_FRAMES steps")
+            }
+            currentCoroutineContext().ensureActive()
             frame = dec.decodeNext()
         }
         return frame
@@ -1776,11 +1900,15 @@ abstract class AndroidxWebGpuBaseViewer(
         reference: FrameDecodeTrustPolicy.Size,
     ) {
         var rejected: GlesSurfaceRenderer.PageImage? = null
+        var replaced: GlesSurfaceRenderer.PageImage? = null
+        // A decode that ignored its cancellation (surface teardown, dropped chapter)
+        // must not store onto the fresh surface.
+        val stale = !currentCoroutineContext().isActive
         val stored = synchronized(gpuImages) {
             when {
-                // Torn down, or the chapters swapped while this page decoded and it
-                // is gone for good: reject the upload.
-                destroyed || readingOrder[page] == null -> {
+                // Torn down, surface rebuilding, or the chapters swapped while this
+                // page decoded and it is gone for good: reject the upload.
+                destroyed || surfaceBringUp || stale || readingOrder[page] == null -> {
                     rejected = image
                     false
                 }
@@ -1788,7 +1916,7 @@ abstract class AndroidxWebGpuBaseViewer(
                 imageBackend.isDestroyed(image) -> false
 
                 else -> {
-                    gpuImages[page] = image
+                    replaced = gpuImages.put(page, image)
                     pageFrameRefs[page] = reference
                     pageMachine.ready(page, presentation)
                     pageFailureBreaker.onPageSuccess()
@@ -1799,6 +1927,8 @@ abstract class AndroidxWebGpuBaseViewer(
         // destroy() drains through the WebGPU dispatcher: keep that blocking wait
         // off the gpuImages monitor, like trimCache does.
         rejected?.let(imageBackend::destroy)
+        // The overwritten image's texture dies with the swap, never leaks.
+        replaced?.takeIf { it !== image }?.let(imageBackend::destroy)
         if (stored) {
             // S1 doble piso: the (re)stored image replaces the frame the overlay was cut
             // from — the stale overlay goes, the (possibly new) floor decides next settle.
@@ -1869,8 +1999,7 @@ abstract class AndroidxWebGpuBaseViewer(
      * the main thread itself.
      */
     private fun requestFallback() {
-        if (fallbackRequested) return
-        fallbackRequested = true
+        if (!fallbackRequested.compareAndSet(false, true)) return
         logcat(LogPriority.WARN) { "EXPERIMENTAL (GLES) viewer cannot draw; falling back to the HQ/stock viewer" }
         activity.requestAndroidxWebGpuFallback()
     }

@@ -125,13 +125,24 @@ class AndroidxWebGpuViewer(
      * Silent (no callback — the caller reports); returns whether it moved.
      */
     private fun anchorCurrentToSlotLeader(): Boolean {
-        val page = current ?: return false
-        val slot = currentSlot() ?: return false
-        val pages = page.chapter.pages ?: return false
-        val position = pages.indexOfFirst { it === page }.takeIf { it >= 0 } ?: return false
-        if (slot.second == null || slot.first == position) return false
-        current = pages[slot.first]
-        return true
+        val before = current
+        anchoredSlot()
+        return current !== before
+    }
+
+    /** Anchors like [anchorCurrentToSlotLeader] and returns the slot, computed once. */
+    private fun anchoredSlot(
+        knownSlot: DualPageLayoutPolicy.Slot? = null,
+        slotKnown: Boolean = false,
+    ): DualPageLayoutPolicy.Slot? {
+        val page = current ?: return null
+        val slot = (if (slotKnown) knownSlot else currentSlot()) ?: return null
+        val pages = page.chapter.pages ?: return null
+        val position = pages.indexOfFirst { it === page }.takeIf { it >= 0 } ?: return null
+        if (slot.second != null && slot.first != position) {
+            current = pages[slot.first]
+        }
+        return slot
     }
 
     // S1 doble piso, CICLO LIVE (reporte de dispositivo del 2026-12-09): the live hi-res
@@ -219,7 +230,7 @@ class AndroidxWebGpuViewer(
                         CombinedCircularProgressIndicator(
                             progress = {
                                 if (state is PagePresentation.Loading) {
-                                    state.progress.coerceAtLeast(0) / 100f
+                                    state.progress.coerceIn(0, 100) / 100f
                                 } else {
                                     0f
                                 }
@@ -300,16 +311,15 @@ class AndroidxWebGpuViewer(
     }
 
     /** Points the renderer at the current page's texture (null clears) and draws a frame. */
-    private fun renderCurrentPage() {
+    private fun renderCurrentPage(knownSlot: DualPageLayoutPolicy.Slot? = null, slotKnown: Boolean = false) {
         // A late aspect can re-pair the chapter under the reader: anchor the current
         // page to its slot's leader before drawing, so progress, the window and the
         // hi-res layer all read the leader.
-        anchorCurrentToSlotLeader()
+        val slot = anchoredSlot(knownSlot, slotKnown)
         // The shader applies the reader's grayscale/inverted settings; push them per draw so a
         // settings change mid-read is honored by the very next frame.
         applyColorFilter()
         val page = current
-        val slot = currentSlot()
         val partner = slot?.second?.let { page?.chapter?.pages?.getOrNull(it) }
         if (slot != null && partner != null && page != null) {
             renderSpread(page, partner)
@@ -446,11 +456,12 @@ class AndroidxWebGpuViewer(
                 "/${partnerImage?.width}x${partnerImage?.height} " +
                 "surface=${sw}x$sh zoom=$zoom"
         }
+        // The spread owns the frame: clear the single path's page and hi-res overlay so
+        // neither can resurface under (or after) the placed draws. setPage also clears
+        // the placed list, so it goes before setPages.
+        imageBackend.setPagedOverlay(null)
+        imageBackend.setPage(null)
         imageBackend.setPages(draws)
-        // A spread with neither half decoded must not leave the previous chapter's page
-        // on the surface: the placed path is empty, so the single path below it would
-        // draw its stale currentPage.
-        if (draws.isEmpty()) imageBackend.setPage(null)
         imageBackend.requestRender()
     }
 
@@ -486,6 +497,9 @@ class AndroidxWebGpuViewer(
         // S1 doble piso, CICLO LIVE: motion — the refresh re-arms (the overlay stays,
         // drawing its native pixels).
         hiResMotionPulse()
+        // One slot computation per gesture event, reused by every branch below.
+        val slot = currentSlot()
+        val isSpread = slot?.second != null
         val oldZoom = zoom
         val newZoom = ViewerGesturePolicy.clampZoom(zoom * gestureZoom)
         if (newZoom != oldZoom) {
@@ -500,6 +514,7 @@ class AndroidxWebGpuViewer(
             panX = ax
             panY = ay
             zoom = newZoom
+            clampPan(container, isSpread)
             swipe.reset()
         }
         // Page turn by swipe only while fitted (zoom == 1). Pinch and pan when zoomed stay as
@@ -517,7 +532,7 @@ class AndroidxWebGpuViewer(
             // not wired — a half that windows inside its half cannot be dragged through
             // its window at fit; the swipe turns the spread instead (zooming in and
             // dragging still pans, through the zoom path below).
-            val panRange = if (currentSlot()?.second != null) {
+            val panRange = if (isSpread) {
                 null
             } else {
                 tallPagePanRange(container.height.toFloat())
@@ -531,7 +546,9 @@ class AndroidxWebGpuViewer(
                 else -> panY <= -panRange + PAGE_TURN_EDGE_TOLERANCE_PX
             }
             if (!edgeTurn) {
-                panY += pan.y
+                // Bounded to the window's traversal: overshoot must not accumulate
+                // into a dead zone the reader has to drag back through.
+                panY = (panY + pan.y).coerceIn(-panRange, 0f)
                 panX = 0f
                 imageBackend.setTransform(zoom, panX, panY)
                 imageBackend.requestRender()
@@ -551,11 +568,22 @@ class AndroidxWebGpuViewer(
                 viewportHeight = container.height.toFloat(),
             )
             // Positive readingDelta = next page in reading order (LTR forward, RTL forward, vertical down).
+            val pageBefore = current
             if (step != 0) moveBy(step)
-            zoom = 1f
-            panX = 0f
-            panY = 0f
-            refreshTransform()
+            if (current !== pageBefore) {
+                // A turn starts fitted (onCurrentChanged already reset); a swipe that
+                // changed nothing keeps the tall window where the reader left it.
+                refreshTransform()
+            } else {
+                if (oldZoom > 1f) {
+                    // Pinch collapsed to fit: snap back like the zoomed path does.
+                    zoom = 1f
+                    panX = 0f
+                    panY = 0f
+                }
+                clampPan(container, isSpread)
+                refreshTransform(slot, slotKnown = true)
+            }
             return
         }
         panX += pan.x
@@ -565,8 +593,34 @@ class AndroidxWebGpuViewer(
             panX = 0f
             panY = 0f
             swipe.reset()
+        } else {
+            clampPan(container, isSpread)
         }
-        refreshTransform()
+        refreshTransform(slot, slotKnown = true)
+    }
+
+    /**
+     * Bounds the stored pan to what the placement can actually draw, so dragging past
+     * an edge never accumulates a dead zone (the renderer clamps per frame, but the
+     * stored value is what the next drag unwinds). X is symmetric within the zoom's
+     * overflow; Y keeps the tall window's asymmetric range (top-pinned, panY <= 0).
+     */
+    private fun clampPan(container: IntSize, isSpread: Boolean) {
+        if (!panX.isFinite()) panX = 0f
+        if (!panY.isFinite()) panY = 0f
+        val overflow = (zoom - 1f).coerceAtLeast(0f)
+        val maxPanX = overflow * container.width / 2f
+        panX = panX.coerceIn(-maxPanX, maxPanX)
+        val maxPanYUp = overflow * container.height / 2f
+        val tallRange = if (isSpread) null else tallPagePanRange(container.height.toFloat())
+        val maxPanYDown = maxOf(
+            tallRange ?: 0f,
+            maxPanYUp,
+            // A spread half can window vertically inside its half; its traversal is
+            // bounded by the surface width at this zoom.
+            if (isSpread) container.width * zoom else 0f,
+        )
+        panY = panY.coerceIn(-maxPanYDown, if (tallRange != null) 0f else maxPanYUp)
     }
 
     /**
@@ -610,10 +664,13 @@ class AndroidxWebGpuViewer(
             )
             panX = ax
             panY = ay
-        } else {
-            panX = 0f
-            panY = 0f
+            val slot = currentSlot()
+            clampPan(container, slot?.second != null)
+            refreshTransform(slot, slotKnown = true)
+            return
         }
+        panX = 0f
+        panY = 0f
         refreshTransform()
     }
 
@@ -641,7 +698,10 @@ class AndroidxWebGpuViewer(
                 chapters.nextChapter?.let { addAll(it.pages.orEmpty()) }
             }
             if (pages.isEmpty()) return
-            val index = current?.let { page -> pages.indexOfFirst { it === page } }?.takeIf { it >= 0 } ?: 0
+            // No current page (or it left the loaded chapters): nowhere to step from —
+            // never jump to the first page.
+            val index = current?.let { page -> pages.indexOfFirst { it === page } }
+                ?.takeIf { it >= 0 } ?: return
             pages[(index + delta).coerceIn(pages.indices)]
         } ?: return
         if (page === current) return
@@ -690,9 +750,10 @@ class AndroidxWebGpuViewer(
      * Applies the current zoom/pan: the placed path bakes it into the draws, so a spread
      * re-renders; the single path uses the renderer's transform.
      */
-    private fun refreshTransform() {
-        if (currentSlot()?.second != null) {
-            renderCurrentPage()
+    private fun refreshTransform(knownSlot: DualPageLayoutPolicy.Slot? = null, slotKnown: Boolean = false) {
+        val slot = if (slotKnown) knownSlot else currentSlot()
+        if (slot?.second != null) {
+            renderCurrentPage(slot, slotKnown = true)
         } else {
             imageBackend.setTransform(zoom, panX, panY)
             imageBackend.requestRender()
