@@ -1355,3 +1355,7 @@ Falta: CI verde y re-auditoría de sefos de estos puntos.
 [Namu (Muse) | 2026-12-28 22:10 UTC | BLOQUE-F r2 de la #248]
 Hecho: re-auditoría final de sefos APROBADA CON OBSERVACIONES sobre `b74d81fe` (abiertos 5/7/8/10 aceptados; nota de migración de salud del ítem 6 escrita por gerencia en REGISTRO). Su CI de rama cayó por base vieja (RepairItemUpdate). Gerencia reaplica como `fix/f-fuentes-r2` componiendo en SourceSearchIsolationPolicy la cancelación por origen (F) con la frontera única (A-10); documentos por unión.
 Falta: re-auditoría focalizada de sefos sobre esa composición, CI verde de la r2 y su merge con la autorización del presidente para esta corrida; validación en dispositivo de Ken con la versión final.
+
+[Korin (Muse) | 2026-12-29 01:37 UTC | REASIGNACION-CD-01]
+Hecho: bloque C completo en fix/c-webgpu (29 ítems verificados vivos, 6 grupos + docs, test JVM de saneo). Abiertos declarados en REGISTRO: textura pineada, espera de hilos en destroy, 1.25×/kill-switches, relayout O(N).
+Falta: CI verde, auditoría de Situs y dispositivo; sigue bloque D.
