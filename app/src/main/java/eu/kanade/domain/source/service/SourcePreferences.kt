@@ -106,6 +106,20 @@ class SourcePreferences(
 
     val migrationSources: Preference<List<Long>> = preferenceStore.getLongArray("migration_sources", emptyList())
 
+    // Diagnóstico de reinicio de migrar uno (2026-12-29): marcas persistidas de
+    // la última corrida de esa búsqueda — inicio y fin. Sobreviven a la muerte
+    // del proceso a propósito: si hay un inicio sin fin, la corrida anterior
+    // murió con la búsqueda en curso. Solo las escribe ese flujo.
+    val migrateSearchRunStartedAt: Preference<Long> = preferenceStore.getLong(
+        Preference.appStateKey("migrate_search_run_started_at"),
+        0L,
+    )
+
+    val migrateSearchRunEndedAt: Preference<Long> = preferenceStore.getLong(
+        Preference.appStateKey("migrate_search_run_ended_at"),
+        0L,
+    )
+
     /** Missing entries default to MIXED: unknown sources are never implicitly classified as GENERAL. */
     val sourceClassifications: Preference<Set<SourceClassificationEntry>> = preferenceStore.getObjectSetFromStringSet(
         key = "source_classifications_by_id",

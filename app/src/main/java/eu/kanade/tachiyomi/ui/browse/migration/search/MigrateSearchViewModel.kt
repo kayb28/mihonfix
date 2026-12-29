@@ -23,6 +23,9 @@ import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @AssistedInject
 class MigrateSearchViewModel(
@@ -89,6 +92,10 @@ class MigrateSearchViewModel(
     // global search's (the owner's commission of 2026-12-17).
     override val unresponsiveFlowLabel: String = "migrar uno"
 
+    // Diagnóstico de reinicio (2026-12-29): this flow's runs leave the
+    // persisted start/end marks — it is the flow whose restart is in question.
+    override val persistRunMarks: Boolean = true
+
     private var cachedLibraryChapterCount: Int? = null
     private var cachedLibraryLatestChapter: Double? = null
     private var librarySummaryRead = false
@@ -149,6 +156,19 @@ class MigrateSearchViewModel(
             // A-12: a manga that no longer exists is a clean close of
             // this flow, not an NPE crash.
             val manga = getManga.await(mangaId) ?: return@launch
+            // Diagnóstico de reinicio (2026-12-29): the VM's birth mark, plus
+            // the orphan check — a persisted run start with no end after it
+            // means the previous run died with its process or VM mid-search.
+            recordRunDiag("VM de migrar uno NUEVA (instancia #$instanceId en este proceso): el init lanza la búsqueda.")
+            val previousStart = sourcePreferences.migrateSearchRunStartedAt.get()
+            val previousEnd = sourcePreferences.migrateSearchRunEndedAt.get()
+            if (previousStart > 0 && previousEnd < previousStart) {
+                val startTime = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(previousStart))
+                recordRunDiag(
+                    "La corrida anterior (iniciada a las $startTime) NO dejó marca de fin: " +
+                        "el proceso o la VM murieron con la búsqueda en curso.",
+                )
+            }
             updateState {
                 it.copy(
                     from = manga,
@@ -160,6 +180,7 @@ class MigrateSearchViewModel(
                         ?: SearchQueryPolicy.clean(manga.title),
                 )
             }
+            markNextSearchOrigin("init")
             search()
         }
     }

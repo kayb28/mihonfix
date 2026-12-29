@@ -93,8 +93,42 @@ abstract class SearchViewModel(
 
     private companion object {
         const val SOURCE_SEARCH_TIMEOUT_MS = 20_000L
+
+        /** Birth order of search VMs in this process — a new process restarts the count. */
+        val instanceCounter = AtomicInteger(0)
     }
     private var searchJob: Job? = null
+
+    /** This VM's birth order in the process (see [instanceCounter]). */
+    val instanceId: Int = instanceCounter.incrementAndGet()
+
+    // Diagnóstico de reinicio (2026-12-29, orden del presidente): journal of
+    // this VM's search-run marks, appended to the shareable engine report so
+    // the question «did the search restart because the VM was new, or because
+    // the same VM relaunched search()?» is answerable from the phone alone.
+    // Recording only — nothing here feeds a decision.
+    private val runDiagLock = Any()
+    private val runDiagLines = mutableListOf<String>()
+    private var runCounter = 0
+    private var pendingSearchOrigin: String? = null
+
+    protected fun recordRunDiag(message: String) {
+        val line = "${SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())} $message"
+        synchronized(runDiagLock) { runDiagLines += line }
+        logcat(LogPriority.INFO) { "SearchRunDiag: $line" }
+    }
+
+    /** Names who is about to call [search], for the run's start mark. */
+    protected fun markNextSearchOrigin(origin: String) {
+        pendingSearchOrigin = origin
+    }
+
+    /**
+     * True only on the single-title migration: its runs also leave PERSISTED
+     * start/end marks (SourcePreferences) that survive process death, so a
+     * fresh VM can tell whether the previous run ever finished.
+     */
+    protected open val persistRunMarks: Boolean = false
 
     /**
      * The per-source outcome of the last completed search, for the
@@ -319,12 +353,34 @@ abstract class SearchViewModel(
 
         val outgoingQuery = effectiveQuery(query)
 
+        val origin = pendingSearchOrigin ?: "manual"
+        pendingSearchOrigin = null
+
         val sameQuery = this.lastQuery == query
         val epoch = searchEpoch()
         if (sameQuery && this.lastSourceFilter == sourceFilter &&
             lastSearchEpoch == epoch && lastSearchCompleted
         ) {
+            recordRunDiag(
+                "search() frenada por la deduplicación A-11 (VM #$instanceId, origen $origin): " +
+                    "query, filtro y época sin cambios y la corrida anterior completó — no se relanza nada.",
+            )
             return
+        }
+
+        val relaunchReason = when {
+            this.lastQuery == null -> "primera corrida de esta VM"
+            !sameQuery -> "la query cambió"
+            lastSearchEpoch != epoch -> "la época cambió (fuentes o preferencias distintas)"
+            !lastSearchCompleted -> "la corrida anterior NO completó (cancelada o con todas las fuentes en error)"
+            else -> "el filtro de fuentes cambió"
+        }
+        runCounter++
+        val runNumber = runCounter
+        recordRunDiag("corrida #$runNumber INICIA (VM #$instanceId, origen $origin): $relaunchReason.")
+        if (persistRunMarks) {
+            preferences.migrateSearchRunStartedAt.set(System.currentTimeMillis())
+            preferences.migrateSearchRunEndedAt.set(0L)
         }
 
         this.lastQuery = query
@@ -456,16 +512,34 @@ abstract class SearchViewModel(
                     firstPass.any { it.second == null } ||
                         rescueOutcomes.values.any { it.finalError == null }
                     )
+            val durationSeconds = (System.currentTimeMillis() - engineRunStartMs) / 1000
+            val totalRequests = sourceRequestCounts.values.sumOf { it.get() }
+            recordRunDiag(
+                "corrida #$runNumber FIN (VM #$instanceId): duración ${durationSeconds}s, " +
+                    "$totalRequests peticiones a fuentes, completada=${if (lastSearchCompleted) "sí" else "no"}.",
+            )
+            if (persistRunMarks) {
+                preferences.migrateSearchRunEndedAt.set(System.currentTimeMillis())
+            }
         }
     }
 
     /** The shareable engine log of the current search run only (see [search]'s baseline). */
-    fun buildRunEngineReport(): String = FallbackEngineLog.runReport(
-        networkHelper = networkHelper,
-        baseline = engineBaseline,
-        runStartMs = engineRunStartMs,
-        flowLabel = engineFlowLabel,
-    )
+    fun buildRunEngineReport(): String {
+        val engineReport = FallbackEngineLog.runReport(
+            networkHelper = networkHelper,
+            baseline = engineBaseline,
+            runStartMs = engineRunStartMs,
+            flowLabel = engineFlowLabel,
+        )
+        val diagLines = synchronized(runDiagLock) { runDiagLines.toList() }
+        val diagSection = if (diagLines.isEmpty()) {
+            "Diagnóstico de reinicio: sin marcas en esta VM (#$instanceId)."
+        } else {
+            "Diagnóstico de reinicio (VM #$instanceId):\n" + diagLines.joinToString("\n") { "- $it" }
+        }
+        return "$engineReport\n\n$diagSection"
+    }
 
     private var visitedSourceId: Long? = null
 
