@@ -131,11 +131,13 @@ internal fun isPublicHost(host: String): Boolean {
     if (octets.size == 4 && octets.all { it != null && it in 0..255 }) {
         val a = octets[0]!!
         val b = octets[1]!!
-        return !(a == 0 || a == 10 || a == 127 || a >= 224 ||
-            (a == 100 && b in 64..127) || (a == 169 && b == 254) ||
-            (a == 172 && b in 16..31) || (a == 192 && b == 168) ||
-            (a == 192 && b == 0) || (a == 198 && b in 18..19) ||
-            (a == 198 && b == 51) || (a == 203 && b == 0))
+        return !(
+            a == 0 || a == 10 || a == 127 || a >= 224 ||
+                (a == 100 && b in 64..127) || (a == 169 && b == 254) ||
+                (a == 172 && b in 16..31) || (a == 192 && b == 168) ||
+                (a == 192 && b == 0) || (a == 198 && b in 18..19) ||
+                (a == 198 && b == 51) || (a == 203 && b == 0)
+            )
     }
     return '.' in h && runCatching { "https://$h".toHttpUrl().host == h }.getOrDefault(false)
 }
