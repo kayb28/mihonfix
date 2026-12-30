@@ -58,7 +58,7 @@ object DownloadIntegrityPolicy {
      * check on every retry.
      */
     fun stalePageFiles(files: List<PageFile>, pageCount: Int): List<String> {
-        val expected = (0 until pageCount).mapTo(HashSet()) { pagePrefix(it, pageCount) }
+        val expected = (1..pageCount).mapTo(HashSet()) { pagePrefix(it, pageCount) }
         val stale = mutableListOf<String>()
         val keptPrimary = HashSet<String>()
         // Valid primaries first, so a duplicate empty file never wins
@@ -87,7 +87,7 @@ object DownloadIntegrityPolicy {
      */
     fun isComplete(files: List<PageFile>, pageCount: Int): Boolean {
         if (pageCount <= 0) return false
-        val expected = (0 until pageCount).map { pagePrefix(it, pageCount) }
+        val expected = (1..pageCount).map { pagePrefix(it, pageCount) }
         val expectedSet = expected.toSet()
         for (file in files) {
             if (file.name == MANIFEST_FILE || file.name == ".nomedia" || file.name == "ComicInfo.xml") continue
