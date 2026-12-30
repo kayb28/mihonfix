@@ -16,6 +16,7 @@ import eu.kanade.tachiyomi.data.backup.models.StringSetPreferenceValue
 import eu.kanade.tachiyomi.data.library.LibraryUpdateWorker
 import eu.kanade.tachiyomi.source.sourcePreferences
 import tachiyomi.core.common.preference.AndroidPreferenceStore
+import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.plusAssign
 import tachiyomi.domain.category.interactor.GetCategories
@@ -59,7 +60,8 @@ class PreferenceRestorer(
         val categoriesByName = allCategories.associateBy { it.name }
         val backupCategoriesById = backupCategories?.associateBy { it.id.toString() }.orEmpty()
         val prefs = preferenceStore.getAll()
-        toRestore.forEach { (key, value) ->
+        // Restore has no private/app-state opt-in: never write them
+        toRestore.filterNot { Preference.isPrivate(it.key) || Preference.isAppState(it.key) }.forEach { (key, value) ->
             try {
                 when (value) {
                     is IntPreferenceValue -> {
