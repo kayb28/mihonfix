@@ -39,7 +39,7 @@ class ExtensionFilterViewModel(
     private val _events: Channel<ExtensionFilterEvent> = Channel(Channel.BUFFERED)
     val events: Flow<ExtensionFilterEvent> = _events.receiveAsFlow()
 
-    val state: StateFlow<ExtensionFilterState> = combine(
+    val state: StateFlow<ExtensionFilterState> = combine<List<String>, Set<String>, ExtensionFilterState>(
         getExtensionLanguages.subscribe(),
         preferences.enabledLanguages.changes(),
     ) { extensionLanguages, enabledLanguages ->

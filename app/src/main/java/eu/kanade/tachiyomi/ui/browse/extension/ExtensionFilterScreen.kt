@@ -37,12 +37,12 @@ class ExtensionFilterScreen : Screen() {
             }
         }
 
-        when (state) {
+        when (val currentState = state) {
             ExtensionFilterState.Loading -> LoadingScreen()
             ExtensionFilterState.Error -> EmptyScreen(MR.strings.internal_error)
             is ExtensionFilterState.Success -> ExtensionFilterScreen(
                 navigateUp = navigator::pop,
-                state = state,
+                state = currentState,
                 onClickToggle = viewModel::toggle,
             )
         }

@@ -84,9 +84,9 @@ class DownloadPendingDeleter(
 
         // Save current state synchronously: an async apply lost to process
         // death would orphan the chapters queued for deletion
-        val committed = preferences.edit(commit = true) {
-            putString(newEntry.manga.id.toString(), json.encodeToString(newEntry))
-        }
+        val committed = preferences.edit()
+            .putString(newEntry.manga.id.toString(), json.encodeToString(newEntry))
+            .commit()
         if (committed) {
             if (lastAddedEntry?.manga?.id == manga.id) lastAddedEntry = null
         } else {
@@ -134,13 +134,13 @@ class DownloadPendingDeleter(
             }
         }
         val remaining = current?.chapters.orEmpty().filterNot { it.id in chapterIds }
-        val committed = preferences.edit(commit = true) {
-            if (current == null || remaining.isEmpty()) {
-                remove(key)
-            } else {
-                putString(key, json.encodeToString(current.copy(chapters = remaining)))
-            }
+        val editor = preferences.edit()
+        if (current == null || remaining.isEmpty()) {
+            editor.remove(key)
+        } else {
+            editor.putString(key, json.encodeToString(current.copy(chapters = remaining)))
         }
+        val committed = editor.commit()
         if (!committed) {
             // The consumed queue could resurrect against a redownloaded
             // chapter after process death; nothing more can be done here

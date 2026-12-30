@@ -849,7 +849,7 @@ class Downloader(
         if (imageFile != null &&
             (
                 pageFiles.any { it.length() <= 0 } ||
-                    ImageUtil.findImageType { imageFile.openInputStream() } == null
+                    ImageUtil.findImageType { imageFile!!.openInputStream() } == null
                 )
         ) {
             pageFiles.forEach { it.delete() }
