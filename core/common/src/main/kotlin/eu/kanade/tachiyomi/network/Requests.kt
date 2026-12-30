@@ -12,6 +12,7 @@ import okhttp3.RequestBody
 import kotlin.time.Duration.Companion.minutes
 
 private val DEFAULT_CACHE_CONTROL = CacheControl.Builder().maxAge(10.minutes).build()
+
 // Identity-bearing or non-GET requests never use the shared disk cache
 private val NO_STORE_CACHE_CONTROL = CacheControl.Builder().noStore().build()
 private val DEFAULT_HEADERS = Headers.Builder().build()
