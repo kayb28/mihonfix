@@ -46,7 +46,7 @@ object DownloadIntegrityPolicy {
 
     /** The page prefix a file belongs to, or null when it is not a page file. */
     fun pageFilePrefix(name: String): String? =
-        pageFileRegex.matchEntire(name.removeSuffix(".tmp"))?.groupValues?.get(1)
+        pageFileRegex.matchEntire(name)?.groupValues?.get(1)
 
     private fun isPrimary(name: String, prefix: String): Boolean =
         name.startsWith("$prefix.") || name.startsWith("${prefix}__001.")
