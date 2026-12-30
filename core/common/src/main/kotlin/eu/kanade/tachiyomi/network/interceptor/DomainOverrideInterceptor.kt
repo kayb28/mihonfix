@@ -29,12 +29,8 @@ class DomainOverrideInterceptor(
 ) : Interceptor {
 
     override fun intercept(chain: Interceptor.Chain): Response {
-        val original = chain.request()
-        val rewritten = helper.rewriteRequest(original)
-        if (rewritten !== original) {
-            logcat(LogPriority.INFO) {
-                "domain override ${original.url.host} -> ${rewritten.url.host}"
-            }
+        val rewritten = helper.rewriteRequest(chain.request()) { line ->
+            logcat(LogPriority.INFO) { line }
         }
         return chain.proceed(rewritten)
     }
