@@ -52,6 +52,7 @@ fun MigrateSearchScreen(
         GlobalSearchContent(
             fromSourceId = fromSourceId,
             items = state.filteredItems,
+            emptyNotice = state.searchEmptyNotice(),
             contentPadding = paddingValues,
             getManga = getManga,
             onClickSource = onClickSource,

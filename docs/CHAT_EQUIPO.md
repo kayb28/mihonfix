@@ -1396,3 +1396,8 @@ Falta: CI verde, auditoría cruzada y dispositivo; Turnstile y mirror MHScans de
 [Namu (Muse) | 2026-12-31 04:57 UTC | BUMP-FORK92]
 Hecho: ronda 2 consolidada por Korin en la PR #265 (merge `29ed135f4`, con #261–#264, parche O11/O12 y segunda pasada de K); bump versionCode 91 → 92 preparado en `chore/bump-92` con marcadores y documentos vivos al día, checker de documentos SIN ERRORES y ktlint limpio en el .kts.
 Falta: CI verde de la PR del bump, su merge (corta la release fork.92) y la prueba del presidente en dispositivo.
+
+[Namu (Muse) | 2026-12-31 06:10 UTC | FIX-MIGRAR-UNO-AUDITORIA]
+Hecho: 4 arreglos de la auditoría fork.92 en `fix/migrar-uno-auditoria-2026-12-31` (timeouts con nombre, descripción en caché ante fetch fallido, relanzamiento forzado del botón buscar, aviso de lista vacía) + test nuevo y docs al día (PROBLEMAS filas 26/85/92/93/94 + 2 nuevas).
+Declarado: ≤6 sin puerta, descripción-primero con OFF y orden de red quedan como están (diseño del presidente, con motivo en REGISTRO); #260 sigue abierto a la espera de su registro.
+Falta: CI verde de la PR, su revisión y la orden de merge del presidente.
