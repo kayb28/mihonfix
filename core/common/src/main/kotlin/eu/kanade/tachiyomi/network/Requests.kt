@@ -12,6 +12,9 @@ import okhttp3.RequestBody
 import kotlin.time.Duration.Companion.minutes
 
 private val DEFAULT_CACHE_CONTROL = CacheControl.Builder().maxAge(10.minutes).build()
+
+// Identity-bearing or non-GET requests never use the shared disk cache
+private val NO_STORE_CACHE_CONTROL = CacheControl.Builder().noStore().build()
 private val DEFAULT_HEADERS = Headers.Builder().build()
 private val DEFAULT_BODY: RequestBody = FormBody.Builder().build()
 
@@ -31,10 +34,11 @@ fun GET(
     headers: Headers = DEFAULT_HEADERS,
     cache: CacheControl = DEFAULT_CACHE_CONTROL,
 ): Request {
+    val identityBearing = headers["Authorization"] != null || headers["Cookie"] != null
     return Request.Builder()
         .url(url)
         .headers(headers)
-        .cacheControl(cache)
+        .cacheControl(if (identityBearing) NO_STORE_CACHE_CONTROL else cache)
         .build()
 }
 
@@ -48,7 +52,8 @@ fun POST(
         .url(url)
         .post(body)
         .headers(headers)
-        .cacheControl(cache)
+        // max-age on non-GET only invites stale acceptance; ignore [cache]
+        .cacheControl(NO_STORE_CACHE_CONTROL)
         .build()
 }
 
@@ -62,7 +67,8 @@ fun PUT(
         .url(url)
         .put(body)
         .headers(headers)
-        .cacheControl(cache)
+        // max-age on non-GET only invites stale acceptance; ignore [cache]
+        .cacheControl(NO_STORE_CACHE_CONTROL)
         .build()
 }
 
@@ -76,6 +82,7 @@ fun DELETE(
         .url(url)
         .delete(body)
         .headers(headers)
-        .cacheControl(cache)
+        // max-age on non-GET only invites stale acceptance; ignore [cache]
+        .cacheControl(NO_STORE_CACHE_CONTROL)
         .build()
 }

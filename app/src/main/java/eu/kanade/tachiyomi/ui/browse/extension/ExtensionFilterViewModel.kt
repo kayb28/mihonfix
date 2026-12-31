@@ -35,10 +35,11 @@ class ExtensionFilterViewModel(
     private val toggleLanguage: ToggleLanguage,
 ) : ViewModel() {
 
-    private val _events: Channel<ExtensionFilterEvent> = Channel()
+    // Buffered: the failure can arrive before any collector is mounted
+    private val _events: Channel<ExtensionFilterEvent> = Channel(Channel.BUFFERED)
     val events: Flow<ExtensionFilterEvent> = _events.receiveAsFlow()
 
-    val state: StateFlow<ExtensionFilterState> = combine(
+    val state: StateFlow<ExtensionFilterState> = combine<List<String>, Set<String>, ExtensionFilterState>(
         getExtensionLanguages.subscribe(),
         preferences.enabledLanguages.changes(),
     ) { extensionLanguages, enabledLanguages ->
@@ -48,8 +49,10 @@ class ExtensionFilterViewModel(
         )
     }
         .catch { throwable ->
+            if (throwable is kotlinx.coroutines.CancellationException) throw throwable
             logcat(LogPriority.ERROR, throwable)
-            _events.send(ExtensionFilterEvent.FailedFetchingLanguages)
+            _events.trySend(ExtensionFilterEvent.FailedFetchingLanguages)
+            emit(ExtensionFilterState.Error)
         }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), ExtensionFilterState.Loading)
@@ -67,6 +70,9 @@ sealed interface ExtensionFilterState {
 
     @Immutable
     data object Loading : ExtensionFilterState
+
+    @Immutable
+    data object Error : ExtensionFilterState
 
     @Immutable
     data class Success(

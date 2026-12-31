@@ -112,6 +112,14 @@ object TextChapterExtractionPolicy {
         "<(script|style)\\b[^>]*>.*?</\\1>",
         setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
     )
+    private val commentRegex = Regex(
+        "<!--.*?-->",
+        setOf(RegexOption.DOT_MATCHES_ALL),
+    )
+    private val blockBoundaryRegex = Regex(
+        "<br\\b[^>]*>|</(?:div|li|tr|section|article)\\s*>",
+        RegexOption.IGNORE_CASE,
+    )
     private val paragraphRegex = Regex(
         "<p\\b[^>]*>(.*?)</p>",
         setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
@@ -141,7 +149,9 @@ object TextChapterExtractionPolicy {
     private val hexEntityRegex = Regex("&#x([0-9a-fA-F]+);")
 
     fun extract(html: String): TextChapterExtraction {
-        val cleaned = html.replace(scriptOrStyleRegex, " ")
+        // Comments go first: a tag quoted inside a comment must not move the
+        // container depth count in extractContainer (ronda-2 Q4).
+        val cleaned = html.replace(commentRegex, " ").replace(scriptOrStyleRegex, " ")
         val containerMatch = findKnownContainer(cleaned)
         return if (containerMatch != null) {
             val (containerName, containerHtml) = containerMatch
@@ -252,11 +262,21 @@ object TextChapterExtractionPolicy {
     }
 
     /** The cleaned text of every `<p>` in [html] that reaches the substantive minimum. */
-    private fun substantiveParagraphs(html: String): List<String> =
-        paragraphRegex.findAll(html)
+    private fun substantiveParagraphs(html: String): List<String> {
+        val fromParagraphTags = paragraphRegex.findAll(html)
             .map { cleanText(it.groupValues[1]) }
             .filter { it.length >= SUBSTANTIVE_MIN_CHARS }
             .toList()
+        if (fromParagraphTags.isNotEmpty()) return fromParagraphTags
+        // Ronda-2 Q1: some sources lay prose out with <br> runs or block
+        // elements and no <p> at all. Only when the <p> path found nothing,
+        // fall back to the block structure: boundaries become line breaks and
+        // each resulting block is judged by the same substantive minimum.
+        return html.replace(blockBoundaryRegex, "\n")
+            .split("\n")
+            .map { cleanText(it) }
+            .filter { it.length >= SUBSTANTIVE_MIN_CHARS }
+    }
 
     private fun cleanText(rawHtml: String): String {
         val withoutTags = rawHtml.replace(tagRegex, " ")
@@ -264,7 +284,9 @@ object TextChapterExtractionPolicy {
     }
 
     private fun codePointOrLiteral(code: Int, literal: String): String = when {
-        code in 0..0xFFFF -> code.toChar().toString()
+        // Surrogate halves (0xD800..0xDFFF) are not characters: decoding one
+        // would plant a lone surrogate in the reader text (ronda-2 Q5).
+        code in 0..0xD7FF || code in 0xE000..0xFFFF -> code.toChar().toString()
         code in 0x10000..0x10FFFF -> String(Character.toChars(code))
         else -> literal
     }

@@ -23,9 +23,12 @@ import eu.kanade.tachiyomi.extension.es.emperorscan.imperiomanhwa.ImperioManhwa
  * [sourceId] is what the upstream APK reported; keeping it means the user's
  * library entries, categories and read state survive the upgrade untouched.
  * A different id would look like a brand-new source and orphan everything.
+ *
+ * The domain can be overridden in the source settings if the site moves;
+ * [defaultBaseUrl] is only the shipped fallback.
  */
 class EmperorScan : ImperioManhwa(
-    baseUrl = "https://imperiomanhwa.com",
+    defaultBaseUrl = "https://imperiomanhwa.com",
     lang = "es",
     name = "Emperor Scan",
     searchPath = "buscar",

@@ -13,12 +13,28 @@ object UrlValidation {
         val authority = rest.substringBefore('/').substringBefore('?').substringBefore('#')
             .substringAfterLast('@')
         // FIJO-248-03: bracketed IPv6 authority, optional port after ']'.
+        if (authority.startsWith("[") && ']' !in authority) return false
         val host = if (authority.startsWith("[")) {
             authority.substringBefore(']') + "]"
         } else {
             authority.substringBefore(':')
         }
-        return DialogIdentity.isValidHost(host) || host == "localhost"
+        val portPart = if (authority.startsWith("[")) {
+            authority.substringAfter(']', "")
+        } else if (':' in authority) {
+            ":" + authority.substringAfter(':')
+        } else {
+            ""
+        }
+        val portOk = when {
+            portPart.isEmpty() -> true
+            portPart.startsWith(":") -> portPart.drop(1).let {
+                it.isNotEmpty() && it.all(Char::isDigit) &&
+                    it.toIntOrNull() in 1..65535
+            }
+            else -> false
+        }
+        return portOk && (DialogIdentity.isValidHost(host) || host == "localhost")
     }
 
     /** Stable list key: type + identity, never hashCode/name alone. */

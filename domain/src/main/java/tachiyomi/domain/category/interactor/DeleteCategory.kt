@@ -16,16 +16,29 @@ class DeleteCategory(
 ) {
 
     suspend fun await(categoryId: Long): Result {
-        try {
-            categoryRepository.delete(categoryId)
+        // Ronda-2 P2: the order rewrite runs BEFORE the delete. It used to run
+        // last, so its failure reported InternalError with the category already
+        // deleted and the preferences already cleaned — an error that lied
+        // about what had happened. updateAllOrders appends any id it is not
+        // given at the end, so passing the survivors first is safe: if this
+        // step fails, nothing has been deleted yet.
+        val orderedIds = try {
+            categoryRepository.getAll()
+                .filterNot(Category::isSystemCategory)
+                .map { it.id }
+                .filterNot { it == categoryId }
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e)
             return Result.InternalError(e)
         }
 
-        val orderedIds = categoryRepository.getAll()
-            .filterNot(Category::isSystemCategory)
-            .map { it.id }
+        try {
+            categoryRepository.updateAllOrders(orderedIds = orderedIds)
+            categoryRepository.delete(categoryId)
+        } catch (e: Exception) {
+            logcat(LogPriority.ERROR, e)
+            return Result.InternalError(e)
+        }
 
         val defaultCategory = libraryPreferences.defaultCategory.get()
         if (defaultCategory == categoryId.toInt()) {
@@ -46,13 +59,7 @@ class DeleteCategory(
             preference.set(ids.minus(categoryIdString))
         }
 
-        return try {
-            categoryRepository.updateAllOrders(orderedIds = orderedIds)
-            Result.Success
-        } catch (e: Exception) {
-            logcat(LogPriority.ERROR, e)
-            Result.InternalError(e)
-        }
+        return Result.Success
     }
 
     sealed interface Result {

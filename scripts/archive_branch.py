@@ -140,17 +140,31 @@ def main(argv):
     # --apply: solo mergeadas + históricas de la lista; las categorías 'no tocar' y
     # 'protegida' nunca llegan aquí. Las evidence/* solo con --include-evidence
     # (su rojo debe estar ya documentado en REGISTRO; las protegidas quedan fuera).
+    failures = 0
     for name, sha, cat, action in rows:
         if action == "borrar":
             print(f"[BORRAR] origin/{name}")
-            git("push", args.push_url, "--delete", f"refs/heads/{name}", check=False)
+            if git("push", args.push_url, "--delete", f"refs/heads/{name}", check=False).returncode != 0:
+                failures += 1
+                print(f"[ERROR] no se pudo borrar origin/{name}")
         elif action.startswith("archivar"):
             print(f"[ARCHIVAR] origin/{name} -> archive/{name}")
-            git("push", args.push_url, f"refs/remotes/origin/{name}:refs/heads/archive/{name}", check=False)
-            git("push", args.push_url, "--delete", f"refs/heads/{name}", check=False)
+            archived = git("push", args.push_url, f"refs/remotes/origin/{name}:refs/heads/archive/{name}", check=False)
+            if archived.returncode != 0:
+                failures += 1
+                print(f"[ERROR] archivar {name} fallo; NO se borra el original")
+                continue
+            if git("push", args.push_url, "--delete", f"refs/heads/{name}", check=False).returncode != 0:
+                failures += 1
+                print(f"[ERROR] archivado {name}, pero no se pudo borrar el original")
         elif action == "borrar tras documentar en REGISTRO" and args.include_evidence:
             print(f"[BORRAR-EVIDENCE] origin/{name}")
-            git("push", args.push_url, "--delete", f"refs/heads/{name}", check=False)
+            if git("push", args.push_url, "--delete", f"refs/heads/{name}", check=False).returncode != 0:
+                failures += 1
+                print(f"[ERROR] no se pudo borrar origin/{name}")
+    if failures:
+        print(f"\nAplicado con {failures} fallo(s). Anota el resultado en docs/REGISTRO.md (regla AGENTS.md §5.3).")
+        return EXIT_ERRORS
     print("\nAplicado. Anota el resultado en docs/REGISTRO.md (regla AGENTS.md §5.3).")
     return EXIT_OK
 

@@ -35,6 +35,7 @@ import tachiyomi.domain.manga.interactor.GetFavorites
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.i18n.MR
+import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -63,36 +64,29 @@ class BackupCreator(
 
     suspend fun backup(uri: Uri, options: BackupOptions): String {
         var file: UniFile? = null
+        var tempFile: File? = null
         try {
+            val dir = if (isAutoBackup) UniFile.fromUri(context, uri) else null
             file = if (isAutoBackup) {
-                // Get dir of file and create
-                val dir = UniFile.fromUri(context, uri)
-
-                // Delete older backups
-                dir?.listFiles { _, filename -> FILENAME_REGEX.matches(filename) }
-                    .orEmpty()
-                    .sortedByDescending { it.name }
-                    .drop(MAX_AUTO_BACKUPS - 1)
-                    .forEach { it.delete() }
-
-                // Create new file to place backup
+                // Older backups rotate away only once this one is valid
                 dir?.createFile(getFilename())
             } else {
                 UniFile.fromUri(context, uri)
             }
 
-            if (file == null || !file.isFile) {
+            val targetFile = file
+            if (targetFile == null || !targetFile.isFile) {
                 throw IllegalStateException(context.stringResource(MR.strings.create_backup_file_error))
             }
 
             val nonFavoriteManga = if (options.readEntries) mangaRepository.getReadMangaNotInLibrary() else emptyList()
             val backupManga = backupMangas(getFavorites.await() + nonFavoriteManga, options)
 
-            file.openOutputStream()
-                .also {
-                    // Force overwrite old file
-                    (it as? FileOutputStream)?.channel?.truncate(0)
-                }
+            // Write and validate a temp file first, so a failure cannot
+            // truncate the destination or an older backup
+            val temp = File.createTempFile("backup-", ".tachibk", context.cacheDir)
+            tempFile = temp
+            FileOutputStream(temp)
                 .sink().gzip().buffer().use {
                     val writer = BackupWriter(it, parser)
                     val sourceIds = mutableSetOf<Long>()
@@ -114,20 +108,32 @@ class BackupCreator(
                         throw IllegalStateException(context.stringResource(MR.strings.empty_backup_error))
                     }
                 }
-            val fileUri = file.uri
+            backupFileValidator.validate(Uri.fromFile(temp))
 
-            // Make sure it's a valid backup file
-            backupFileValidator.validate(fileUri)
+            temp.inputStream().use { input ->
+                targetFile.openOutputStream()
+                    .also { (it as? FileOutputStream)?.channel?.truncate(0) }
+                    .use { output -> input.copyTo(output) }
+            }
+            val fileUri = targetFile.uri
 
             if (isAutoBackup) {
+                dir?.listFiles { _, filename -> FILENAME_REGEX.matches(filename) }
+                    .orEmpty()
+                    .sortedByDescending { it.name }
+                    .drop(MAX_AUTO_BACKUPS)
+                    .forEach { it.delete() }
                 backupPreferences.lastAutoBackupTimestamp.set(Clock.System.now().toEpochMilliseconds())
             }
 
             return fileUri.toString()
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e)
-            file?.delete()
+            // A manual destination belongs to the user even on failure
+            if (isAutoBackup) file?.delete()
             throw e
+        } finally {
+            tempFile?.delete()
         }
     }
 

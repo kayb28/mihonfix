@@ -74,15 +74,23 @@ fun extensionsTab(
                 onClickItemCancel = extensionsViewModel::cancelInstallUpdateExtension,
                 onClickUpdateAll = extensionsViewModel::updateAllExtensions,
                 onOpenWebView = { extension ->
-                    extension.sources.getOrNull(0)?.let {
-                        navigator.push(
-                            WebViewScreen(
-                                url = it.baseUrl,
-                                initialTitle = it.name,
-                                sourceId = it.id,
-                            ),
-                        )
-                    }
+                    // The listing's baseUrl is store-supplied: only http(s) with a host opens
+                    extension.sources.getOrNull(0)
+                        ?.takeIf {
+                            val uri = runCatching { java.net.URI(it.baseUrl) }.getOrNull()
+                            uri != null &&
+                                (uri.scheme.equals("https", true) || uri.scheme.equals("http", true)) &&
+                                !uri.host.isNullOrBlank()
+                        }
+                        ?.let {
+                            navigator.push(
+                                WebViewScreen(
+                                    url = it.baseUrl,
+                                    initialTitle = it.name,
+                                    sourceId = it.id,
+                                ),
+                            )
+                        }
                 },
                 onInstallExtension = extensionsViewModel::installExtension,
                 onOpenExtension = { navigator.push(ExtensionDetailsScreen(it.pkgName)) },

@@ -16,4 +16,11 @@ class DialogIdentityTest {
         DialogIdentity.isValidHost("") shouldBe false
         DialogIdentity.isValidHost("a..b") shouldBe false
     }
+
+    @Test fun `ipv6 group counting`() {
+        DialogIdentity.isValidHost("1:2:3:4:5:6:7::8") shouldBe false
+        DialogIdentity.isValidHost("1:2:3:4:5:6:192.168.0.1") shouldBe true
+        DialogIdentity.isValidHost("::192.168.0.1:5") shouldBe false
+        DialogIdentity.isValidHost("::1") shouldBe true
+    }
 }

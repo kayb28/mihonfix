@@ -61,6 +61,9 @@ sealed interface Extension {
         val apkUrl: String,
         val iconUrl: String,
         val store: ExtensionStore,
+        // Row identity for listings of the same package (one per source/store). [pkgName] always
+        // stays the real package name, which installs and claims are keyed by.
+        val listingId: String = pkgName,
     ) : Extension {
 
         data class Source(

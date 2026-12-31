@@ -102,7 +102,7 @@ def verdict(runs):
     if not runs:
         print("\nVEREDICTO: SIN RUNS — nada que verificar (push solo-`.md` por diseño, T-15.3/PR #31; "
               "o rama/sha sin pushes de código)")
-        return EXIT_OK
+        return EXIT_NOT_GREEN
     latest = {}
     for r in runs:
         wf = r.get("name") or "?"

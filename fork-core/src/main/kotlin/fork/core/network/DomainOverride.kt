@@ -41,6 +41,7 @@ data class DomainOverrideRule(
                 ?: return Invalid.Rejected()
             if (url.scheme != "https" && url.scheme != "http") return Invalid.Rejected()
             val host = url.host.lowercase()
+            if (!isPublicHost(host)) return Invalid.Rejected()
             if (host == currentHost.lowercase() || host == "www." + currentHost.lowercase()) {
                 return Invalid.SameHost(host)
             }
@@ -82,7 +83,8 @@ class DomainOverrideHelper(private val targetFor: (String) -> String?) {
         onRewrite: (String) -> Unit = {},
     ): HttpUrl? {
         val from = url.host
-        val target = targetFor(from) ?: return null
+        val target = targetFor(from)?.lowercase()?.trim()
+            ?.takeIf { it != from && isPublicHost(it) } ?: return null
         val rewritten = url.newBuilder().host(target).build()
         // D6: one log line per actual rewrite, feeding the problem-source reports.
         onRewrite("domain override $from -> $target")
@@ -93,8 +95,49 @@ class DomainOverrideHelper(private val targetFor: (String) -> String?) {
      * D2: request-level rewrite (method, headers and body are preserved untouched);
      * returns the SAME instance when no rule matches (D5).
      */
-    fun rewriteRequest(request: Request): Request {
-        val rewritten = rewriteUrl(request.url) ?: return request
-        return request.newBuilder().url(rewritten).build()
+    fun rewriteRequest(
+        request: Request,
+        onRewrite: (String) -> Unit = {},
+    ): Request {
+        val rewritten = rewriteUrl(request.url, onRewrite) ?: return request
+        // Credentials scoped to the old host do not transfer to the new one
+        return request.newBuilder()
+            .url(rewritten)
+            .removeHeader("Authorization")
+            .removeHeader("Proxy-Authorization")
+            .removeHeader("Cookie")
+            .removeHeader("X-Api-Key")
+            .removeHeader("Auth")
+            .removeHeader("Host")
+            .build()
     }
+}
+
+/** True only for a public host name or public IP literal. */
+internal fun isPublicHost(host: String): Boolean {
+    val h = host.lowercase().trim().removeSuffix(".")
+    if (h.isEmpty() || h == "localhost" || h.endsWith(".localhost") ||
+        h.endsWith(".local") || h.endsWith(".internal") || h.endsWith(".home.arpa")
+    ) {
+        return false
+    }
+    if (':' in h) {
+        return h != "::" && h != "::1" &&
+            !h.startsWith("fe8") && !h.startsWith("fe9") &&
+            !h.startsWith("fea") && !h.startsWith("feb") &&
+            !h.startsWith("fc") && !h.startsWith("fd")
+    }
+    val octets = h.split('.').map { it.toIntOrNull() }
+    if (octets.size == 4 && octets.all { it != null && it in 0..255 }) {
+        val a = octets[0]!!
+        val b = octets[1]!!
+        return !(
+            a == 0 || a == 10 || a == 127 || a >= 224 ||
+                (a == 100 && b in 64..127) || (a == 169 && b == 254) ||
+                (a == 172 && b in 16..31) || (a == 192 && b == 168) ||
+                (a == 192 && b == 0) || (a == 198 && b in 18..19) ||
+                (a == 198 && b == 51) || (a == 203 && b == 0)
+            )
+    }
+    return '.' in h && runCatching { "https://$h".toHttpUrl().host == h }.getOrDefault(false)
 }

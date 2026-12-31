@@ -20,9 +20,23 @@ class TrustExtension(
 ) {
 
     fun isTrusted(pkgInfo: PackageInfo, fingerprints: List<String>, stores: List<ExtensionStore>): Boolean {
-        val trustedFingerprints = stores.mapTo(HashSet()) { it.signingKey }
-        val key = "${pkgInfo.packageName}:${PackageInfoCompat.getLongVersionCode(pkgInfo)}:${fingerprints.last()}"
+        val trustedFingerprints = stores.mapNotNullTo(HashSet()) {
+            ExtensionStore.normalizeSigningKey(it.signingKey)
+        }
+        // Manual trust binds every current signer, not just the last one, so swapping the rest
+        // of a multi-signer set invalidates it
+        val key = trustKey(
+            pkgInfo.packageName,
+            PackageInfoCompat.getLongVersionCode(pkgInfo),
+            fingerprints,
+        )
         return trustedFingerprints.any { fingerprints.contains(it) } || key in preferences.trustedExtensions.get()
+    }
+
+    companion object {
+        fun trustKey(pkgName: String, versionCode: Long, fingerprints: List<String>): String {
+            return "$pkgName:$versionCode:${fingerprints.sorted().joinToString(",")}"
+        }
     }
 
     fun trust(pkgName: String, versionCode: Long, signatureHash: String) {

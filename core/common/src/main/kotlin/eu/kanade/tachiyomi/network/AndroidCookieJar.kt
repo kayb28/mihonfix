@@ -13,6 +13,7 @@ class AndroidCookieJar : CookieJar {
         val urlString = url.toString()
 
         cookies.forEach { manager.setCookie(urlString, it.toString()) }
+        if (cookies.any { it.persistent }) manager.flush()
     }
 
     override fun loadForRequest(url: HttpUrl): List<Cookie> {
@@ -23,7 +24,10 @@ class AndroidCookieJar : CookieJar {
         val cookies = manager.getCookie(url.toString())
 
         return if (cookies != null && cookies.isNotEmpty()) {
-            cookies.split(";").mapNotNull { Cookie.parse(url, it) }
+            cookies.split(";")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .mapNotNull { Cookie.parse(url, it) }
         } else {
             emptyList()
         }
@@ -33,22 +37,22 @@ class AndroidCookieJar : CookieJar {
         val urlString = url.toString()
         val cookies = manager.getCookie(urlString) ?: return 0
 
-        fun List<String>.filterNames(): List<String> {
-            return if (cookieNames != null) {
-                this.filter { it in cookieNames }
-            } else {
-                this
-            }
+        // Trim before comparing, or every cookie but the first is invisible
+        val names = cookies.split(";")
+            .map { it.trim().substringBefore("=").trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .filter { cookieNames == null || it in cookieNames }
+        names.forEach { name ->
+            manager.setCookie(urlString, "$name=; Max-Age=$maxAge; Path=/")
+            manager.setCookie(urlString, "$name=; Max-Age=$maxAge; Path=/; Domain=${url.host}")
+            manager.setCookie(urlString, "$name=; Max-Age=$maxAge")
         }
-
-        return cookies.split(";")
-            .map { it.substringBefore("=") }
-            .filterNames()
-            .onEach { manager.setCookie(urlString, "$it=;Max-Age=$maxAge") }
-            .count()
+        if (names.isNotEmpty()) manager.flush()
+        return names.size
     }
 
     fun removeAll() {
-        manager.removeAllCookies {}
+        manager.removeAllCookies { manager.flush() }
     }
 }

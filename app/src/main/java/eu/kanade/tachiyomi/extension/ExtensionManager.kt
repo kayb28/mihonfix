@@ -13,6 +13,7 @@ import eu.kanade.tachiyomi.extension.util.ExtensionInstallReceiver
 import eu.kanade.tachiyomi.extension.util.ExtensionInstaller
 import eu.kanade.tachiyomi.extension.util.ExtensionLoader
 import eu.kanade.tachiyomi.util.system.toast
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,7 +24,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
@@ -42,6 +43,7 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.source.model.StubSource
 import tachiyomi.i18n.MR
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * The manager of extensions installed as another apk which extend the available sources. It handles
@@ -85,7 +87,13 @@ class ExtensionManager(
                 .groupBy { it.pkgName to it.store.signingKey }
                 .values
                 .map { listings ->
-                    listings.maxWith(compareBy<Extension.Available> { it.versionCode }.thenBy { it.libVersion })
+                    listings.maxWith(
+                        compareBy<Extension.Available> { it.versionCode }
+                            .thenBy { it.libVersion }
+                            // On a tie the stricter content warning wins, never the laxer one
+                            .thenBy { it.contentWarning.ordinal }
+                            .thenBy { it.store.indexUrl },
+                    )
                 }
         }
         .stateIn(scope, SharingStarted.Lazily, emptyList())
@@ -95,8 +103,10 @@ class ExtensionManager(
 
     init {
         scope.launch(Dispatchers.IO) {
-            loadExtensions()
+            // Registered before the initial load so installs during it aren't lost; their
+            // events wait on loadMutex and apply on top of the loaded state
             ExtensionInstallReceiver(InstallationListener(), scope).register(context)
+            loadExtensions()
 
             // Everything the load decision rests on can change while running, so decide again
             merge(
@@ -146,10 +156,13 @@ class ExtensionManager(
     private var availableExtensionsSourcesData: Map<Long, StubSource> = emptyMap()
 
     private fun setupAvailableExtensionsSourcesDataMap(extensions: List<Extension.Available>) {
-        if (extensions.isEmpty()) return
+        // Cleared with the listings, and duplicate source ids resolve deterministically
+        // (first by package/store) instead of last-writer-wins
         availableExtensionsSourcesData = extensions
+            .sortedWith(compareBy({ it.pkgName }, { it.store.indexUrl }))
             .flatMap { ext -> ext.sources.map { it.toStubSource() } }
-            .associateBy { it.id }
+            .groupBy { it.id }
+            .mapValues { (_, stubs) -> stubs.first() }
     }
 
     fun getSourceData(id: Long) = availableExtensionsSourcesData[id]
@@ -173,6 +186,8 @@ class ExtensionManager(
 
             // Newly loaded extensions have no status derived from the store index yet
             refreshStatuses()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Throwable) {
             logcat(LogPriority.ERROR, e) { "Failed to load extensions" }
         } finally {
@@ -181,19 +196,31 @@ class ExtensionManager(
         }
     }
 
+    // Only the newest fetch may apply: a slow earlier response must not overwrite a later one
+    private val fetchGeneration = AtomicLong(0)
+
+    @Volatile
+    private var failedStoreIndexUrls: Set<String> = emptySet()
+
     /**
      * Finds the available extensions in the stores and updates [availableExtensionListFlow].
      */
     suspend fun findAvailableExtensions() {
-        val extensions: List<Extension.Available> = try {
+        val generation = fetchGeneration.incrementAndGet()
+        val result = try {
             fetchExtensions()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e)
             withContext(Dispatchers.Main) { context.toast(MR.strings.extension_api_error) }
             return
         }
 
-        setAvailableExtensions(extensions)
+        if (result.failedStoreIndexUrls.isNotEmpty()) {
+            withContext(Dispatchers.Main) { context.toast(MR.strings.extension_api_error) }
+        }
+        setAvailableExtensions(result, generation)
     }
 
     /**
@@ -201,16 +228,19 @@ class ExtensionManager(
      * installed extensions that have an update. Stays silent when the stores can't be reached.
      */
     suspend fun checkForUpdates() {
-        val extensions = try {
+        val generation = fetchGeneration.incrementAndGet()
+        val result = try {
             updateExtensionStores()
             fetchExtensions()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e)
             return
         }
 
         initialized.await()
-        setAvailableExtensions(extensions)
+        setAvailableExtensions(result, generation)
 
         val names = (loadedExtensionMapFlow.value.values + notLoadedExtensionMapFlow.value.values)
             .filter { it.hasUpdate }
@@ -220,11 +250,20 @@ class ExtensionManager(
         }
     }
 
-    private suspend fun fetchExtensions(): List<Extension.Available> {
+    private suspend fun fetchExtensions(): ExtensionStoreRepository.FetchResult {
         return extensionStoreRepository.fetchExtensions()
     }
 
-    private fun setAvailableExtensions(extensions: List<Extension.Available>) {
+    private fun setAvailableExtensions(result: ExtensionStoreRepository.FetchResult, generation: Long) {
+        if (generation != fetchGeneration.get()) return
+        failedStoreIndexUrls = result.failedStoreIndexUrls
+
+        // Stores that didn't answer keep their previous listings instead of looking empty,
+        // which would mark their extensions obsolete and drop their updates
+        val retained = availableExtensionListFlow.value
+            .filter { it.store.indexUrl in result.failedStoreIndexUrls }
+        val extensions = result.extensions + retained
+
         enableAdditionalSubLanguages(extensions)
 
         availableExtensionListFlow.value = extensions
@@ -281,7 +320,8 @@ class ExtensionManager(
      * @param extension The extension to be updated.
      */
     fun updateExtension(extension: Extension.Installed): Flow<InstallStep> {
-        val update = extension.findUpdate(availableExtensionListFlow.value) ?: return emptyFlow()
+        val update = extension.findUpdate(availableExtensionListFlow.value)
+            ?: return flowOf(InstallStep.Error)
         val isUpdateForPrivatelyInstalled = !extension.isShared
         return installer.downloadAndInstall(update, isUpdateForPrivatelyInstalled)
     }
@@ -320,7 +360,15 @@ class ExtensionManager(
      */
     fun trust(extension: Extension.NotLoaded) {
         val reason = extension.reason as? Extension.NotLoaded.Reason.Untrusted ?: return
-        notLoadedExtensionMapFlow.value[extension.pkgName] ?: return
+        // Only the exact snapshot the user was shown may be trusted, not whatever is
+        // registered under that package by the time the tap lands
+        val current = notLoadedExtensionMapFlow.value[extension.pkgName] ?: return
+        if (current.versionCode != extension.versionCode ||
+            current.signatures.toSet() != extension.signatures.toSet() ||
+            (current.reason as? Extension.NotLoaded.Reason.Untrusted)?.signatureHash != reason.signatureHash
+        ) {
+            return
+        }
 
         // Loading it again is left to the reload triggered by the trust change
         trustExtension.trust(extension.pkgName, extension.versionCode, reason.signatureHash)
@@ -364,9 +412,24 @@ class ExtensionManager(
         }
 
         override suspend fun onPackageUninstalled(pkgName: String) = loadMutex.withLock {
-            ExtensionLoader.uninstallPrivateExtension(context, pkgName)
-            unregisterExtension(pkgName)
-            updatePendingUpdatesCount()
+            // Removing the shared apk must not delete a private copy that now becomes the
+            // selected one; only when nothing remains is the extension unregistered
+            when (val remaining = ExtensionLoader.loadExtensionFromPkgName(context, pkgName)) {
+                is Extension.Loaded -> {
+                    registerExtension(remaining)
+                    notLoadedExtensionMapFlow.update { it - pkgName }
+                    refreshStatuses()
+                }
+                is Extension.NotLoaded -> {
+                    loadedExtensionMapFlow.update { it - pkgName }
+                    notLoadedExtensionMapFlow.update { it + remaining }
+                    refreshStatuses()
+                }
+                null -> {
+                    unregisterExtension(pkgName)
+                    updatePendingUpdatesCount()
+                }
+            }
         }
     }
 
@@ -379,20 +442,28 @@ class ExtensionManager(
         if (available.isNotEmpty()) {
             loadedExtensionMapFlow.update { current ->
                 current.mapValues { (_, extension) ->
-                    val listing = extension.findListing(available)
-                    extension.copy(
-                        hasUpdate = extension.findUpdate(available) != null,
-                        isObsolete = listing == null,
-                        store = if (stores.isEmpty()) extension.store else extension.pickStore(),
-                    )
+                    if (extension.store?.indexUrl in failedStoreIndexUrls) {
+                        extension
+                    } else {
+                        val listing = extension.findListing(available)
+                        extension.copy(
+                            hasUpdate = extension.findUpdate(available) != null,
+                            isObsolete = listing == null,
+                            store = if (stores.isEmpty()) extension.store else extension.pickStore(),
+                        )
+                    }
                 }
             }
             notLoadedExtensionMapFlow.update { current ->
                 current.mapValues { (_, extension) ->
-                    extension.copy(
-                        hasUpdate = extension.findUpdate(available) != null,
-                        store = if (stores.isEmpty()) extension.store else extension.pickStore(),
-                    )
+                    if (extension.store?.indexUrl in failedStoreIndexUrls) {
+                        extension
+                    } else {
+                        extension.copy(
+                            hasUpdate = extension.findUpdate(available) != null,
+                            store = if (stores.isEmpty()) extension.store else extension.pickStore(),
+                        )
+                    }
                 }
             }
         }

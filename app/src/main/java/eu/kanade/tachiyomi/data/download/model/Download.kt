@@ -5,15 +5,15 @@ import eu.kanade.tachiyomi.source.online.HttpSource
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
-import kotlin.time.Duration.Companion.milliseconds
 
-data class Download(
+// Identity equality: two queue entries for one chapter are different jobs, and a data class would
+// let a stale entry's job be mistaken for its replacement's (and vice versa) in the job maps.
+class Download(
     val source: HttpSource,
     val manga: Manga,
     val chapter: Chapter,
@@ -49,16 +49,19 @@ data class Download(
             if (pages == null) {
                 flowOf(0)
             } else {
-                combine(pages.map(Page::progressFlow)) { it.average().toInt() }
+                // A page without Content-Length reports -1; that is unknown, not negative progress.
+                // No debounce: it held the last progress back past the DOWNLOADED status
+                combine(pages.map(Page::progressFlow)) { values ->
+                    values.map { it.coerceIn(0, 100) }.average().toInt().coerceIn(0, 100)
+                }
             }
         }
         .distinctUntilChanged()
-        .debounce(50.milliseconds)
 
     val progress: Int
         get() {
             val pages = pages ?: return 0
-            return pages.map(Page::progress).average().toInt()
+            return pages.map { it.progress.coerceIn(0, 100) }.average().toInt().coerceIn(0, 100)
         }
 
     enum class State(val value: Int) {

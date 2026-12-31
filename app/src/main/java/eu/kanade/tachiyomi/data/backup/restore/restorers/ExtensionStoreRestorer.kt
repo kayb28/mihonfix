@@ -13,6 +13,11 @@ class ExtensionStoreRestorer(
     suspend operator fun invoke(
         backupStore: BackupExtensionStore,
     ) {
+        require(backupStore.indexUrl.isNotBlank()) { "Extension store without an index URL" }
+        require(backupStore.signingKey.isNotBlank()) { "Extension store without a signing key" }
+        // Trust-anchor pinning lives in ExtensionStoreRepository.upsert()
+        // (normalized key comparison + NO_SIGNING_KEY placeholder exemption);
+        // an exact-match pre-check here would reject valid restores.
         extensionStoreRepository.upsert(
             ExtensionStore(
                 indexUrl = backupStore.indexUrl,

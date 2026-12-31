@@ -97,7 +97,28 @@ class BackupRestorer(
     }
 
     private suspend fun restoreFromFile(uri: Uri, options: RestoreOptions) {
+        // Private copy: every pass sees the same bytes
+        val snapshot = File.createTempFile("restore-", ".tachibk", context.cacheDir)
+        try {
+            context.contentResolver.openInputStream(uri)!!.use { input ->
+                snapshot.outputStream().use { output -> input.copyTo(output) }
+            }
+            restoreFromSnapshot(Uri.fromFile(snapshot), options)
+        } finally {
+            snapshot.delete()
+        }
+    }
+
+    private suspend fun restoreFromSnapshot(uri: Uri, options: RestoreOptions) {
         val (entryCount, backup) = backupDecoder.decodeMetadata(uri)
+
+        // decodeMetadata only skips entries: decode each fully before any
+        // mutation, so a corrupt entry fails before partial restore
+        if (options.libraryEntries) {
+            var validatedEntries = 0
+            backupDecoder.decodeEntries(uri).collect { validatedEntries++ }
+            check(validatedEntries == entryCount) { "Backup entry count changed while reading" }
+        }
 
         // Store source mapping for error messages
         val backupMaps = backup.backupSources

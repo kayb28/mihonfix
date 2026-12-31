@@ -233,13 +233,15 @@ private fun ExtensionContent(
             }
 
             items(
-                items = items.distinctBy { it.extension.pkgName },
+                items = items.distinctBy {
+                    (it.extension as? Extension.Available)?.listingId ?: it.extension.pkgName
+                },
                 contentType = { "item" },
                 key = { item ->
                     when (item.extension) {
                         is Extension.NotLoaded -> "extension-not-loaded-${item.extension.pkgName}"
                         is Extension.Loaded -> "extension-loaded-${item.extension.pkgName}"
-                        is Extension.Available -> "extension-available-${item.extension.pkgName}"
+                        is Extension.Available -> "extension-available-${item.extension.listingId}"
                     }
                 },
             ) { item ->

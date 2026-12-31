@@ -48,8 +48,11 @@ class GetNextChapters(
         // The "next chapter" is either:
         // - The current chapter if it isn't completely read
         // - The chapters after the current chapter if the current one is completely read
+        // Ronda-2 P3: a missing anchor (index -1 — filtered out or deleted)
+        // used to fall into the drop(1) branch and silently eat the first
+        // chapter of the whole list; with no anchor there is nothing to skip.
         val fromChapter = chapters.getOrNull(currChapterIndex)
-        return if (fromChapter != null && !fromChapter.read) {
+        return if (fromChapter == null || !fromChapter.read) {
             nextChapters
         } else {
             nextChapters.drop(1)

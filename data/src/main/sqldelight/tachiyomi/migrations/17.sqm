@@ -5,9 +5,9 @@ import kotlin.collections.List;
 import kotlinx.serialization.json.JsonObject;
 
 -- Every view reads `mangas`, so they are dropped here and recreated against the new tables at the end
-DROP VIEW historyView;
-DROP VIEW libraryView;
-DROP VIEW updatesView;
+DROP VIEW IF EXISTS historyView;
+DROP VIEW IF EXISTS libraryView;
+DROP VIEW IF EXISTS updatesView;
 
 -- ---------------------------------------------------------------------------------------------------------
 -- damaged indexes
@@ -22,7 +22,7 @@ SELECT
     initialized, viewer, chapter_flags, cover_last_modified, update_strategy, calculate_interval, notes, memo,
     favorite_at
 FROM mangas NOT INDEXED;
-DROP TABLE mangas;
+DROP TABLE IF EXISTS mangas;
 ALTER TABLE mangas_copy RENAME TO mangas;
 
 CREATE TABLE chapters_copy AS
@@ -30,19 +30,19 @@ SELECT
     _id, manga_id, url, name, scanlator, read, bookmark, last_page_read, chapter_number, source_order, date_fetch,
     date_upload, memo
 FROM chapters NOT INDEXED;
-DROP TABLE chapters;
+DROP TABLE IF EXISTS chapters;
 ALTER TABLE chapters_copy RENAME TO chapters;
 
 CREATE TABLE history_copy AS
 SELECT _id, chapter_id, last_read, time_read
 FROM history NOT INDEXED;
-DROP TABLE history;
+DROP TABLE IF EXISTS history;
 ALTER TABLE history_copy RENAME TO history;
 
 CREATE TABLE mangas_categories_copy AS
 SELECT _id, manga_id, category_id
 FROM mangas_categories NOT INDEXED;
-DROP TABLE mangas_categories;
+DROP TABLE IF EXISTS mangas_categories;
 ALTER TABLE mangas_categories_copy RENAME TO mangas_categories;
 
 CREATE TABLE manga_sync_copy AS
@@ -50,13 +50,13 @@ SELECT
     _id, manga_id, sync_id, remote_id, library_id, title, last_chapter_read, total_chapters, status, score,
     remote_url, start_date, finish_date, private
 FROM manga_sync NOT INDEXED;
-DROP TABLE manga_sync;
+DROP TABLE IF EXISTS manga_sync;
 ALTER TABLE manga_sync_copy RENAME TO manga_sync;
 
 CREATE TABLE excluded_scanlators_copy AS
 SELECT manga_id, scanlator
 FROM excluded_scanlators NOT INDEXED;
-DROP TABLE excluded_scanlators;
+DROP TABLE IF EXISTS excluded_scanlators;
 ALTER TABLE excluded_scanlators_copy RENAME TO excluded_scanlators;
 
 -- Merging duplicate chapters looks their history up by chapter
@@ -186,7 +186,7 @@ SELECT
     cover_last_modified, initialized
 FROM mangas;
 
-DROP TABLE mangas;
+DROP TABLE IF EXISTS mangas;
 
 CREATE INDEX manga_user_favorite_at_index ON manga(user_favorite_at) WHERE user_favorite_at IS NOT NULL;
 
@@ -270,7 +270,7 @@ WHERE chapter_id IN (SELECT _id FROM duplicate_chapters WHERE _id != keep_id);
 DELETE FROM chapters
 WHERE _id IN (SELECT _id FROM duplicate_chapters WHERE _id != keep_id);
 
-DROP TABLE duplicate_chapters;
+DROP TABLE IF EXISTS duplicate_chapters;
 
 CREATE TABLE chapter(
     id INTEGER NOT NULL PRIMARY KEY,
@@ -300,7 +300,7 @@ SELECT
     source_order, memo, read, bookmark, last_page_read, date_fetch
 FROM chapters;
 
-DROP TABLE chapters;
+DROP TABLE IF EXISTS chapters;
 
 CREATE INDEX chapter_state_date_fetch_index ON chapter(state_date_fetch);
 CREATE INDEX chapter_unread_state_date_fetch_index ON chapter(state_date_fetch) WHERE user_read = 0;
@@ -332,7 +332,7 @@ SELECT
 FROM categories;
 
 -- Dropping the table takes `system_category_delete_trigger` with it
-DROP TABLE categories;
+DROP TABLE IF EXISTS categories;
 
 CREATE TRIGGER IF NOT EXISTS system_category_delete_trigger BEFORE DELETE
 ON category
@@ -370,7 +370,7 @@ LEFT JOIN manga K
 ON K.id = D.keep_id
 WHERE D._id IS NULL OR D.favorite OR K.user_favorite_at IS NULL;
 
-DROP TABLE mangas_categories;
+DROP TABLE IF EXISTS mangas_categories;
 
 CREATE INDEX manga_category_category_id_index ON manga_category(category_id);
 
@@ -410,7 +410,7 @@ JOIN chapter C
 ON C.id = H.chapter_id
 GROUP BY H.chapter_id;
 
-DROP TABLE history_temp;
+DROP TABLE IF EXISTS history_temp;
 
 CREATE INDEX history_manga_id_index ON history(manga_id);
 CREATE INDEX history_read_at_index ON history(read_at);
@@ -435,7 +435,7 @@ FROM excluded_scanlators ES
 LEFT JOIN duplicate_mangas D
 ON D._id = ES.manga_id;
 
-DROP TABLE excluded_scanlators;
+DROP TABLE IF EXISTS excluded_scanlators;
 
 
 -- ---------------------------------------------------------------------------------------------------------
@@ -462,7 +462,7 @@ ON D._id = T.manga_id;
 DELETE FROM manga_sync
 WHERE _id IN (SELECT _id FROM duplicate_tracks WHERE _id != keep_track_id);
 
-DROP TABLE duplicate_tracks;
+DROP TABLE IF EXISTS duplicate_tracks;
 
 CREATE TABLE manga_track(
     id INTEGER NOT NULL PRIMARY KEY,
@@ -496,10 +496,10 @@ FROM manga_sync T
 LEFT JOIN duplicate_mangas D
 ON D._id = T.manga_id;
 
-DROP TABLE duplicate_mangas;
+DROP TABLE IF EXISTS duplicate_mangas;
 
 -- `idx_manga_sync_manga_id` is a prefix of the unique constraint
-DROP TABLE manga_sync;
+DROP TABLE IF EXISTS manga_sync;
 
 CREATE INDEX manga_track_tracker_id_remote_id_index ON manga_track(tracker_id, remote_id);
 
@@ -519,7 +519,7 @@ INSERT INTO source(id, name, language)
 SELECT _id, name, lang
 FROM sources;
 
-DROP TABLE sources;
+DROP TABLE IF EXISTS sources;
 
 -- The views come back reading the new table
 CREATE VIEW historyView AS

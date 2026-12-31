@@ -18,6 +18,7 @@ import java.util.concurrent.atomic.AtomicLong
  * but never into a newer run.
  */
 class SearchRunStore<K, V> {
+    private val lock = Any()
     private val entries = ConcurrentHashMap<K, V>()
     private val currentToken = AtomicLong(0L)
 
@@ -25,11 +26,11 @@ class SearchRunStore<K, V> {
     private var sealed = true
 
     /** Start a run: empty store, fresh token, write window open. */
-    fun beginRun(): Long {
+    fun beginRun(): Long = synchronized(lock) {
         val token = currentToken.incrementAndGet()
         entries.clear()
         sealed = false
-        return token
+        token
     }
 
     /** The token of the run currently owning the store. */
@@ -39,10 +40,13 @@ class SearchRunStore<K, V> {
     fun isWritable(token: Long): Boolean = token == currentToken.get() && !sealed
 
     /** Write from the run itself; refused for old tokens and after seal. */
-    fun put(token: Long, key: K, value: V): Boolean {
-        if (!isWritable(token)) return false
-        entries[key] = value
-        return true
+    fun put(token: Long, key: K, value: V): Boolean = synchronized(lock) {
+        if (!isWritable(token)) {
+            false
+        } else {
+            entries[key] = value
+            true
+        }
     }
 
     /**
@@ -50,15 +54,20 @@ class SearchRunStore<K, V> {
      * (it repairs the current run's list) but only while [token] is
      * still the current run.
      */
-    fun putHealing(token: Long, key: K, value: V): Boolean {
-        if (token != currentToken.get()) return false
-        entries[key] = value
-        return true
+    fun putHealing(token: Long, key: K, value: V): Boolean = synchronized(lock) {
+        if (token != currentToken.get()) {
+            false
+        } else {
+            entries[key] = value
+            true
+        }
     }
 
     /** Close the run's write window. Old-token seals do nothing. */
     fun seal(token: Long) {
-        if (token == currentToken.get()) sealed = true
+        synchronized(lock) {
+            if (token == currentToken.get()) sealed = true
+        }
     }
 
     fun get(key: K): V? = entries[key]

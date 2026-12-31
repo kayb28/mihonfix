@@ -15,14 +15,13 @@ class GetExtensionsByType(
 ) {
 
     fun subscribe(): Flow<Extensions> {
-        val enabledContentWarnings = preferences.enabledContentWarnings.get()
-
         return combine(
             preferences.enabledLanguages.changes(),
+            preferences.enabledContentWarnings.changes(),
             extensionManager.loadedExtensionsFlow,
             extensionManager.notLoadedExtensionsFlow,
             extensionManager.availableExtensionsFlow,
-        ) { enabledLanguages, _loaded, _notLoaded, _available ->
+        ) { enabledLanguages, enabledContentWarnings, _loaded, _notLoaded, _available ->
             val byName = compareBy<Extension, String>(String.CASE_INSENSITIVE_ORDER) { it.name }
 
             val (loadedUpdates, loaded) = _loaded.partition { it.hasUpdate }
@@ -30,10 +29,13 @@ class GetExtensionsByType(
 
             val updates = (loadedUpdates + notLoadedUpdates).sortedWith(byName)
 
-            val installedSignatures = (_loaded + _notLoaded).groupBy({ it.pkgName }, { it.signatures })
+            // An installed package is never also "available": with the same signer its update
+            // is offered above, and with a different one installing would always fail until
+            // the installed copy is uninstalled, after which the listing appears here
+            val installedPackages = (_loaded + _notLoaded).mapTo(HashSet()) { it.pkgName }
             val available = _available
                 .filter { extension ->
-                    installedSignatures[extension.pkgName].orEmpty().none { extension.store.signingKey in it } &&
+                    extension.pkgName !in installedPackages &&
                         extension.contentWarning in enabledContentWarnings
                 }
                 .flatMap { ext ->
@@ -42,7 +44,9 @@ class GetExtensionsByType(
                             ext.copy(
                                 name = it.name,
                                 lang = it.lang,
-                                pkgName = "${ext.pkgName}-${it.id}",
+                                // Identity lives in listingId; pkgName stays the real package
+                                // so sibling rows share one install claim and download
+                                listingId = "${ext.pkgName}-${it.id}-${ext.store.indexUrl.hashCode()}",
                                 sources = listOf(it),
                             )
                         }

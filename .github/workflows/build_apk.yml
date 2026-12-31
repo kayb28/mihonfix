@@ -332,6 +332,10 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       extensions: ${{ steps.detect.outputs.extensions }}
+      mhscans: ${{ steps.detect.outputs.mhscans }}
+      emperorscan: ${{ steps.detect.outputs.emperorscan }}
+      mhscans_bumped: ${{ steps.detect.outputs.mhscans_bumped }}
+      emperorscan_bumped: ${{ steps.detect.outputs.emperorscan_bumped }}
     steps:
       - name: Detect
         id: detect
@@ -339,46 +343,87 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BEFORE: ${{ github.event.before }}
         run: |
+          emit() {
+            echo "extensions=$1" >> "$GITHUB_OUTPUT"
+            echo "mhscans=$2" >> "$GITHUB_OUTPUT"
+            echo "emperorscan=$3" >> "$GITHUB_OUTPUT"
+            echo "mhscans_bumped=$4" >> "$GITHUB_OUTPUT"
+            echo "emperorscan_bumped=$5" >> "$GITHUB_OUTPUT"
+          }
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             if [ "${{ inputs.build_extensions }}" = "true" ]; then
-              echo "extensions=true" >> "$GITHUB_OUTPUT"
+              emit true true true true true
             else
-              echo "extensions=false" >> "$GITHUB_OUTPUT"
+              emit false false false true true
             fi
             exit 0
           fi
           # The push event's commit objects arrive in the workflow context WITHOUT their
           # added/modified/removed file lists, so the changed files come from the compare
-          # API instead (this push, before..after). Also match the workflow itself so a
-          # change to this gating can be exercised by a normal push. When the compare is
-          # unavailable or truncated the extensions build anyway - the safe side is an
-          # extra build, not a silently stale extension APK.
+          # API instead (this push, before..after). When the compare is unavailable or
+          # truncated the extensions build anyway - the safe side is an extra build, not
+          # a silently stale extension APK - and the version-bump check is skipped
+          # (no evidence either way).
           RESP="$(curl -sf -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/${{ github.repository }}/compare/$BEFORE...${{ github.sha }}" || true)"
-          if [ -z "$RESP" ]; then
-            echo "compare unavailable; building extensions to be safe"
-            echo "extensions=true" >> "$GITHUB_OUTPUT"
+          if [ -z "$RESP" ] || [ "$(jq -r '.truncated' <<<"$RESP")" = "true" ]; then
+            echo "compare unavailable/truncated; building extensions to be safe"
+            emit true true true true true
             exit 0
           fi
-          if [ "$(jq -r '.truncated' <<<"$RESP")" = "true" ]; then
-            echo "compare truncated; building extensions to be safe"
-            echo "extensions=true" >> "$GITHUB_OUTPUT"
-            exit 0
+          FILES="$(jq -r '.files[]?.filename' <<<"$RESP")"
+          # Audit O-47: shared inputs the extensions compile against
+          # (settings, version catalogs, build-logic, source-api,
+          # core:common) and this workflow itself rebuild BOTH extensions;
+          # a break there used to pass unnoticed until the next extension
+          # change.
+          SHARED='^(\.github/workflows/build_apk\.yml|settings\.gradle\.kts|gradle/(mihon|libs)\.versions\.toml|gradle/build-logic/|source-api/|core/common/)'
+          MH=false; EMP=false; MH_BUMPED=true; EMP_BUMPED=true
+          if grep -qE "$SHARED" <<<"$FILES"; then MH=true; EMP=true; fi
+          if grep -qE '^extension-mhscans/' <<<"$FILES"; then
+            MH=true
+            # Audit O-11: shipping extension changes without a versionCode
+            # bump means Mihon never offers the update. The bump must be in
+            # this push's patch of the module's build.gradle.kts.
+            if grep -E '^extension-mhscans/' <<<"$FILES" | grep -qvE '\.md$' && \
+               ! jq -r '.files[]? | select(.filename=="extension-mhscans/build.gradle.kts") | .patch // ""' <<<"$RESP" \
+                 | grep -qE '^\+.*versionCode'; then
+              MH_BUMPED=false
+            fi
           fi
-          if jq -r '.files[]?.filename' <<<"$RESP" | grep -qE '^(\.github/workflows/build_apk\.yml|extension-(mhscans|emperorscan)/)'; then
-            echo "extensions=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "extensions=false" >> "$GITHUB_OUTPUT"
+          if grep -qE '^extension-emperorscan/' <<<"$FILES"; then
+            EMP=true
+            if grep -E '^extension-emperorscan/' <<<"$FILES" | grep -qvE '\.md$' && \
+               ! jq -r '.files[]? | select(.filename=="extension-emperorscan/build.gradle.kts") | .patch // ""' <<<"$RESP" \
+                 | grep -qE '^\+.*versionCode'; then
+              EMP_BUMPED=false
+            fi
           fi
+          EXT=false
+          if [ "$MH" = "true" ] || [ "$EMP" = "true" ]; then EXT=true; fi
+          echo "mhscans=$MH emperorscan=$EMP mhscans_bumped=$MH_BUMPED emperorscan_bumped=$EMP_BUMPED"
+          emit "$EXT" "$MH" "$EMP" "$MH_BUMPED" "$EMP_BUMPED"
 
   build_extension:
     name: Build MHScans Extension APK
-    needs: changes
-    if: needs.changes.outputs.extensions == 'true'
+    # Audit O-11: same gate as the app jobs — no extension APK from a red
+    # checks run (skip_tests dispatch still counts as skipped).
+    needs: [changes, checks]
+    if: >-
+      always() && needs.changes.outputs.mhscans == 'true' && (
+        needs.checks.result == 'success' ||
+        needs.checks.result == 'skipped'
+      )
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Assert versionCode bump (audit O-11)
+        if: needs.changes.outputs.mhscans_bumped != 'true'
+        run: |
+          echo "::error::extension-mhscans changed in this push without a versionCode bump in extension-mhscans/build.gradle.kts — Mihon would not offer the update."
+          exit 1
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -409,30 +454,54 @@ jobs:
             echo "keyAlias=$KEY_ALIAS" >> $GITHUB_ENV
             echo "keyPassword=$KEY_PASSWORD" >> $GITHUB_ENV
           else
-            echo "No custom keystore found in secrets. Falling back to debug signing."
+            echo "::error::No custom keystore found in secrets. Refusing to upload a debug-signed extension APK (it cannot update over the stable-signed install)."
+            exit 1
           fi
 
       # Signs release with the debug config (same scheme as the app), repointed at the
       # stable keystore above when it is available.
       - name: Build MHScans extension APK
-        run: ./gradlew :extension-mhscans:assembleRelease -Pinclude-telemetry=false
+        run: ./gradlew :extension-mhscans:assembleRelease -Pinclude-telemetry=false -PrequireReleaseSigning=true
+
+      - name: Rename MHScans APK with its version
+        id: version
+        run: |
+          set -euo pipefail
+          VERSION="$(grep -E 'versionName = ' extension-mhscans/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')"
+          test -n "$VERSION"
+          cd extension-mhscans/build/outputs/apk/release
+          for apk in *.apk; do mv "$apk" "mhscans-$VERSION.apk"; done
+          ls -1
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Upload MHScans extension APK
         uses: actions/upload-artifact@v4
         with:
-          name: mhscans-extension-apk-${{ github.sha }}
+          name: mhscans-extension-apk-${{ steps.version.outputs.version }}-${{ github.sha }}
           path: |
             extension-mhscans/build/outputs/apk/release/*.apk
           retention-days: 30
 
   build_emperorscan_extension:
     name: Build Emperor Scan Extension APK
-    needs: changes
-    if: needs.changes.outputs.extensions == 'true'
+    # Audit O-11: same gate as the app jobs — no extension APK from a red
+    # checks run (skip_tests dispatch still counts as skipped).
+    needs: [changes, checks]
+    if: >-
+      always() && needs.changes.outputs.emperorscan == 'true' && (
+        needs.checks.result == 'success' ||
+        needs.checks.result == 'skipped'
+      )
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Assert versionCode bump (audit O-11)
+        if: needs.changes.outputs.emperorscan_bumped != 'true'
+        run: |
+          echo "::error::extension-emperorscan changed in this push without a versionCode bump in extension-emperorscan/build.gradle.kts — Mihon would not offer the update."
+          exit 1
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -463,7 +532,8 @@ jobs:
             echo "keyAlias=$KEY_ALIAS" >> $GITHUB_ENV
             echo "keyPassword=$KEY_PASSWORD" >> $GITHUB_ENV
           else
-            echo "No custom keystore found in secrets. Falling back to debug signing."
+            echo "::error::No custom keystore found in secrets. Refusing to upload a debug-signed extension APK (it cannot update over the stable-signed install)."
+            exit 1
           fi
 
       # Signs release with the debug config (same scheme as the app), repointed at the
@@ -471,15 +541,72 @@ jobs:
       # (eu.kanade.tachiyomi.extension.es.emperorscan.imperiomanhwa.*) reconstructed from the
       # upstream keiyoushi APK v1.6.74 — source id preserved so library entries survive.
       - name: Build Emperor Scan extension APK
-        run: ./gradlew :extension-emperorscan:assembleRelease -Pinclude-telemetry=false
+        run: ./gradlew :extension-emperorscan:assembleRelease -Pinclude-telemetry=false -PrequireReleaseSigning=true
+
+      - name: Rename Emperor Scan APK with its version
+        id: version
+        run: |
+          set -euo pipefail
+          VERSION="$(grep -E 'versionName = ' extension-emperorscan/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')"
+          test -n "$VERSION"
+          cd extension-emperorscan/build/outputs/apk/release
+          for apk in *.apk; do mv "$apk" "emperorscan-$VERSION.apk"; done
+          ls -1
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Upload Emperor Scan extension APK
         uses: actions/upload-artifact@v4
         with:
-          name: emperorscan-extension-apk-${{ github.sha }}
+          name: emperorscan-extension-apk-${{ steps.version.outputs.version }}-${{ github.sha }}
           path: |
             extension-emperorscan/build/outputs/apk/release/*.apk
           retention-days: 30
+
+  # Audit O-12: extension APKs used to live only as 30-day Actions
+  # artifacts with no permanent copy and no update path. On main, each
+  # built extension is also attached to its own idempotent GitHub Release
+  # (ext-<name>-v<versionName>); an existing release for that version is
+  # left untouched, so re-runs and frozen versions stay green.
+  publish_extension_releases:
+    name: Publish Extension Releases
+    runs-on: ubuntu-latest
+    needs: [build_extension, build_emperorscan_extension]
+    if: >-
+      always() && github.ref == 'refs/heads/main' && (
+        needs.build_extension.result == 'success' ||
+        needs.build_emperorscan_extension.result == 'success'
+      ) && needs.build_extension.result != 'failure' &&
+      needs.build_emperorscan_extension.result != 'failure'
+    permissions:
+      contents: write
+    steps:
+      - name: Download extension APK artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: '*-extension-apk-*'
+          path: ext-apks
+          merge-multiple: true
+
+      - name: Create extension releases (idempotent per version)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          for apk in ext-apks/*.apk; do
+            base="$(basename "$apk" .apk)"
+            name="${base%-*}"
+            version="${base##*-}"
+            tag="ext-${name}-v${version}"
+            if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              echo "Release $tag already exists — skipping."
+              continue
+            fi
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "Extension $name v$version" \
+              --notes "Extension APK $base.apk built from commit $GITHUB_SHA (stable CI signing)." \
+              "$apk"
+          done
 
   # T-15.7 (PROMPT 15): a permanent, installable artifact per merge to main — a GitHub
   # Release with the signed arm64 APK and the BUILD-INFO of T-15.1, so the installable

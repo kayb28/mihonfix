@@ -44,8 +44,15 @@ class ExtensionStoresScreen(
             state = successState,
             onClickCreate = { viewModel.showDialog(ExtensionStoreDialog.Create()) },
             onCopy = { context.copyToClipboard(it.indexUrl, it.indexUrl) },
-            onOpenWebsite = { it.contact.website.let(context::openInBrowser) },
-            onOpenDiscord = { it.contact.discord?.let(context::openInBrowser) },
+            // Contact urls are store-supplied: only https opens in the browser
+            onOpenWebsite = {
+                it.contact.website.takeIf { url -> url.startsWith("https://", true) }
+                    ?.let(context::openInBrowser)
+            },
+            onOpenDiscord = {
+                it.contact.discord?.takeIf { url -> url.startsWith("https://", true) }
+                    ?.let(context::openInBrowser)
+            },
             onClickDelete = { viewModel.showDialog(ExtensionStoreDialog.Delete(it)) },
             onClickRefresh = { viewModel.refreshRepos() },
             navigateUp = navigator::pop,
