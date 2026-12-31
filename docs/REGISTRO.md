@@ -4458,3 +4458,9 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Test: en `SearchDescriptionRescueWireTest`, el contrato de migración se invierte — 9 candidatos indecisos (tope+3) se traen y se rescatan los 9 — y el contrato global queda como estaba (se detiene en 6).
 - Verificación local: ktlint 1.8.0 limpio en los 3 .kt tocados (Gradle local no corre en esta VM por memoria; decide la CI de la PR). Sin merge ni release: los ordena el presidente.
 - 📲 BUILD PARA INSTALAR: ninguna todavía — será el APK arm64 del artefacto `INSTALAR-<sha>` de la CI de esta rama si el presidente ordena el merge.
+
+### 2026-12-31 — Experimento: migrar uno con paralelismo de búsqueda 3 (rama `fix/migrar-uno-sin-tope-fichas`)
+
+- Orden del presidente tras probar la build anterior («aún es bastante lento»): bajar el paralelismo de búsqueda de 8 a 3 SOLO en migrar uno, para ver qué cambia; la puerta de fichas queda en 3 y la segunda pasada tranquila en 2. Explorar conserva 8.
+- Cambio: `MigrateSearchViewModel` sobrescribe `searchParallelism = 3` (la constante compartida `SEARCH_PARALLELISM = 8` no se toca). Marcado en el código como experimento, no como valor asentado: vive o muere según su próxima prueba en dispositivo.
+- 📲 BUILD PARA INSTALAR: el APK arm64 del artefacto `INSTALAR-<sha>` de la CI de esta rama cuando quede verde.
