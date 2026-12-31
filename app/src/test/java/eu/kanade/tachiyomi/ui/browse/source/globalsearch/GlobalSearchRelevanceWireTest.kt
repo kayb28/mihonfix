@@ -108,9 +108,13 @@ class GlobalSearchRelevanceWireTest {
         title = mangaTitle
     }
 
+    /** Search calls the fake source received — the forced-relaunch test counts them. */
+    private var searchCallCount = 0
+
     /** A GlobalSearchViewModel whose single enabled source answers with the catalogue. */
     private fun viewModel(query: String, filterOn: Boolean): GlobalSearchViewModel {
         preferences.filterIrrelevantSearchResults.set(filterOn)
+        searchCallCount = 0
 
         val source = mockk<Source>()
         every { source.id } returns 1L
@@ -118,7 +122,10 @@ class GlobalSearchRelevanceWireTest {
         every { source.lang } returns "es"
         every { source.supportsLatest } returns false
         every { source.getFilterList() } returns FilterList()
-        coEvery { source.getSearchManga(any(), any(), any()) } returns MangasPage(wholeCatalogue(), false)
+        coEvery { source.getSearchManga(any(), any(), any()) } answers {
+            searchCallCount++
+            MangasPage(wholeCatalogue(), false)
+        }
         // The description rescue may fetch details for dropped candidates; this source
         // has none (blank description back), so every candidate stays dropped.
         coEvery { source.getMangaUpdate(any(), any(), any(), any()) } returns
@@ -187,4 +194,26 @@ class GlobalSearchRelevanceWireTest {
             val vm = viewModel(query = "de la el", filterOn = true)
             vm.awaitDeliveredTitles() shouldBe wholeCatalogue().map { it.title }
         }
+
+    // ------------------------------------------ contract: manual relaunch (auditoría fork.92)
+
+    @Test
+    fun `a completed run holds under a plain search and relaunches only when forced`() = runTest {
+        val vm = viewModel(query = "one piece", filterOn = true)
+        vm.awaitDeliveredTitles()
+        val callsAfterFirstRun = searchCallCount
+
+        // The A-11 deduplication is synchronous: a plain search() on the same
+        // query/filter/epoch launches nothing.
+        vm.search()
+        searchCallCount shouldBe callsAfterFirstRun
+
+        // The user's explicit search action forces a fresh pass over the source.
+        vm.search(force = true)
+        vm.state.first { s ->
+            searchCallCount > callsAfterFirstRun &&
+                s.items.values.none { it is SearchItemResult.Loading }
+        }
+        searchCallCount shouldBe callsAfterFirstRun + 1
+    }
 }

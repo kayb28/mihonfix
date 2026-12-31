@@ -334,7 +334,14 @@ abstract class SearchViewModel(
         preferences.globalSearchFilterState.toggle()
     }
 
-    fun search() {
+    /**
+     * [force] is the user's explicit search action: it relaunches even when
+     * the A-11 deduplication below would hold the run back (auditoría migrar
+     * uno fork.92: tras una corrida completada el botón buscar no relanzaba y
+     * solo quedaba cambiar la query o salir y reentrar). Internal callers
+     * (init, filter changes) keep the dedup.
+     */
+    fun search(force: Boolean = false) {
         val query = state.value.searchQuery
         val sourceFilter = state.value.sourceFilter
 
@@ -358,7 +365,7 @@ abstract class SearchViewModel(
 
         val sameQuery = this.lastQuery == query
         val epoch = searchEpoch()
-        if (sameQuery && this.lastSourceFilter == sourceFilter &&
+        if (!force && sameQuery && this.lastSourceFilter == sourceFilter &&
             lastSearchEpoch == epoch && lastSearchCompleted
         ) {
             recordRunDiag(
@@ -369,6 +376,7 @@ abstract class SearchViewModel(
         }
 
         val relaunchReason = when {
+            force -> "relanzamiento manual forzado por el usuario"
             this.lastQuery == null -> "primera corrida de esta VM"
             !sameQuery -> "la query cambió"
             lastSearchEpoch != epoch -> "la época cambió (fuentes o preferencias distintas)"
@@ -401,8 +409,10 @@ abstract class SearchViewModel(
         searchJob = viewModelScope.launch(Dispatchers.IO) {
             val sources = getSelectedSources()
 
-            // Reuse previous results if possible
-            if (sameQuery) {
+            // Reuse previous results if possible — a forced relaunch does
+            // NOT reuse: its items must go back to Loading, or the first
+            // pass would skip every source that already holds a result.
+            if (sameQuery && !force) {
                 val existingResults = state.value.items
                 updateItems(
                     sources
