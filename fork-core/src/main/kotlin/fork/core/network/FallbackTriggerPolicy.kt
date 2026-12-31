@@ -9,11 +9,19 @@ package fork.core.network
  * (W1: todo código del conjunto de disparo; W2: cualquier IOException), así
  * que la pasada rápida pagaba un intento de navegador — hasta 20 s, con
  * candado por host — también ante fallos que un navegador no puede rescatar.
- * Medido: Ikigai Mangas murió en la puerta de búsqueda con «Timed out waiting
- * for WebView after 20s» y respondió OK por la directa; los 522 quemaron
- * ~103–117 s por fuente; los errores de certificado, ~76 s.
+ * Medido en el probador de ese día: los 522 quemaron ~103–117 s por fuente
+ * entre las dos puertas y los errores de certificado, ~76 s.
  *
  * El diseño nuevo clasifica el fallo ANTES de disparar:
+ *  - Corrección del mismo día: el caso Ikigai Mangas («Timed out waiting for
+ *    WebView after 20s» en la puerta de búsqueda, con la directa sana) NO es
+ *    de este respaldo — ese error lo lanza la maquinaria WebView de las
+ *    extensiones (su bypass de Cloudflare, con los solvers ocupados), una
+ *    puerta distinta que esta policy no gobierna. La evidencia que sí es de
+ *    este respaldo: el registro del motor muestra intentos disparados por
+ *    SSLHandshakeException (es.novelcool.com) y los tiempos del probador —
+ *    Gremory Mangas y Kazoku Den tardaron ~76 s por fuente cayendo por
+ *    certificado, y con el disparo clasificado caen en ~1,5 s.
  *  - [FallbackFailureClass.WALL]: muro anti-bot (403, 429, página de desafío).
  *    Es lo único que un navegador rescata en el acto: dispara siempre (manda
  *    el enfriamiento por host de siempre).
