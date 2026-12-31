@@ -4458,3 +4458,10 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Test: en `SearchDescriptionRescueWireTest`, el contrato de migración se invierte — 9 candidatos indecisos (tope+3) se traen y se rescatan los 9 — y el contrato global queda como estaba (se detiene en 6).
 - Verificación local: ktlint 1.8.0 limpio en los 3 .kt tocados (Gradle local no corre en esta VM por memoria; decide la CI de la PR). Sin merge ni release: los ordena el presidente.
 - 📲 BUILD PARA INSTALAR: ninguna todavía — será el APK arm64 del artefacto `INSTALAR-<sha>` de la CI de esta rama si el presidente ordena el merge.
+
+### 2026-12-31 — Migrar uno: paralelismo de búsqueda 3 (rama `fix/migrar-uno-paralelismo-3`)
+
+- Orden del presidente («baja de ocho a tres»), que ratifica su decisión de las 18:56 del mismo día («el paralelismo queda en tres hasta nuevo aviso»). Cambio: `override val searchParallelism: Int = 3` en `MigrateSearchViewModel`; el gancho ya existía en `SearchViewModel` (default compartido 8, que Explorar conserva).
+- Historia, para que el registro no mienta: el override se construyó y se probó en dispositivo el 2026-12-31 en la rama de la PR #269 (`d57a7f197`), junto con los experimentos de deadline. La #269 se fusionó por squash a las 17:02 (`f73a724c7`) solo con su cambio original (fichas sin tope en migrar uno); el paralelismo y los experimentos quedaron en la rama cerrada. El deadline de búsqueda en main es el compartido de 20 s (el experimento sin deadline no entró y su restauración quedó absorbida por ese default). Esta PR trae el paralelismo, que era la pieza viva de aquella decisión.
+- Motivo medido: la prueba del presidente del 2026-12-31 con la build de la PR #270 (paralelismo 8 + fichas sin tope) no completó la corrida de migrar uno y llevó el teléfono a batería 40,9 °C y SoC ~49–50 °C (captura CPU-Z). Tres carriles = corrida algo más larga y mucho más liviana. ktlint 1.8.0 limpio (fallback por memoria de la VM; decide la CI). Sin merge: lo ordena el presidente.
+- 📲 BUILD PARA INSTALAR: el APK arm64 del artefacto `INSTALAR-<sha>` de la CI de esta rama cuando quede verde.
