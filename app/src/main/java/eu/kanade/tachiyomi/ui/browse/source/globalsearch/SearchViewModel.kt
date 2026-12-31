@@ -510,11 +510,6 @@ abstract class SearchViewModel(
                 )
             }
 
-            // Registro del motor: the run (mass pass + calm rescue) has
-            // settled — its engine log can be shared from the toolbar.
-            updateState { it.copy(engineReportReady = true) }
-            // A-5: seal the run — nothing from it writes after this point.
-            searchOutcomes.seal(runToken)
             // FIJO-245: a run where every source failed is not
             // "completed" — the same query must be allowed to retry.
             lastSearchCompleted = sources.isNotEmpty() &&
@@ -522,6 +517,14 @@ abstract class SearchViewModel(
                     firstPass.any { it.second == null } ||
                         rescueOutcomes.values.any { it.finalError == null }
                     )
+            // A-5: seal the run — nothing from it writes after this point.
+            searchOutcomes.seal(runToken)
+            // Registro del motor: the run (mass pass + calm rescue) has
+            // settled — its engine log can be shared from the toolbar. This
+            // flag is published LAST on purpose: whoever observes it can rely
+            // on lastSearchCompleted already holding this run's verdict (the
+            // A-11 deduplication the forced-relaunch test exercises).
+            updateState { it.copy(engineReportReady = true) }
             val durationSeconds = (System.currentTimeMillis() - engineRunStartMs) / 1000
             val totalRequests = sourceRequestCounts.values.sumOf { it.get() }
             recordRunDiag(

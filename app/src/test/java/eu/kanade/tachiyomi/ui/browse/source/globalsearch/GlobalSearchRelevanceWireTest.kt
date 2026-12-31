@@ -29,6 +29,7 @@ import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * P6 wiring tests (rama fix/p6-filter-global-migration): the «Filtrar resultados
@@ -109,12 +110,12 @@ class GlobalSearchRelevanceWireTest {
     }
 
     /** Search calls the fake source received — the forced-relaunch test counts them. */
-    private var searchCallCount = 0
+    private val searchCallCount = AtomicInteger(0)
 
     /** A GlobalSearchViewModel whose single enabled source answers with the catalogue. */
     private fun viewModel(query: String, filterOn: Boolean): GlobalSearchViewModel {
         preferences.filterIrrelevantSearchResults.set(filterOn)
-        searchCallCount = 0
+        searchCallCount.set(0)
 
         val source = mockk<Source>()
         every { source.id } returns 1L
@@ -123,7 +124,7 @@ class GlobalSearchRelevanceWireTest {
         every { source.supportsLatest } returns false
         every { source.getFilterList() } returns FilterList()
         coEvery { source.getSearchManga(any(), any(), any()) } answers {
-            searchCallCount++
+            searchCallCount.incrementAndGet()
             MangasPage(wholeCatalogue(), false)
         }
         // The description rescue may fetch details for dropped candidates; this source
@@ -201,19 +202,23 @@ class GlobalSearchRelevanceWireTest {
     fun `a completed run holds under a plain search and relaunches only when forced`() = runTest {
         val vm = viewModel(query = "one piece", filterOn = true)
         vm.awaitDeliveredTitles()
-        val callsAfterFirstRun = searchCallCount
+        // Delivered titles are not a settled run: the A-11 verdict
+        // (lastSearchCompleted) lands at the end of the search coroutine.
+        // engineReportReady is published after it, so it is the settle signal.
+        vm.state.first { it.engineReportReady }
+        val callsAfterFirstRun = searchCallCount.get()
 
         // The A-11 deduplication is synchronous: a plain search() on the same
         // query/filter/epoch launches nothing.
         vm.search()
-        searchCallCount shouldBe callsAfterFirstRun
+        searchCallCount.get() shouldBe callsAfterFirstRun
 
         // The user's explicit search action forces a fresh pass over the source.
         vm.search(force = true)
         vm.state.first { s ->
-            searchCallCount > callsAfterFirstRun &&
+            searchCallCount.get() > callsAfterFirstRun &&
                 s.items.values.none { it is SearchItemResult.Loading }
         }
-        searchCallCount shouldBe callsAfterFirstRun + 1
+        searchCallCount.get() shouldBe callsAfterFirstRun + 1
     }
 }
