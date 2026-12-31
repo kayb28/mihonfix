@@ -82,7 +82,11 @@ fun GlobalSearchScreen(
 internal fun SearchViewModel.State.searchEmptyNotice(): String? = when {
     filteredItems.isNotEmpty() -> null
     total == 0 && engineReportReady -> stringResource(MR.strings.search_no_eligible_sources)
-    items.isNotEmpty() && progress == total -> stringResource(MR.strings.search_all_hidden_by_results_filter)
+    // engineReportReady, not just progress == total: after the first pass
+    // every item already counts as settled, but the calm rescue pass can
+    // still flip an Error into results — the notice must wait for the run.
+    items.isNotEmpty() && progress == total && engineReportReady ->
+        stringResource(MR.strings.search_all_hidden_by_results_filter)
     else -> null
 }
 
