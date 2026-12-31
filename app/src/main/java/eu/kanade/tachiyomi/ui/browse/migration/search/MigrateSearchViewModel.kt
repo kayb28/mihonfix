@@ -100,14 +100,14 @@ class MigrateSearchViewModel(
     // settled value: it stands or falls by his next device test.
     override val searchParallelism: Int = 3
 
-    // Owner's order (2026-12-31): NO per-request search deadline in migrar
-    // uno. The 20 s deadline (audit A-R, fork.91) is the one fork.88 — the
-    // build he measures against — never had: a slow-but-alive source loses
-    // its whole pass at 20 s, title and anchor alike. Here a request takes
-    // what the source takes; the network stack's own timeouts still bound a
-    // truly hung host, and leaving the screen cancels the run. Explorar
-    // keeps its 20 s. (Long.MAX_VALUE: withTimeoutOrNull never fires.)
-    override val sourceSearchTimeoutMs: Long = Long.MAX_VALUE
+    // Deadline: migrar uno uses the shared 20 s per-request search deadline
+    // again (owner's order, 2026-12-31, reversing the same-day no-deadline
+    // experiment). The source probe of 2026-12-31 settled it: healthy sources
+    // answer in under 3 s, so the deadline never slows them — it only cuts
+    // the dead ones, which otherwise burn their full natural failure time
+    // (100–150 s: 522 hangs, certificate retries, Cloudflare fights) holding
+    // one of just 3 search lanes. No override here on purpose: the base
+    // value in SearchViewModel is the single source of truth.
 
     // Afinado (2026-12-16), Pieza B: single-title migration searches by
     // description first, title as rescue — the owner's original design for
