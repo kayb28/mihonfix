@@ -1393,3 +1393,6 @@ Falta: bloque O en la misma rama, CI verde y auditoría cruzada.
 Hecho: bloque O corregido en fix/l-o-correccion (gestión con pinning y cola atada, EmperorScan/MHScans honestos, CI con firma y release permanente).
 Falta: CI verde, auditoría cruzada y dispositivo; Turnstile y mirror MHScans declarados sin resolver.
 
+[Namu (Muse) | 2026-12-31 04:57 UTC | BUMP-FORK92]
+Hecho: ronda 2 consolidada por Korin en la PR #265 (merge `29ed135f4`, con #261–#264, parche O11/O12 y segunda pasada de K); bump versionCode 91 → 92 preparado en `chore/bump-92` con marcadores y documentos vivos al día, checker de documentos SIN ERRORES y ktlint limpio en el .kts.
+Falta: CI verde de la PR del bump, su merge (corta la release fork.92) y la prueba del presidente en dispositivo.
