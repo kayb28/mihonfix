@@ -317,9 +317,31 @@ abstract class SearchViewModel(
      * candidate's chapter list (fork.86 partial 1). False by default — Explorar's
      * fetch stays details-only, bit a bit. The single-title migration overrides it:
      * its rescue fetch rides SourceDescriptionFetcher.fetchWithChapters, the SAME
-     * bounded request (same per-source cap, gate and timeout), never a second one.
+     * bounded request (same per-source budget, gate and timeout), never a second one.
      */
     protected open val fetchRescueChapterCounts: Boolean = false
+
+    /**
+     * True when this flow's description passes may fetch the sheet of EVERY
+     * undecided candidate of a source, with no per-source count cap. False by
+     * default — Explorar keeps the bounded budget
+     * ([SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE] per source). The
+     * single-title migration overrides it (owner's decision, 2026-12-31): the
+     * cap is a cost budget, not a relevance criterion, and in migrar uno a
+     * candidate past the cap whose title changed was lost unjudged — the exact
+     * case description search exists for. Each fetch stays bounded by the
+     * fetcher's own gate (3 in flight) and timeout (20 s), and by the page
+     * size; only the count cap goes.
+     */
+    protected open val unlimitedDescriptionFetches: Boolean = false
+
+    /** This flow's per-source sheet-fetch budget, shared by both description passes. */
+    private val descriptionFetchBudget: Int
+        get() = if (unlimitedDescriptionFetches) {
+            Int.MAX_VALUE
+        } else {
+            SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE
+        }
 
     /**
      * The library copy's chapter count for [original], read locally (no network),
@@ -778,10 +800,12 @@ abstract class SearchViewModel(
             // P6-rescate (descripción): a result the title filter DROPPED gets one
             // description chance before it goes, through the SAME machinery as
             // SourcePagingSource: fetches only for dropped candidates with an
-            // unknown description (the undecided), capped per source by
-            // SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE (page 1 is all this wire
-            // loads), 3 in flight globally, 20 s each, LRU-cached — no unlimited
-            // fan-out. The CRITERION is whichever screen rides this wire (the
+            // unknown description (the undecided), capped per source by this
+            // flow's descriptionFetchBudget (page 1 is all this wire loads),
+            // 3 in flight globally, 20 s each, LRU-cached — Explorar's budget
+            // is SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE; the single-title
+            // migration spends without a count cap (unlimitedDescriptionFetches).
+            // The CRITERION is whichever screen rides this wire (the
             // owner's correction): MIGRATION (an original Manga in the state)
             // compares DESCRIPTION WITH DESCRIPTION — the library work's synopsis
             // against the candidate's (DescriptionSearchPolicy.isDescriptionStrong,
@@ -939,8 +963,9 @@ abstract class SearchViewModel(
      * migration list's description search spends), so a copy whose title shares
      * nothing with the original's can still surface. Candidates whose
      * description did not come with the result ride the shared fetcher within
-     * its per-source cap — except the ones the title already matches, which pay
-     * no fetch (the fork's standing rule, the same one the rescue follows).
+     * this flow's per-source budget — except the ones the title already matches,
+     * which pay no fetch (the fork's standing rule, the same one the rescue
+     * follows).
      *
      * The outcome's candidates LEAD the source's results in the caller, which
      * still runs the title flow and merges: the candidacy stays title OR
@@ -950,7 +975,7 @@ abstract class SearchViewModel(
      * the owner reaffirmed the OR the same night, 2026-12-16.) The outcome
      * also carries every sheet this pass fetched, so the title flow's rescue
      * judges from them instead of paying the same fetches twice — together
-     * both passes spend at most the shared per-source cap. Null only when the
+     * both passes spend at most this flow's shared per-source budget. Null only when the
      * original carries no description. Nothing is auto-picked here: migrar uno
      * stays a manual choice.
      */
@@ -1066,11 +1091,13 @@ abstract class SearchViewModel(
      *   must allow the description criterion at all: TITLE ([DescriptionSearchMode.TITLE],
      *   the default) keeps P6 exactly, no rescue and no fetch.
      *
-     * Both contexts share the fetch budget: decided candidates (the description came with
-     * the search result) cost no request; the undecided (blank description) get a detail
-     * fetch through the shared SourceDescriptionFetcher, capped at
-     * [SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE] per source — the same budget
-     * SourcePagingSource.postFilter spends per page, and this wire only ever loads page 1.
+     * Both contexts share this flow's fetch budget: decided candidates (the description
+     * came with the search result) cost no request; the undecided (blank description) get
+     * a detail fetch through the shared SourceDescriptionFetcher, capped at
+     * descriptionFetchBudget per source — Explorar's is the same budget
+     * SourcePagingSource.postFilter spends per page
+     * ([SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE]); the single-title migration's
+     * is uncapped. This wire only ever loads page 1.
      * A fetch failure, a timeout or a source without detail support yields null —
      * Undecided, never a match — and the candidate stays dropped, exactly as in Explorar.
      */
@@ -1146,7 +1173,7 @@ abstract class SearchViewModel(
             }
         }
         val remainingBudget =
-            (SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE - prefetched.size).coerceAtLeast(0)
+            (descriptionFetchBudget - prefetched.size).coerceAtLeast(0)
         for (fetched in fetchUndecidedDescriptions(source, toFetch.take(remainingBudget))) {
             val description = fetched.description
             if (description != null &&
@@ -1280,16 +1307,15 @@ abstract class SearchViewModel(
     )
 
     /**
-     * The undecided candidates' descriptions, within the per-source budget Explorar's
-     * postFilter spends per page ([SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE]) — the
-     * fetcher throttles (3 concurrent) and times out (20 s) each one; over-cap candidates
-     * stay dropped.
+     * The undecided candidates' descriptions, within this flow's per-source budget
+     * (descriptionFetchBudget) — the fetcher throttles (3 concurrent) and times out
+     * (20 s) each one; over-cap candidates stay dropped where a cap applies.
      */
     private suspend fun fetchUndecidedDescriptions(
         source: Source,
         undecided: List<SManga>,
     ): List<FetchedUndecided> = coroutineScope {
-        undecided.take(SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE)
+        undecided.take(descriptionFetchBudget)
             .map { manga ->
                 async {
                     if (fetchRescueChapterCounts) {

@@ -79,9 +79,19 @@ class MigrateSearchViewModel(
     // does is unchanged: title OR description.
 
     // fork.86 partial 1: the description rescue's sheet fetch also brings the
-    // candidate's chapter list — the SAME bounded request (cap 6/source, 3 in
-    // flight, 20 s), never a fetch per raw result and never a second request.
+    // candidate's chapter list — the SAME bounded request (3 in flight, 20 s),
+    // never a fetch per raw result and never a second request.
     override val fetchRescueChapterCounts: Boolean = true
+
+    // Owner's decision (2026-12-31): the per-source sheet-fetch COUNT cap
+    // (SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE = 6) does not govern
+    // migrar uno. It is a cost budget inherited from Explorar's fetcher, not
+    // a relevance criterion: a candidate past the cap whose title the scan
+    // changed stayed unjudged and was lost — the exact case this flow's
+    // description search exists for. Every undecided candidate here may fetch
+    // its sheet; the fetcher's gate (3 in flight) and per-fetch timeout
+    // (20 s) stay, and the page size bounds the count.
+    override val unlimitedDescriptionFetches: Boolean = true
 
     // Afinado (2026-12-16), Pieza B: single-title migration searches by
     // description first, title as rescue — the owner's original design for

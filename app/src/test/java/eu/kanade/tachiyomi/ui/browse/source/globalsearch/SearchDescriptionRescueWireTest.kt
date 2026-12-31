@@ -59,9 +59,10 @@ import java.util.concurrent.atomic.AtomicInteger
  *   criterion: TITLE keeps P6 exactly, no rescue and not one fetch.
  *
  * Shared contracts: an irrelevant candidate with a different description stays discarded
- * (the already-decided one pays no fetch); the request budget stops at
- * SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE per source, over-cap candidates stay
- * dropped; the «Filtrar resultados irrelevantes» switch OFF keeps the pre-rescue behaviour
+ * (the already-decided one pays no fetch); the request budget is per flow — GLOBAL stops
+ * at SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE per source (over-cap candidates stay
+ * dropped), MIGRATION spends no count cap (owner's decision, 2026-12-31: every undecided
+ * candidate is fetched and judged); the «Filtrar resultados irrelevantes» switch OFF keeps the pre-rescue behaviour
  * (everything rides through bit a bit, CERO fetch); a single-word query never decides by
  * description (the policy's own rule — global context only: in migration the query plays
  * no part).
@@ -422,11 +423,12 @@ class SearchDescriptionRescueWireTest {
         }
 
     @Test
-    fun `migration - the per-source fetch budget is respected - over-cap candidates stay dropped`() =
+    fun `migration - no per-source fetch cap - every undecided candidate is fetched and judged`() =
         runTest {
             // Nine dropped candidates whose fetched synopses WOULD match the original's:
-            // the migration rescue must stop at MAX_FETCHES_PER_PAGE fetches and keep only
-            // the first six — the same budget Explorar's postFilter spends.
+            // migrar uno spends NO count cap (owner's decision, 2026-12-31 — the cap is
+            // Explorar's cost budget, not a relevance criterion), so all nine fetch and
+            // all nine rescue, where the global test above stops at MAX_FETCHES_PER_PAGE.
             val overCap = SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE + 3
             val catalogue = (1..overCap).map { number ->
                 entry(number, "Obra Diferente $number").also {
@@ -437,10 +439,9 @@ class SearchDescriptionRescueWireTest {
 
             val delivered = migrateViewModel(catalogue, filterOn = true, original).awaitDelivered()
 
-            fetchCalls.get() shouldBe SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE
-            delivered.result.size shouldBe SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE
+            fetchCalls.get() shouldBe overCap
+            delivered.result.size shouldBe overCap
             delivered.rescuedByDescription shouldBe catalogue
-                .take(SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE)
                 .map { it.url }
                 .toSet()
         }
