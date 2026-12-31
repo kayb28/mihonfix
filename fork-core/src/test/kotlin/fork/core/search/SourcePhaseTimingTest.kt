@@ -45,7 +45,7 @@ class SourcePhaseTimingTest {
         report shouldContain "- Clavada — SIN CIERRE desde"
         report shouldContain "fichas hasta ahora 18,0 s (7/25)"
         // Open records lead the report.
-        report.indexOf("Clavada") < report.indexOf("Sana") shouldBe true
+        (report.indexOf("Clavada") < report.indexOf("Sana")) shouldBe true
     }
 
     @Test
