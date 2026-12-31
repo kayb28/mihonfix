@@ -4464,3 +4464,9 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Orden del presidente tras probar la build anterior («aún es bastante lento»): bajar el paralelismo de búsqueda de 8 a 3 SOLO en migrar uno, para ver qué cambia; la puerta de fichas queda en 3 y la segunda pasada tranquila en 2. Explorar conserva 8.
 - Cambio: `MigrateSearchViewModel` sobrescribe `searchParallelism = 3` (la constante compartida `SEARCH_PARALLELISM = 8` no se toca). Marcado en el código como experimento, no como valor asentado: vive o muere según su próxima prueba en dispositivo.
 - 📲 BUILD PARA INSTALAR: el APK arm64 del artefacto `INSTALAR-<sha>` de la CI de esta rama cuando quede verde.
+
+### 2026-12-31 — Migrar uno sin deadline de búsqueda (rama `fix/migrar-uno-sin-tope-fichas`)
+
+- Orden del presidente (2026-12-31), tras probar la build del paralelismo 3: «en definitiva el problema son esos 20s». Revierte su decisión de horas antes de conservar el deadline. Precisión suya verificada contra el código: hay DOS relojes de 20 s — el de cada ficha (`FETCH_TIMEOUT_MS` del fetcher, ya presente en fork.88) se queda; el que sale es el de las peticiones de búsqueda (título, ancla y paso de filtros), el que la auditoría A-R metió en fork.91 y fork.88 no tenía.
+- Cambio: `MigrateSearchViewModel` sobrescribe `sourceSearchTimeoutMs = Long.MAX_VALUE` (el `withTimeoutOrNull` compartido nunca vence). Explorar conserva sus 20 s. El riesgo original de A-R (una fuente colgada bloquea el cierre) queda acotado por los timeouts de la capa de red y por la cancelación al salir de la pantalla; aceptado por el presidente a la vista del comportamiento de fork.88.
+- 📲 BUILD PARA INSTALAR: el APK arm64 del artefacto `INSTALAR-<sha>` de la CI de esta rama cuando quede verde.
