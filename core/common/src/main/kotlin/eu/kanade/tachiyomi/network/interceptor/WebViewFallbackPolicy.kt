@@ -1,5 +1,9 @@
 package eu.kanade.tachiyomi.network.interceptor
 
+import fork.core.network.FallbackFailureClass
+import fork.core.network.FallbackHostMemory
+import fork.core.network.FallbackHostVerdict
+import fork.core.network.FallbackTriggerPolicy
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
@@ -32,6 +36,7 @@ import java.net.UnknownHostException
 class WebViewFallbackPolicy(
     private val clock: () -> Long = System::currentTimeMillis,
     store: FallbackUsageStore? = null,
+    private val verdictStore: FallbackVerdictStore? = null,
 ) {
 
     /** Per-host cooldown applied after a failed WebView attempt. */
@@ -47,6 +52,18 @@ class WebViewFallbackPolicy(
     // and the owner's normal gesture (run a search, close the app, share the
     // log later) erased it before it could be read.
     private val tracker = FallbackUsageTracker(MAX_HOST_ENTRIES, store, clock)
+
+    // Disparo y memoria (decisión del presidente, 2026-12-31): la policy pura
+    // de fork-core clasifica el fallo antes de disparar (muro / dudoso / nunca)
+    // y la memoria por host recuerda el veredicto una semana — un fallo dudoso
+    // se paga una vez por host y ventana, no en cada pasada. La memoria se
+    // persiste por la misma razón que el registro (2026-12-18): en memoria
+    // moría con el proceso y el gesto normal del presidente la borraba.
+    private val hostMemory = FallbackHostMemory(clock).also { memory ->
+        if (verdictStore != null) {
+            runCatching { memory.load(verdictStore.load()) }
+        }
+    }
 
     /**
      * Whether a failed request (an HTTP error status code or a network exception) is allowed
@@ -86,6 +103,22 @@ class WebViewFallbackPolicy(
         // attempt is skipped to save battery. If the user vetoes W3 this check goes away and
         // every failure triggers again. Lazy (T-10.6): only evaluated on real failures.
         if (!hasConnectivity()) return false
+        // Disparo y memoria (2026-12-31): el fallo se clasifica antes de
+        // pagar el intento. NEVER (timeout, TLS, DNS, origen caído 520–524)
+        // no dispara jamás; DOUBTFUL dispara solo sin veredicto «no rescatar»
+        // vigente para el host — el intento rechazado por la memoria se cuenta
+        // como suprimido, igual que el rechazado por el enfriamiento, para que
+        // el registro distinga «el respaldo falló» de «ni se lo dejó actuar».
+        val failureClass = FallbackTriggerPolicy.classify(
+            statusCode = statusCode,
+            errorKind = FallbackTriggerPolicy.errorKindOf(cause?.javaClass?.simpleName),
+            challengePage = challengePage,
+        )
+        if (failureClass == FallbackFailureClass.NEVER) return false
+        if (failureClass == FallbackFailureClass.DOUBTFUL && !hostMemory.allowsDoubtfulAttempt(host)) {
+            tracker.recordSuppressed(host)
+            return false
+        }
         // WEBVIEW-11: cooldowns store the until-timestamp (failure + effective
         // cooldown, which Retry-After can extend), not the failure time.
         val cooldownUntil = cooldowns[host] ?: return true
@@ -141,7 +174,26 @@ class WebViewFallbackPolicy(
             cooldowns[host] = clock() + effective
         }
         tracker.recordAttempt(host, attempt)
+        // Memoria por host (2026-12-31): solo esta puerta alimenta la memoria
+        // — es la que trae los hechos completos del intento (disparo y
+        // desenlace); recordResult, la puerta simple anterior, no la toca.
+        // Un intento declinado sin correr (p. ej. el POST bloqueado por
+        // WEBVIEW-7) no enseña nada del host: no cuenta.
+        if (attempt.declinedReason == null && attempt.failureKind != "declined") {
+            val failureClass = FallbackTriggerPolicy.classify(
+                statusCode = attempt.triggerCode,
+                errorKind = FallbackTriggerPolicy.errorKindOf(attempt.triggerErrorKind),
+                challengePage = attempt.triggerKind == FallbackTriggerKind.CHALLENGE_PAGE,
+            )
+            hostMemory.recordOutcome(host, failureClass, success = attempt.delivered)
+            if (verdictStore != null) {
+                runCatching { verdictStore.save(hostMemory.serialize()) }
+            }
+        }
     }
+
+    /** Memoria por host (2026-12-31): the host's live fallback verdict, for reports and tests. */
+    fun hostVerdict(host: String): FallbackHostVerdict? = hostMemory.activeVerdict(host)
 
     /**
      * P1 (auditoría Situs, hallazgo 1): whether [host] is cooling down right now.
@@ -196,6 +248,12 @@ class WebViewFallbackPolicy(
             .trim()
 
     companion object {
+        // Since 2026-12-31 this set is the CANDIDATE set, not the trigger by
+        // itself: FallbackTriggerPolicy (fork-core) classifies each candidate
+        // into WALL (403/429/challenge: attempt at once), DOUBTFUL (one paid
+        // attempt per host per week, FallbackHostMemory) and NEVER (520–524
+        // origin-down). The full set still judges substitutes in
+        // FallbackDeliveryPolicy, unchanged.
         // W1 was every 4xx/5xx; P1-5 (T-10.10) narrows it to DETERMINISTIC codes — ones a
         // WebView can actually fix (challenge/WAF walls, bot checks, throttling). A WebView
         // cannot repair 400 (bad request) or 416 (range). D-A (auditoría pre-merge PR #23):
@@ -823,5 +881,44 @@ class FileFallbackUsageStore(private val file: File) : FallbackUsageStore {
 
         /** A stored record never holds more hosts than the tracker's own bound. */
         const val MAX_STORED_HOSTS = 1_024
+    }
+}
+
+/**
+ * Memoria por host (2026-12-31): the persistence door of [FallbackHostMemory].
+ * Text, not binary: the memory's own format is one line per host under a
+ * header (see [FallbackHostMemory.serialize]) and a corrupt file must read
+ * back as «no memory», which a tolerant text parse gives for free.
+ * Implementations may fail quietly — persistence never breaks the fallback.
+ */
+interface FallbackVerdictStore {
+    fun load(): String?
+    fun save(data: String)
+}
+
+/** [FallbackVerdictStore] over a small text file; writes rename over the target like the usage store's. */
+class FileFallbackVerdictStore(private val file: File) : FallbackVerdictStore {
+
+    override fun load(): String? {
+        if (!file.isFile) return null
+        return try {
+            file.readText()
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    override fun save(data: String) {
+        try {
+            file.parentFile?.mkdirs()
+            val tmp = File(file.parentFile, file.name + ".tmp")
+            tmp.writeText(data)
+            if (!tmp.renameTo(file)) {
+                file.writeText(data)
+                tmp.delete()
+            }
+        } catch (e: Exception) {
+            // Best-effort: persistence never breaks the fallback.
+        }
     }
 }
