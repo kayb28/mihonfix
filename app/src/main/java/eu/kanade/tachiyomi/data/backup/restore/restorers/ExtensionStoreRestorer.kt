@@ -15,12 +15,9 @@ class ExtensionStoreRestorer(
     ) {
         require(backupStore.indexUrl.isNotBlank()) { "Extension store without an index URL" }
         require(backupStore.signingKey.isNotBlank()) { "Extension store without a signing key" }
-        // A backup must not silently replace a known store's trust anchor
-        val existing = extensionStoreRepository.getAll()
-            .firstOrNull { it.indexUrl == backupStore.indexUrl }
-        check(existing == null || existing.signingKey == backupStore.signingKey) {
-            "Refusing to change the signing key of ${backupStore.name}"
-        }
+        // Trust-anchor pinning lives in ExtensionStoreRepository.upsert()
+        // (normalized key comparison + NO_SIGNING_KEY placeholder exemption);
+        // an exact-match pre-check here would reject valid restores.
         extensionStoreRepository.upsert(
             ExtensionStore(
                 indexUrl = backupStore.indexUrl,
