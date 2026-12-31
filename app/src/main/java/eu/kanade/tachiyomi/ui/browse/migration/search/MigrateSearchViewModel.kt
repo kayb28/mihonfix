@@ -93,6 +93,13 @@ class MigrateSearchViewModel(
     // (20 s) stay, and the page size bounds the count.
     override val unlimitedDescriptionFetches: Boolean = true
 
+    // Experiment (owner's order, 2026-12-31): migrar uno runs 3 sources at a
+    // time instead of the shared 8 — the same width as the sheet-fetch gate —
+    // to measure on device what changes (calmer hosts, less contention for the
+    // fetch gate) against the 8-wide run he tested. Explorar keeps 8. NOT a
+    // settled value: it stands or falls by his next device test.
+    override val searchParallelism: Int = 3
+
     // Afinado (2026-12-16), Pieza B: single-title migration searches by
     // description first, title as rescue — the owner's original design for
     // migrar uno, kept after the PR #180 experiment closed the bulk-list lane.
