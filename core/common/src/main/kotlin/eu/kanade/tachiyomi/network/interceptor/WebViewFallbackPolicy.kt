@@ -60,9 +60,7 @@ class WebViewFallbackPolicy(
     // persiste por la misma razón que el registro (2026-12-18): en memoria
     // moría con el proceso y el gesto normal del presidente la borraba.
     private val hostMemory = FallbackHostMemory(clock).also { memory ->
-        if (verdictStore != null) {
-            runCatching { memory.load(verdictStore.load()) }
-        }
+        verdictStore?.let { store -> runCatching { memory.load(store.load()) } }
     }
 
     /**
@@ -186,9 +184,7 @@ class WebViewFallbackPolicy(
                 challengePage = attempt.triggerKind == FallbackTriggerKind.CHALLENGE_PAGE,
             )
             hostMemory.recordOutcome(host, failureClass, success = attempt.delivered)
-            if (verdictStore != null) {
-                runCatching { verdictStore.save(hostMemory.serialize()) }
-            }
+            verdictStore?.let { store -> runCatching { store.save(hostMemory.serialize()) } }
         }
     }
 
