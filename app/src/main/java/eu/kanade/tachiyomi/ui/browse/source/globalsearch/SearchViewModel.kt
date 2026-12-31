@@ -86,12 +86,26 @@ abstract class SearchViewModel(
         state.update(function)
     }
 
-    private val coroutineDispatcher = Dispatchers.IO.limitedParallelism(5)
+    /**
+     * How many sources run `getSearchManga` in flight at once. Raised from 5 to
+     * 8 so slow/stalled DNS or Cloudflare hosts don't starve ~100+ sources as
+     * easily, while staying conservative for memory-constrained devices (OkHttp
+     * already caps per-host requests, description fetches cap at 3 globally,
+     * and the calm rescue stays at 2).
+     */
+    internal open val searchParallelism: Int = SEARCH_PARALLELISM
+
+    /** Per-source execution timeout, started only after a search slot is acquired. */
+    internal open val sourceSearchTimeoutMs: Long = SOURCE_SEARCH_TIMEOUT_MS
+
+    private val searchSemaphore by lazy { Semaphore(searchParallelism) }
+    private val searchDispatcher by lazy { Dispatchers.IO.limitedParallelism(searchParallelism) }
 
     /** Segunda pasada tranquila: how many drowned sources retry at once — few, on purpose. */
     private val rescueParallelism = 2
 
     private companion object {
+        const val SEARCH_PARALLELISM = 8
         const val SOURCE_SEARCH_TIMEOUT_MS = 20_000L
 
         /** Birth order of search VMs in this process — a new process restarts the count. */
@@ -668,11 +682,13 @@ abstract class SearchViewModel(
 
     private suspend fun fetchSearchPage(source: Source, query: String): eu.kanade.tachiyomi.source.model.MangasPage {
         sourceRequestCounts.computeIfAbsent(source.id) { AtomicInteger(0) }.incrementAndGet()
-        return withTimeoutOrNull(SOURCE_SEARCH_TIMEOUT_MS) {
-            withContext(coroutineDispatcher) {
-                source.getSearchManga(1, query, source.getFilterList())
+        return searchSemaphore.withPermit {
+            withTimeoutOrNull(sourceSearchTimeoutMs) {
+                withContext(searchDispatcher) {
+                    source.getSearchManga(1, query, source.getFilterList())
+                }
             }
-        } ?: throw TimeoutException("Source ${source.id} search timed out")
+        } ?: throw TimeoutException("Source ${source.name} search timed out")
     }
 
     private suspend fun CoroutineScope.searchOneSource(
@@ -695,12 +711,12 @@ abstract class SearchViewModel(
 
             // FIJO-245: the deadline covers the extension filter code
             // too, not only getSearchManga.
-            var searchResults = withTimeoutOrNull(SOURCE_SEARCH_TIMEOUT_MS) {
+            var searchResults = withTimeoutOrNull(sourceSearchTimeoutMs) {
                 source.applyEnabledContentFilters(
                     page.mangas,
                     preferences.enabledContentFilterIds(source.id),
                 )
-            } ?: throw TimeoutException("Source ${source.id} content filters timed out")
+            } ?: throw TimeoutException("Source ${source.name} content filters timed out")
 
             // fork.86 raw fallback (single-title migration only — the hook
             // is null on Explorar, which stays bit a bit): a source that
@@ -714,12 +730,12 @@ abstract class SearchViewModel(
             if (searchResults.isEmpty() && rawFallback != null && rawFallback != sourceQuery) {
                 sourceQuery = rawFallback
                 page = fetchSearchPage(source, sourceQuery)
-                searchResults = withTimeoutOrNull(SOURCE_SEARCH_TIMEOUT_MS) {
+                searchResults = withTimeoutOrNull(sourceSearchTimeoutMs) {
                     source.applyEnabledContentFilters(
                         page.mangas,
                         preferences.enabledContentFilterIds(source.id),
                     )
-                } ?: throw TimeoutException("Source ${source.id} content filters timed out")
+                } ?: throw TimeoutException("Source ${source.name} content filters timed out")
             }
 
             // P6: the global and migration searches call source.getSearchManga
