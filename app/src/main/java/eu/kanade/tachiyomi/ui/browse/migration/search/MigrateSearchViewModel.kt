@@ -93,6 +93,17 @@ class MigrateSearchViewModel(
     // (20 s) stay, and the page size bounds the count.
     override val unlimitedDescriptionFetches: Boolean = true
 
+    // Owner's decision (2026-12-31, «el paralelismo queda en tres hasta
+    // nuevo aviso», ratified the same night with «baja de ocho a tres»):
+    // migrar uno searches with 3 lanes, not the shared 8. The 8-lane crowd
+    // starves the extensions' WebView solvers and cooks the phone on long
+    // runs (his 2026-12-31 test: battery 40.9 °C, SoC ~49–50 °C, the run
+    // unfinished); 3 lanes trade a somewhat longer run for a much lighter
+    // one. Explorar keeps the shared 8. This override was first tested on
+    // the PR #269 branch; the squash merge only carried the sheet-cap
+    // change, so it lands here.
+    override val searchParallelism: Int = 3
+
     // Afinado (2026-12-16), Pieza B: single-title migration searches by
     // description first, title as rescue — the owner's original design for
     // migrar uno, kept after the PR #180 experiment closed the bulk-list lane.
