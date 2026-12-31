@@ -22,6 +22,7 @@ import fork.core.search.SearchRelevancePolicy
 import fork.core.search.SearchRescuePolicy
 import fork.core.search.SearchRunStore
 import fork.core.search.SourceFailureClassifier
+import fork.core.search.SourcePhaseTimingLog
 import fork.core.search.UnresponsiveSource
 import fork.core.search.UnresponsiveSourcesData
 import fork.core.search.UnresponsiveSourcesReport
@@ -162,6 +163,29 @@ abstract class SearchViewModel(
     // issues a fresh token, sealing at the end; late writes from a
     // cancelled run are refused instead of contaminating the next one.
     private val searchOutcomes = SearchRunStore<Long, SourceSearchOutcome>()
+
+    // Medición de fases por fuente (2026-12-31, solo migrar uno — la puerta
+    // es persistRunMarks): cuánto de cada fuente fue búsqueda y cuánto fue
+    // fichas, persistido al momento en SourcePreferences porque la corrida
+    // que se mide es la que no termina. Recording only, como el diagnóstico
+    // de reinicio: nada de esto alimenta una decisión.
+    private val phaseLogLock = Any()
+    private val phaseLog = SourcePhaseTimingLog()
+    private var phaseLogLoaded = false
+
+    /** Open phase-timing entry per source being measured right now. */
+    private val phaseEntryBySource = ConcurrentHashMap<Long, Long>()
+
+    private fun loadPhaseLogLocked() {
+        if (!phaseLogLoaded) {
+            phaseLog.load(preferences.migrateSearchPhaseTimings.get())
+            phaseLogLoaded = true
+        }
+    }
+
+    private fun persistPhaseLogLocked() {
+        preferences.migrateSearchPhaseTimings.set(phaseLog.serialize())
+    }
 
     @Volatile
     private var searchOutcomesConsulted: Int = 0
@@ -429,6 +453,13 @@ abstract class SearchViewModel(
         if (persistRunMarks) {
             preferences.migrateSearchRunStartedAt.set(System.currentTimeMillis())
             preferences.migrateSearchRunEndedAt.set(0L)
+            // Medición de fases: la marca de corrida abre el segmento que el
+            // informe lee; las líneas por fuente se agregan al momento.
+            synchronized(phaseLogLock) {
+                loadPhaseLogLocked()
+                phaseLog.markRunStart(System.currentTimeMillis())
+                persistPhaseLogLocked()
+            }
         }
 
         this.lastQuery = query
@@ -597,7 +628,18 @@ abstract class SearchViewModel(
         } else {
             "Diagnóstico de reinicio (VM #$instanceId):\n" + diagLines.joinToString("\n") { "- $it" }
         }
-        return "$engineReport\n\n$diagSection"
+        // Medición de fases (2026-12-31, solo migrar uno): se lee del
+        // registro PERSISTIDO, no del estado de esta VM — una corrida que el
+        // proceso no sobrevivió igual deja su medición legible en el próximo
+        // informe que se comparta.
+        val phaseSection = if (persistRunMarks) {
+            val persisted = SourcePhaseTimingLog()
+            persisted.load(preferences.migrateSearchPhaseTimings.get())
+            "\n\n" + persisted.lastRunReport()
+        } else {
+            ""
+        }
+        return "$engineReport\n\n$diagSection$phaseSection"
     }
 
     private var visitedSourceId: Long? = null
@@ -700,6 +742,55 @@ abstract class SearchViewModel(
     }
 
     /**
+     * Medición de fases (2026-12-31): the timed door to [searchOneSourceInner]
+     * for migrar uno. Opens the source's record BEFORE the work and persists
+     * it at once — a run cut short leaves the record open, naming the source
+     * it died on — and closes it with the total time and outcome. The ficha
+     * funnel (fetchUndecidedDescriptions) accumulates its own time into the
+     * open record, so the close splits búsqueda vs fichas. Healing refreshes
+     * are not measured (they are the user's tap, not the run).
+     */
+    private suspend fun CoroutineScope.searchOneSource(
+        source: Source,
+        outgoingQuery: String,
+        rawQuery: String,
+        force: Boolean,
+        runToken: Long,
+        healing: Boolean = false,
+    ): Throwable? {
+        if (!persistRunMarks || healing) {
+            return searchOneSourceInner(source, outgoingQuery, rawQuery, force, runToken, healing)
+        }
+        val startedAtMs = System.currentTimeMillis()
+        val entryId = synchronized(phaseLogLock) {
+            loadPhaseLogLocked()
+            phaseLog.open(source.name, startedAtMs, calmRetry = force).also { persistPhaseLogLocked() }
+        }
+        phaseEntryBySource[source.id] = entryId
+        try {
+            val failure = searchOneSourceInner(source, outgoingQuery, rawQuery, force, runToken, healing)
+            closePhaseEntry(entryId, startedAtMs, failure)
+            return failure
+        } catch (t: Throwable) {
+            closePhaseEntry(entryId, startedAtMs, t)
+            throw t
+        } finally {
+            phaseEntryBySource.remove(source.id, entryId)
+        }
+    }
+
+    private fun closePhaseEntry(entryId: Long, startedAtMs: Long, failure: Throwable?) {
+        synchronized(phaseLogLock) {
+            phaseLog.close(
+                entryId,
+                totalMs = System.currentTimeMillis() - startedAtMs,
+                outcome = failure?.let { it::class.java.simpleName } ?: "ok",
+            )
+            persistPhaseLogLocked()
+        }
+    }
+
+    /**
      * One source's full search: the outgoing query, the raw-query fallback, the
      * relevance criterion with its description rescue and the description-first
      * pass — everything search() runs per source. Returns the failure that left
@@ -736,7 +827,7 @@ abstract class SearchViewModel(
         } ?: throw TimeoutException("Source ${source.name} search timed out")
     }
 
-    private suspend fun CoroutineScope.searchOneSource(
+    private suspend fun CoroutineScope.searchOneSourceInner(
         source: Source,
         outgoingQuery: String,
         rawQuery: String,
@@ -1307,11 +1398,38 @@ abstract class SearchViewModel(
     )
 
     /**
+     * Medición de fases (2026-12-31): the ficha funnel is ONE door — every
+     * sheet fetch of every rescue path passes through here — so this wrapper
+     * times the batch and accumulates it into the source's open phase record
+     * (persisted at once, like every measurement write). Untimed when no
+     * record is open for the source (Explorar, healing).
+     */
+    private suspend fun fetchUndecidedDescriptions(
+        source: Source,
+        undecided: List<SManga>,
+    ): List<FetchedUndecided> {
+        val entryId = phaseEntryBySource[source.id]
+            ?: return fetchUndecidedDescriptionsInner(source, undecided)
+        val startedAtMs = System.currentTimeMillis()
+        val fetched = fetchUndecidedDescriptionsInner(source, undecided)
+        synchronized(phaseLogLock) {
+            phaseLog.recordFichas(
+                entryId,
+                elapsedMs = System.currentTimeMillis() - startedAtMs,
+                fetchedCount = fetched.size,
+                presentedCount = undecided.size,
+            )
+            persistPhaseLogLocked()
+        }
+        return fetched
+    }
+
+    /**
      * The undecided candidates' descriptions, within this flow's per-source budget
      * (descriptionFetchBudget) — the fetcher throttles (3 concurrent) and times out
      * (20 s) each one; over-cap candidates stay dropped where a cap applies.
      */
-    private suspend fun fetchUndecidedDescriptions(
+    private suspend fun fetchUndecidedDescriptionsInner(
         source: Source,
         undecided: List<SManga>,
     ): List<FetchedUndecided> = coroutineScope {
