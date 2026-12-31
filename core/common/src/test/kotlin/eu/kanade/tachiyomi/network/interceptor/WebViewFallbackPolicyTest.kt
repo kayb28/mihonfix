@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.network.interceptor
 
+import fork.core.network.FallbackHostMemory
+import fork.core.network.FallbackHostVerdict
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
@@ -70,10 +72,24 @@ class WebViewFallbackPolicyTest {
 
     @Test
     fun `W1 any 5xx code triggers the fallback`() {
+        // Since 2026-12-31 the non-origin 5xx are DOUBTFUL: they trigger on a
+        // host without verdicts (this policy is fresh); the origin-down
+        // family has its own test below and never triggers.
         val c = ControlledClock()
         val p = policy(c)
-        for (code in listOf(500, 502, 503, 520, 524)) {
+        for (code in listOf(500, 502, 503, 504)) {
             p.shouldAttempt("host.example", "GET", statusCode = code) shouldBe true
+        }
+    }
+
+    @Test
+    fun `disparo 2026-12-31 origin-down 5xx never trigger the fallback`() {
+        // Cloudflare 520-524: the origin is dead or unreachable and a browser
+        // receives the same code (the probe's Colorcito/Noblesse ~103-117 s).
+        val c = ControlledClock()
+        val p = policy(c)
+        for (code in listOf(520, 521, 522, 523, 524)) {
+            p.shouldAttempt("host.example", "GET", statusCode = code) shouldBe false
         }
     }
 
@@ -197,9 +213,26 @@ class WebViewFallbackPolicyTest {
 
     @Test
     fun `W2 a socket timeout triggers the fallback`() {
+        // REVERSED by the owner's 2026-12-31 decision: a timeout is the site
+        // being slow, not a wall — the WebView waits its own 20 s and fails
+        // the same way (the probe's Ikigai false error). It fails fast now;
+        // the calm pass's plain retry is its rescue lane.
         val c = ControlledClock()
         val p = policy(c)
-        p.shouldAttempt("host.example", "GET", cause = SocketTimeoutException("read timed out")) shouldBe true
+        p.shouldAttempt("host.example", "GET", cause = SocketTimeoutException("read timed out")) shouldBe false
+    }
+
+    @Test
+    fun `disparo 2026-12-31 a TLS failure never triggers the fallback`() {
+        // The probe's Gremory/Kazoku Den: ~76 s of certificate errors a
+        // browser cannot repair either.
+        val c = ControlledClock()
+        val p = policy(c)
+        p.shouldAttempt(
+            "host.example",
+            "GET",
+            cause = javax.net.ssl.SSLHandshakeException("certificate unknown"),
+        ) shouldBe false
     }
 
     @Test
@@ -756,4 +789,86 @@ class WebViewFallbackPolicyTest {
         c.tick(20L * 60_000L)
         p.shouldAttempt("dead.example", "GET", statusCode = 429) shouldBe true
     }
+
+    // endregion
+
+    // region Memoria por host (decisión del presidente, 2026-12-31): un fallo
+    // dudoso se paga una vez por host y ventana de 7 días; el muro probado no
+    // se desaprende; solo la puerta de registro completo alimenta la memoria.
+
+    private class MemoryVerdictStore : FallbackVerdictStore {
+        var stored: String? = null
+        override fun load(): String? = stored
+        override fun save(data: String) {
+            stored = data
+        }
+    }
+
+    private fun failedAttempt(code: Int, now: Long) = RecordedFallbackAttempt(
+        triggerKind = FallbackTriggerKind.HTTP_CODE,
+        triggerCode = code,
+        delivered = false,
+        resultCode = code,
+        usedAtMs = now,
+    )
+
+    @Test
+    fun `memoria un fallo dudoso pagado cierra el host por la ventana, no por el enfriamiento`() {
+        val c = ControlledClock()
+        val p = policy(c)
+        p.recordAttempt("dead.example", failedAttempt(503, c.now))
+        c.tick(p.cooldownMs + 1)
+        p.shouldAttempt("dead.example", "GET", statusCode = 503) shouldBe false
+        p.hostVerdict("dead.example") shouldBe FallbackHostVerdict.NO_RESCUE
+        // The wall lane is another lane: a clear wall still attempts.
+        p.shouldAttempt("dead.example", "GET", statusCode = 403) shouldBe true
+        // A week later the host earns one new exploration.
+        c.tick(FallbackHostMemory.VERDICT_WINDOW_MS)
+        p.shouldAttempt("dead.example", "GET", statusCode = 503) shouldBe true
+    }
+
+    @Test
+    fun `memoria un muro que falla no deja veredicto`() {
+        val c = ControlledClock()
+        val p = policy(c)
+        p.recordAttempt("wall.example", failedAttempt(403, c.now))
+        p.hostVerdict("wall.example") shouldBe null
+        c.tick(p.cooldownMs + 1)
+        p.shouldAttempt("wall.example", "GET", statusCode = 403) shouldBe true
+    }
+
+    @Test
+    fun `memoria un exito marca el host como muro conocido y lo protege de un fallo dudoso`() {
+        val c = ControlledClock()
+        val p = policy(c)
+        p.recordAttempt(
+            "wall.example",
+            RecordedFallbackAttempt(
+                triggerKind = FallbackTriggerKind.HTTP_CODE,
+                triggerCode = 403,
+                delivered = true,
+                resultCode = 200,
+                usedAtMs = c.now,
+            ),
+        )
+        p.hostVerdict("wall.example") shouldBe FallbackHostVerdict.WALL_KNOWN
+        p.recordAttempt("wall.example", failedAttempt(503, c.now))
+        p.hostVerdict("wall.example") shouldBe FallbackHostVerdict.WALL_KNOWN
+        c.tick(p.cooldownMs + 1)
+        p.shouldAttempt("wall.example", "GET", statusCode = 503) shouldBe true
+    }
+
+    @Test
+    fun `memoria el veredicto sobrevive a un reinicio de la policy`() {
+        val c = ControlledClock()
+        val store = MemoryVerdictStore()
+        val first = WebViewFallbackPolicy(clock = { c.now }, verdictStore = store)
+        first.recordAttempt("dead.example", failedAttempt(503, c.now))
+        val second = WebViewFallbackPolicy(clock = { c.now }, verdictStore = store)
+        second.hostVerdict("dead.example") shouldBe FallbackHostVerdict.NO_RESCUE
+        c.tick(first.cooldownMs + 1)
+        second.shouldAttempt("dead.example", "GET", statusCode = 503) shouldBe false
+    }
+
+    // endregion
 }

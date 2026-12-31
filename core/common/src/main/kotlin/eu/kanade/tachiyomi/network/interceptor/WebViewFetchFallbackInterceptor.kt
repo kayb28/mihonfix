@@ -148,6 +148,10 @@ class WebViewFetchFallbackInterceptor(
     // owner's close-then-share workflow erased it before it could be read.
     private val policy = WebViewFallbackPolicy(
         store = FileFallbackUsageStore(File(context.filesDir, "webview_fallback_usage.bin")),
+        // Memoria por host (2026-12-31): the verdicts persist next to the
+        // usage record, for the same reason — in memory they died with the
+        // process and every app restart re-paid the exploration attempts.
+        verdictStore = FileFallbackVerdictStore(File(context.filesDir, "webview_fallback_verdicts.txt")),
     )
 
     init {
