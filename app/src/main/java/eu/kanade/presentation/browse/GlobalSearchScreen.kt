@@ -1,10 +1,13 @@
 package eu.kanade.presentation.browse
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.browse.components.GlobalSearchCardRow
 import eu.kanade.presentation.browse.components.GlobalSearchErrorResultItem
 import eu.kanade.presentation.browse.components.GlobalSearchLoadingResultItem
@@ -16,7 +19,9 @@ import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SearchViewModel
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SourceFilter
 import eu.kanade.tachiyomi.util.system.LocaleHelper
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
+import tachiyomi.presentation.core.i18n.stringResource
 
 @Composable
 fun GlobalSearchScreen(
@@ -57,6 +62,7 @@ fun GlobalSearchScreen(
     ) { paddingValues ->
         GlobalSearchContent(
             items = state.filteredItems,
+            emptyNotice = state.searchEmptyNotice(),
             contentPadding = paddingValues,
             getManga = getManga,
             onClickSource = onClickSource,
@@ -64,6 +70,20 @@ fun GlobalSearchScreen(
             onLongClickItem = onLongClickItem,
         )
     }
+}
+
+/**
+ * Auditoría migrar uno fork.92: a settled search whose visible list is empty
+ * must SAY why, never leave a blank screen — the «Has results» filter hides
+ * errors and empty successes alike, and a run with zero eligible sources
+ * settled with no rows at all. Null while anything can still arrive.
+ */
+@Composable
+internal fun SearchViewModel.State.searchEmptyNotice(): String? = when {
+    filteredItems.isNotEmpty() -> null
+    total == 0 && engineReportReady -> stringResource(MR.strings.search_no_eligible_sources)
+    items.isNotEmpty() && progress == total -> stringResource(MR.strings.search_all_hidden_by_results_filter)
+    else -> null
 }
 
 @Composable
@@ -75,10 +95,19 @@ internal fun GlobalSearchContent(
     onClickItem: (Manga, Boolean) -> Unit,
     onLongClickItem: (Manga) -> Unit,
     fromSourceId: Long? = null,
+    emptyNotice: String? = null,
 ) {
     LazyColumn(
         contentPadding = contentPadding,
     ) {
+        if (items.isEmpty() && emptyNotice != null) {
+            item {
+                Text(
+                    text = emptyNotice,
+                    modifier = Modifier.padding(16.dp),
+                )
+            }
+        }
         items.forEach { (source, result) ->
             item(key = source.id) {
                 GlobalSearchResultItem(
