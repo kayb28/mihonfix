@@ -6,7 +6,8 @@ object HealthClassification {
     fun classify(httpCode: Int?, notInstalled: Boolean, network: Boolean): Kind = when {
         notInstalled -> Kind.SOURCE_ERROR
         httpCode == 401 || httpCode == 403 -> Kind.NEEDS_VERIFICATION
-        httpCode == 429 -> Kind.NETWORK_ERROR
+        httpCode == 429 || httpCode == 408 || (httpCode != null && httpCode >= 500) -> Kind.NETWORK_ERROR
+        httpCode != null && httpCode in 200..399 -> Kind.AVAILABLE
         httpCode != null -> Kind.SOURCE_ERROR
         network -> Kind.NETWORK_ERROR
         else -> Kind.SOURCE_ERROR
@@ -22,7 +23,9 @@ object HealthClassification {
             1000,
     ): List<T> =
         // FIJO-248: future-dated records are corrupt, not fresh.
-        items.filter { checkedAt(it) <= now && now - checkedAt(it) <= maxAgeMs }.sortedByDescending(checkedAt).take(cap)
+        items.filter { checkedAt(it) <= now && now - checkedAt(it) <= maxAgeMs }
+            .sortedByDescending(checkedAt)
+            .take(cap.coerceAtLeast(0))
 
     /** Cause chain with cycle guard. */
     fun causeChain(error: Throwable, limit: Int = 32): List<Throwable> {
@@ -39,5 +42,5 @@ object HealthClassification {
 
 object PreferenceSanitize {
     fun percent(value: Int): Int = value.coerceIn(0, 100)
-    fun positiveCap(value: Int, cap: Int): Int = value.coerceIn(0, cap)
+    fun positiveCap(value: Int, cap: Int): Int = value.coerceIn(0, cap.coerceAtLeast(0))
 }

@@ -33,6 +33,8 @@ def u64(buf, off):
 def len_prefixed(buf, off):
     """Devuelve (payload, nuevo_offset) de un campo con longitud uint32 LE."""
     n = u32(buf, off)
+    if off + 4 + n > len(buf):
+        raise ValueError("campo de firma truncado")
     return buf[off + 4: off + 4 + n], off + 4 + n
 
 
@@ -70,7 +72,7 @@ def main(argv):
     for path in argv[1:]:
         try:
             fp = cert_sha256(path)
-        except ValueError as e:
+        except (ValueError, OSError, struct.error) as e:
             print(f"[ERROR] {e}")
             ok = False
             continue

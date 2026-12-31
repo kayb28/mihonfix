@@ -18,7 +18,19 @@ object UrlValidation {
         } else {
             authority.substringBefore(':')
         }
-        return DialogIdentity.isValidHost(host) || host == "localhost"
+        val portPart = if (authority.startsWith("[")) {
+            authority.substringAfter(']', "")
+        } else if (':' in authority) {
+            ":" + authority.substringAfter(':')
+        } else {
+            ""
+        }
+        val portOk = when {
+            portPart.isEmpty() -> true
+            portPart.startsWith(":") -> portPart.drop(1).toIntOrNull() in 1..65535
+            else -> false
+        }
+        return portOk && (DialogIdentity.isValidHost(host) || host == "localhost")
     }
 
     /** Stable list key: type + identity, never hashCode/name alone. */
