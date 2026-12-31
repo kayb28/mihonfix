@@ -842,6 +842,8 @@
     <!-- missing prompt after Compose rewrite #7901 -->
     <string name="no_more_results">No more results</string>
     <string name="no_results_found">No results found</string>
+    <string name="search_no_eligible_sources">No eligible sources for this search. Check the source filter and your installed sources.</string>
+    <string name="search_all_hidden_by_results_filter">Nothing to show with «Has results» on: every source answered empty or failed. Turn the filter off to see each source's outcome.</string>
     <string name="local_source">Local source</string>
     <string name="other_source">Other</string>
     <string name="last_used_source">Last used</string>

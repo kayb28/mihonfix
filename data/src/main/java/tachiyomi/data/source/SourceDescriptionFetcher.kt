@@ -53,10 +53,21 @@ class SourceDescriptionFetcher @Inject constructor() {
      * The count is null when the fetch fails/times out or the source reports no
      * chapters — unknown, never judged by the caller. Counts are not cached
      * (they change as a source publishes); a fetched description still lands in
-     * the shared description cache.
+     * the shared description cache. And when the fetch fails but a description
+     * is already cached (or the caller holds one), the sheet still comes back
+     * with that description and unknown chapter facts, instead of null.
      */
     suspend fun fetchWithChapters(source: Source, url: String, knownDescription: String?): FetchedSheet? {
-        val sheet = fetchSheet(source, url, fetchChapters = true) ?: return null
+        val sheet = fetchSheet(source, url, fetchChapters = true) ?: run {
+            // Auditoría migrar uno fork.92 (2026-12-31): a failed fetch used to
+            // lose a description this fetcher ALREADY holds — the shared cache
+            // or the caller's own copy — and with it the candidate's only
+            // chance to be judged. The description survives on its own; the
+            // chapter facts stay unknown (null), never judged by the caller.
+            val cached = synchronized(cache) { cache[source.id to url] }
+            val description = cached ?: knownDescription?.takeIf { it.isNotBlank() } ?: return null
+            return FetchedSheet(description = description, chapterCount = null, latestChapter = null)
+        }
         val description = sheet.description ?: knownDescription?.takeIf { it.isNotBlank() }
         if (description != null) {
             synchronized(cache) { cache[source.id to url] = description }

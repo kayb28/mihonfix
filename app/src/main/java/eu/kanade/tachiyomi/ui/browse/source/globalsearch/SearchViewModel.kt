@@ -334,7 +334,14 @@ abstract class SearchViewModel(
         preferences.globalSearchFilterState.toggle()
     }
 
-    fun search() {
+    /**
+     * [force] is the user's explicit search action: it relaunches even when
+     * the A-11 deduplication below would hold the run back (auditoría migrar
+     * uno fork.92: tras una corrida completada el botón buscar no relanzaba y
+     * solo quedaba cambiar la query o salir y reentrar). Internal callers
+     * (init, filter changes) keep the dedup.
+     */
+    fun search(force: Boolean = false) {
         val query = state.value.searchQuery
         val sourceFilter = state.value.sourceFilter
 
@@ -358,7 +365,7 @@ abstract class SearchViewModel(
 
         val sameQuery = this.lastQuery == query
         val epoch = searchEpoch()
-        if (sameQuery && this.lastSourceFilter == sourceFilter &&
+        if (!force && sameQuery && this.lastSourceFilter == sourceFilter &&
             lastSearchEpoch == epoch && lastSearchCompleted
         ) {
             recordRunDiag(
@@ -369,6 +376,7 @@ abstract class SearchViewModel(
         }
 
         val relaunchReason = when {
+            force -> "relanzamiento manual forzado por el usuario"
             this.lastQuery == null -> "primera corrida de esta VM"
             !sameQuery -> "la query cambió"
             lastSearchEpoch != epoch -> "la época cambió (fuentes o preferencias distintas)"
@@ -401,8 +409,10 @@ abstract class SearchViewModel(
         searchJob = viewModelScope.launch(Dispatchers.IO) {
             val sources = getSelectedSources()
 
-            // Reuse previous results if possible
-            if (sameQuery) {
+            // Reuse previous results if possible — a forced relaunch does
+            // NOT reuse: its items must go back to Loading, or the first
+            // pass would skip every source that already holds a result.
+            if (sameQuery && !force) {
                 val existingResults = state.value.items
                 updateItems(
                     sources
@@ -500,11 +510,6 @@ abstract class SearchViewModel(
                 )
             }
 
-            // Registro del motor: the run (mass pass + calm rescue) has
-            // settled — its engine log can be shared from the toolbar.
-            updateState { it.copy(engineReportReady = true) }
-            // A-5: seal the run — nothing from it writes after this point.
-            searchOutcomes.seal(runToken)
             // FIJO-245: a run where every source failed is not
             // "completed" — the same query must be allowed to retry.
             lastSearchCompleted = sources.isNotEmpty() &&
@@ -512,6 +517,14 @@ abstract class SearchViewModel(
                     firstPass.any { it.second == null } ||
                         rescueOutcomes.values.any { it.finalError == null }
                     )
+            // A-5: seal the run — nothing from it writes after this point.
+            searchOutcomes.seal(runToken)
+            // Registro del motor: the run (mass pass + calm rescue) has
+            // settled — its engine log can be shared from the toolbar. This
+            // flag is published LAST on purpose: whoever observes it can rely
+            // on lastSearchCompleted already holding this run's verdict (the
+            // A-11 deduplication the forced-relaunch test exercises).
+            updateState { it.copy(engineReportReady = true) }
             val durationSeconds = (System.currentTimeMillis() - engineRunStartMs) / 1000
             val totalRequests = sourceRequestCounts.values.sumOf { it.get() }
             recordRunDiag(
@@ -672,7 +685,7 @@ abstract class SearchViewModel(
             withContext(coroutineDispatcher) {
                 source.getSearchManga(1, query, source.getFilterList())
             }
-        } ?: throw TimeoutException("Source ${source.id} search timed out")
+        } ?: throw TimeoutException("Source ${source.name} search timed out")
     }
 
     private suspend fun CoroutineScope.searchOneSource(
@@ -700,7 +713,7 @@ abstract class SearchViewModel(
                     page.mangas,
                     preferences.enabledContentFilterIds(source.id),
                 )
-            } ?: throw TimeoutException("Source ${source.id} content filters timed out")
+            } ?: throw TimeoutException("Source ${source.name} content filters timed out")
 
             // fork.86 raw fallback (single-title migration only — the hook
             // is null on Explorar, which stays bit a bit): a source that
@@ -719,7 +732,7 @@ abstract class SearchViewModel(
                         page.mangas,
                         preferences.enabledContentFilterIds(source.id),
                     )
-                } ?: throw TimeoutException("Source ${source.id} content filters timed out")
+                } ?: throw TimeoutException("Source ${source.name} content filters timed out")
             }
 
             // P6: the global and migration searches call source.getSearchManga
