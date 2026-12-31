@@ -18,12 +18,17 @@ object DialogIdentity {
             val halves = ipv6.split("::")
             if (halves.size > 2) return false
             val groups = halves.flatMap { half -> if (half.isEmpty()) emptyList() else half.split(':') }
-            if (groups.size > 8) return false
-            if (halves.size == 1 && groups.size != 8) return false
-            return groups.all { group ->
+            // Embedded IPv4 counts as two groups and is only valid last.
+            val effective = groups.sumOf { if ('.' in it) 2 else 1 }
+            if (effective > 8) return false
+            if (halves.size == 2 && effective > 7) return false
+            if (halves.size == 1 && effective != 8) return false
+            return groups.withIndex().all { (index, group) ->
                 if ('.' in group) {
+                    if (index != groups.lastIndex) return@all false
                     val octets = group.split('.')
-                    octets.size == 4 && octets.all { it.toIntOrNull() in 0..255 }
+                    octets.size == 4 &&
+                        octets.all { it.isNotEmpty() && it.all(Char::isDigit) && it.toIntOrNull() in 0..255 }
                 } else {
                     group.length in 1..4
                 }

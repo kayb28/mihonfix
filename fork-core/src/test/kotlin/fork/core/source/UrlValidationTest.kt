@@ -11,4 +11,12 @@ class UrlValidationTest {
         UrlValidation.isOpenableHttpUrl(null) shouldBe false
         UrlValidation.isOpenableHttpUrl("https://") shouldBe false
     }
+
+    @Test fun `bracket and port are strict`() {
+        UrlValidation.isOpenableHttpUrl("https://[::1/path") shouldBe false
+        UrlValidation.isOpenableHttpUrl("https://[::1]:8443/x") shouldBe true
+        UrlValidation.isOpenableHttpUrl("https://example.com:+80/x") shouldBe false
+        UrlValidation.isOpenableHttpUrl("https://example.com:0/x") shouldBe false
+        UrlValidation.isOpenableHttpUrl("https://example.com:65536/x") shouldBe false
+    }
 }

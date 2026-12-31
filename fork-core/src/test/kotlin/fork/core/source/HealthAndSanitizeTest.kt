@@ -23,6 +23,13 @@ class HealthAndSanitizeTest {
         HealthClassification.causeChain(a).size shouldBe 2
     }
 
+    @Test fun `prune negative age and corrupt timestamps`() {
+        HealthClassification.prune(listOf(10L), { it }, now = 10, cap = 3, maxAgeMs = -5) shouldBe listOf(10L)
+        HealthClassification.prune(listOf(Long.MIN_VALUE), { it }, now = 10, cap = 3, maxAgeMs = 100) shouldBe
+            emptyList()
+        HealthClassification.classify(999, false, false) shouldBe HealthClassification.Kind.SOURCE_ERROR
+    }
+
     @Test fun `percent clamped`() {
         PreferenceSanitize.percent(250) shouldBe 100
         PreferenceSanitize.percent(-5) shouldBe 0

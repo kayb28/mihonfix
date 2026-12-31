@@ -6,7 +6,7 @@ object HealthClassification {
     fun classify(httpCode: Int?, notInstalled: Boolean, network: Boolean): Kind = when {
         notInstalled -> Kind.SOURCE_ERROR
         httpCode == 401 || httpCode == 403 -> Kind.NEEDS_VERIFICATION
-        httpCode == 429 || httpCode == 408 || (httpCode != null && httpCode >= 500) -> Kind.NETWORK_ERROR
+        httpCode == 429 || httpCode == 408 || (httpCode != null && httpCode in 500..599) -> Kind.NETWORK_ERROR
         httpCode != null && httpCode in 200..399 -> Kind.AVAILABLE
         httpCode != null -> Kind.SOURCE_ERROR
         network -> Kind.NETWORK_ERROR
@@ -23,7 +23,10 @@ object HealthClassification {
             1000,
     ): List<T> =
         // FIJO-248: future-dated records are corrupt, not fresh.
-        items.filter { checkedAt(it) <= now && now - checkedAt(it) <= maxAgeMs }
+        items.filter {
+            val at = checkedAt(it)
+            at <= now && at >= now - maxAgeMs.coerceAtLeast(0)
+        }
             .sortedByDescending(checkedAt)
             .take(cap.coerceAtLeast(0))
 
