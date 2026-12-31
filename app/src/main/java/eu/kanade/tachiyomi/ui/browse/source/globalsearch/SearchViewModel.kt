@@ -191,6 +191,7 @@ abstract class SearchViewModel(
     // plus whether the last run actually completed. Same query+filter
     // only dedupes when the epoch is unchanged AND the run completed;
     // a failed/cancelled run or a preference change re-runs.
+    @Volatile
     private var lastSearchEpoch: String? = null
 
     @Volatile
@@ -348,7 +349,12 @@ abstract class SearchViewModel(
         preferences.globalSearchFilterState.toggle()
     }
 
-    fun search() {
+    /**
+     * [force] is the user's explicit search action: it relaunches even when
+     * the A-11 deduplication or the active-run guard below would hold the
+     * run back. Internal callers (init, filter changes) keep the guard.
+     */
+    fun search(force: Boolean = false) {
         val query = state.value.searchQuery
         val sourceFilter = state.value.sourceFilter
 
@@ -372,17 +378,23 @@ abstract class SearchViewModel(
 
         val sameQuery = this.lastQuery == query
         val epoch = searchEpoch()
-        if (sameQuery && this.lastSourceFilter == sourceFilter &&
-            lastSearchEpoch == epoch && lastSearchCompleted
-        ) {
+        val sameRun = sameQuery && this.lastSourceFilter == sourceFilter && lastSearchEpoch == epoch
+        val activeRun = searchJob?.isActive == true
+        if (!force && sameRun && (lastSearchCompleted || activeRun)) {
             recordRunDiag(
-                "search() frenada por la deduplicación A-11 (VM #$instanceId, origen $origin): " +
-                    "query, filtro y época sin cambios y la corrida anterior completó — no se relanza nada.",
+                if (activeRun) {
+                    "search() frenada por la guarda de corrida activa (VM #$instanceId, origen $origin): " +
+                        "query, filtro y época sin cambios y la corrida sigue en curso — no se relanza nada."
+                } else {
+                    "search() frenada por la deduplicación A-11 (VM #$instanceId, origen $origin): " +
+                        "query, filtro y época sin cambios y la corrida anterior completó — no se relanza nada."
+                },
             )
             return
         }
 
         val relaunchReason = when {
+            force -> "relanzamiento manual forzado por el usuario"
             this.lastQuery == null -> "primera corrida de esta VM"
             !sameQuery -> "la query cambió"
             lastSearchEpoch != epoch -> "la época cambió (fuentes o preferencias distintas)"
@@ -415,8 +427,10 @@ abstract class SearchViewModel(
         searchJob = viewModelScope.launch(Dispatchers.IO) {
             val sources = getSelectedSources()
 
-            // Reuse previous results if possible
-            if (sameQuery) {
+            // Reuse previous results if possible — a forced relaunch does
+            // NOT reuse: its items must go back to Loading, or the first
+            // pass would skip every source that already holds a result.
+            if (sameQuery && !force) {
                 val existingResults = state.value.items
                 updateItems(
                     sources
@@ -427,6 +441,13 @@ abstract class SearchViewModel(
                     sources
                         .associateWith { SearchItemResult.Loading },
                 )
+            }
+
+            // Refresh the epoch after populating items so the initial empty-to-
+            // selected transition doesn't cause a duplicate search() call while
+            // this run is active to treat itself as a different epoch.
+            if (searchOutcomes.isWritable(runToken)) {
+                lastSearchEpoch = searchEpoch()
             }
 
             searchOutcomesConsulted = 0
@@ -514,11 +535,6 @@ abstract class SearchViewModel(
                 )
             }
 
-            // Registro del motor: the run (mass pass + calm rescue) has
-            // settled — its engine log can be shared from the toolbar.
-            updateState { it.copy(engineReportReady = true) }
-            // A-5: seal the run — nothing from it writes after this point.
-            searchOutcomes.seal(runToken)
             // FIJO-245: a run where every source failed is not
             // "completed" — the same query must be allowed to retry.
             lastSearchCompleted = sources.isNotEmpty() &&
@@ -526,6 +542,13 @@ abstract class SearchViewModel(
                     firstPass.any { it.second == null } ||
                         rescueOutcomes.values.any { it.finalError == null }
                     )
+            // A-5: seal the run — nothing from it writes after this point.
+            searchOutcomes.seal(runToken)
+            // Registro del motor: the run (mass pass + calm rescue) has
+            // settled — its engine log can be shared from the toolbar. This
+            // flag is published LAST so observers can rely on
+            // lastSearchCompleted already holding this run's verdict.
+            updateState { it.copy(engineReportReady = true) }
             val durationSeconds = (System.currentTimeMillis() - engineRunStartMs) / 1000
             val totalRequests = sourceRequestCounts.values.sumOf { it.get() }
             recordRunDiag(
