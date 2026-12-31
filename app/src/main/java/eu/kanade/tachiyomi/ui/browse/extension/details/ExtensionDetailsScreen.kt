@@ -4,12 +4,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import eu.kanade.presentation.browse.ExtensionDetailsScreen
 import eu.kanade.presentation.util.Screen
+import eu.kanade.tachiyomi.util.system.toast
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
@@ -27,6 +29,7 @@ data class ExtensionDetailsScreen(
         val state by viewModel.state.collectAsStateWithLifecycle()
 
         val navigator = LocalNavigator.currentOrThrow
+        val context = LocalContext.current
 
         when (val state = state) {
             ExtensionDetailsViewModel.State.Loading -> LoadingScreen()
@@ -35,6 +38,9 @@ data class ExtensionDetailsScreen(
                 EmptyScreen(MR.strings.empty_screen)
             }
             is ExtensionDetailsViewModel.State.Success -> {
+                LaunchedEffect(state.sourcesFailed) {
+                    if (state.sourcesFailed) context.toast(MR.strings.internal_error)
+                }
                 // Fallo G (T-G, G1): the section's rows, from the SAME store as the
                 // sources tab's "Editar dominio" entry (G2). Re-computed per state
                 // emission; re-entering the screen refreshes the listed rules.
@@ -70,8 +76,11 @@ data class ExtensionDetailsScreen(
                 activeRule = viewModel.activeDomainRule(host),
                 onDismissRequest = viewModel::closeEditDomainDialog,
                 onSave = { toHost ->
-                    viewModel.saveDomainRule(host, toHost)
-                    viewModel.closeEditDomainDialog()
+                    if (viewModel.saveDomainRule(host, toHost)) {
+                        viewModel.closeEditDomainDialog()
+                    } else {
+                        context.toast(MR.strings.internal_error)
+                    }
                 },
                 onDelete = {
                     viewModel.deleteDomainRule(host)

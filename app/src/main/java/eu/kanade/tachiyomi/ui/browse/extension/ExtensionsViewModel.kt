@@ -36,6 +36,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import tachiyomi.i18n.MR
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -94,14 +96,19 @@ class ExtensionsViewModel(
                 put(ExtensionUiModel.Header.Resource(MR.strings.ext_installed), loaded)
             }
 
+            // Group by display name, merging languages that share one instead of the later
+            // group overwriting the earlier in the map
             val languagesWithExtensions = _available
                 .filter(predicate)
                 .groupBy { it.lang }
                 .toSortedMap(LocaleHelper.comparator)
-                .map { (lang, exts) ->
-                    ExtensionUiModel.Header.Text(LocaleHelper.getSourceDisplayName(lang, context)) to
-                        exts.map(extensionMapper(downloads))
-                }
+                .entries
+                .groupBy(
+                    keySelector = { (lang, _) -> LocaleHelper.getSourceDisplayName(lang, context) },
+                    valueTransform = { (_, exts) -> exts },
+                )
+                .mapValues { (_, groups) -> groups.flatten().map(extensionMapper(downloads)) }
+                .mapKeys { (displayName, _) -> ExtensionUiModel.Header.Text(displayName) }
             if (languagesWithExtensions.isNotEmpty()) {
                 putAll(languagesWithExtensions)
             }
@@ -151,7 +158,9 @@ class ExtensionsViewModel(
                 when (extension) {
                     is Extension.Loaded -> extension.sources.any { source ->
                         source.name.contains(subquery, ignoreCase = true) ||
-                            (source as? HttpSource)?.getHomeUrl()?.contains(subquery, ignoreCase = true) == true ||
+                            (source as? HttpSource)?.let {
+                                runCatching { it.getHomeUrl() }.getOrNull()
+                            }?.contains(subquery, ignoreCase = true) == true ||
                             source.id == subquery.toLongOrNull()
                     }
 
@@ -174,11 +183,17 @@ class ExtensionsViewModel(
     fun updateAllExtensions() {
         // Medio 13: bulk acts on the whole set, not the search-filtered view.
         viewModelScope.launch(Dispatchers.IO) {
+            // Bounded parallelism instead of one download per pending update at once
+            val semaphore = Semaphore(MAX_PARALLEL_UPDATES)
             allExtensions.value
                 .filterIsInstance<Extension.Installed>()
                 .filter { it.hasUpdate }
                 .distinctBy { it.pkgName }
-                .forEach(::updateExtension)
+                .forEach { extension ->
+                    launch {
+                        semaphore.withPermit { updateExtensionAndAwait(extension) }
+                    }
+                }
         }
     }
 
@@ -194,13 +209,15 @@ class ExtensionsViewModel(
     }
 
     fun updateExtension(extension: Extension.Installed) {
+        viewModelScope.launch(Dispatchers.IO) { updateExtensionAndAwait(extension) }
+    }
+
+    private suspend fun updateExtensionAndAwait(extension: Extension.Installed) {
         if (!claimInstall(extension.pkgName)) return
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                extensionManager.updateExtension(extension).collectToInstallUpdate(extension)
-            } finally {
-                releaseInstall(extension.pkgName)
-            }
+        try {
+            extensionManager.updateExtension(extension).collectToInstallUpdate(extension)
+        } finally {
+            releaseInstall(extension.pkgName)
         }
     }
 
@@ -231,7 +248,9 @@ class ExtensionsViewModel(
                 addDownloadState(extension, installStep)
                 if (installStep == InstallStep.Error) failed = true
             }
-            .takeWhile { installStep -> installStep != InstallStep.Installed }
+            // Every terminal step ends the collect, releasing the claim: Error or Idle must
+            // not leave it hanging on a StateFlow that never completes
+            .takeWhile { installStep -> !installStep.isCompleted() }
             // Medio 13: an Error step stays visible instead of being
             // wiped by completion before the user can see it.
             .onCompletion { if (!failed) removeDownloadState(extension) }
@@ -299,3 +318,5 @@ object ExtensionUiModel {
         val installStep: InstallStep,
     )
 }
+
+private const val MAX_PARALLEL_UPDATES = 3

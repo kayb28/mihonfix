@@ -4,9 +4,12 @@ import android.content.Context
 import android.content.pm.ServiceInfo
 import android.os.Build
 import androidx.lifecycle.asFlow
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
+import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
@@ -60,29 +63,31 @@ class DownloadWorker(context: Context, workerParams: WorkerParameters) : Corouti
     }
 
     override suspend fun doWork(): Result {
+        // Claim the run first: stopping unconditionally on a network issue
+        // could stop a newer worker's run when WorkManager replaces this one
+        // Nothing pending (empty queue, or only errors awaiting an explicit retry)
+        val run = downloader.start() ?: return Result.success()
         var networkIssue = networkIssue()
-        if (networkIssue != null) {
-            downloader.stop(networkIssue)
-            return Result.failure()
-        }
-
-        if (!downloader.start()) return Result.failure()
 
         try {
+            if (networkIssue != null) return Result.retry()
             setForegroundSafely()
 
-            while (networkIssue == null && downloader.isRunning) {
+            while (networkIssue == null && run.job.isActive) {
                 delay(1.seconds)
                 networkIssue = networkIssue()
             }
         } finally {
-            // Stopped by WorkManager means already canceled, and taking the lock would then throw instead of stopping
-            if (downloader.isRunning && (networkIssue != null || isStopped)) {
-                withContext(NonCancellable) { downloader.stop(networkIssue) }
+            // Stopped by WorkManager means already canceled, and taking the lock would then throw instead of stopping.
+            // stopIfOwner only stops the run while this worker is its latest
+            // claimant, so a replaced worker cannot stop its replacement.
+            if (networkIssue != null || isStopped) {
+                withContext(NonCancellable) { downloader.stopIfOwner(run, networkIssue, requeue = true) }
             }
         }
 
-        return Result.success()
+        // Stopped for the network: ask WorkManager to run again when it can
+        return if (networkIssue != null) Result.retry() else Result.success()
     }
 
     private fun networkIssue(): String? {
@@ -101,6 +106,12 @@ class DownloadWorker(context: Context, workerParams: WorkerParameters) : Corouti
         fun start(context: Context) {
             val request = OneTimeWorkRequestBuilder<DownloadWorker>()
                 .addTag(TAG)
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                        .build(),
+                )
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, java.util.concurrent.TimeUnit.SECONDS)
                 .build()
             WorkManager.getInstance(context)
                 .enqueueUniqueWork(TAG, ExistingWorkPolicy.REPLACE, request)

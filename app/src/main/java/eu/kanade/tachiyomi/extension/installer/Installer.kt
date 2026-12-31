@@ -41,8 +41,8 @@ abstract class Installer(private val service: Service) {
      * @param downloadId Download ID as known by [ExtensionManager]
      * @param uri Uri of APK to install
      */
-    fun addToQueue(downloadId: Long, uri: Uri) {
-        queue.add(Entry(downloadId, uri))
+    fun addToQueue(downloadId: Long, uri: Uri, pkgName: String) {
+        queue.add(Entry(downloadId, uri, pkgName))
         checkQueue()
     }
 
@@ -69,17 +69,20 @@ abstract class Installer(private val service: Service) {
     }
 
     /**
-     * Tells the queue to continue processing the next entry and updates the install step
-     * of the completed entry ([waitingInstall]) to [ExtensionManager].
+     * Completes [entry] only if it is still the one being processed, updates its install step
+     * and continues with the next entry. A late result for a cancelled or superseded entry
+     * must never complete (and skip) the next installation.
      *
+     * @param entry The entry this result belongs to.
      * @param resultStep new install step for the processed entry.
      * @see waitingInstall
      */
-    fun continueQueue(resultStep: InstallStep) {
-        val completedEntry = waitingInstall.exchange(null)
-        if (completedEntry != null) {
-            extensionManager.updateInstallStep(completedEntry.downloadId, resultStep)
+    fun continueQueue(entry: Entry, resultStep: InstallStep) {
+        if (waitingInstall.compareAndSet(entry, null)) {
+            extensionManager.updateInstallStep(entry.downloadId, resultStep)
             checkQueue()
+        } else {
+            logcat(LogPriority.INFO) { "Ignoring late install result $resultStep for ${entry.downloadId}" }
         }
     }
 
@@ -111,11 +114,12 @@ abstract class Installer(private val service: Service) {
     open fun onDestroy() {
         cancelListeners -= cancelListener
         val remaining = synchronized(queue) { queue.toList().also { queue.clear() } }
-        remaining.forEach {
+        // The entry being processed is unresolved too, not only the queued ones
+        val waiting = waitingInstall.exchange(null)
+        (listOfNotNull(waiting) + remaining).forEach {
             logcat(LogPriority.INFO) { "The installer stopped before installing ${it.downloadId}" }
             extensionManager.updateInstallStep(it.downloadId, InstallStep.Error)
         }
-        waitingInstall.store(null)
     }
 
     protected fun getActiveEntry(): Entry? = waitingInstall.load()
@@ -148,7 +152,7 @@ abstract class Installer(private val service: Service) {
      * @param downloadId Download ID as known by [ExtensionManager]
      * @param uri Uri of APK to install
      */
-    data class Entry(val downloadId: Long, val uri: Uri)
+    data class Entry(val downloadId: Long, val uri: Uri, val pkgName: String)
 
     init {
         cancelListeners += cancelListener

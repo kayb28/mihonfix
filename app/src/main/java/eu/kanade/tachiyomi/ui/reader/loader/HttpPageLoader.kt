@@ -48,6 +48,13 @@ internal class HttpPageLoader(
 
     override var isLocal: Boolean = false
 
+    private fun imageKey(imageUrl: String) = ChapterCache.ImageKey(
+        sourceId = source.id,
+        mangaId = chapter.chapter.mangaId,
+        chapterId = chapter.chapter.id,
+        imageUrl = imageUrl,
+    )
+
     /**
      * Returns the page list for a chapter. It tries to return the page list from the local cache,
      * otherwise fallbacks to network.
@@ -83,7 +90,7 @@ internal class HttpPageLoader(
         val imageUrl = page.imageUrl
 
         // Check if the image has been deleted
-        if (page.status == Page.State.Ready && imageUrl != null && !chapterCache.isImageInCache(imageUrl)) {
+        if (page.status == Page.State.Ready && imageUrl != null && !chapterCache.isImageInCache(imageKey(imageUrl))) {
             page.status = Page.State.Queue
         }
 
@@ -148,7 +155,7 @@ internal class HttpPageLoader(
         }
 
         claimRetry(page) { generation ->
-            runCatching { chapterCache.removeImage(imageUrl) }
+            runCatching { chapterCache.removeImage(imageKey(imageUrl)) }
             internalLoadPage(page, force = true, generation = generation)
         }
     }
@@ -294,11 +301,11 @@ internal class HttpPageLoader(
             }
             val imageUrl = page.imageUrl!!
 
-            val file = chapterCache.getImageFile(imageUrl).takeUnless { force } ?: run {
+            val file = chapterCache.getImageFile(imageKey(imageUrl)).takeUnless { force } ?: run {
                 val live = page.downloadStream
                 if (current()) page.status = Page.State.DownloadImage
                 try {
-                    chapterCache.putImage(imageUrl, source.getImage(page), live)
+                    chapterCache.putImage(imageKey(imageUrl), source.getImage(page), live)
                         .also { live?.finish() }
                 } catch (e: Throwable) {
                     live?.finish(e)

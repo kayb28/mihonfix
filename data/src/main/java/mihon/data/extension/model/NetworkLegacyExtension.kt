@@ -26,17 +26,25 @@ data class NetworkLegacyExtension(
         val baseUrl: String,
     )
 
-    fun toAvailableExtension(store: ExtensionStore, storeBaseUrl: String): Extension.Available {
+    fun toAvailableExtension(store: ExtensionStore, storeBaseUrl: String): Extension.Available? {
+        // apk/pkg come from the index and are interpolated into urls: no path traversal
+        if (!pkg.isValidPackageName() || code <= 0 || !APK_FILE_REGEX.matches(apk)) return null
+        val libVersion = version.substringBeforeLast('.').toDoubleOrNull()
+            ?.takeIf { it.isFinite() && it > 0 } ?: return null
         return Extension.Available(
             name = name.substringAfter("Tachiyomi: "),
             pkgName = pkg,
             apkUrl = "$storeBaseUrl/apk/$apk",
             iconUrl = "$storeBaseUrl/icon/$pkg.png",
-            libVersion = version.substringBeforeLast('.').toDouble(),
+            libVersion = libVersion,
             versionCode = code,
             versionName = version,
             lang = lang,
-            contentWarning = if (nsfw == 1) ContentWarning.NSFW else ContentWarning.SAFE,
+            contentWarning = when (nsfw) {
+                0 -> ContentWarning.SAFE
+                1 -> ContentWarning.NSFW
+                else -> ContentWarning.MIXED
+            },
             sources = if (sources.isNullOrEmpty()) {
                 listOf(
                     Extension.Available.Source(
@@ -60,3 +68,5 @@ data class NetworkLegacyExtension(
         )
     }
 }
+
+private val APK_FILE_REGEX = Regex("[A-Za-z0-9][A-Za-z0-9._-]*\\.apk")

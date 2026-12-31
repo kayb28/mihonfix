@@ -56,6 +56,25 @@ class DownloadPreferences(
 
     val parallelPageLimit: Preference<Int> = preferenceStore.getInt("download_parallel_page_limit", 5)
 
+    // Sanitised accessors: stored values can be outside the UI ranges, and
+    // consumers must not stall, throw or delete the wrong chapter on them.
+    fun parallelSourceLimitValue(): Int = DownloadPreferencePolicy.parallelSourceLimit(parallelSourceLimit.get())
+
+    fun parallelPageLimitValue(): Int = DownloadPreferencePolicy.parallelPageLimit(parallelPageLimit.get())
+
+    fun removeAfterReadSlotsValue(): Int = DownloadPreferencePolicy.removeAfterReadSlots(removeAfterReadSlots.get())
+
+    fun autoDownloadWhileReadingValue(): Int =
+        DownloadPreferencePolicy.autoDownloadWhileReading(autoDownloadWhileReading.get())
+
+    fun removeExcludeCategoryIds(): List<Long> = DownloadPreferencePolicy.categoryIds(removeExcludeCategories.get())
+
+    fun downloadNewChapterCategoryIds(): List<Long> =
+        DownloadPreferencePolicy.categoryIds(downloadNewChapterCategories.get())
+
+    fun downloadNewChapterCategoryExcludeIds(): List<Long> =
+        DownloadPreferencePolicy.categoryIds(downloadNewChapterCategoriesExclude.get())
+
     companion object {
         private const val REMOVE_EXCLUDE_CATEGORIES_PREF_KEY = "remove_exclude_categories"
         private const val DOWNLOAD_NEW_CATEGORIES_PREF_KEY = "download_new_categories"

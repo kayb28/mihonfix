@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.extension.es.emperorscan.imperiomanhwa
 import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.FilterList
 import kotlinx.serialization.json.JsonElement
+import java.util.Locale
 
 /**
  * Filter list builder.
@@ -58,7 +59,10 @@ object Filters {
         val genreFilter = parsed?.genres?.takeIf { it.isNotEmpty() }?.let { genres ->
             SelectFilter(
                 displayName = i18n.get("genre_title"),
-                options = listOf(all) + genres.map { it.name to it.slug },
+                options = listOf(all) + genres
+                    .filter { it.name.isNotBlank() && it.slug.isNotBlank() }
+                    .distinctBy { it.slug }
+                    .map { it.name to it.slug },
                 queryParam = "genero",
             )
         }
@@ -66,7 +70,7 @@ object Filters {
         val typeFilter = SelectFilter(
             displayName = i18n.get("type_title"),
             options = listOf(all) + TYPE_KEYS.map { key ->
-                key.replaceFirstChar { it.titlecase() } to key
+                key.replaceFirstChar { it.titlecase(Locale.ROOT) } to key
             },
             queryParam = "tipo",
         )
@@ -80,7 +84,10 @@ object Filters {
         val sectionFilter = parsed?.sections?.takeIf { it.isNotEmpty() }?.let { sections ->
             SelectFilter(
                 displayName = i18n.get("section_title"),
-                options = listOf(all) + sections.map { it.label to it.code },
+                options = listOf(all) + sections
+                    .filter { it.label.isNotBlank() && it.code.isNotBlank() }
+                    .distinctBy { it.code }
+                    .map { it.label to it.code },
                 queryParam = "seccion",
             )
         }

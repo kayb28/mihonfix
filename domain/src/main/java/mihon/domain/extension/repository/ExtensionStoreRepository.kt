@@ -13,7 +13,16 @@ interface ExtensionStoreRepository {
 
     suspend fun refreshAll()
 
-    suspend fun fetchExtensions(): List<Extension.Available>
+    suspend fun fetchExtensions(): FetchResult
+
+    /**
+     * Listings from the stores that answered, plus the index URLs of the stores that didn't, so
+     * callers can keep those stores' previous listings instead of treating them as empty.
+     */
+    data class FetchResult(
+        val extensions: List<Extension.Available>,
+        val failedStoreIndexUrls: Set<String>,
+    )
 
     suspend fun getAll(): List<ExtensionStore>
 

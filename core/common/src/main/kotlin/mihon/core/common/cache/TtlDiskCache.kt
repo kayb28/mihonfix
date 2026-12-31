@@ -37,6 +37,7 @@ class TtlDiskCache(
     private val indexFile: File,
     private val ttl: Duration,
     scope: CoroutineScope,
+    private val maxSize: Long = Long.MAX_VALUE,
     private val saveDelay: Duration = 2.seconds,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val now: () -> Long = System::currentTimeMillis,
@@ -56,6 +57,10 @@ class TtlDiskCache(
     private var latestWrite = 0L
 
     private val saveRequests = Channel<Unit>(Channel.CONFLATED)
+
+    // Striped locks serializing puts of the same key, so two writers of one entry
+    // cannot interleave their moves into place
+    private val putLocks = Array(64) { Mutex() }
 
     init {
         scope.launch(dispatcher) {
@@ -95,18 +100,24 @@ class TtlDiskCache(
     /**
      * Opens [key]'s value, or returns null when there's none, it has expired or it was deleted.
      */
-    suspend fun open(key: String): InputStream? {
-        val file = get(key) ?: return null
-        return withContext(dispatcher) {
-            try {
-                file.inputStream()
-            } catch (_: FileNotFoundException) {
-                // Deleted since it was looked up
-                mutex.withLock { entries[file.name]?.takeUnless { it.file.exists() }?.let { remove(it) } }
-                null
-            }
+    suspend fun open(key: String): InputStream? = locked {
+        // Open while holding the lock, so expiry or replacement cannot slip
+        // between the lookup and the open
+        val entry = entries[fileName(key)] ?: return@locked null
+        if (entry.isExpired() || !entry.file.exists()) {
+            remove(entry)
+            return@locked null
+        }
+        try {
+            entry.file.inputStream()
+        } catch (_: FileNotFoundException) {
+            remove(entry)
+            null
         }
     }
+
+    /** Drops expired entries now, rather than waiting for the next access. */
+    suspend fun prune() = locked { removeExpired() }
 
     suspend operator fun contains(key: String): Boolean = get(key) != null
 
@@ -114,7 +125,12 @@ class TtlDiskCache(
      * Stores what [write] writes as [key]'s value, replacing any there is. Nothing is stored when [write] throws.
      */
     @Throws(IOException::class)
-    suspend fun put(key: String, write: (OutputStream) -> Unit): File = withContext(dispatcher) {
+    suspend fun put(key: String, write: (OutputStream) -> Unit): File =
+        putLocks[(key.hashCode() and Int.MAX_VALUE) % putLocks.size].withLock {
+            putLocked(key, write)
+        }
+
+    private suspend fun putLocked(key: String, write: (OutputStream) -> Unit): File = withContext(dispatcher) {
         // Before the temporary file exists, as loading deletes those left over
         mutex.withLock { load() }
         val name = fileName(key)
@@ -138,6 +154,7 @@ class TtlDiskCache(
                 size += entry.size
                 latestWrite = maxOf(latestWrite, entry.writtenAt)
                 removeExpired()
+                evictOverSize(keep = name)
                 changed()
             }
             file
@@ -206,6 +223,23 @@ class TtlDiskCache(
 
         if (unindexed || entries.size != indexed.size) changed()
         removeExpired()
+        evictOverSize(keep = null)
+    }
+
+    /** Evicts oldest entries until within [maxSize]; [keep] (just written) stays. */
+    private fun evictOverSize(keep: String?) {
+        if (size <= maxSize) return
+        val iterator = entries.entries.iterator()
+        var removed = false
+        while (size > maxSize && iterator.hasNext()) {
+            val (name, entry) = iterator.next()
+            if (name == keep) continue
+            iterator.remove()
+            entry.file.delete()
+            size -= entry.size
+            removed = true
+        }
+        if (removed) changed()
     }
 
     /**

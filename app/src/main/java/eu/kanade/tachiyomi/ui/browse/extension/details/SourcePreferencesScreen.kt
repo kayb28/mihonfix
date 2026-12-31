@@ -20,6 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -63,7 +64,9 @@ import eu.kanade.tachiyomi.source.sourcePreferences
 import eu.kanade.tachiyomi.util.view.setIncognito
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import logcat.LogPriority
 import mihon.app.di.appGraph
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.ScrollbarLazyColumn
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -111,7 +114,7 @@ class SourcePreferencesScreen(val sourceId: Long) : Screen() {
         ) { contentPadding ->
             val items = remember(preferenceScreen.version) { preferenceScreen.items() }
             ScrollbarLazyColumn(contentPadding = contentPadding) {
-                items(items) { PreferenceRow(it) }
+                items(items, key = { it.id }) { PreferenceRow(it) }
             }
         }
 
@@ -154,14 +157,29 @@ private class ExtensionPreferenceScreen(
         preferenceManager.setOnDisplayPreferenceDialogListener { dialogPreference = it as? DialogPreference }
 
         screen = preferenceManager.createPreferenceScreen(context)
-        (source as? ConfigurableSource)?.setupPreferenceScreen(screen)
+        // Extension code: a throw here must not crash the screen
+        try {
+            (source as? ConfigurableSource)?.setupPreferenceScreen(screen)
+        } catch (e: Exception) {
+            logcat(LogPriority.ERROR, e) { "Extension failed to set up its preference screen" }
+        }
         preferenceManager.setPreferences(screen)
         screen.onAttached()
         observe(screen)
         dialogPreference = dialogKey?.let { screen.findPreference<Preference>(it) as? DialogPreference }
     }
 
+    // Identity set so a cyclic group built by extension code can't recurse forever
+    private val observed = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Preference, Boolean>())
+
     private fun observe(preference: Preference) {
+        if (!observed.add(preference)) {
+            // Already observed, but a group may have gained children since
+            if (preference is PreferenceGroup) {
+                repeat(preference.preferenceCount) { observe(preference.getPreference(it)) }
+            }
+            return
+        }
         preference.setOnStateChangeListener {
             // A group changing may mean preferences were added to it
             if (it is PreferenceGroup) observe(it)
@@ -172,14 +190,22 @@ private class ExtensionPreferenceScreen(
         }
     }
 
-    fun items(): List<PreferenceItem> = buildList { addVisible(screen) }
+    fun items(): List<PreferenceItem> = buildList {
+        addVisible(screen, path = "", seen = java.util.Collections.newSetFromMap(java.util.IdentityHashMap()))
+    }
 
-    private fun MutableList<PreferenceItem>.addVisible(group: PreferenceGroup) {
+    private fun MutableList<PreferenceItem>.addVisible(
+        group: PreferenceGroup,
+        path: String,
+        seen: MutableSet<Preference>,
+    ) {
+        if (!seen.add(group)) return
         repeat(group.preferenceCount) {
             val preference = group.getPreference(it)
             if (!preference.isVisible) return@repeat
-            add(PreferenceItem.of(preference))
-            if (preference is PreferenceGroup) addVisible(preference)
+            val id = "$path/$it:${preference.key}"
+            add(PreferenceItem.of(preference, id))
+            if (preference is PreferenceGroup) addVisible(preference, id, seen)
         }
     }
 
@@ -192,6 +218,7 @@ private class ExtensionPreferenceScreen(
  * What a preference shows, read once per change so the list redraws when an extension changes a preference.
  */
 private data class PreferenceItem(
+    val id: String,
     val preference: Preference,
     val title: String?,
     val summary: String?,
@@ -199,7 +226,7 @@ private data class PreferenceItem(
     val checked: Boolean?,
 ) {
     companion object {
-        fun of(preference: Preference): PreferenceItem {
+        fun of(preference: Preference, id: String): PreferenceItem {
             val summary = when {
                 preference !is TwoStatePreference -> preference.summary
                 preference.isChecked && !preference.summaryOn.isNullOrEmpty() -> preference.summaryOn
@@ -207,6 +234,7 @@ private data class PreferenceItem(
                 else -> preference.summary
             }
             return PreferenceItem(
+                id = id,
                 preference = preference,
                 title = preference.title?.toString(),
                 summary = summary?.toString(),
@@ -275,7 +303,9 @@ private fun PreferenceDialog(preference: DialogPreference, onDismissRequest: () 
             },
             onDismissRequest = onDismissRequest,
         )
-        is EditTextPreference -> EditTextPreferenceDialog(preference, title, message, onDismissRequest)
+        is EditTextPreference -> key(preference.key) {
+            EditTextPreferenceDialog(preference, title, message, onDismissRequest)
+        }
         else -> LaunchedEffect(preference) { onDismissRequest() }
     }
 }
@@ -298,9 +328,10 @@ private fun EditTextPreferenceDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // What's typed, kept across a configuration change
-    var draft by rememberSaveable { mutableStateOf<String?>(null) }
-    var editText by remember { mutableStateOf<EditText?>(null) }
-    var confirmEnabled by remember { mutableStateOf(true) }
+    // Bound to this preference, so a second EditTextPreference never inherits the first's draft
+    var draft by rememberSaveable(preference.key) { mutableStateOf<String?>(null) }
+    var editText by remember(preference.key) { mutableStateOf<EditText?>(null) }
+    var confirmEnabled by remember(preference.key) { mutableStateOf(true) }
     AlertDialog(
         onDismissRequest = onDismissRequest,
         title = title?.let { { Text(text = it) } },

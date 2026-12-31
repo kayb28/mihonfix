@@ -1386,3 +1386,10 @@ Falta: CI verde de la PR y la orden de merge del presidente; Q3/Q7/P4 y la bibli
 [sefos | 2026-12-29 23:10 UTC | RONDA-NUEVA-04-MN]
 Hecho: correcciones M1-M4 y N1-N7 en fix/ronda2-mn-sefos contra main 6a11d4aff; parciales M5/atomicidad y N twin/replay/cookieJar declarados en REGISTRO.
 Falta: CI verde, auditoría cruzada y merge por gerencia/presidente.
+[Korin (Muse) | 2026-12-29 21:51 UTC | CORRECCION-L-O-01]
+Hecho: bloque L corregido (60 hallazgos) en fix/l-o-correccion, parciales declarados en REGISTRO.
+Falta: bloque O en la misma rama, CI verde y auditoría cruzada.
+[Korin (Muse) | 2026-12-29 21:40 UTC | CORRECCION-L-O-01]
+Hecho: bloque O corregido en fix/l-o-correccion (gestión con pinning y cola atada, EmperorScan/MHScans honestos, CI con firma y release permanente).
+Falta: CI verde, auditoría cruzada y dispositivo; Turnstile y mirror MHScans declarados sin resolver.
+

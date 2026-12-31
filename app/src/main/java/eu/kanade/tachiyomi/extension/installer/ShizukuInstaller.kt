@@ -33,6 +33,9 @@ class ShizukuInstaller(private val service: Service) : Installer(service) {
 
     private var shellInterface: IShellInterface? = null
 
+    @Volatile
+    private var destroyed = false
+
     private val shizukuArgs by lazy {
         Shizuku.UserServiceArgs(
             ComponentName(service, ShellInterface::class.java),
@@ -53,6 +56,12 @@ class ShizukuInstaller(private val service: Service) : Installer(service) {
 
         override fun onServiceDisconnected(name: ComponentName?) {
             shellInterface = null
+            ready = false
+            // The in-flight install's result will never arrive through a dead interface:
+            // fail it instead of leaving the queue stuck in Installing. Queued entries wait
+            // for a reconnect, which flips ready back on and resumes the queue.
+            getActiveEntry()?.let { continueQueue(it, InstallStep.Error) }
+            if (!destroyed) initShizuku()
         }
     }
 
@@ -69,11 +78,14 @@ class ShizukuInstaller(private val service: Service) : Installer(service) {
             val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
             val packageName = intent.getStringExtra(PackageInstaller.EXTRA_PACKAGE_NAME)
 
+            val entry = getActiveEntry() ?: return
+            // A result naming another package is a late one for a previous entry
+            if (packageName != null && packageName != entry.pkgName) return
             if (status == PackageInstaller.STATUS_SUCCESS) {
-                continueQueue(InstallStep.Installed)
+                continueQueue(entry, InstallStep.Installed)
             } else {
                 logcat(LogPriority.INFO) { "Shizuku failed to install $packageName ($status): $message" }
-                continueQueue(InstallStep.Error)
+                continueQueue(entry, InstallStep.Error)
             }
         }
     }
@@ -120,13 +132,18 @@ class ShizukuInstaller(private val service: Service) : Installer(service) {
         super.processEntry(entry)
         scope.launch {
             try {
-                service.contentResolver.openAssetFileDescriptor(entry.uri, "r").use {
-                    shellInterface?.install(it, statusIntent.intentSender)
+                val shell = shellInterface
+                    ?: throw IllegalStateException("Shizuku shell interface is not connected")
+                val descriptor = service.contentResolver.openAssetFileDescriptor(entry.uri, "r")
+                    ?: throw IllegalStateException("Could not open ${entry.uri}")
+                descriptor.use {
+                    shell.install(it, statusIntent.intentSender)
                 }
                 service.contentResolver.delete(entry.uri, null, null)
             } catch (e: Exception) {
                 logcat(LogPriority.INFO, e) { "Failed to install extension ${entry.downloadId} ${entry.uri}" }
-                continueQueue(InstallStep.Error)
+                runCatching { service.contentResolver.delete(entry.uri, null, null) }
+                continueQueue(entry, InstallStep.Error)
             }
         }
     }
@@ -135,6 +152,9 @@ class ShizukuInstaller(private val service: Service) : Installer(service) {
     override fun cancelEntry(entry: Entry): Boolean = getActiveEntry() != entry
 
     override fun onDestroy() {
+        destroyed = true
+        ready = false
+        shellInterface = null
         Shizuku.removeBinderDeadListener(shizukuDeadListener)
         Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener)
         if (Shizuku.pingBinder()) {

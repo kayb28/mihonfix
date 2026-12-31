@@ -74,8 +74,13 @@ class ExtensionDetailsViewModel(
             combine(
                 subscribeToSources(extension),
                 preferences.incognitoExtensions.changes().map { pkgName in it }.distinctUntilChanged(),
-            ) { sources, isIncognito ->
-                State.Success(extension = extension, isIncognito = isIncognito, sources = sources)
+            ) { (sources, sourcesFailed), isIncognito ->
+                State.Success(
+                    extension = extension,
+                    isIncognito = isIncognito,
+                    sources = sources,
+                    sourcesFailed = sourcesFailed,
+                )
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), State.Loading)
@@ -83,10 +88,12 @@ class ExtensionDetailsViewModel(
     private val successState: State.Success?
         get() = state.value as? State.Success
 
-    private fun subscribeToSources(extension: Extension.Loaded): Flow<List<ExtensionSourceItem>> {
+    private fun subscribeToSources(
+        extension: Extension.Loaded,
+    ): Flow<Pair<List<ExtensionSourceItem>, Boolean>> {
         return getExtensionSources.subscribe(extension)
-            .map {
-                it.sortedWith(
+            .map { items ->
+                items.sortedWith(
                     compareBy(
                         { !it.enabled },
                         { item ->
@@ -94,11 +101,13 @@ class ExtensionDetailsViewModel(
                                 ?: LocaleHelper.getSourceDisplayName(item.source.lang, context).lowercase()
                         },
                     ),
-                )
+                ) to false
             }
             .catch { throwable ->
+                if (throwable is kotlinx.coroutines.CancellationException) throw throwable
                 logcat(LogPriority.ERROR, throwable)
-                emit(listOf())
+                // Distinguishable from an extension that genuinely has no sources
+                emit(emptyList<ExtensionSourceItem>() to true)
             }
     }
 
@@ -118,11 +127,11 @@ class ExtensionDetailsViewModel(
                 try {
                     network.cookieJar.remove(httpUrl)
                 } catch (e: Exception) {
-                    logcat(LogPriority.ERROR, e) { "Failed to clear cookies for $url" }
+                    logcat(LogPriority.ERROR, e) { "Failed to clear cookies" }
                     0
                 }
             }
-            logcat { "Cleared $cleared cookies for: ${urls.joinToString()}" }
+            logcat { "Cleared $cleared cookies" }
         }
     }
 
@@ -159,14 +168,16 @@ class ExtensionDetailsViewModel(
     fun activeDomainRule(host: String): String? =
         DomainRuleUi.activeRuleLabel(host, domainOverrideStore::targetFor)
 
-    fun saveDomainRule(fromHost: String, toHost: String) {
-        if (!DialogIdentity.isValidHost(fromHost) || !DialogIdentity.isValidHost(toHost)) return
+    /** Returns false when the rule was rejected, so the caller can tell the user. */
+    fun saveDomainRule(fromHost: String, toHost: String): Boolean {
+        if (!DialogIdentity.isValidHost(fromHost) || !DialogIdentity.isValidHost(toHost)) return false
         // Colisión #20↔#39 (misma clase que la de #22, resuelta al integrar): el piloto
         // T-15.10 (merge #39) movió DomainOverrideRule a fork.core.network — el FQN viejo
         // eu.kanade.tachiyomi.network compilaba en la rama de #20 (base pre-#39) pero no
         // en el árbol fusionado (Unresolved reference, run 46500527035).
         domainOverrideStore.upsert(fork.core.network.DomainOverrideRule(fromHost = fromHost, toHost = toHost))
         domainRefresh.update { it + 1 }
+        return true
     }
 
     fun deleteDomainRule(fromHost: String) {
@@ -207,6 +218,7 @@ class ExtensionDetailsViewModel(
             val extension: Extension.Loaded,
             val isIncognito: Boolean,
             val sources: List<ExtensionSourceItem>,
+            val sourcesFailed: Boolean = false,
         ) : State
     }
 }

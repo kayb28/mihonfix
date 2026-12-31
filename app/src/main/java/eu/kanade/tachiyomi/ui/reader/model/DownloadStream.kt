@@ -4,11 +4,13 @@ import java.io.IOException
 import java.io.InputStream
 
 /**
- * A download's bytes as they arrive, for one reader. Past [MAX_BYTES], or once that reader is
- * closed, it stops keeping them; [append] never throws, so the download itself carries on.
+ * A download's bytes as they arrive. Past [MAX_BYTES] it stops keeping them; [append] never
+ * throws, so the download itself carries on. Closing one reader doesn't drop the bytes for
+ * another.
  */
 class DownloadStream {
     private val lock = Object()
+    private var accounted = 0L
     private var data = ByteArray(1 shl 16)
     private var size = 0
     private var done = false
@@ -17,7 +19,7 @@ class DownloadStream {
     /** Presizes for [bytes], e.g. Content-Length; ignored if implausible. */
     fun reserve(bytes: Long) {
         synchronized(lock) {
-            if (error == null && bytes > data.size && bytes <= MAX_RESERVE) {
+            if (!done && error == null && bytes > data.size && bytes <= MAX_RESERVE) {
                 try {
                     data = data.copyOf(bytes.toInt())
                 } catch (e: OutOfMemoryError) {
@@ -30,7 +32,18 @@ class DownloadStream {
     fun append(src: ByteArray, offset: Int, length: Int) {
         synchronized(lock) {
             if (error != null || done) return
+            // Never throws, invalid ranges included: the download carries on without the copy
+            if (offset < 0 || length < 0 || offset > src.size - length) {
+                drop("Invalid append range")
+                return
+            }
             val needed = size.toLong() + length
+            if (bufferedBytes.get() + length > MAX_TOTAL_BYTES) {
+                // Global budget across streams: one reader must not let parallel
+                // pages buffer unboundedly; the whole-file decode takes over
+                drop("Download stream budget exhausted")
+                return
+            }
             if (needed > MAX_BYTES) {
                 // Too big to decode while downloading; the whole-file decode takes over.
                 drop("Download too large to stream")
@@ -47,6 +60,8 @@ class DownloadStream {
             }
             System.arraycopy(src, offset, data, size, length)
             size += length
+            accounted += length
+            bufferedBytes.addAndGet(length.toLong())
             lock.notifyAll()
         }
     }
@@ -60,7 +75,12 @@ class DownloadStream {
         }
     }
 
-    /** From the start; [Reader.read] blocks for bytes. Closing it drops what's kept. */
+    /** Abandons the stream without a reader: drops what's kept and stops buffering. */
+    fun close() {
+        synchronized(lock) { drop("Stream closed") }
+    }
+
+    /** From the start; [Reader.read] blocks for bytes. Closing it doesn't drop what's kept. */
     fun reader(): Reader = Reader()
 
     // Rather than hold a second copy of the page.
@@ -68,23 +88,37 @@ class DownloadStream {
         if (error == null) error = IOException(why)
         data = ByteArray(0)
         size = 0
+        if (accounted > 0) {
+            bufferedBytes.addAndGet(-accounted)
+            accounted = 0
+        }
         lock.notifyAll()
     }
 
     private companion object {
-        // As the decoder's own input limit.
-        const val MAX_BYTES = 1L shl 30
+        // Per stream, well under the decoder's own input limit; larger pages
+        // fall back to whole-file decode instead of buffering in RAM
+        const val MAX_BYTES = 128L shl 20
         const val MAX_RESERVE = 64L shl 20
+
+        // Across every live stream
+        const val MAX_TOTAL_BYTES = 256L shl 20
+        val bufferedBytes = java.util.concurrent.atomic.AtomicLong(0)
     }
 
     inner class Reader : InputStream() {
         private var position = 0
+        private var closed = false
 
-        /** All read; throws if the download failed. */
+        /**
+         * All read; throws if the download failed. Bytes already received are still readable
+         * after a failure, so this only throws once they have been drained.
+         */
         val ended: Boolean
             get() = synchronized(lock) {
+                if (position < size) return@synchronized false
                 checkError()
-                done && position >= size
+                done
             }
 
         override fun read(): Int {
@@ -94,10 +128,15 @@ class DownloadStream {
 
         override fun read(b: ByteArray, off: Int, len: Int): Int {
             synchronized(lock) {
+                if (closed) throw IOException("Stream closed")
                 if (len == 0) return 0
-                while (position >= size && !done && error == null) lock.wait()
-                checkError()
-                if (position >= size) return -1
+                while (position >= size && !done && error == null && !closed) lock.wait()
+                if (closed) throw IOException("Stream closed")
+                // Drain what arrived before reporting the failure that ended the download
+                if (position >= size) {
+                    checkError()
+                    return -1
+                }
                 val n = minOf(len, size - position)
                 System.arraycopy(data, position, b, off, n)
                 position += n
@@ -105,13 +144,16 @@ class DownloadStream {
             }
         }
 
-        override fun available(): Int = synchronized(lock) { if (error != null) 0 else size - position }
+        override fun available(): Int = synchronized(lock) {
+            if (closed) 0 else (size - position).coerceAtLeast(0)
+        }
 
         /** Waits up to [timeoutMs] for [min] unread bytes or the end. */
         fun await(min: Int, timeoutMs: Long) {
             synchronized(lock) {
+                if (closed) return
                 val until = System.nanoTime() + timeoutMs * 1_000_000
-                while (size - position < min && !done && error == null) {
+                while (size - position < min && !done && error == null && !closed) {
                     val left = (until - System.nanoTime()) / 1_000_000
                     if (left <= 0) return
                     lock.wait(left)
@@ -120,7 +162,11 @@ class DownloadStream {
         }
 
         override fun close() {
-            synchronized(lock) { drop("No longer read") }
+            // Only this reader ends; the bytes stay for any other reader of the same download
+            synchronized(lock) {
+                closed = true
+                lock.notifyAll()
+            }
         }
 
         private fun checkError() {

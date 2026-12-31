@@ -12,6 +12,7 @@ import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.SourceFactory
 import eu.kanade.tachiyomi.util.lang.Hash
 import eu.kanade.tachiyomi.util.storage.copyAndSetReadOnlyTo
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -65,7 +66,8 @@ internal object ExtensionLoader {
 
     fun installPrivateExtensionFile(context: Context, file: File, extension: PackageInfo) {
         check(isPackageAnExtension(extension)) { "${extension.packageName} isn't an extension" }
-        val currentExtension = getExtensionPackageInfoFromPkgName(context, extension.packageName)
+        val currentInfo = getExtensionInfoFromPkgName(context, extension.packageName)
+        val currentExtension = currentInfo?.packageInfo
 
         if (currentExtension != null) {
             check(
@@ -73,9 +75,19 @@ internal object ExtensionLoader {
                     PackageInfoCompat.getLongVersionCode(currentExtension),
             ) { "The installed version is newer, and downgrading isn't allowed" }
 
+            // A shared apk at the same or a newer version shadows the private copy, so writing
+            // it would report success without changing what actually loads
+            check(
+                currentInfo.isShared != true ||
+                    PackageInfoCompat.getLongVersionCode(extension) >
+                    PackageInfoCompat.getLongVersionCode(currentExtension),
+            ) { "A shared copy at this version shadows the private one; uninstall it first" }
+
             val extensionSignatures = getSignatures(extension)
             check(!extensionSignatures.isNullOrEmpty()) { "The extension isn't signed" }
-            check(extensionSignatures.containsAll(getSignatures(currentExtension)!!)) {
+            val currentSignatures = getSignatures(currentExtension)
+            check(!currentSignatures.isNullOrEmpty()) { "The installed extension isn't signed" }
+            check(extensionSignatures.containsAll(currentSignatures)) {
                 "It isn't signed with the same key as the installed extension"
             }
         }
@@ -95,8 +107,19 @@ internal object ExtensionLoader {
         }
     }
 
-    fun uninstallPrivateExtension(context: Context, pkgName: String) {
-        File(getPrivateExtensionDir(context), "$pkgName.$PRIVATE_EXTENSION_EXTENSION").delete()
+    /** Returns true when no private copy of [pkgName] remains. */
+    fun uninstallPrivateExtension(context: Context, pkgName: String): Boolean {
+        val dir = getPrivateExtensionDir(context)
+        val named = File(dir, "$pkgName.$PRIVATE_EXTENSION_EXTENSION")
+        if (named.isFile) return named.delete()
+        // A private file whose name doesn't match its package can still be found by its contents
+        val orphan = dir.listFiles()
+            ?.filter { it.isFile && it.extension == PRIVATE_EXTENSION_EXTENSION }
+            ?.firstOrNull {
+                context.packageManager.getPackageArchiveInfo(it.absolutePath, PACKAGE_FLAGS)
+                    ?.packageName == pkgName
+            }
+        return orphan?.delete() ?: true
     }
 
     fun getArchivePackageInfo(context: Context, file: File): PackageInfo? {
@@ -140,8 +163,8 @@ internal object ExtensionLoader {
             ?.filter { it.isFile && it.extension == PRIVATE_EXTENSION_EXTENSION }
             ?.mapNotNull {
                 // Just in case, since Android 14+ requires them to be read-only
-                if (it.canWrite()) {
-                    it.setReadOnly()
+                if (it.canWrite() && !it.setReadOnly()) {
+                    logcat(LogPriority.WARN) { "Private extension ${it.name} could not be made read-only" }
                 }
 
                 val path = it.absolutePath
@@ -268,6 +291,8 @@ internal object ExtensionLoader {
                 applyContentWarningsToInstalled = applyContentWarningsToInstalled,
                 alreadyLoaded = alreadyLoaded,
             )
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Throwable) {
             val pkgInfo = extensionInfo.packageInfo
             logcat(LogPriority.ERROR, e) { "Extension load error: ${pkgInfo.packageName}" }
@@ -314,18 +339,7 @@ internal object ExtensionLoader {
         val versionCode = PackageInfoCompat.getLongVersionCode(pkgInfo)
         val signatures = getSignatures(pkgInfo).orEmpty()
         val store = stores.firstOrNull { it.signingKey in signatures }
-        val contentWarning = when {
-            metaData == null -> ContentWarning.SAFE
-            metaData.containsKey(METADATA_CONTENT_WARNING) -> {
-                when (metaData.getInt(METADATA_CONTENT_WARNING)) {
-                    1 -> ContentWarning.MIXED
-                    2 -> ContentWarning.NSFW
-                    else -> ContentWarning.SAFE
-                }
-            }
-            metaData.getInt(METADATA_NSFW) == 1 -> ContentWarning.NSFW
-            else -> ContentWarning.SAFE
-        }
+        val contentWarning = contentWarningOf(pkgInfo)
 
         fun notLoaded(
             reason: Extension.NotLoaded.Reason,
@@ -354,11 +368,7 @@ internal object ExtensionLoader {
         }
 
         // Validate lib version
-        val libVersion = metaData.getFloat(METADATA_EXTENSION_LIB)
-            .takeUnless { it == 0.0f }
-            ?.toString()
-            ?.toDouble()
-            ?: versionName.substringBeforeLast('.').toDoubleOrNull()
+        val libVersion = libVersionOf(pkgInfo)
         if (libVersion == null || libVersion !in SUPPORTED_LIB_VERSIONS) {
             logcat(LogPriority.WARN) {
                 "Lib version is $libVersion, while only version(s) ${SUPPORTED_LIB_VERSIONS.joinToString()} are supported"
@@ -371,7 +381,7 @@ internal object ExtensionLoader {
             return notLoaded(Extension.NotLoaded.Reason.Unsigned, libVersion)
         } else if (!trustExtension.isTrusted(pkgInfo, signatures, stores)) {
             logcat(LogPriority.WARN) { "Extension $pkgName isn't trusted" }
-            return notLoaded(Extension.NotLoaded.Reason.Untrusted(signatures.last()), libVersion)
+            return notLoaded(Extension.NotLoaded.Reason.Untrusted(signatures.sorted().joinToString(",")), libVersion)
         }
 
         if (applyContentWarningsToInstalled && contentWarning !in enabledContentWarnings) {
@@ -383,7 +393,10 @@ internal object ExtensionLoader {
         // changed and it still passes, so keep the sources that are already registered for it.
         if (alreadyLoaded != null &&
             alreadyLoaded.versionCode == versionCode &&
-            alreadyLoaded.isShared == extensionInfo.isShared
+            alreadyLoaded.isShared == extensionInfo.isShared &&
+            alreadyLoaded.signatures.toSet() == signatures.toSet() &&
+            alreadyLoaded.contentWarning == contentWarning &&
+            alreadyLoaded.libVersion == libVersion
         ) {
             return alreadyLoaded.copy(store = store)
         }
@@ -418,6 +431,8 @@ internal object ExtensionLoader {
                         is SourceFactory -> obj.createSources()
                         else -> throw Exception("Unknown source class type: ${obj.javaClass}")
                     }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Throwable) {
                     logcat(LogPriority.ERROR, e) { "Extension load error: $extName ($it)" }
                     return notLoaded(
@@ -427,7 +442,16 @@ internal object ExtensionLoader {
                 }
             }
 
-        val langs = sources.map { it.lang }.toSet()
+        if (sources.isEmpty()) {
+            logcat(LogPriority.WARN) { "Extension $extName provides no sources" }
+            return notLoaded(Extension.NotLoaded.Reason.Malformed, libVersion)
+        }
+        val uniqueSources = sources.distinctBy { it.id }
+        if (uniqueSources.size != sources.size) {
+            logcat(LogPriority.WARN) { "Extension $extName provides duplicate source ids" }
+        }
+
+        val langs = uniqueSources.map { it.lang }.toSet()
         val lang = when (langs.size) {
             0 -> ""
             1 -> langs.first()
@@ -442,7 +466,7 @@ internal object ExtensionLoader {
             libVersion = libVersion,
             lang = lang,
             contentWarning = contentWarning,
-            sources = sources,
+            sources = uniqueSources,
             pkgFactory = metaData.getString(METADATA_SOURCE_FACTORY),
             isShared = extensionInfo.isShared,
             signatures = signatures,
@@ -477,8 +501,30 @@ internal object ExtensionLoader {
      *
      * @param pkgInfo The package info of the application.
      */
-    private fun isPackageAnExtension(pkgInfo: PackageInfo): Boolean {
+    fun isPackageAnExtension(pkgInfo: PackageInfo): Boolean {
         return pkgInfo.reqFeatures.orEmpty().any { it.name == EXTENSION_FEATURE }
+    }
+
+    fun libVersionOf(pkgInfo: PackageInfo): Double? {
+        val metaData = pkgInfo.applicationInfo?.metaData
+        return metaData?.getFloat(METADATA_EXTENSION_LIB)
+            ?.takeUnless { it == 0.0f }
+            ?.toString()
+            ?.toDoubleOrNull()
+            ?: pkgInfo.versionName?.substringBeforeLast('.')?.toDoubleOrNull()
+    }
+
+    fun contentWarningOf(pkgInfo: PackageInfo): ContentWarning {
+        val metaData = pkgInfo.applicationInfo?.metaData ?: return ContentWarning.SAFE
+        return when {
+            metaData.containsKey(METADATA_CONTENT_WARNING) -> when (metaData.getInt(METADATA_CONTENT_WARNING)) {
+                1 -> ContentWarning.MIXED
+                2 -> ContentWarning.NSFW
+                else -> ContentWarning.SAFE
+            }
+            metaData.getInt(METADATA_NSFW) == 1 -> ContentWarning.NSFW
+            else -> ContentWarning.SAFE
+        }
     }
 
     /**
@@ -490,11 +536,9 @@ internal object ExtensionLoader {
     fun getSignatures(pkgInfo: PackageInfo): List<String>? {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             val signingInfo = pkgInfo.signingInfo
-            when {
-                signingInfo == null -> null
-                signingInfo.hasMultipleSigners() -> signingInfo.apkContentsSigners
-                else -> signingInfo.signingCertificateHistory
-            }
+            // Current signers only: a historical certificate in the rotation lineage must not
+            // satisfy a store pin or a manual trust for the apk as it is signed today
+            signingInfo?.apkContentsSigners
         } else {
             @Suppress("DEPRECATION")
             pkgInfo.signatures

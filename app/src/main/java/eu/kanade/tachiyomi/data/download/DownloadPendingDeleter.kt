@@ -7,6 +7,8 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import logcat.LogPriority
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
 
@@ -28,7 +30,10 @@ class DownloadPendingDeleter(
     private val preferences by lazy { context.getSharedPreferences("chapters_to_delete", Context.MODE_PRIVATE) }
 
     /**
-     * Last added chapter, used to avoid decoding from the preference too often.
+     * The last entry whose state could not be persisted (a failed commit), kept
+     * so a later addition for the same manga rewrites the whole entry instead of
+     * basing itself on the stale stored one. Null whenever preferences are
+     * authoritative; nothing is retained after a successful commit.
      */
     private var lastAddedEntry: Entry? = null
 
@@ -40,42 +45,55 @@ class DownloadPendingDeleter(
      */
     @Synchronized
     fun addChapters(chapters: List<Chapter>, manga: Manga) {
+        // An empty add must not persist an entry with nothing to delete
+        if (chapters.isEmpty()) return
+
         val lastEntry = lastAddedEntry
-
         val newEntry = if (lastEntry != null && lastEntry.manga.id == manga.id) {
-            // Append new chapters
+            // Unpersisted state for this manga: base the addition on it, and
+            // always write, so the failed commit is retried even if this add
+            // itself changes nothing
             val newChapters = lastEntry.chapters.addUniqueById(chapters)
-
-            // If no chapters were added, do nothing
-            if (newChapters.size == lastEntry.chapters.size) return
-
-            // Last entry matches the manga, reuse it to avoid decoding json from preferences
-            lastEntry.copy(chapters = newChapters)
+            lastEntry.copy(chapters = newChapters, manga = manga.toEntry())
         } else {
             val existingEntry = preferences.getString(manga.id.toString(), null)
-            if (existingEntry != null) {
-                // Existing entry found on preferences, decode json and add the new chapter
-                val savedEntry = json.decodeFromString<Entry>(existingEntry)
-
-                // Append new chapters
+            val savedEntry = existingEntry?.let {
+                try {
+                    json.decodeFromString<Entry>(it)
+                } catch (e: Exception) {
+                    // A corrupt entry must not poison every later addition
+                    logcat(LogPriority.ERROR, e) { "Discarding corrupt pending deletion entry" }
+                    null
+                }
+            }
+            if (savedEntry != null) {
+                // Append new chapters, refreshing stored chapter metadata
                 val newChapters = savedEntry.chapters.addUniqueById(chapters)
 
-                // If no chapters were added, do nothing
-                if (newChapters.size == savedEntry.chapters.size) return
+                // If nothing was added and no stored metadata changed, do nothing.
+                // The manga's current title and source count as metadata: they are
+                // refreshed, not the ones from when it was first queued
+                if (newChapters == savedEntry.chapters && savedEntry.manga == manga.toEntry()) return
 
-                savedEntry.copy(chapters = newChapters)
+                savedEntry.copy(chapters = newChapters, manga = manga.toEntry())
             } else {
                 // No entry has been found yet, create a new one
-                Entry(chapters.map { it.toEntry() }, manga.toEntry())
+                Entry(chapters.distinctBy { it.id }.map { it.toEntry() }, manga.toEntry())
             }
         }
 
-        // Save current state
-        val json = json.encodeToString(newEntry)
-        preferences.edit {
-            putString(newEntry.manga.id.toString(), json)
+        // Save current state synchronously: an async apply lost to process
+        // death would orphan the chapters queued for deletion
+        val committed = preferences.edit()
+            .putString(newEntry.manga.id.toString(), json.encodeToString(newEntry))
+            .commit()
+        if (committed) {
+            if (lastAddedEntry?.manga?.id == manga.id) lastAddedEntry = null
+        } else {
+            logcat(LogPriority.ERROR) { "Failed to persist pending chapter deletions" }
+            // Kept so a later addition rewrites the whole entry
+            lastAddedEntry = newEntry
         }
-        lastAddedEntry = newEntry
     }
 
     /**
@@ -86,14 +104,55 @@ class DownloadPendingDeleter(
      */
     @Synchronized
     fun getPendingChapters(): Map<Manga, List<Chapter>> {
-        val entries = decodeAll()
-        preferences.edit {
-            clear()
-        }
-        lastAddedEntry = null
+        // Peek only: entries are removed by confirmDeleted once the caller
+        // actually deleted them, so dying in between retries next time.
+        // Merge, never overwrite, if two stored entries name the same manga.
+        return decodeAll()
+            .groupBy { it.manga.id }
+            .values
+            .associate { group ->
+                group.first().manga.toModel() to group
+                    .flatMap { it.chapters }
+                    .distinctBy { it.id }
+                    .map { it.toModel() }
+            }
+    }
 
-        return entries.associate { (chapters, manga) ->
-            manga.toModel() to chapters.map { it.toModel() }
+    /**
+     * Removes [chapterIds] of [manga] from the pending queue after they were
+     * deleted. Chapters queued meanwhile for the same manga are kept.
+     */
+    @Synchronized
+    fun confirmDeleted(manga: Manga, chapterIds: Collection<Long>) {
+        val key = manga.id.toString()
+        val current = preferences.getString(key, null)?.let {
+            try {
+                json.decodeFromString<Entry>(it)
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e) { "Discarding corrupt pending deletion entry" }
+                null
+            }
+        }
+        val remaining = current?.chapters.orEmpty().filterNot { it.id in chapterIds }
+        val editor = preferences.edit()
+        if (current == null || remaining.isEmpty()) {
+            editor.remove(key)
+        } else {
+            editor.putString(key, json.encodeToString(current.copy(chapters = remaining)))
+        }
+        val committed = editor.commit()
+        if (!committed) {
+            // The consumed queue could resurrect against a redownloaded
+            // chapter after process death; nothing more can be done here
+            logcat(LogPriority.ERROR) { "Failed to persist pending deletion cleanup" }
+        }
+        if (committed) {
+            if (lastAddedEntry?.manga?.id == manga.id) lastAddedEntry = null
+        } else {
+            // Preferences still hold the consumed chapters; base the next
+            // addition for this manga on what actually remains, so they are
+            // not resurrected against a redownloaded chapter in this process
+            lastAddedEntry = Entry(remaining, current?.manga ?: manga.toEntry())
         }
     }
 
@@ -104,7 +163,9 @@ class DownloadPendingDeleter(
         return preferences.all.values.mapNotNull { rawEntry ->
             try {
                 (rawEntry as? String)?.let { json.decodeFromString<Entry>(it) }
+                    ?.takeIf { it.chapters.isNotEmpty() }
             } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e) { "Discarding corrupt pending-deletion entry" }
                 null
             }
         }
@@ -114,9 +175,12 @@ class DownloadPendingDeleter(
      * Returns a copy of chapter entries ensuring no duplicates by chapter id.
      */
     private fun List<ChapterEntry>.addUniqueById(chapters: List<Chapter>): List<ChapterEntry> {
-        val newList = toMutableList()
+        val byId = chapters.associateBy { it.id }
+        // Refresh stored chapter metadata (name/scanlator/url may have changed)
+        val newList = map { entry -> byId[entry.id]?.toEntry() ?: entry }.toMutableList()
         for (chapter in chapters) {
-            if (none { it.id == chapter.id }) {
+            // Against the growing list, so repeats inside [chapters] are dropped too
+            if (newList.none { it.id == chapter.id }) {
                 newList.add(chapter.toEntry())
             }
         }

@@ -12,6 +12,7 @@ import eu.kanade.tachiyomi.extension.installer.Installer
 import eu.kanade.tachiyomi.extension.installer.PackageInstallerInstaller
 import eu.kanade.tachiyomi.extension.installer.ShizukuInstaller
 import eu.kanade.tachiyomi.extension.util.ExtensionInstaller.Companion.EXTRA_DOWNLOAD_ID
+import eu.kanade.tachiyomi.extension.util.ExtensionInstaller.Companion.EXTRA_PKG_NAME
 import eu.kanade.tachiyomi.util.system.getSerializableExtraCompat
 import eu.kanade.tachiyomi.util.system.notificationBuilder
 import logcat.LogPriority
@@ -38,9 +39,11 @@ class ExtensionInstallService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val uri = intent?.data
         val id = intent?.getLongExtra(EXTRA_DOWNLOAD_ID, -1)?.takeIf { it != -1L }
+        val pkgName = intent?.getStringExtra(EXTRA_PKG_NAME)
         val installerUsed = intent?.getSerializableExtraCompat<BasePreferences.ExtensionInstaller>(EXTRA_INSTALLER)
-        if (uri == null || id == null || installerUsed == null) {
-            stopSelf()
+        if (uri == null || id == null || pkgName == null || installerUsed == null) {
+            // A malformed intent must not kill a queue already being processed
+            if (installer == null) stopSelf()
             return START_NOT_STICKY
         }
 
@@ -55,7 +58,9 @@ class ExtensionInstallService : Service() {
                 }
             }
         }
-        installer!!.addToQueue(id, uri)
+        // If the preference changed mid-queue the running installer finishes the queue; the
+        // new choice applies from the next service start instead of splitting the queue
+        installer!!.addToQueue(id, uri, pkgName)
         return START_NOT_STICKY
     }
 
@@ -74,11 +79,13 @@ class ExtensionInstallService : Service() {
             downloadId: Long,
             uri: Uri,
             installer: BasePreferences.ExtensionInstaller,
+            pkgName: String,
         ): Intent {
             return Intent(context, ExtensionInstallService::class.java)
                 .setDataAndType(uri, ExtensionInstaller.APK_MIME)
                 .putExtra(EXTRA_DOWNLOAD_ID, downloadId)
                 .putExtra(EXTRA_INSTALLER, installer)
+                .putExtra(EXTRA_PKG_NAME, pkgName)
         }
     }
 }

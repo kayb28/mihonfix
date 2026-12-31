@@ -53,7 +53,9 @@ data class SectionDto(
 /** Listing page props — `/manga/` and `/buscar/?q=` share this shape. */
 @Serializable
 data class ListingProps(
-    val series: List<MangaDto> = emptyList(),
+    // Raw elements, decoded per item by the caller: one malformed card
+    // must not sink the whole listing (audit O-38).
+    val series: List<JsonElement> = emptyList(),
     val pagination: PaginationDto = PaginationDto(),
 )
 
@@ -89,8 +91,9 @@ data class PathsDto(
 
 @Serializable
 data class FilterData(
-    val genres: List<NamedDto>,
-    val sections: List<SectionDto>,
+    // Defaults so a catalog missing one list still yields the other.
+    val genres: List<NamedDto> = emptyList(),
+    val sections: List<SectionDto> = emptyList(),
 )
 
 @Serializable
@@ -105,7 +108,7 @@ data class ChapterDto(
 /** Payload of the on-demand `chapters-N.json` endpoints. */
 @Serializable
 data class ChapterListDto(
-    val items: List<ChapterDto> = emptyList(),
+    val items: List<JsonElement> = emptyList(),
 )
 
 @Serializable
@@ -126,10 +129,9 @@ data class SeriesDto(
 @Serializable
 data class SeriesProps(
     val series: SeriesDto,
-    val chapters: List<ChapterDto> = emptyList(),
+    val chapters: List<JsonElement> = emptyList(),
     @SerialName("chapters_pagination") val pagination: ChaptersPaginationDto = ChaptersPaginationDto(),
     val paths: PathsDto,
-    @SerialName("tags_label") val tagsLabel: String? = null,
 )
 
 /** One decrypted page entry returned by the site's reader module. */
@@ -137,7 +139,8 @@ data class SeriesProps(
 data class PageDto(
     val n: Int,
     val src: String? = null,
-    val srcset: String,
+    // Optional: a page carrying only `src` must not discard the response.
+    val srcset: String? = null,
 )
 
 @Serializable
@@ -155,8 +158,9 @@ data class ReaderChapterDto(
 data class ReaderProps(
     val chapter: ReaderChapterDto,
     val series: ReaderSeriesDto,
-    val pages: List<PageDto> = emptyList(),
-    val dims: JsonElement,
+    // `pages`/`dims` from the payload are deliberately not modeled: the
+    // sealed manifest is decrypted by the reader module, and requiring
+    // unused fields only made the reader break when the site dropped them.
     val reader: JsonElement,
 )
 
