@@ -86,12 +86,26 @@ abstract class SearchViewModel(
         state.update(function)
     }
 
-    private val coroutineDispatcher = Dispatchers.IO.limitedParallelism(5)
+    /**
+     * How many sources run `getSearchManga` in flight at once. Raised from 5 to
+     * 8 so slow/stalled DNS or Cloudflare hosts don't starve ~100+ sources as
+     * easily, while staying conservative for memory-constrained devices (OkHttp
+     * already caps per-host requests, description fetches cap at 3 globally,
+     * and the calm rescue stays at 2).
+     */
+    internal open val searchParallelism: Int = SEARCH_PARALLELISM
+
+    /** Per-source execution timeout, started only after a search slot is acquired. */
+    internal open val sourceSearchTimeoutMs: Long = SOURCE_SEARCH_TIMEOUT_MS
+
+    private val searchSemaphore by lazy { Semaphore(searchParallelism) }
+    private val searchDispatcher by lazy { Dispatchers.IO.limitedParallelism(searchParallelism) }
 
     /** Segunda pasada tranquila: how many drowned sources retry at once — few, on purpose. */
     private val rescueParallelism = 2
 
     private companion object {
+        const val SEARCH_PARALLELISM = 8
         const val SOURCE_SEARCH_TIMEOUT_MS = 20_000L
 
         /** Birth order of search VMs in this process — a new process restarts the count. */
@@ -177,6 +191,7 @@ abstract class SearchViewModel(
     // plus whether the last run actually completed. Same query+filter
     // only dedupes when the epoch is unchanged AND the run completed;
     // a failed/cancelled run or a preference change re-runs.
+    @Volatile
     private var lastSearchEpoch: String? = null
 
     @Volatile
@@ -336,10 +351,8 @@ abstract class SearchViewModel(
 
     /**
      * [force] is the user's explicit search action: it relaunches even when
-     * the A-11 deduplication below would hold the run back (auditoría migrar
-     * uno fork.92: tras una corrida completada el botón buscar no relanzaba y
-     * solo quedaba cambiar la query o salir y reentrar). Internal callers
-     * (init, filter changes) keep the dedup.
+     * the A-11 deduplication or the active-run guard below would hold the
+     * run back. Internal callers (init, filter changes) keep the guard.
      */
     fun search(force: Boolean = false) {
         val query = state.value.searchQuery
@@ -365,12 +378,17 @@ abstract class SearchViewModel(
 
         val sameQuery = this.lastQuery == query
         val epoch = searchEpoch()
-        if (!force && sameQuery && this.lastSourceFilter == sourceFilter &&
-            lastSearchEpoch == epoch && lastSearchCompleted
-        ) {
+        val sameRun = sameQuery && this.lastSourceFilter == sourceFilter && lastSearchEpoch == epoch
+        val activeRun = searchJob?.isActive == true
+        if (!force && sameRun && (lastSearchCompleted || activeRun)) {
             recordRunDiag(
-                "search() frenada por la deduplicación A-11 (VM #$instanceId, origen $origin): " +
-                    "query, filtro y época sin cambios y la corrida anterior completó — no se relanza nada.",
+                if (activeRun) {
+                    "search() frenada por la guarda de corrida activa (VM #$instanceId, origen $origin): " +
+                        "query, filtro y época sin cambios y la corrida sigue en curso — no se relanza nada."
+                } else {
+                    "search() frenada por la deduplicación A-11 (VM #$instanceId, origen $origin): " +
+                        "query, filtro y época sin cambios y la corrida anterior completó — no se relanza nada."
+                },
             )
             return
         }
@@ -423,6 +441,13 @@ abstract class SearchViewModel(
                     sources
                         .associateWith { SearchItemResult.Loading },
                 )
+            }
+
+            // Refresh the epoch after populating items so the initial empty-to-
+            // selected transition doesn't cause a duplicate search() call while
+            // this run is active to treat itself as a different epoch.
+            if (searchOutcomes.isWritable(runToken)) {
+                lastSearchEpoch = searchEpoch()
             }
 
             searchOutcomesConsulted = 0
@@ -521,9 +546,8 @@ abstract class SearchViewModel(
             searchOutcomes.seal(runToken)
             // Registro del motor: the run (mass pass + calm rescue) has
             // settled — its engine log can be shared from the toolbar. This
-            // flag is published LAST on purpose: whoever observes it can rely
-            // on lastSearchCompleted already holding this run's verdict (the
-            // A-11 deduplication the forced-relaunch test exercises).
+            // flag is published LAST so observers can rely on
+            // lastSearchCompleted already holding this run's verdict.
             updateState { it.copy(engineReportReady = true) }
             val durationSeconds = (System.currentTimeMillis() - engineRunStartMs) / 1000
             val totalRequests = sourceRequestCounts.values.sumOf { it.get() }
@@ -681,9 +705,11 @@ abstract class SearchViewModel(
 
     private suspend fun fetchSearchPage(source: Source, query: String): eu.kanade.tachiyomi.source.model.MangasPage {
         sourceRequestCounts.computeIfAbsent(source.id) { AtomicInteger(0) }.incrementAndGet()
-        return withTimeoutOrNull(SOURCE_SEARCH_TIMEOUT_MS) {
-            withContext(coroutineDispatcher) {
-                source.getSearchManga(1, query, source.getFilterList())
+        return searchSemaphore.withPermit {
+            withTimeoutOrNull(sourceSearchTimeoutMs) {
+                withContext(searchDispatcher) {
+                    source.getSearchManga(1, query, source.getFilterList())
+                }
             }
         } ?: throw TimeoutException("Source ${source.name} search timed out")
     }
@@ -708,7 +734,7 @@ abstract class SearchViewModel(
 
             // FIJO-245: the deadline covers the extension filter code
             // too, not only getSearchManga.
-            var searchResults = withTimeoutOrNull(SOURCE_SEARCH_TIMEOUT_MS) {
+            var searchResults = withTimeoutOrNull(sourceSearchTimeoutMs) {
                 source.applyEnabledContentFilters(
                     page.mangas,
                     preferences.enabledContentFilterIds(source.id),
@@ -727,7 +753,7 @@ abstract class SearchViewModel(
             if (searchResults.isEmpty() && rawFallback != null && rawFallback != sourceQuery) {
                 sourceQuery = rawFallback
                 page = fetchSearchPage(source, sourceQuery)
-                searchResults = withTimeoutOrNull(SOURCE_SEARCH_TIMEOUT_MS) {
+                searchResults = withTimeoutOrNull(sourceSearchTimeoutMs) {
                     source.applyEnabledContentFilters(
                         page.mangas,
                         preferences.enabledContentFilterIds(source.id),
