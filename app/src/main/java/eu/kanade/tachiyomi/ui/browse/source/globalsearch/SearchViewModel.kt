@@ -672,7 +672,7 @@ abstract class SearchViewModel(
             withContext(coroutineDispatcher) {
                 source.getSearchManga(1, query, source.getFilterList())
             }
-        } ?: throw TimeoutException("Source ${source.id} search timed out")
+        } ?: throw TimeoutException("Source ${source.name} search timed out")
     }
 
     private suspend fun CoroutineScope.searchOneSource(
@@ -700,7 +700,7 @@ abstract class SearchViewModel(
                     page.mangas,
                     preferences.enabledContentFilterIds(source.id),
                 )
-            } ?: throw TimeoutException("Source ${source.id} content filters timed out")
+            } ?: throw TimeoutException("Source ${source.name} content filters timed out")
 
             // fork.86 raw fallback (single-title migration only — the hook
             // is null on Explorar, which stays bit a bit): a source that
@@ -719,7 +719,7 @@ abstract class SearchViewModel(
                         page.mangas,
                         preferences.enabledContentFilterIds(source.id),
                     )
-                } ?: throw TimeoutException("Source ${source.id} content filters timed out")
+                } ?: throw TimeoutException("Source ${source.name} content filters timed out")
             }
 
             // P6: the global and migration searches call source.getSearchManga
