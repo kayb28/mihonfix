@@ -9,9 +9,9 @@ import kotlinx.serialization.json.JsonObject;
 -- it is NULL instead. SQLite cannot drop NOT NULL from a column, so the tables holding one are rebuilt.
 
 -- Every view reads `manga` or `chapter`, so they are dropped here and recreated against the new tables below
-DROP VIEW historyView;
-DROP VIEW libraryView;
-DROP VIEW updatesView;
+DROP VIEW IF EXISTS historyView;
+DROP VIEW IF EXISTS libraryView;
+DROP VIEW IF EXISTS updatesView;
 
 -- Each table is renamed aside and rebuilt under its own name, as in migration 17. Renaming a table also
 -- repoints the foreign keys of the tables that reference it, which would leave them on the copy that is
@@ -64,7 +64,7 @@ SELECT
     state_chapter_fetch_interval, nullif(state_cover_last_modified, 0), state_initialized
 FROM manga_temp;
 
-DROP TABLE manga_temp;
+DROP TABLE IF EXISTS manga_temp;
 
 CREATE INDEX manga_user_favorite_at_index ON manga(user_favorite_at) WHERE user_favorite_at IS NOT NULL;
 
@@ -102,7 +102,7 @@ SELECT
     remote_order, remote_memo, user_read, user_bookmark, user_last_page_read, state_date_fetch
 FROM chapter_temp;
 
-DROP TABLE chapter_temp;
+DROP TABLE IF EXISTS chapter_temp;
 
 CREATE INDEX chapter_state_date_fetch_index ON chapter(state_date_fetch);
 CREATE INDEX chapter_unread_state_date_fetch_index ON chapter(state_date_fetch) WHERE user_read = 0;
@@ -142,7 +142,7 @@ SELECT
     status, score, nullif(start_date, 0), nullif(finish_date, 0), private
 FROM manga_track_temp;
 
-DROP TABLE manga_track_temp;
+DROP TABLE IF EXISTS manga_track_temp;
 
 CREATE INDEX manga_track_tracker_id_remote_id_index ON manga_track(tracker_id, remote_id);
 

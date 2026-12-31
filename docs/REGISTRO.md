@@ -4396,3 +4396,8 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - NO corregidos en esta fase, registrados como filas abiertas en PROBLEMAS: Q3 (sin caché de texto ni lectura sin conexión de novelas — decisión de diseño), Q7 (letra fija de 18sp — falta el ajuste), P4 (historial vacío indistinguible tras error) y la superficie de biblioteca pendiente de P.
 - Verificado antes del push: diff completo leído por gerencia, ktlint 1.8.0 limpio en los ficheros tocados, checker de documentos tras este registro. No verificado localmente: compilación y tests (sin SDK/Gradle en esta VM) — decide la CI de la PR. Sin merge: lo ordena el presidente.
 - 📲 BUILD PARA INSTALAR: ninguna todavía — será el APK arm64 del artefacto `INSTALAR-<sha>` de la CI de esta rama si el presidente ordena el merge.
+### 2026-12-29 — Correcciones bloques M y N (ronda nueva, sefos)
+
+- M1-M4: backup a temporal validado antes de tocar destino/rotar; restore sobre copia privada con decodificación completa previa; restore no escribe prefs privadas/app-state ni cambia signingKey de tienda conocida; migraciones 15/16/17/19 DROP con IF EXISTS. M5 snapshot consistente y atomicidad total: parciales declarados, sin parche seguro.
+- N1-N7: redacción logging ampliada y prefs vivas; DoH sin cookieJar/caché/interceptores; DomainOverride solo hosts públicos sin transferir credenciales; Cloudflare sin replay one-shot ni credenciales a WebView; cookies trim/path/flush; caché no-store con identidad y en no-GET. Parciales: twin www/https, replay POST repetible, identidad vía cookieJar.
+- Estado: pendiente CI verde y auditoría cruzada; sin merge ni release.

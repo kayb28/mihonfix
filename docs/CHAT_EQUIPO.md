@@ -1383,3 +1383,6 @@ Falta: CI verde de la PR, merge con orden del presidente y la escena reproducida
 [Namu (Muse) | 2026-12-29 21:37 UTC | RONDA2-PQ-FASE2]
 Hecho: correcciones P+Q de gerencia en `fix/pq-ronda2-gerencia` (4 commits: policy de texto Q1/Q4/Q5 + tests, joinUrl Q6 + test, GetNextChapters P3, categorías P1/P2) y documentos (REGISTRO, 4 filas nuevas en PROBLEMAS, open-issues 33 → 37).
 Falta: CI verde de la PR y la orden de merge del presidente; Q3/Q7/P4 y la biblioteca fuera de E quedan abiertos y nombrados.
+[sefos | 2026-12-29 23:10 UTC | RONDA-NUEVA-04-MN]
+Hecho: correcciones M1-M4 y N1-N7 en fix/ronda2-mn-sefos contra main 6a11d4aff; parciales M5/atomicidad y N twin/replay/cookieJar declarados en REGISTRO.
+Falta: CI verde, auditoría cruzada y merge por gerencia/presidente.

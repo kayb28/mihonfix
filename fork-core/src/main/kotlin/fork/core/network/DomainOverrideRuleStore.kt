@@ -33,7 +33,16 @@ class DomainOverrideRuleStore(
     fun upsert(rule: DomainOverrideRule) {
         val from = rule.fromHost.lowercase().trim()
         val to = rule.toHost.lowercase().trim()
-        val next = rules() + (from to to) + wwwTwin(from, to)
+        if (!isPublicHost(from) || !isPublicHost(to) || from == to) return
+        val next = rules().toMutableMap()
+        val previous = next[from]
+        next[from] = to
+        // The twin never overwrites an explicit rule, but moves its own
+        val twin = wwwTwin(from, to)
+        val ownTwin = previous?.let { wwwTwin(from, it) }
+        if (twin.first !in next || next[twin.first] == ownTwin?.second) {
+            next[twin.first] = twin.second
+        }
         saveRules(next)
     }
 

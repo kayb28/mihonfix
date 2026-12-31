@@ -15,6 +15,9 @@ import fork.core.network.DomainOverrideHelper
 import kotlinx.coroutines.CoroutineScope
 import mihon.core.metro.AppCoroutineScope
 import okhttp3.Cache
+import okhttp3.CacheControl
+import okhttp3.Dns
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import java.io.File
@@ -38,6 +41,56 @@ class NetworkHelper(
     // through the lookup port — one adapter line, no semantic change.
     private val domainOverride = DomainOverrideHelper(domainOverrideStore::targetFor)
 
+    // Logging/DoH prefs read per request/lookup, not frozen in lazy client
+    private fun loggingInterceptor(redact: Boolean) = HttpLoggingInterceptor().apply {
+        level = HttpLoggingInterceptor.Level.HEADERS
+        if (redact) {
+            listOf(
+                "Authorization",
+                "Auth",
+                "Cookie",
+                "Set-Cookie",
+                "Proxy-Authorization",
+                "X-Api-Key",
+            ).forEach(::redactHeader)
+        }
+    }
+    private val redactedLogging by lazy { loggingInterceptor(true) }
+    private val plainLogging by lazy { loggingInterceptor(false) }
+    private val dohLock = Any()
+
+    @Volatile
+    private var cachedDoh: Pair<Int, Dns>? = null
+
+    private fun currentDns(): Dns {
+        val provider = preferences.dohProvider.get()
+        cachedDoh?.takeIf { it.first == provider }?.let { return it.second }
+        return synchronized(dohLock) {
+            cachedDoh?.takeIf { it.first == provider }?.let { return@synchronized it.second }
+            // Fresh builder: DoH inherits no cookie jar, cache or interceptors
+            val builder = OkHttpClient.Builder()
+                .connectTimeout(30.seconds)
+                .readTimeout(30.seconds)
+                .callTimeout(2.minutes)
+            when (provider) {
+                PREF_DOH_CLOUDFLARE -> builder.dohCloudflare()
+                PREF_DOH_GOOGLE -> builder.dohGoogle()
+                PREF_DOH_ADGUARD -> builder.dohAdGuard()
+                PREF_DOH_QUAD9 -> builder.dohQuad9()
+                PREF_DOH_ALIDNS -> builder.dohAliDNS()
+                PREF_DOH_DNSPOD -> builder.dohDNSPod()
+                PREF_DOH_360 -> builder.doh360()
+                PREF_DOH_QUAD101 -> builder.dohQuad101()
+                PREF_DOH_MULLVAD -> builder.dohMullvad()
+                PREF_DOH_CONTROLD -> builder.dohControlD()
+                PREF_DOH_NJALLA -> builder.dohNajalla()
+                PREF_DOH_SHECAN -> builder.dohShecan()
+                else -> return@synchronized Dns.SYSTEM
+            }
+            builder.build().dns.also { cachedDoh = provider to it }
+        }
+    }
+
     private fun clientBuilder(): OkHttpClient.Builder = run {
         val builder = OkHttpClient.Builder()
             .cookieJar(cookieJar)
@@ -51,35 +104,35 @@ class NetworkHelper(
                 ),
             )
             .addInterceptor(UncaughtExceptionInterceptor())
+            // Identity-bearing requests never use the shared disk cache
+            .addInterceptor(
+                Interceptor { chain ->
+                    val request = chain.request()
+                    if (request.header("Authorization") == null && request.header("Cookie") == null) {
+                        chain.proceed(request)
+                    } else {
+                        chain.proceed(
+                            request.newBuilder()
+                                .cacheControl(CacheControl.Builder().noStore().build())
+                                .build(),
+                        )
+                    }
+                },
+            )
             .addInterceptor(UserAgentInterceptor(::defaultUserAgentProvider))
             .addInterceptor(DomainOverrideInterceptor(domainOverride))
 
-        if (preferences.verboseLogging.get()) {
-            val httpLoggingInterceptor = HttpLoggingInterceptor().apply {
-                level = HttpLoggingInterceptor.Level.HEADERS
-                if (preferences.redactSensitiveHeaders.get()) {
-                    redactHeader("Authorization")
-                    redactHeader("Auth")
+        builder.dns { hostname -> currentDns().lookup(hostname) }
+        builder.addNetworkInterceptor(
+            Interceptor { chain ->
+                when {
+                    !preferences.verboseLogging.get() -> chain.proceed(chain.request())
+                    preferences.redactSensitiveHeaders.get() -> redactedLogging.intercept(chain)
+                    else -> plainLogging.intercept(chain)
                 }
-            }
-            builder.addNetworkInterceptor(httpLoggingInterceptor)
-        }
-
-        when (preferences.dohProvider.get()) {
-            PREF_DOH_CLOUDFLARE -> builder.dohCloudflare()
-            PREF_DOH_GOOGLE -> builder.dohGoogle()
-            PREF_DOH_ADGUARD -> builder.dohAdGuard()
-            PREF_DOH_QUAD9 -> builder.dohQuad9()
-            PREF_DOH_ALIDNS -> builder.dohAliDNS()
-            PREF_DOH_DNSPOD -> builder.dohDNSPod()
-            PREF_DOH_360 -> builder.doh360()
-            PREF_DOH_QUAD101 -> builder.dohQuad101()
-            PREF_DOH_MULLVAD -> builder.dohMullvad()
-            PREF_DOH_CONTROLD -> builder.dohControlD()
-            PREF_DOH_NJALLA -> builder.dohNajalla()
-            PREF_DOH_SHECAN -> builder.dohShecan()
-            else -> builder
-        }
+            },
+        )
+        builder
     }
 
     // Registro del motor: the fallback interceptor is kept in a lazy of its own

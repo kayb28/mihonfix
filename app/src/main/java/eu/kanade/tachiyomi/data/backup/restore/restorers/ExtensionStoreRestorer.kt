@@ -13,6 +13,14 @@ class ExtensionStoreRestorer(
     suspend operator fun invoke(
         backupStore: BackupExtensionStore,
     ) {
+        require(backupStore.indexUrl.isNotBlank()) { "Extension store without an index URL" }
+        require(backupStore.signingKey.isNotBlank()) { "Extension store without a signing key" }
+        // A backup must not silently replace a known store's trust anchor
+        val existing = extensionStoreRepository.getAll()
+            .firstOrNull { it.indexUrl == backupStore.indexUrl }
+        check(existing == null || existing.signingKey == backupStore.signingKey) {
+            "Refusing to change the signing key of ${backupStore.name}"
+        }
         extensionStoreRepository.upsert(
             ExtensionStore(
                 indexUrl = backupStore.indexUrl,
