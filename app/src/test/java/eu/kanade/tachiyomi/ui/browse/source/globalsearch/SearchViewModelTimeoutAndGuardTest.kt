@@ -21,9 +21,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.AfterEach
@@ -45,6 +45,14 @@ import java.util.concurrent.atomic.AtomicInteger
  *  3. Calling `search()` while the same run is still active (`lastSearchCompleted == false`)
  *     does not cancel or restart it (even after `items` has been populated).
  *  4. Calling `search(force = true)` relaunches the search.
+ *
+ * These tests run on `runBlocking`, NOT `runTest`: the production search job
+ * rides `Dispatchers.IO` (real time), while `runTest`'s virtual clock
+ * fast-forwards every `withTimeout(5_000)` wait instantly — the CI of the
+ * first version of this file failed all four tests with
+ * `TimeoutCancellationException: Timed out after 5s of _virtual_
+ * (kotlinx.coroutines.test) time` without the run ever settling.
+ * Real time keeps the waits honest.
  */
 class SearchViewModelTimeoutAndGuardTest {
 
@@ -146,7 +154,7 @@ class SearchViewModelTimeoutAndGuardTest {
     )
 
     @Test
-    fun `queued sources do not time out before acquiring a slot`() = runTest {
+    fun `queued sources do not time out before acquiring a slot`() = runBlocking {
         val sources = (1L..4L).map { id ->
             fakeSource(id = id, name = "Fuente $id") { _, _, _ ->
                 // Each source takes 150ms < 300ms timeout, but with parallelism=1
@@ -170,7 +178,7 @@ class SearchViewModelTimeoutAndGuardTest {
     }
 
     @Test
-    fun `timeout exception includes source name and keeps timed out`() = runTest {
+    fun `timeout exception includes source name and keeps timed out`() = runBlocking {
         val sourceId = 6640774652905814341L
         val sourceName = "Ranoa Scan"
         val source = fakeSource(id = sourceId, name = sourceName) { _, _, _ ->
@@ -193,7 +201,7 @@ class SearchViewModelTimeoutAndGuardTest {
     }
 
     @Test
-    fun `repeated search while run is active does not cancel or restart it`() = runTest {
+    fun `repeated search while run is active does not cancel or restart it`() = runBlocking {
         val calls = AtomicInteger(0)
         val started = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
@@ -225,7 +233,7 @@ class SearchViewModelTimeoutAndGuardTest {
     }
 
     @Test
-    fun `forced search relaunches after completed run`() = runTest {
+    fun `forced search relaunches after completed run`() = runBlocking {
         val calls = AtomicInteger(0)
         val source = fakeSource(id = 1L, name = "Rapida") { _, _, _ ->
             val n = calls.incrementAndGet()
