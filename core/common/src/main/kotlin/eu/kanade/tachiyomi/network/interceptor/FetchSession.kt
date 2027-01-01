@@ -16,8 +16,7 @@ import java.util.concurrent.atomic.AtomicReference
  * on the JVM (see FetchSessionProtocolTest).
  *
  * Message contract (every message carries the session's one-time key "k"):
- *  - {"t":"head","k":...,"s":status,"m":statusText,"u":finalUrl,"h":[[name,value],...]}
- *    (the legacy object form of "h" is still accepted; pairs preserve repeated headers)
+ *  - {"t":"head","k":...,"s":status,"m":statusText,"u":url,"h":{headers}}
  *  - {"t":"data","k":...,"b":<base64 chunk>}
  *  - {"t":"end","k":...}
  *  - {"t":"err","k":...,"m":reason}
@@ -63,26 +62,11 @@ internal class FetchSession(
     private val receivedBytes = AtomicLong(0L)
 
     val headers = ConcurrentHashMap<String, String>()
-
-    // WEBVIEW-9: the real final URL after redirects (resp.url) and every header pair
-    // in arrival order, repeats included. The map above keeps the first value per
-    // name for quick lookups (cf-mitigated, content-type).
-    @Volatile var finalUrl: String? = null
-        private set
-
-    private val headerPairList = mutableListOf<Pair<String, String>>()
-
-    fun headerPairs(): List<Pair<String, String>> = synchronized(bufferLock) { headerPairList.toList() }
     val latch = CountDownLatch(1)
 
     @Volatile private var buffer: ByteArray? = null
     private val bufferLock = Any()
-
-    // WEBVIEW-8: chunks are kept as-is and joined once at "end" into a single
-    // allocation, instead of ByteArrayOutputStream growth copies plus a final
-    // toByteArray() copy of a body that can reach the 25 MiB cap.
-    private val chunks = mutableListOf<ByteArray>()
-    private var chunkBytes = 0L
+    private val assembled = java.io.ByteArrayOutputStream()
 
     fun fail(reason: String) {
         if (failure.compareAndSet(null, reason)) {
@@ -123,31 +107,9 @@ internal class FetchSession(
                 }
                 status = s
                 statusText = obj.optString("m")
-                finalUrl = obj.optString("u").ifBlank { null }
-                val pairs = obj.optJSONArray("h")
-                if (pairs != null) {
-                    synchronized(bufferLock) {
-                        for (i in 0 until pairs.length()) {
-                            val pair = pairs.optJSONArray(i) ?: continue
-                            val name = pair.optString(0).lowercase()
-                            val value = pair.optString(1)
-                            if (name.isBlank()) continue
-                            headerPairList.add(name to value)
-                            headers.putIfAbsent(name, value)
-                        }
-                    }
-                } else {
-                    val h = obj.optJSONObject("h")
-                    if (h != null) {
-                        synchronized(bufferLock) {
-                            for (k in h.keys()) {
-                                val name = k.lowercase()
-                                val value = h.optString(k)
-                                headerPairList.add(name to value)
-                                headers.putIfAbsent(name, value)
-                            }
-                        }
-                    }
+                val h = obj.optJSONObject("h")
+                if (h != null) {
+                    for (k in h.keys()) headers[k.lowercase()] = h.optString(k)
                 }
             }
             "data" -> {
@@ -155,17 +117,7 @@ internal class FetchSession(
                     fail("data before head")
                     return false
                 }
-                val encoded = obj.optString("b")
-                // WEBVIEW-8: estimate the decoded size from the base64 length BEFORE
-                // decoding, so an oversized chunk is refused without allocating it.
-                // Padding is subtracted so a body exactly at the cap is accepted.
-                val padding = encoded.takeLast(2).count { it == '=' }
-                val estimated = (encoded.length.toLong() / 4) * 3 - padding
-                if (receivedBytes.get() + estimated > maxBytes) {
-                    fail("response too large")
-                    return false
-                }
-                val bytes = runCatching { Base64.getDecoder().decode(encoded) }.getOrNull()
+                val bytes = runCatching { Base64.getDecoder().decode(obj.optString("b")) }.getOrNull()
                 if (bytes == null) {
                     fail("chunk decode failed")
                     return false
@@ -174,10 +126,7 @@ internal class FetchSession(
                     fail("response too large")
                     return false
                 }
-                synchronized(bufferLock) {
-                    chunks.add(bytes)
-                    chunkBytes += bytes.size
-                }
+                synchronized(bufferLock) { assembled.write(bytes) }
             }
             "end" -> {
                 if (status == 0) {
@@ -186,16 +135,7 @@ internal class FetchSession(
                 }
                 // buffer first, then done: once done is visible, body() is guaranteed
                 // non-null without relying on the latch's happens-before edge
-                synchronized(bufferLock) {
-                    val joined = ByteArray(chunkBytes.toInt())
-                    var offset = 0
-                    for (chunk in chunks) {
-                        chunk.copyInto(joined, offset)
-                        offset += chunk.size
-                    }
-                    chunks.clear()
-                    buffer = joined
-                }
+                synchronized(bufferLock) { buffer = assembled.toByteArray() }
                 done = true
                 latch.countDown()
             }
@@ -206,7 +146,4 @@ internal class FetchSession(
 
     /** The assembled response body; only complete after [done]. */
     fun body(): ByteArray? = buffer
-
-    /** Bytes accepted so far (telemetry, WEBVIEW-10). */
-    fun receivedByteCount(): Long = receivedBytes.get()
 }

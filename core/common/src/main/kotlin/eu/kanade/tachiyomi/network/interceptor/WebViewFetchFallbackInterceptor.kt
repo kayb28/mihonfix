@@ -27,13 +27,7 @@ import eu.kanade.tachiyomi.util.system.setDefaultSettings
 import eu.kanade.tachiyomi.util.system.setUserAgent
 import eu.kanade.tachiyomi.util.system.toWebViewHeaders
 import eu.kanade.tachiyomi.util.system.toast
-import fork.core.network.BridgeMessagePolicy
 import fork.core.network.DomainOverrideHelper
-import fork.core.network.EngineOwnership
-import fork.core.network.FallbackCallGuard
-import fork.core.network.FallbackDeliveryPolicy
-import fork.core.network.FallbackRevalidationPolicy
-import fork.core.network.SetupGate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -105,28 +99,7 @@ class WebViewFetchFallbackInterceptor(
     // the same downed host in parallel. An unbounded ReentrantReadWriteLock per touched host
     // is tiny (bounded in practice by unique hosts with in-flight fallbacks); the LRU cap
     // stays on activations/cooldowns/tracker, which hold no synchronization invariant.
-    // WEBVIEW-11: reference-counted so entries are removed at zero instead of growing
-    // by one per host ever attempted. The refcount is taken under [hostLocksMutex]
-    // BEFORE waiting on the lock, so a held or queued lock is never evicted (the E2
-    // invariant above): removal only happens when nobody holds or waits for it.
-    private class HostLockEntry {
-        val lock = ReentrantReadWriteLock()
-        var refs = 0
-    }
-
-    private val hostLocks = ConcurrentHashMap<String, HostLockEntry>()
-    private val hostLocksMutex = Any()
-
-    private fun acquireHostLock(host: String): HostLockEntry = synchronized(hostLocksMutex) {
-        hostLocks.getOrPut(host) { HostLockEntry() }.also { it.refs++ }
-    }
-
-    private fun releaseHostLock(host: String, entry: HostLockEntry) {
-        synchronized(hostLocksMutex) {
-            entry.refs--
-            if (entry.refs <= 0) hostLocks.remove(host, entry)
-        }
-    }
+    private val hostLocks = ConcurrentHashMap<String, ReentrantReadWriteLock>()
 
     // Fallback activations per host, used to decide when to keep a warm WebView (level 2).
     // P1-6 (T-10.11): bounded like every per-host map.
@@ -138,9 +111,6 @@ class WebViewFetchFallbackInterceptor(
 
     private val firstSuccessShown = AtomicBoolean(false)
 
-    // P2: at most one fallback attempt per call, both routes (anti-reentry).
-    private val callGuard = FallbackCallGuard()
-
     // Pure decision layer (W1-W5): trigger rules and per-host cooldown bookkeeping live in
     // WebViewFallbackPolicy so they are unit-testable on the JVM. The interceptor only wires it.
     // Registro del motor (2026-12-18): the usage record persists to a file in
@@ -148,10 +118,6 @@ class WebViewFetchFallbackInterceptor(
     // owner's close-then-share workflow erased it before it could be read.
     private val policy = WebViewFallbackPolicy(
         store = FileFallbackUsageStore(File(context.filesDir, "webview_fallback_usage.bin")),
-        // Memoria por host (2026-12-31): the verdicts persist next to the
-        // usage record, for the same reason — in memory they died with the
-        // process and every app restart re-paid the exploration attempts.
-        verdictStore = FileFallbackVerdictStore(File(context.filesDir, "webview_fallback_verdicts.txt")),
     )
 
     init {
@@ -210,14 +176,10 @@ class WebViewFetchFallbackInterceptor(
         )
     }
 
-    override fun alreadyAttempted(chain: Interceptor.Chain): Boolean =
-        callGuard.hasAttempted(chain.call())
-
     override fun interceptException(chain: Interceptor.Chain, request: Request, cause: IOException): Response? {
         val headersJson = request.toFetchHeadersJson()
         val bodyJson = request.toFetchBodyJson() ?: return null
         return attemptFallback(
-            chain.call(),
             request,
             headersJson,
             bodyJson,
@@ -225,7 +187,6 @@ class WebViewFetchFallbackInterceptor(
             triggerKind = FallbackTriggerKind.NETWORK_EXCEPTION,
             triggerCode = null,
             triggerErrorKind = cause::class.java.simpleName,
-            remainingBudgetMs = remainingBudgetMs(chain),
         )
     }
 
@@ -254,18 +215,12 @@ class WebViewFetchFallbackInterceptor(
             FallbackTriggerKind.HTTP_CODE
         }
         val fallback = attemptFallback(
-            chain.call(),
             request,
             headersJson,
             bodyJson,
             failureStatusCode = response.code,
             triggerKind = triggerKind,
             triggerCode = if (triggerKind == FallbackTriggerKind.HTTP_CODE) response.code else null,
-            remainingBudgetMs = remainingBudgetMs(chain),
-            retryAfterMs = WebViewFallbackPolicy.parseRetryAfterMs(
-                response.header("Retry-After"),
-                System.currentTimeMillis(),
-            ),
         )
 
         return if (fallback != null) {
@@ -282,7 +237,6 @@ class WebViewFetchFallbackInterceptor(
      * callers then surface the original response/exception untouched.
      */
     private fun attemptFallback(
-        call: Any,
         request: Request,
         headersJson: JSONObject,
         bodyJson: JSONObject,
@@ -290,87 +244,16 @@ class WebViewFetchFallbackInterceptor(
         triggerKind: FallbackTriggerKind,
         triggerCode: Int?,
         triggerErrorKind: String? = null,
-        remainingBudgetMs: Long? = null,
-        retryAfterMs: Long? = null,
     ): Response? {
         // D3: the WebView fetch follows the same domain move as the OkHttp path — the
         // helper is the single implementation, so both callers rewrite identically.
-        // P2: mark the call before anything runs — whichever route got here
-        // first spends the call's one attempt; re-entries return null and the
-        // caller surfaces its original response/exception untouched.
-        if (!callGuard.tryMark(call)) return null
         val request = domainOverride.rewriteRequest(request)
         val host = request.url.host
-        // WEBVIEW-7: never replay a non-idempotent POST (see policy). The block is
-        // recorded with its reason; the caller surfaces its original response/exception.
-        if (request.method == "POST") {
-            val contentType = request.body?.contentType()?.toString()
-                ?: request.header("Content-Type")
-            val blockReason = WebViewFallbackPolicy.postReplayBlockReason(
-                hasIdempotencyKey = request.header("Idempotency-Key") != null,
-                contentType = contentType,
-            )
-            if (blockReason != null) {
-                policy.recordAttempt(
-                    host,
-                    RecordedFallbackAttempt(
-                        triggerKind = triggerKind,
-                        triggerCode = triggerCode,
-                        triggerErrorKind = triggerErrorKind,
-                        delivered = false,
-                        resultCode = failureStatusCode,
-                        failureText = blockReason,
-                        usedAtMs = System.currentTimeMillis(),
-                        method = request.method,
-                        failureKind = "declined",
-                        declinedReason = blockReason,
-                    ),
-                    coolDown = false,
-                )
-                return null
-            }
-        }
-        val lockEntry = acquireHostLock(host)
-        val lock = lockEntry.lock
+        val lock = hostLocks.getOrPut(host) { ReentrantReadWriteLock() }
         var fallback: Response? = null
 
-        // P1 (auditoría Situs, hallazgo 1): the queue wait is bounded by the call's
-        // remaining budget — a burst against a downed host must not park dispatcher
-        // threads past the call deadline. On expiry the caller surfaces its original
-        // response/exception untouched; no new error is invented.
-        val waitStartMs = System.currentTimeMillis()
-        val acquired = if (remainingBudgetMs == null) {
-            lock.writeLock().lock()
-            true
-        } else {
-            runCatching {
-                lock.writeLock().tryLock(remainingBudgetMs.coerceAtLeast(0), TimeUnit.MILLISECONDS)
-            }.getOrDefault(false)
-        }
-        if (!acquired) {
-            releaseHostLock(host, lockEntry)
-            return null
-        }
-        try {
-            // P1: revalidate inside the lock. The attempt decision was taken before
-            // queueing; if a previous attempt failed during the wait, the host is
-            // cooling down and this queued attempt must not pay a second full run.
-            // A previous success does not block it (another URL). The preference is
-            // re-read too, so turning the fallback off stops queued attempts.
-            syncCooldown()
-            val decision = FallbackRevalidationPolicy.decide(
-                enabled = preferences.webviewFallbackEnabled.get(),
-                coolingDown = policy.isCoolingDown(host),
-                remainingBudgetMs = remainingBudgetMs?.minus(System.currentTimeMillis() - waitStartMs),
-            )
-            if (decision != FallbackRevalidationPolicy.Decision.EXECUTE) {
-                if (decision == FallbackRevalidationPolicy.Decision.SKIP_COOLDOWN) {
-                    policy.recordSuppressed(host)
-                }
-                return null
-            }
+        lock.write {
             val trace = FallbackAttemptTrace()
-            val attemptStartMs = System.currentTimeMillis()
             fallback = runCatching { fetchViaWebView(request, headersJson, bodyJson, trace) }
                 .onFailure {
                     logcat(LogPriority.WARN, it) { "WebView fallback failed for $host" }
@@ -378,25 +261,17 @@ class WebViewFetchFallbackInterceptor(
                 }
                 .getOrNull()
 
-            // P2: the substitute is judged by its code, not its existence. A
-            // trigger code (403/429/5xx…) is the wall answering again: close
-            // it, count the attempt as not delivered with its real resultCode,
-            // cool the host down, and let the caller surface its original
-            // response/exception untouched. 404/410 are delivered without
-            // counting success, with cooldown; a non-trigger 4xx is delivered
-            // neutrally; only 2xx/3xx counts success (pool/toast).
-            val delivery = FallbackDeliveryPolicy.decide(
-                fallback?.code,
-                WebViewFallbackPolicy.FALLBACK_CODES,
-            )
-            val substituteCode = fallback?.code
-            if (delivery == FallbackDeliveryPolicy.Decision.REJECT_COOL && fallback != null) {
+            // A substitute that itself carries a 5xx is no rescue: the site stumbled
+            // the same way through the browser. Count the attempt as not delivered
+            // (with the reason on the record) and let the caller surface its
+            // original response/exception untouched.
+            if (fallback != null && fallback.code in 500..599) {
                 trace.failureText = "fallback returned HTTP ${fallback.code}"
                 fallback.close()
                 fallback = null
             }
 
-            if (delivery == FallbackDeliveryPolicy.Decision.DELIVER_SUCCESS) {
+            if (fallback != null) {
                 onFallbackSuccess()
             }
             // Registro del motor: the attempt's full record (trigger + facts) joins
@@ -413,47 +288,23 @@ class WebViewFetchFallbackInterceptor(
                     challengeSeen = trace.challengeSeen || triggerKind == FallbackTriggerKind.CHALLENGE_PAGE,
                     clearanceEarned = trace.clearanceEarned,
                     stillChallenged = trace.stillChallenged,
-                    delivered = delivery == FallbackDeliveryPolicy.Decision.DELIVER_SUCCESS,
-                    resultCode = substituteCode ?: failureStatusCode,
+                    delivered = fallback != null,
+                    resultCode = fallback?.code ?: failureStatusCode,
                     failureText = trace.failureText,
                     warmEngine = trace.warmEngine,
                     usedAtMs = System.currentTimeMillis(),
-                    durationMs = System.currentTimeMillis() - attemptStartMs,
-                    queueWaitMs = attemptStartMs - waitStartMs,
-                    bytesTransferred = trace.bytesTransferred,
-                    method = request.method,
-                    finalHost = trace.finalUrl?.let { WebViewFallbackPolicy.originOf(it) },
-                    retryAfterMs = retryAfterMs,
-                    failureKind = trace.failureText?.substringBefore(':')?.trim(),
-                    setCookieDropped = trace.setCookieDropped,
                 ),
-                coolDown = delivery == FallbackDeliveryPolicy.Decision.REJECT_COOL ||
-                    delivery == FallbackDeliveryPolicy.Decision.DELIVER_COOL,
             )
             // W5: per-host "fallback used / outcome" line for problem-source triage; the
             // aggregated view (usageReport) feeds the source reports.
             logcat(LogPriority.INFO) {
                 val last = policy.usageReport().firstOrNull { it.host == host }
-                "WebView fallback host=$host ok=${delivery == FallbackDeliveryPolicy.Decision.DELIVER_SUCCESS} " +
+                "WebView fallback host=$host ok=${fallback != null} " +
                     "attempts=${last?.attempts ?: 0} successes=${last?.successes ?: 0} failures=${last?.failures ?: 0}"
             }
-        } finally {
-            lock.writeLock().unlock()
-            releaseHostLock(host, lockEntry)
         }
 
         return fallback
-    }
-
-    /**
-     * P1: the call's remaining budget in ms, from its deadline (the 2-minute
-     * callTimeout in NetworkHelper); null when the call carries no deadline, in
-     * which case the per-host queue wait stays unbounded, as before.
-     */
-    private fun remainingBudgetMs(chain: Interceptor.Chain): Long? {
-        val timeout = chain.call().timeout()
-        if (!timeout.hasDeadline()) return null
-        return (timeout.deadlineNanoTime() - System.nanoTime()) / 1_000_000
     }
 
     /**
@@ -514,10 +365,6 @@ class WebViewFetchFallbackInterceptor(
 
         var engine: Engine? = null
 
-        // P4: one-shot gate between the main-thread setup and the latch
-        // timeout below — exactly one of them wins.
-        val setupGate = SetupGate()
-
         fun startFetch() {
             if (session.fetchStarted || session.failed != null) return
             val e = engine ?: return
@@ -538,8 +385,7 @@ class WebViewFetchFallbackInterceptor(
             var listenerInjected = false
             e.webview.webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, url: String) {
-                    // WEBVIEW-6: record where the page actually landed, not what was asked for.
-                    e.loadedOrigin = WebViewFallbackPolicy.originOf(url)
+                    e.loadedOrigin = origin
                     if (!e.useIsolatedWorld && !listenerInjected && url == challengeUrl) {
                         listenerInjected = true
                         // Legacy route: only the mihonfix interface exists in the page.
@@ -569,7 +415,6 @@ class WebViewFetchFallbackInterceptor(
                 }
 
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                    if (request.isForMainFrame) e.loadedOrigin = null
                     if (request.isForMainFrame && !session.fetchStarted) {
                         session.fail("load error: ${error.description}")
                     }
@@ -587,15 +432,13 @@ class WebViewFetchFallbackInterceptor(
         }
 
         mainHandler.post {
-            // P4: if the call already timed out, abort cleanly BEFORE
-            // claiming an engine — a late setup must not orphan one.
-            if (!setupGate.tryStart()) return@post
             try {
                 val e = obtainEngine(origin, userAgent) ?: run {
                     session.fail("no webview available")
                     return@post
                 }
                 engine = e
+                e.inUse.set(true)
                 e.lastUsed = System.currentTimeMillis()
                 e.sessionRef.set(session)
 
@@ -604,7 +447,7 @@ class WebViewFetchFallbackInterceptor(
                 // request (with it, up to MAX_RESPONSE_BYTES of buffer) and could act on
                 // them when the engine was reused without a navigation.
                 installClient(e)
-                if (!WebViewFallbackPolicy.isWarmReusable(e.loadedOrigin, e.webview.url, origin)) {
+                if (e.loadedOrigin != origin) {
                     e.webview.loadUrl(challengeUrl, loadHeaders)
                     // If no clearance ever shows up (non-Cloudflare WAF) or the challenge takes
                     // too long, run the fetch anyway; its result tells the truth.
@@ -627,55 +470,38 @@ class WebViewFetchFallbackInterceptor(
         var result: Response? = null
         try {
             try {
-                if (!session.latch.await(OP_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-                    // P4: mark the gate before returning, so a setup still
-                    // queued on the main thread aborts instead of claiming
-                    // an engine for this dead session.
-                    setupGate.expire()
-                }
+                session.latch.await(OP_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             } catch (_: InterruptedException) {
-                setupGate.expire()
                 // The OkHttp thread was cancelled mid-wait: put the session in a controlled
                 // failed state instead of propagating, and restore the interrupt flag so the
                 // surrounding call stack still sees the cancellation.
                 session.fail("interrupted")
                 Thread.currentThread().interrupt()
             }
-            result = assembleResponse(request, session, trace)
+            result = assembleResponse(request, session)
             // Registro del motor: what the session settled with — the controlled
             // failure text (null on a silent timeout) and whether the browser's
             // own answer was still a challenge page.
             trace.failureText = session.failed
-            trace.bytesTransferred = session.receivedByteCount()
             trace.stillChallenged = result == null && session.headers["cf-mitigated"] == "challenge"
         } finally {
             // Every exit path (success, failure, timeout, interruption) releases the engine;
             // without this an interrupted await would leave it marked inUse forever.
             engine?.let { e ->
-                // P3: enter RELEASING without publishing «free» — the engine
-                // stays unclaimable until the pool/destroy decision below
-                // runs under poolMutex. Only this fetch's own session is
-                // cleared, never a newer owner's.
-                e.ownership.beginRelease()
-                e.sessionRef.compareAndSet(session, null)
+                e.sessionRef.set(null)
+                e.inUse.set(false)
                 mainHandler.post {
-                    // P2: only a true success feeds the warm pool — a substitute
-                    // carrying a trigger code must not keep the engine warm.
-                    val success = result != null &&
-                        FallbackDeliveryPolicy.decide(
-                            result.code,
-                            WebViewFallbackPolicy.FALLBACK_CODES,
-                        ) == FallbackDeliveryPolicy.Decision.DELIVER_SUCCESS
-                    if (success && (recordActivation(host) || e.pooled)) {
-                        if (!maybePool(origin, e)) {
+                    if (result != null) {
+                        if (recordActivation(host) || e.pooled) {
+                            maybePool(origin, e)
+                        } else {
                             destroyEngine(e, checkOutdated = false)
                         }
                     } else {
-                        synchronized(poolMutex) {
-                            if (pool[origin] === e) pool.remove(origin)
-                            e.pooled = false
+                        if (e.pooled) {
+                            synchronized(poolMutex) { if (pool[origin] === e) pool.remove(origin) }
                         }
-                        destroyEngine(e, checkOutdated = !success)
+                        destroyEngine(e, checkOutdated = true)
                     }
                 }
             }
@@ -684,11 +510,7 @@ class WebViewFetchFallbackInterceptor(
         return result
     }
 
-    private fun assembleResponse(
-        request: Request,
-        session: FetchSession,
-        trace: FallbackAttemptTrace,
-    ): Response? {
+    private fun assembleResponse(request: Request, session: FetchSession): Response? {
         val failed = session.failed
         if (failed != null) {
             logcat(LogPriority.INFO) { "WebView fallback did not complete: $failed" }
@@ -707,24 +529,14 @@ class WebViewFetchFallbackInterceptor(
         val bytes = session.body() ?: return null
 
         val headers = Headers.Builder()
-        // WEBVIEW-9: every header pair, repeats included; set-cookie is not forwarded
-        // to the caller (decision C) but its discard is counted for telemetry.
-        for ((name, value) in session.headerPairs()) {
-            if (name == "set-cookie") trace.setCookieDropped++
+        for ((name, value) in session.headers) {
             if (name in STRIPPED_RESPONSE_HEADERS) continue
             runCatching { headers.add(name, value) }
         }
         headers.add(FALLBACK_HEADER, "1")
 
-        // WEBVIEW-9 (decision C): the substitute carries the real final URL after
-        // redirects, even when it differs from the requested one.
-        trace.finalUrl = session.finalUrl
-        val finalRequest = session.finalUrl
-            ?.let { runCatching { request.newBuilder().url(it).build() }.getOrNull() }
-            ?: request
-
         return Response.Builder()
-            .request(finalRequest)
+            .request(request)
             .protocol(Protocol.HTTP_1_1)
             .code(session.status)
             .message(session.statusText.take(64))
@@ -757,24 +569,21 @@ class WebViewFetchFallbackInterceptor(
     private fun obtainEngine(origin: String, userAgent: String): Engine? {
         synchronized(poolMutex) {
             val pooled = pool[origin]
-            // P3: only a pooled-free engine is claimable, and claiming is
-            // atomic under poolMutex — a releasing engine is never handed out.
             if (
                 pooled != null &&
                 pooled.userAgent == userAgent &&
-                System.currentTimeMillis() - pooled.lastUsed < POOL_TTL_MS &&
-                pooled.ownership.tryClaim()
+                !pooled.inUse.get() &&
+                System.currentTimeMillis() - pooled.lastUsed < POOL_TTL_MS
             ) {
                 return pooled
             }
-            if (pooled != null && pooled.ownership.destroy()) {
+            if (pooled != null && !pooled.inUse.get()) {
                 pool.remove(origin)
-                pooled.pooled = false
                 pooled.destroy()
                 pooled.cancelNavTimeout(mainHandler)
             }
         }
-        return createEngine(origin, userAgent)?.also { it.ownership.tryClaim() }
+        return createEngine(origin, userAgent)
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -815,11 +624,7 @@ class WebViewFetchFallbackInterceptor(
                     origins,
                     pageWorld,
                 ) { _, message, _, isMainFrame, _ ->
-                    // P5: identify the origin — this delivery bridge lives in
-                    // the page world, reachable by page scripts.
-                    if (isMainFrame) {
-                        dispatchMessage(engine, message.data, BridgeMessagePolicy.Origin.PAGE_WORLD)
-                    }
+                    if (isMainFrame) dispatchMessage(engine, message.data)
                 }
                 // The challenge listener only forwards Cloudflare events; it stays in an
                 // isolated world so page scripts can't reach the native side through it,
@@ -831,9 +636,7 @@ class WebViewFetchFallbackInterceptor(
                     origins,
                     isolatedWorld,
                 ) { _, message, _, isMainFrame, _ ->
-                    if (isMainFrame) {
-                        dispatchMessage(engine, message.data, BridgeMessagePolicy.Origin.ISOLATED_WORLD)
-                    }
+                    if (isMainFrame) dispatchMessage(engine, message.data)
                 }
                 engine.listenerScriptHandler = WebViewCompat.addJavaScriptOnEvent(
                     webview,
@@ -847,8 +650,7 @@ class WebViewFetchFallbackInterceptor(
                     object {
                         @Suppress("unused")
                         @JavascriptInterface
-                        fun postMessage(event: String) =
-                            dispatchMessage(engine, event, BridgeMessagePolicy.Origin.LEGACY)
+                        fun postMessage(event: String) = dispatchMessage(engine, event)
                     },
                     BRIDGE_NAME,
                 )
@@ -862,65 +664,54 @@ class WebViewFetchFallbackInterceptor(
         }
     }
 
-    private fun dispatchMessage(engine: Engine, data: String?, origin: BridgeMessagePolicy.Origin) {
+    private fun dispatchMessage(engine: Engine, data: String?) {
         if (data.isNullOrBlank()) return
         val session = engine.sessionRef.get() ?: return
-        // P5: classify by data × session key × bridge origin. The keyed
-        // legacy form «fail|<key>» now aborts (it used to fall through to
-        // the fetch handler and get lost), and a bare «fail» forged by page
-        // code through the delivery bridge never does.
-        when (val decision = BridgeMessagePolicy.classify(data, session.key, origin)) {
-            is BridgeMessagePolicy.Decision.Abort -> session.onChallengeAbort(decision.event)
-            BridgeMessagePolicy.Decision.Ignore -> Unit
-            BridgeMessagePolicy.Decision.Fetch -> session.onMessage(data)
+        if (data == "interactiveBegin" || data == "fail") {
+            // T-10.9 (P1-9): the legacy addJavascriptInterface bridge is injected into ALL
+            // frames and cannot tell main frame from iframe — any frame could post a bare
+            // "fail" and abort the fallback. Challenge events MUST carry the session key.
+            if (engine.useIsolatedWorld) {
+                // Isolated-world bridge: main-frame only and unreachable from page code.
+                session.onChallengeAbort(data)
+            } else if (data.endsWith("|${session.key}")) {
+                session.onChallengeAbort(data.removeSuffix("|${session.key}"))
+            }
+            // No key (or wrong key) on the legacy route: ignored — never aborts.
+        } else {
+            session.onMessage(data)
         }
     }
 
-    /**
-     * P3: the pool decision, under poolMutex. Publishes the engine free
-     * ([EngineOwnership.finishPool]) only once it is actually pooled;
-     * returns false when the pool could not take it, so the caller destroys
-     * it instead of leaving it releasing forever.
-     */
-    private fun maybePool(origin: String, engine: Engine): Boolean {
+    private fun maybePool(origin: String, engine: Engine) {
         val evicted = mutableListOf<Engine>()
-        var pooled = false
         synchronized(poolMutex) {
-            if (engine.pooled && pool[origin] === engine) {
+            if (engine.pooled) {
                 engine.lastUsed = System.currentTimeMillis()
-                pooled = engine.ownership.finishPool()
-            } else {
-                pool[origin]?.let { existing ->
-                    if (existing !== engine && existing.ownership.destroy()) {
-                        pool.remove(origin)
-                        existing.pooled = false
-                        evicted.add(existing)
-                    }
+                return
+            }
+            pool[origin]?.let { existing ->
+                if (!existing.inUse.get()) {
+                    pool.remove(origin)
+                    evicted.add(existing)
                 }
-                while (pool.size >= POOL_MAX) {
-                    val lru = pool.entries.minByOrNull { it.value.lastUsed } ?: break
-                    if (!lru.value.ownership.destroy()) break
-                    pool.remove(lru.key)
-                    lru.value.pooled = false
-                    evicted.add(lru.value)
-                }
-                if (pool.size < POOL_MAX) {
-                    engine.pooled = true
-                    engine.lastUsed = System.currentTimeMillis()
-                    pool[origin] = engine
-                    pooled = engine.ownership.finishPool()
-                    if (!pooled) {
-                        pool.remove(origin)
-                        engine.pooled = false
-                    }
-                }
+            }
+            while (pool.size >= POOL_MAX) {
+                val lru = pool.entries.minByOrNull { it.value.lastUsed } ?: break
+                if (lru.value.inUse.get()) break
+                pool.remove(lru.key)
+                evicted.add(lru.value)
+            }
+            if (pool.size < POOL_MAX) {
+                engine.pooled = true
+                engine.lastUsed = System.currentTimeMillis()
+                pool[origin] = engine
             }
         }
         evicted.forEach {
             it.destroy()
             it.cancelNavTimeout(mainHandler)
         }
-        return pooled
     }
 
     private fun evictIdleEngines() {
@@ -928,10 +719,7 @@ class WebViewFetchFallbackInterceptor(
         val toDestroy = mutableListOf<Engine>()
         synchronized(poolMutex) {
             pool.entries.removeIf { (_, engine) ->
-                // P3: only pooled-free engines evict; destroy() refuses an
-                // engine in use or still releasing.
-                if (now - engine.lastUsed > POOL_TTL_MS && engine.ownership.destroy()) {
-                    engine.pooled = false
+                if (!engine.inUse.get() && now - engine.lastUsed > POOL_TTL_MS) {
                     toDestroy.add(engine)
                     true
                 } else {
@@ -946,9 +734,6 @@ class WebViewFetchFallbackInterceptor(
     }
 
     private fun destroyEngine(engine: Engine, checkOutdated: Boolean) {
-        // P3: terminal transition first; if it refuses, the engine was
-        // already reused and this stale decision must not touch it.
-        if (!engine.ownership.destroy()) return
         if (checkOutdated && runCatching { engine.webview.isOutdated() }.getOrDefault(false)) {
             runCatching { context.toast(MR.strings.information_webview_outdated, Toast.LENGTH_LONG) }
         }
@@ -1058,13 +843,6 @@ class WebViewFetchFallbackInterceptor(
         @Volatile var stillChallenged: Boolean = false
 
         @Volatile var failureText: String? = null
-
-        // WEBVIEW-9/10: set-cookie pairs stripped from the substitute, counted for telemetry.
-        @Volatile var setCookieDropped: Int = 0
-
-        @Volatile var finalUrl: String? = null
-
-        @Volatile var bytesTransferred: Long = 0L
     }
 
     private class Engine(
@@ -1079,9 +857,7 @@ class WebViewFetchFallbackInterceptor(
         // T-10.8 (P1-3): the pending NAV-max-wait timer, cancellable before it fires
         @Volatile var navTimeoutRunnable: Runnable? = null,
     ) {
-        // P3: ownership state machine (fork-core); replaces the old inUse
-        // flag that published «free» before the pool/destroy decision.
-        val ownership = EngineOwnership()
+        val inUse = AtomicBoolean(false)
 
         fun destroy() {
             try {
@@ -1207,11 +983,8 @@ private val fetchScriptTemplate = """
                     init.body = P.body;
                 }
                 var resp = await fetch(P.url, init);
-                var h = [];
-                resp.headers.forEach(function(v, k) { if (k !== "set-cookie") h.push([k, v]); });
-                if (resp.headers.getSetCookie) {
-                    resp.headers.getSetCookie().forEach(function(v) { h.push(["set-cookie", v]); });
-                }
+                var h = {};
+                resp.headers.forEach(function(v, k) { h[k] = v; });
                 send({ t: "head", k: P.k, s: resp.status, m: resp.statusText || "", u: resp.url, h: h });
                 if (!resp.body) {
                     send({ t: "end", k: P.k });

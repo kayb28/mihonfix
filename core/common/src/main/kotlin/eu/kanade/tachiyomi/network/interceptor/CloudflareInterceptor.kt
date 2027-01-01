@@ -63,8 +63,6 @@ class CloudflareInterceptor(
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
-        // One-shot/duplex bodies cannot be replayed after solving
-        if (!request.isReplayable()) return chain.proceed(request)
         val lock = hostLocks.computeIfAbsent(request.url.host) { ReentrantReadWriteLock() }
 
         val (response, clearance) = lock.read {
@@ -85,13 +83,12 @@ class CloudflareInterceptor(
             }
         }
 
-        return chain.proceed(request.withoutStaleCookie())
+        return chain.proceed(request)
     }
 
     override fun intercept(chain: Interceptor.Chain, request: Request, response: Response): Response {
-        if (!request.isReplayable()) return response
         solve(request, response, clearance(request.url))
-        return chain.proceed(request.withoutStaleCookie())
+        return chain.proceed(request)
     }
 
     private fun clearance(url: HttpUrl): String? {
@@ -143,9 +140,7 @@ class CloudflareInterceptor(
         } else {
             originalRequest.url.newBuilder().encodedPath("/").query(null).fragment(null).build().toString()
         }
-        // API credentials do not go into the WebView header set
         val headers = originalRequest.headers.toWebViewHeaders()
-            .filterKeys { it.lowercase() !in SENSITIVE_WEBVIEW_HEADERS }
 
         executor.execute {
             webview = createWebView(originalRequest)
@@ -180,7 +175,7 @@ class CloudflareInterceptor(
                     object {
                         @Suppress("unused")
                         @JavascriptInterface
-                        fun postMessage(event: String) = executor.execute { onChallengeEvent(event) }
+                        fun postMessage(event: String) = onChallengeEvent(event)
                     },
                     "mihon",
                 )
@@ -281,18 +276,5 @@ private fun HttpUrl.origin(): String {
 
 private val SERVER_CHECK = arrayOf("cloudflare-nginx", "cloudflare")
 private val COOKIE_NAMES = listOf("cf_clearance")
-
-private val SENSITIVE_WEBVIEW_HEADERS = setOf(
-    "authorization",
-    "proxy-authorization",
-    "cookie",
-    "x-api-key",
-)
-
-private fun Request.isReplayable(): Boolean =
-    body?.let { !it.isOneShot() && !it.isDuplex() } ?: true
-
-private fun Request.withoutStaleCookie(): Request =
-    if (header("Cookie") == null) this else newBuilder().removeHeader("Cookie").build()
 
 private class CloudflareBypassException : Exception()
