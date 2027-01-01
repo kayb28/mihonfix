@@ -91,6 +91,22 @@ class SourcePhaseTimingTest {
     }
 
     @Test
+    fun `a newer run cut before any source closed does not hide the measured one`() {
+        val log = SourcePhaseTimingLog()
+        log.markRunStart(1_000L)
+        val measured = log.open("Medida", startedAtMs = 2_000L, calmRetry = false)
+        log.close(measured, totalMs = 30_000L, outcome = "ok")
+        // The owner reopens the flow and cuts the new run instantly: its
+        // segment is empty and the report must still show the measured run.
+        log.markRunStart(500_000L)
+
+        val report = log.lastRunReport()
+        report shouldContain "Medida"
+        log.lastRunTimings().size shouldBe 1
+        log.lastRunStartedAtMs() shouldBe 1_000L
+    }
+
+    @Test
     fun `fichas recorded after close are refused`() {
         val log = SourcePhaseTimingLog()
         log.markRunStart(0L)

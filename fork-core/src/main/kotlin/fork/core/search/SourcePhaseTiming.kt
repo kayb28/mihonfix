@@ -107,16 +107,42 @@ class SourcePhaseTimingLog(
         while (entries.size > maxEntries) entries.removeAt(0)
     }
 
-    /** The last run's records, in the order they opened. */
+    /**
+     * The last run WITH records, in the order they opened. A newer run that
+     * was started and cut before any source closed leaves an empty segment
+     * and must not hide the measured one — the owner's recovery path after a
+     * cut run is «share again», possibly after opening the flow once more.
+     */
     @Synchronized
-    fun lastRunTimings(): List<SourcePhaseTiming> {
-        val startIndex = entries.indexOfLast { it is Entry.RunStart }
-        return entries.drop(startIndex + 1).mapNotNull { (it as? Entry.Timing)?.timing }
-    }
+    fun lastRunTimings(): List<SourcePhaseTiming> = lastNonEmptySegment().second
 
     @Synchronized
-    fun lastRunStartedAtMs(): Long? =
-        entries.lastOrNull { it is Entry.RunStart }?.let { (it as Entry.RunStart).atMs }
+    fun lastRunStartedAtMs(): Long? = lastNonEmptySegment().first
+
+    private fun lastNonEmptySegment(): Pair<Long?, List<SourcePhaseTiming>> {
+        var segmentStart: Long? = null
+        var segment = mutableListOf<SourcePhaseTiming>()
+        var bestStart: Long? = null
+        var best: List<SourcePhaseTiming> = emptyList()
+        for (entry in entries) {
+            when (entry) {
+                is Entry.RunStart -> {
+                    if (segment.isNotEmpty()) {
+                        best = segment
+                        bestStart = segmentStart
+                    }
+                    segmentStart = entry.atMs
+                    segment = mutableListOf()
+                }
+                is Entry.Timing -> segment += entry.timing
+            }
+        }
+        if (segment.isNotEmpty()) {
+            best = segment
+            bestStart = segmentStart
+        }
+        return bestStart to best
+    }
 
     /**
      * The shareable measurement section: open records first (the stuck
