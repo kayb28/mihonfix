@@ -408,7 +408,9 @@ class MigrateSearchFork86WireTest {
 
             delivered.result.map { it.title } shouldBe listOf("Kajiya de Hajimeru Isekai Slow Life")
             delivered.rescuedByDescription shouldBe setOf("catalogo/1")
-            seenQueries shouldContain "hajimeru isekai"
+            // The two-longest-words form is «hajimeru kajiya»: kajiya and
+            // isekai tie at six letters and the stable sort keeps title order.
+            seenQueries shouldContain "hajimeru kajiya"
             seenQueries shouldContain "hajimeru"
             seenQueries shouldNotContain "kajiya de"
             seenQueries shouldNotContain "kajiya"
@@ -435,7 +437,7 @@ class MigrateSearchFork86WireTest {
 
         delivered.result.map { it.title } shouldBe listOf("Kajiya de Hajimeru Isekai Slow Life")
         delivered.rescuedByDescription shouldBe setOf("catalogo/1")
-        seenQueries shouldNotContain "hajimeru isekai"
+        seenQueries shouldNotContain "hajimeru kajiya"
         seenQueries shouldNotContain "hajimeru"
         seenQueries shouldNotContain "kajiya de"
         seenQueries shouldNotContain "kajiya"
