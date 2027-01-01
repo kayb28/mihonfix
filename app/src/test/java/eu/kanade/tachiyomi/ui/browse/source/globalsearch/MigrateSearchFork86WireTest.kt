@@ -212,19 +212,19 @@ class MigrateSearchFork86WireTest {
     // ------------------------------------- (a) the criterion rides the browse switch
 
     @Test
-    fun `migration - switch OFF rides everything through - description still leads and marks its own`() =
+    fun `migration - switch OFF rides everything through - no description pass and no marks`() =
         runTest {
-            // The owner's spec (2026-12-16): the irrelevance filter applies to all
-            // three searches, and «migrar uno» RESPECTS the switch — fork.86 forced
-            // the criterion on here, this test used to assert exactly that. With the
-            // switch OFF nothing is partitioned or rescued: the whole page rides
-            // through. The afinado's description-first pass is the search ORDER,
-            // not the filter: its strong candidate still leads the results and
-            // carries the description mark.
+            // The owner's spec: «migrar uno» RESPECTS the switch — with it OFF
+            // nothing is partitioned or rescued: the whole raw page rides
+            // through in page order. And since the owner's map of 2027-01-01
+            // (title first, description as rescue), a title side that DID
+            // deliver never pays the description pass: no fetch, no mark —
+            // under the description-first map this same fixture led with the
+            // description candidate, marked, at the cost of one fetch.
             details["catalogo/2"] = titansDescription
             val catalogue = listOf(
                 entry(1, "Shingeki no Kyojin — Edición Fantrans"), // title hit
-                entry(2, "進撃の巨人"), // translated title → description↔description finds it
+                entry(2, "進撃の巨人"), // translated title → would rescue by description
                 entry(3, "Slam Dunk", description = basketballDescription), // noise: rides with the switch OFF
             )
             val original = libraryManga("Shingeki no Kyojin", titansDescription)
@@ -232,21 +232,23 @@ class MigrateSearchFork86WireTest {
             val delivered = migrateViewModel({ catalogue }, filterOn = false, original).awaitDelivered()
 
             delivered.result.map { it.title } shouldBe listOf(
-                "進撃の巨人",
                 "Shingeki no Kyojin — Edición Fantrans",
+                "進撃の巨人",
                 "Slam Dunk",
             )
-            delivered.rescuedByDescription shouldBe setOf("catalogo/2")
-            fetchCalls.get() shouldBe 1 // only the undecided translated title paid a fetch
+            delivered.rescuedByDescription shouldBe emptySet()
+            fetchCalls.get() shouldBe 0 // the raw page delivered: the description never pays
         }
 
     @Test
-    fun `migration - switch ON applies title OR description - description leads and the noise drops`() =
+    fun `migration - switch ON applies title OR description - the rescued candidate leads and the noise drops`() =
         runTest {
-            // Same catalogue with the switch ON: the partition + rescue run, the
-            // irrelevant one — whose decided description is a different work's —
-            // drops, and the description-strong candidate leads the merged results
-            // (the title hit the description could not judge is never lost).
+            // Same catalogue with the switch ON: the title pass's partition +
+            // its internal description rescue run, the irrelevant one — whose
+            // decided description is a different work's — drops, and the
+            // description-rescued candidate leads the merged results (the
+            // title hit is never lost). No standalone description pass runs:
+            // the title side delivered.
             details["catalogo/2"] = titansDescription
             val catalogue = listOf(
                 entry(1, "Shingeki no Kyojin — Edición Fantrans"), // title hit
@@ -262,7 +264,7 @@ class MigrateSearchFork86WireTest {
                 "Shingeki no Kyojin — Edición Fantrans",
             )
             delivered.rescuedByDescription shouldBe setOf("catalogo/2")
-            fetchCalls.get() shouldBe 1 // the rescue judges from the description-first fetch — no second one
+            fetchCalls.get() shouldBe 1 // the title pass's rescue fetch — no second one
         }
 
     // ------------------------------------- (b) the outgoing query leaves cleaned, one pass
@@ -391,12 +393,14 @@ class MigrateSearchFork86WireTest {
             "pueblo junto al lago y vive sin prisas con su gata."
 
     @Test
-    fun `migration - the description pass escalates until a form finds the decisive candidate`() =
+    fun `migration - title side empty - the last-resort description pass escalates until a form decides`() =
         runTest {
-            // The source answers ONLY the longest-word form («hajimeru»): the
-            // full title and the two-longest-words forms come back empty, the
-            // escalation reaches the third form, the candidate's description
-            // confirms it (decisive) and the remaining forms never fire.
+            // The raw page (switch OFF) answers nothing to the title as typed,
+            // so the last-resort description pass runs. The source answers ONLY
+            // the longest-word form («hajimeru»): the full title and the
+            // two-longest-words forms come back empty, the escalation reaches
+            // the third form, the candidate's description confirms it
+            // (decisive) and the remaining forms never fire.
             val candidate = entry(1, "Kajiya de Hajimeru Isekai Slow Life", kajiyaDescription)
             val original = libraryManga("Kajiya de Hajimeru Isekai Slow Life", kajiyaDescription)
 
@@ -417,9 +421,11 @@ class MigrateSearchFork86WireTest {
         }
 
     @Test
-    fun `migration - a decisive first form stops the description escalation`() = runTest {
-        // The source answers the full cleaned title at once with the confirmed
-        // candidate: no other query form of the description pass fires.
+    fun `migration - a decisive first form stops the last-resort escalation`() = runTest {
+        // The raw page misses the title as typed (the source's index is
+        // case-sensitive lower-case), so the last-resort description pass
+        // runs — and its first form, the full cleaned title, answers at once
+        // with the confirmed candidate: no other query form fires.
         val candidate = entry(1, "Kajiya de Hajimeru Isekai Slow Life", kajiyaDescription)
         val original = libraryManga("Kajiya de Hajimeru Isekai Slow Life", kajiyaDescription)
 

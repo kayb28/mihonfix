@@ -76,16 +76,18 @@ import java.util.concurrent.atomic.AtomicReference
  * in the same time, so the per-source search now runs on that same engine,
  * with this flow's own rules on top:
  *
- * - the owner's map: description first, title as rescue — when the library
- *   work carries a description, the engine's description pass runs first and
- *   its candidates lead, marked; the title flow follows (the engine's regular
- *   pass when the «Filtrar resultados irrelevantes» switch is ON, the raw
- *   page when it is OFF — migrar uno respects the switch, fork.86 spec);
+ * - the owner's map since 2027-01-01 (his call, replacing description-first
+ *   of 2026-12-16): title first, description as rescue — the title flow (the
+ *   engine's regular pass when the «Filtrar resultados irrelevantes» switch
+ *   is ON, the raw page when it is OFF — migrar uno respects the switch,
+ *   fork.86 spec) already rescues by description what its filter drops, and
+ *   the engine's escalated description pass runs only as last resort, for
+ *   sources the title side leaves with nothing. Description-first cost a
+ *   full pass on every source in this engine (~11 min on a hard title even
+ *   after the escalation and the cap), while the bulk order does not pay it;
  * - a per-source sheet-fetch count cap, [DESCRIPTION_FETCH_BUDGET] (the
- *   owner's calibration experiment of 2027-01-01: the unlimited budget of
- *   2026-12-31 completed but cost ~11 min and real heat on a hard title, so
- *   the cap is being raised step by step from the bulk value until the
- *   candidate count matches the unlimited run's; the fetcher gate and
+ *   owner's calibration of 2027-01-01: at 6 the run matched the unlimited
+ *   budget's candidate count on the calibration title; the fetcher gate and
  *   timeout stay);
  * - the calm second pass, the unresponsive-sources report, the engine log and
  *   the restart diagnosis keep working as they did on the old wire, re-wired
@@ -196,12 +198,13 @@ class MigrateSearchViewModel(
         const val RESCUE_IN_FLIGHT = 2
 
         /**
-         * Per-source sheet-fetch budget of the description pass, shared across
-         * its escalation rounds. Calibration (owner's protocol, 2027-01-01):
-         * the unlimited run on «Kajiya de Hajimeru Isekai Slow Life» gave
-         * 21 sources with a candidate, ~11 min, battery 39.5 °C at the end.
-         * Start at the bulk value (6) and raise step by step until a run on
-         * the same title matches that candidate count.
+         * Per-source sheet-fetch budget of this flow's engine: it caps the
+         * title pass's description-rescue fetches and the last-resort
+         * description pass alike (one engine, one budget). Calibration
+         * (owner's protocol, 2027-01-01): the unlimited run on «Kajiya de
+         * Hajimeru Isekai Slow Life» gave 21 sources with a candidate,
+         * ~11 min, battery 39.5 °C at the end — and the run at 6 matched
+         * those 21, so 6 stands until a title proves it low.
          */
         const val DESCRIPTION_FETCH_BUDGET = 6
 
@@ -557,12 +560,13 @@ class MigrateSearchViewModel(
     }
 
     /**
-     * One source's full search on the bulk list's engine: the description
-     * pass first when the library work carries a description, the title flow
-     * behind it (the engine's regular pass with the switch ON, the raw page
-     * with it OFF). Returns the failure that left the source in Error, or
-     * null when it resolved (or was already resolved and [force] did not ask
-     * to redo it).
+     * One source's full search on the bulk list's engine: the title flow
+     * first (the engine's regular pass with the switch ON — its description
+     * rescue inside —, the raw page with it OFF), and the escalated
+     * description pass only as last resort, when the title side delivered
+     * nothing and the library work carries a description. Returns the
+     * failure that left the source in Error, or null when it resolved (or
+     * was already resolved and [force] did not ask to redo it).
      */
     private suspend fun CoroutineScope.searchOneSource(
         source: Source,
@@ -612,24 +616,13 @@ class MigrateSearchViewModel(
             val title = engineTitle(rawQuery)
             val currentUrl = if (original != null && source.id == original.source) original.url else ""
 
-            // Afinado (2026-12-16), Pieza B: the description speaks first —
-            // its candidates lead the merged results below and carry the
-            // description mark. When the original has no description this
-            // pass does not exist at all.
-            var descriptionOptions: List<SmartSourceSearchEngine.Option> = emptyList()
-            if (original?.description?.isNotBlank() == true) {
-                descriptionOptions = searchEngine.descriptionSearchOptions(
-                    source = source,
-                    title = title,
-                    description = original.description,
-                    currentUrl = currentUrl,
-                    currentAuthor = original.author,
-                    currentGenres = original.genre,
-                    fetchDescription = fetchDescription,
-                    onQueryOutcome = ear,
-                ).options
-            }
-
+            // The owner's map since 2027-01-01: the title speaks first, as in
+            // the bulk migration — its pass already rescues by description
+            // the candidates its filter drops. Description-first (2026-12-16,
+            // Pieza B) cost a full escalated pass on EVERY source in the new
+            // engine (~11 min on a hard title, adjustments included), so the
+            // standalone description pass survives only as the last resort
+            // below, for sources the title side leaves with nothing.
             var titleOptions: List<SmartSourceSearchEngine.Option> = emptyList()
             var rawResults: List<SManga> = emptyList()
             if (preferences.filterIrrelevantSearchResults.get()) {
@@ -647,6 +640,25 @@ class MigrateSearchViewModel(
                 rawResults = rawPage(source, outgoingQuery, rawQuery, answered, lastError)
             }
 
+            // Last resort: the title side delivered nothing at all — only
+            // then does the escalated description pass run, with its mark.
+            // When the original has no description this pass does not exist.
+            var descriptionOptions: List<SmartSourceSearchEngine.Option> = emptyList()
+            if (titleOptions.isEmpty() && rawResults.isEmpty() &&
+                original?.description?.isNotBlank() == true
+            ) {
+                descriptionOptions = searchEngine.descriptionSearchOptions(
+                    source = source,
+                    title = title,
+                    description = original.description,
+                    currentUrl = currentUrl,
+                    currentAuthor = original.author,
+                    currentGenres = original.genre,
+                    fetchDescription = fetchDescription,
+                    onQueryOutcome = ear,
+                ).options
+            }
+
             if (!answered.get()) {
                 throw lastError.get()
                     ?: IllegalStateException("La fuente no respondió ninguna consulta")
@@ -656,11 +668,10 @@ class MigrateSearchViewModel(
             // the local pipeline, not on raw arrival.
             sourceHealthStore.recordSuccess(source.id)
 
-            // The description's candidates lead; the title flow's follow,
-            // deduplicated — a title hit the description could not judge is
-            // never lost for having no description. The candidacy stays
-            // title OR description (the fork's rule).
-            val mergedOptions = (descriptionOptions + titleOptions)
+            // The title flow's candidates lead; the last-resort description
+            // pass's follow, deduplicated. The candidacy stays title OR
+            // description (the fork's rule).
+            val mergedOptions = (titleOptions + descriptionOptions)
                 .distinctBy { it.scored.manga.url }
                 .sortedWith(
                     compareByDescending<SmartSourceSearchEngine.Option> { it.scored.matchedByDescription }
