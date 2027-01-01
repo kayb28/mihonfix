@@ -22,7 +22,12 @@ import java.util.Locale
  *
  * El informe separa, por fuente: tiempo total, tiempo de fichas (con el
  * conteo de fichas traídas y de indecisos presentados) y el resto, que es la
- * búsqueda misma. Puro y testeable en JVM (ADR-001).
+ * búsqueda misma. El cierre suma además las peticiones de búsqueda que la
+ * fuente pagó en su pasada (el contador A-21 de la capa de búsqueda: cada
+ * fetchSearchPage es una petición — título, ancla, raw y reintentos), para
+ * separar «muchas peticiones» de «una petición clavada»: la primera lectura
+ * (corrida del 2026-12-31 21:09) dejó todo el tiempo en el cajón «búsqueda»
+ * sin distinguirlas. Puro y testeable en JVM (ADR-001).
  */
 data class SourcePhaseTiming(
     val id: Long,
@@ -36,6 +41,8 @@ data class SourcePhaseTiming(
     /** «ok» o el nombre simple del error final; vacío mientras está abierta. */
     val outcome: String,
     val calmRetry: Boolean,
+    /** Peticiones de búsqueda (fetchSearchPage) que la pasada pagó; se fija al cierre. */
+    val searchRequests: Int = 0,
 )
 
 class SourcePhaseTimingLog(
@@ -94,13 +101,15 @@ class SourcePhaseTimingLog(
         )
     }
 
-    /** Closes a source's record with its total time and final outcome. */
+    /** Closes a source's record with its total time, final outcome and search requests paid. */
     @Synchronized
-    fun close(id: Long, totalMs: Long, outcome: String) {
+    fun close(id: Long, totalMs: Long, outcome: String, searchRequests: Int = 0) {
         val index = entries.indexOfFirst { it is Entry.Timing && it.timing.id == id }
         if (index < 0) return
         val timing = (entries[index] as Entry.Timing).timing
-        entries[index] = Entry.Timing(timing.copy(totalMs = totalMs, outcome = outcome))
+        entries[index] = Entry.Timing(
+            timing.copy(totalMs = totalMs, outcome = outcome, searchRequests = searchRequests),
+        )
     }
 
     private fun trim() {
@@ -165,10 +174,12 @@ class SourcePhaseTimingLog(
         out.append("Medición de fases por fuente — última corrida de migrar uno")
         lastRunStartedAtMs()?.let { out.append(" (inicio ").append(clockTime(it)).append(")") }
         out.append('\n')
+        val searchRequests = closed.sumOf { it.searchRequests }
         out.append(
             "Cerradas: ${closed.size} · Sin cierre: ${open.size} · " +
                 "Tiempo cerrado: búsqueda ${seconds(searchMs)} · fichas ${seconds(fichaMs)} " +
-                "($fichaCount fichas de $presented indecisos presentados)",
+                "($fichaCount fichas de $presented indecisos presentados) · " +
+                "peticiones de búsqueda $searchRequests",
         )
         val ordered = open.sortedBy { it.startedAtMs } +
             closed.sortedByDescending { it.totalMs }
@@ -183,6 +194,7 @@ class SourcePhaseTimingLog(
                 out.append(" · fichas ").append(seconds(timing.fichaMs))
                 out.append(" (${timing.fichaCount}/${timing.presentedCount})")
                 out.append(" · búsqueda ").append(seconds(timing.totalMs - timing.fichaMs))
+                out.append(" · peticiones ").append(timing.searchRequests)
                 out.append(" · ").append(timing.outcome.ifBlank { "ok" })
             }
             if (timing.calmRetry) out.append(" · reintento en calma")
@@ -211,7 +223,8 @@ class SourcePhaseTimingLog(
                     out.append(t.fichaCount).append('\t')
                     out.append(t.presentedCount).append('\t')
                     out.append(if (t.calmRetry) 1 else 0).append('\t')
-                    out.append(clean(t.outcome))
+                    out.append(clean(t.outcome)).append('\t')
+                    out.append(t.searchRequests)
                 }
             }
         }
@@ -250,6 +263,7 @@ class SourcePhaseTimingLog(
                             presentedCount = parts[7].toIntOrNull() ?: 0,
                             outcome = parts[9],
                             calmRetry = parts[8] == "1",
+                            searchRequests = parts.getOrNull(10)?.toIntOrNull() ?: 0,
                         ),
                     )
                     if (id >= nextId) nextId = id + 1

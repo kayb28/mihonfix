@@ -25,8 +25,8 @@ class SourcePhaseTimingTest {
         val report = log.lastRunReport()
         report shouldContain "Cerradas: 2 · Sin cierre: 0"
         report shouldContain "fichas 41,0 s (23 fichas de 28 indecisos presentados)"
-        report shouldContain "- Inundadora — total 45,2 s · fichas 41,0 s (23/28) · búsqueda 4,2 s · ok"
-        report shouldContain "- Precisa — total 0,9 s · fichas 0,0 s (0/0) · búsqueda 0,9 s · ok"
+        report shouldContain "- Inundadora — total 45,2 s · fichas 41,0 s (23/28) · búsqueda 4,2 s · peticiones 0 · ok"
+        report shouldContain "- Precisa — total 0,9 s · fichas 0,0 s (0/0) · búsqueda 0,9 s · peticiones 0 · ok"
         // The flood source sorts first: it owns the run's time.
         report.indexOf("Inundadora") shouldBe report.indexOf("- ") + 2
     }
@@ -104,6 +104,29 @@ class SourcePhaseTimingTest {
         report shouldContain "Medida"
         log.lastRunTimings().size shouldBe 1
         log.lastRunStartedAtMs() shouldBe 1_000L
+    }
+
+    @Test
+    fun `search requests land in the report and survive serialization`() {
+        val log = SourcePhaseTimingLog()
+        log.markRunStart(1_000L)
+        val id = log.open("Multiplicadora", startedAtMs = 2_000L, calmRetry = false)
+        log.close(id, totalMs = 300_000L, outcome = "ok", searchRequests = 27)
+
+        val report = log.lastRunReport()
+        report shouldContain "peticiones de búsqueda 27"
+        report shouldContain "· peticiones 27 · ok"
+
+        val reloaded = SourcePhaseTimingLog()
+        reloaded.load(log.serialize())
+        reloaded.lastRunTimings().single().searchRequests shouldBe 27
+    }
+
+    @Test
+    fun `records written before the requests field load with zero`() {
+        val log = SourcePhaseTimingLog()
+        log.load("SPT1\nR\t1000\nT\t1\tVieja\t2000\t5000\t0\t0\t0\t0\tok")
+        log.lastRunTimings().single().searchRequests shouldBe 0
     }
 
     @Test

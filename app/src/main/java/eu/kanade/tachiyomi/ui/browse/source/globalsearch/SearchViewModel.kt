@@ -745,10 +745,13 @@ abstract class SearchViewModel(
      * Medición de fases (2026-12-31): the timed door to [searchOneSourceInner]
      * for migrar uno. Opens the source's record BEFORE the work and persists
      * it at once — a run cut short leaves the record open, naming the source
-     * it died on — and closes it with the total time and outcome. The ficha
-     * funnel (fetchUndecidedDescriptions) accumulates its own time into the
-     * open record, so the close splits búsqueda vs fichas. Healing refreshes
-     * are not measured (they are the user's tap, not the run).
+     * it died on — and closes it with the total time, the outcome and the
+     * search requests the pass paid (the A-21 counter's delta: «many
+     * requests» vs «one parked request» is the split the first reading could
+     * not make). The ficha funnel (fetchUndecidedDescriptions) accumulates
+     * its own time into the open record, so the close splits búsqueda vs
+     * fichas. Healing refreshes are not measured (they are the user's tap,
+     * not the run).
      */
     private suspend fun CoroutineScope.searchOneSource(
         source: Source,
@@ -762,6 +765,7 @@ abstract class SearchViewModel(
             return searchOneSourceInner(source, outgoingQuery, rawQuery, force, runToken, healing)
         }
         val startedAtMs = System.currentTimeMillis()
+        val requestsAtStart = requestCount(source.id)
         val entryId = synchronized(phaseLogLock) {
             loadPhaseLogLocked()
             phaseLog.open(source.name, startedAtMs, calmRetry = force).also { persistPhaseLogLocked() }
@@ -769,22 +773,23 @@ abstract class SearchViewModel(
         phaseEntryBySource[source.id] = entryId
         try {
             val failure = searchOneSourceInner(source, outgoingQuery, rawQuery, force, runToken, healing)
-            closePhaseEntry(entryId, startedAtMs, failure)
+            closePhaseEntry(entryId, startedAtMs, failure, requestCount(source.id) - requestsAtStart)
             return failure
         } catch (t: Throwable) {
-            closePhaseEntry(entryId, startedAtMs, t)
+            closePhaseEntry(entryId, startedAtMs, t, requestCount(source.id) - requestsAtStart)
             throw t
         } finally {
             phaseEntryBySource.remove(source.id, entryId)
         }
     }
 
-    private fun closePhaseEntry(entryId: Long, startedAtMs: Long, failure: Throwable?) {
+    private fun closePhaseEntry(entryId: Long, startedAtMs: Long, failure: Throwable?, searchRequests: Int) {
         synchronized(phaseLogLock) {
             phaseLog.close(
                 entryId,
                 totalMs = System.currentTimeMillis() - startedAtMs,
                 outcome = failure?.let { it::class.java.simpleName } ?: "ok",
+                searchRequests = searchRequests,
             )
             persistPhaseLogLocked()
         }
