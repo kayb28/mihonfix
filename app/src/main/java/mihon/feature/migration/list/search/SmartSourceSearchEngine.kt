@@ -235,6 +235,15 @@ open class SmartSourceSearchEngine(
      * candidate the deep title queries plus the description anchor surfaced, scored
      * by the hybrid title/description rule, with the description score of each
      * candidate that carried or fetched one kept by URL.
+     *
+     * With [escalate] (the single-title migration only, the owner's order of
+     * 2027-01-01) the queries fire one form at a time, in the standing order —
+     * full title, word forms, anchor last — and the sequence stops as soon as
+     * the accumulated pool holds a decisive pick ([hasDecisivePick]): most
+     * sources answer the first form, so they stop paying for the rest. A pool
+     * no form could decide fires every form, exactly as the single call did.
+     * Per-round, [SearchEntry.isSingleResult] records the round's own lone
+     * result (the standing meaning, narrowed to the query that surfaced it).
      */
     private suspend fun descriptionPool(
         source: Source,
@@ -242,11 +251,20 @@ open class SmartSourceSearchEngine(
         description: String?,
         fetchDescription: (suspend (Source, String) -> String?)? = null,
         onQueryOutcome: ((query: String, error: Throwable?) -> Unit)? = null,
+        currentUrl: String? = null,
+        currentAuthor: String? = null,
+        currentGenres: List<String>? = null,
+        escalate: Boolean = false,
     ): DescriptionPool {
         val cleanedTitle = cleanDeepSearchTitle(title)
         val queries = getDeepSearchQueries(cleanedTitle).let { base ->
             val anchor = DescriptionSearchPolicy.longestAnchor(description, Romanizer::romanize)
             if (anchor != null && anchor !in base) base + anchor else base
+        }
+        val queryGroups: List<List<String>> = if (escalate) {
+            queries.map { listOf(it) }
+        } else {
+            listOf(queries)
         }
         // Scores per candidate URL, so the pick can say whether the description decided
         // it. Only written when a description was actually available — a null never
@@ -261,72 +279,116 @@ open class SmartSourceSearchEngine(
         val descriptionClaims =
             ConcurrentHashMap<String, kotlinx.coroutines.CompletableDeferred<String?>>()
         val fetchBudget = AtomicInteger(descriptionFetchBudget)
-        val entries = rankedCandidates(
-            searchAction = makeSearchAction(source),
-            queries = queries,
-            onQueryOutcome = onQueryOutcome,
-            calculateDistance = { candidate ->
-                val cleanedMangaTitle = cleanDeepSearchTitle(getTitle(candidate))
-                val romanizedMangaTitle = cleanDeepSearchTitle(Romanizer.romanize(getTitle(candidate)))
-                val titleSim = maxOf(
-                    normalizedLevenshtein.similarity(cleanedTitle, cleanedMangaTitle),
-                    normalizedLevenshtein.similarity(cleanedTitle, romanizedMangaTitle),
-                )
-                val candidateDescription = candidate.description?.takeIf { it.isNotBlank() }
-                    ?: fetchedDescriptions[candidate.url]
-                    ?: if (candidate.url in fetchFailedUrls) {
-                        null
-                    } else if (titleSim < eligibleThreshold) {
-                        val claim = kotlinx.coroutines.CompletableDeferred<String?>()
-                        val existing = descriptionClaims.putIfAbsent(candidate.url, claim)
-                        if (existing != null) {
-                            // FIJO-245-03: waiting on another fetch is
-                            // deadline-bounded and spends no budget.
-                            kotlinx.coroutines.withTimeoutOrNull(20_000L) { existing.await() }
-                        } else if (fetchBudget.getAndDecrement() <= 0) {
-                            claim.complete(null)
+        var entries: List<SearchEntry<SManga>> = emptyList()
+        for (group in queryGroups) {
+            val round = rankedCandidates(
+                searchAction = makeSearchAction(source),
+                queries = group,
+                onQueryOutcome = onQueryOutcome,
+                calculateDistance = { candidate ->
+                    val cleanedMangaTitle = cleanDeepSearchTitle(getTitle(candidate))
+                    val romanizedMangaTitle = cleanDeepSearchTitle(Romanizer.romanize(getTitle(candidate)))
+                    val titleSim = maxOf(
+                        normalizedLevenshtein.similarity(cleanedTitle, cleanedMangaTitle),
+                        normalizedLevenshtein.similarity(cleanedTitle, romanizedMangaTitle),
+                    )
+                    val candidateDescription = candidate.description?.takeIf { it.isNotBlank() }
+                        ?: fetchedDescriptions[candidate.url]
+                        ?: if (candidate.url in fetchFailedUrls) {
                             null
-                        } else {
-                            // A-14: a failed description fetch is an absent
-                            // description for THIS candidate, never the loss
-                            // of the whole query and its title candidates.
-                            try {
-                                val fetched = fetchDescription?.invoke(source, candidate.url)
-                                    ?.takeIf { it.isNotBlank() }
-                                if (fetched != null) {
-                                    fetchedDescriptions[candidate.url] = fetched
-                                } else {
-                                    fetchFailedUrls.add(candidate.url)
-                                }
-                                claim.complete(fetched)
-                                fetched
-                            } catch (e: CancellationException) {
-                                claim.complete(null)
-                                throw e
-                            } catch (e: Exception) {
-                                fetchFailedUrls.add(candidate.url)
+                        } else if (titleSim < eligibleThreshold) {
+                            val claim = kotlinx.coroutines.CompletableDeferred<String?>()
+                            val existing = descriptionClaims.putIfAbsent(candidate.url, claim)
+                            if (existing != null) {
+                                // FIJO-245-03: waiting on another fetch is
+                                // deadline-bounded and spends no budget.
+                                kotlinx.coroutines.withTimeoutOrNull(20_000L) { existing.await() }
+                            } else if (fetchBudget.getAndDecrement() <= 0) {
                                 claim.complete(null)
                                 null
+                            } else {
+                                // A-14: a failed description fetch is an absent
+                                // description for THIS candidate, never the loss
+                                // of the whole query and its title candidates.
+                                try {
+                                    val fetched = fetchDescription?.invoke(source, candidate.url)
+                                        ?.takeIf { it.isNotBlank() }
+                                    if (fetched != null) {
+                                        fetchedDescriptions[candidate.url] = fetched
+                                    } else {
+                                        fetchFailedUrls.add(candidate.url)
+                                    }
+                                    claim.complete(fetched)
+                                    fetched
+                                } catch (e: CancellationException) {
+                                    claim.complete(null)
+                                    throw e
+                                } catch (e: Exception) {
+                                    fetchFailedUrls.add(candidate.url)
+                                    claim.complete(null)
+                                    null
+                                }
                             }
+                        } else {
+                            null
                         }
-                    } else {
-                        null
-                    }
-                val descScore = DescriptionSearchPolicy.descriptionScore(
-                    description,
-                    candidateDescription,
-                    Romanizer::romanize,
-                )
-                if (candidateDescription != null) descriptionScores[candidate.url] = descScore
-                val both = titleSim >= eligibleThreshold &&
-                    descScore >= DescriptionSearchPolicy.DESCRIPTION_SIMILARITY_THRESHOLD
-                // A-18: hybrid bonus must not push similarity past 1.0
-                // (the UI showed 104%).
-                (maxOf(titleSim, 0.9 * descScore) + if (both) 0.05 else 0.0)
-                    .coerceIn(0.0, 1.0)
-            },
-        )
+                    val descScore = DescriptionSearchPolicy.descriptionScore(
+                        description,
+                        candidateDescription,
+                        Romanizer::romanize,
+                    )
+                    if (candidateDescription != null) descriptionScores[candidate.url] = descScore
+                    val both = titleSim >= eligibleThreshold &&
+                        descScore >= DescriptionSearchPolicy.DESCRIPTION_SIMILARITY_THRESHOLD
+                    // A-18: hybrid bonus must not push similarity past 1.0
+                    // (the UI showed 104%).
+                    (maxOf(titleSim, 0.9 * descScore) + if (both) 0.05 else 0.0)
+                        .coerceIn(0.0, 1.0)
+                },
+            )
+            // FIJO-245 merge, as in rankedCandidates: duplicates keep the
+            // best-scored copy, now across rounds too.
+            entries = (entries + round)
+                .groupBy { it.entry }
+                .values.map { copies -> copies.maxBy { it.distance } }
+            if (!escalate ||
+                hasDecisivePick(entries, descriptionScores, source.id, title, currentUrl, currentAuthor, currentGenres)
+            ) {
+                break
+            }
+        }
         return DescriptionPool(entries, descriptionScores)
+    }
+
+    /**
+     * The escalation stop bar (the owner's «vara completa», 2027-01-01): the
+     * accumulated pool already holds the work when the hybrid pick over it is
+     * an unambiguous verdict — an exact title [TitleMatcher] accepts on
+     * evidence, or a pick the description decided. A merely eligible fuzzy
+     * leader is a ranking, not a verdict: the sequence keeps firing forms
+     * rather than hide a later, better candidate behind it.
+     */
+    private fun hasDecisivePick(
+        entries: List<SearchEntry<SManga>>,
+        descriptionScores: Map<String, Double>,
+        sourceId: Long,
+        title: String,
+        currentUrl: String?,
+        currentAuthor: String?,
+        currentGenres: List<String>?,
+    ): Boolean {
+        if (entries.isEmpty()) return false
+        val pick = pickHybridBest(
+            entries,
+            sourceId,
+            title,
+            currentUrl,
+            currentAuthor,
+            currentGenres,
+            descriptionScores = descriptionScores,
+            fromDescriptionSearch = true,
+        ) ?: return false
+        return (pick.isExactTitle && !pick.exactUnverified) || pick.matchedByDescription
     }
 
     /**
@@ -369,7 +431,8 @@ open class SmartSourceSearchEngine(
      * description-first search, 2027-01-01 transplant): the SAME pool and pick as
      * [descriptionSearch], but every scored survivor comes back as an [Option] —
      * migrar uno shows the source's candidates and lets the owner choose, it never
-     * auto-picks. A candidate whose description score is strong carries
+     * auto-picks. Its pool escalates the query forms and stops at a decisive
+     * pick (see [descriptionPool]). A candidate whose description score is strong carries
      * [ScoredManga.matchedByDescription] and its score, so the row can mark what
      * the description decided; the [ManualSearchResult.autoPick] is what
      * [descriptionSearch] would have returned for the same pool, offered first.
@@ -385,7 +448,17 @@ open class SmartSourceSearchEngine(
         fetchDescription: (suspend (Source, String) -> String?)? = null,
         onQueryOutcome: ((query: String, error: Throwable?) -> Unit)? = null,
     ): ManualSearchResult {
-        val pool = descriptionPool(source, title, description, fetchDescription, onQueryOutcome)
+        val pool = descriptionPool(
+            source,
+            title,
+            description,
+            fetchDescription,
+            onQueryOutcome,
+            currentUrl = currentUrl,
+            currentAuthor = currentAuthor,
+            currentGenres = currentGenres,
+            escalate = true,
+        )
         val autoPick = pickHybridBest(
             pool.entries,
             source.id,

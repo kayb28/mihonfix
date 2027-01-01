@@ -11,6 +11,8 @@ import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import eu.kanade.tachiyomi.ui.browse.migration.search.MigrateSearchViewModel
+import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
 import io.mockk.every
@@ -380,5 +382,62 @@ class MigrateSearchFork86WireTest {
         val delivered = migrateViewModel({ catalogue }, filterOn = false, original).awaitDelivered()
 
         delivered.chaptersBehindByUrl shouldBe emptyMap()
+    }
+
+    // ------------------------------------------- escalation (owner, 2027-01-01)
+
+    private val kajiyaDescription =
+        "Eizo, un herrero cansado de la ciudad, abre una fragua tranquila en un " +
+            "pueblo junto al lago y vive sin prisas con su gata."
+
+    @Test
+    fun `migration - the description pass escalates until a form finds the decisive candidate`() =
+        runTest {
+            // The source answers ONLY the longest-word form («hajimeru»): the
+            // full title and the two-longest-words forms come back empty, the
+            // escalation reaches the third form, the candidate's description
+            // confirms it (decisive) and the remaining forms never fire.
+            val candidate = entry(1, "Kajiya de Hajimeru Isekai Slow Life", kajiyaDescription)
+            val original = libraryManga("Kajiya de Hajimeru Isekai Slow Life", kajiyaDescription)
+
+            val delivered = migrateViewModel(
+                { query -> if (query == "hajimeru") listOf(candidate) else emptyList() },
+                filterOn = false,
+                original,
+            ).awaitDelivered()
+
+            delivered.result.map { it.title } shouldBe listOf("Kajiya de Hajimeru Isekai Slow Life")
+            delivered.rescuedByDescription shouldBe setOf("catalogo/1")
+            seenQueries shouldContain "hajimeru isekai"
+            seenQueries shouldContain "hajimeru"
+            seenQueries shouldNotContain "kajiya de"
+            seenQueries shouldNotContain "kajiya"
+        }
+
+    @Test
+    fun `migration - a decisive first form stops the description escalation`() = runTest {
+        // The source answers the full cleaned title at once with the confirmed
+        // candidate: no other query form of the description pass fires.
+        val candidate = entry(1, "Kajiya de Hajimeru Isekai Slow Life", kajiyaDescription)
+        val original = libraryManga("Kajiya de Hajimeru Isekai Slow Life", kajiyaDescription)
+
+        val delivered = migrateViewModel(
+            { query ->
+                if (query == "kajiya de hajimeru isekai slow life") {
+                    listOf(candidate)
+                } else {
+                    emptyList()
+                }
+            },
+            filterOn = false,
+            original,
+        ).awaitDelivered()
+
+        delivered.result.map { it.title } shouldBe listOf("Kajiya de Hajimeru Isekai Slow Life")
+        delivered.rescuedByDescription shouldBe setOf("catalogo/1")
+        seenQueries shouldNotContain "hajimeru isekai"
+        seenQueries shouldNotContain "hajimeru"
+        seenQueries shouldNotContain "kajiya de"
+        seenQueries shouldNotContain "kajiya"
     }
 }
