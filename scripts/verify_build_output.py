@@ -12,8 +12,15 @@ AGENTS.md §7:
   3. versionCode: ≥ el de app/build.gradle.kts (nunca baja).
   4. versionName: igual al de app/build.gradle.kts.
   5. sha256 y tamaño del APK.
-  6. Si se pasa --ci-log: que el log de la run NO contenga «No custom keystore found
-     in secrets. Falling back to debug signing.» (build no entregable, §7.1).
+  6. Si se pasa --ci-log: que el log de la run no delate una caída a firma debug.
+     La frase «No custom keystore found in secrets. Falling back to debug signing.»
+     también vive en el TEXTO de los scripts del workflow (el paso «Setup Signing
+     Keystore» la trae en su rama else y el runner la vuelca al log), así que su
+     sola presencia no prueba nada: solo es FALLA si el certificado del APK no es
+     el estable. Con certificado estable, la frase es un eco del workflow y el
+     check pasa — la evidencia directa (el certificado extraído del APK) manda
+     sobre la indirecta (el grep del log). Sin certificado estable, la frase
+     confirma la caída a debug (build no entregable, §7.1).
 
 Uso:
     python3 scripts/verify_build_output.py <apk> [--build-gradle RUTA]
@@ -311,15 +318,25 @@ def main(argv):
     )
     if args.ci_log:
         hit = scan_ci_log(args.ci_log)
-        checks.append(
-            (
-                hit is None,
-                "log de CI",
-                f"sin «{KEYSTORE_FALLBACK_MSG}» en {args.ci_log}"
-                if hit is None
-                else f"el log de la run contiene «{KEYSTORE_FALLBACK_MSG}» ({hit[0]}, línea {hit[1]}) — build firmada con debug, NO entregable (AGENTS.md §7.1)",
+        if hit is None:
+            ci_log_check = (True, f"sin «{KEYSTORE_FALLBACK_MSG}» en {args.ci_log}")
+        elif cert == STABLE_CERT_SHA256:
+            # La frase aparece en el log pero el APK firmó con el certificado
+            # estable: es el eco del texto del workflow (la rama else del paso
+            # de firma, volcada al log por el runner), no una caída a debug.
+            # Una build firmada con debug llevaría el certificado debug y la
+            # pillaría el check de certificado — este grep es solo un refuerzo.
+            ci_log_check = (
+                True,
+                f"el log contiene «{KEYSTORE_FALLBACK_MSG}» ({hit[0]}, línea {hit[1]}), pero el certificado del APK es el ESTABLE: "
+                "la frase es texto de los scripts del workflow en el log, no la firma de esta build (la evidencia directa manda)",
             )
-        )
+        else:
+            ci_log_check = (
+                False,
+                f"el log de la run contiene «{KEYSTORE_FALLBACK_MSG}» ({hit[0]}, línea {hit[1]}) y el certificado del APK NO es el estable — build firmada con debug, NO entregable (AGENTS.md §7.1)",
+            )
+        checks.append((ci_log_check[0], "log de CI", ci_log_check[1]))
 
     apk_sha256, apk_size = sha256_and_size(args.apk)
     ok = all(c[0] for c in checks)
