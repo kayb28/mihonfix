@@ -43,6 +43,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -51,6 +52,7 @@ import logcat.LogPriority
 import logcat.logcat
 import mihon.domain.manga.model.toDomainManga
 import mihon.feature.migration.list.search.SmartSourceSearchEngine
+import tachiyomi.core.common.preference.toggle
 import tachiyomi.data.source.SourceDescriptionFetcher
 import tachiyomi.domain.chapter.interactor.GetChapterSummaryByMangaId
 import tachiyomi.domain.manga.interactor.GetManga

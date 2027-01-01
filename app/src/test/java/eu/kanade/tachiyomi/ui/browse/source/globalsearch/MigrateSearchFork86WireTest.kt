@@ -197,6 +197,16 @@ class MigrateSearchFork86WireTest {
             s.items.isNotEmpty() && s.items.values.none { it is SearchItemResult.Loading }
         }.items.values.single() as SearchItemResult.Success
 
+    /**
+     * The same wait for the single-title migration's ViewModel, which since
+     * the 2027-01-01 transplant no longer extends [SearchViewModel] (it runs
+     * on the bulk list's engine) but exposes the same state.
+     */
+    private suspend fun MigrateSearchViewModel.awaitDelivered(): SearchItemResult.Success =
+        state.first { s ->
+            s.items.isNotEmpty() && s.items.values.none { it is SearchItemResult.Loading }
+        }.items.values.single() as SearchItemResult.Success
+
     // ------------------------------------- (a) the criterion rides the browse switch
 
     @Test
