@@ -104,6 +104,13 @@ class MigrateSearchViewModel(
     // change, so it lands here.
     override val searchParallelism: Int = 3
 
+    // Build de prueba «red de fork.88» (orden del presidente, 2026-12-31):
+    // fork.88 no tenía deadline por fuente en la capa de búsqueda — entró el
+    // 2026-12-28 (4764d9258, OLEADA2-KORIN-01). Esta build lo neutraliza solo
+    // en migrar uno, como parte de devolver la pila de red a su comportamiento
+    // de fork.88; Explorar conserva el deadline compartido.
+    override val sourceSearchTimeoutMs: Long = Long.MAX_VALUE
+
     // Afinado (2026-12-16), Pieza B: single-title migration searches by
     // description first, title as rescue — the owner's original design for
     // migrar uno, kept after the PR #180 experiment closed the bulk-list lane.
