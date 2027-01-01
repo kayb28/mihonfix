@@ -322,26 +322,21 @@ abstract class SearchViewModel(
     protected open val fetchRescueChapterCounts: Boolean = false
 
     /**
-     * True when this flow's description passes may fetch the sheet of EVERY
-     * undecided candidate of a source, with no per-source count cap. False by
-     * default — Explorar keeps the bounded budget
-     * ([SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE] per source). The
-     * single-title migration overrides it (owner's decision, 2026-12-31): the
-     * cap is a cost budget, not a relevance criterion, and in migrar uno a
-     * candidate past the cap whose title changed was lost unjudged — the exact
-     * case description search exists for. Each fetch stays bounded by the
-     * fetcher's own gate (3 in flight) and timeout (20 s), and by the page
-     * size; only the count cap goes.
+     * This flow's per-source sheet-fetch cap, shared by both description
+     * passes. Explorar keeps the fetcher's own budget
+     * ([SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE]); the single-title
+     * migration overrides it with its own cap (owner's decision, 2026-12-31,
+     * replacing the same day's uncapped experiment — see
+     * MigrateSearchViewModel). The cap is a cost budget, not a relevance
+     * criterion: each fetch stays bounded by the fetcher's own gate
+     * (3 in flight) and timeout (20 s); the cap bounds how many undecided
+     * candidates of one source may pay that cost.
      */
-    protected open val unlimitedDescriptionFetches: Boolean = false
+    protected open val descriptionFetchBudgetCap: Int = SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE
 
     /** This flow's per-source sheet-fetch budget, shared by both description passes. */
     private val descriptionFetchBudget: Int
-        get() = if (unlimitedDescriptionFetches) {
-            Int.MAX_VALUE
-        } else {
-            SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE
-        }
+        get() = descriptionFetchBudgetCap
 
     /**
      * The library copy's chapter count for [original], read locally (no network),
@@ -804,7 +799,7 @@ abstract class SearchViewModel(
             // flow's descriptionFetchBudget (page 1 is all this wire loads),
             // 3 in flight globally, 20 s each, LRU-cached — Explorar's budget
             // is SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE; the single-title
-            // migration spends without a count cap (unlimitedDescriptionFetches).
+            // migration spends under its own cap (descriptionFetchBudgetCap).
             // The CRITERION is whichever screen rides this wire (the
             // owner's correction): MIGRATION (an original Manga in the state)
             // compares DESCRIPTION WITH DESCRIPTION — the library work's synopsis
@@ -1097,7 +1092,7 @@ abstract class SearchViewModel(
      * descriptionFetchBudget per source — Explorar's is the same budget
      * SourcePagingSource.postFilter spends per page
      * ([SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE]); the single-title migration's
-     * is uncapped. This wire only ever loads page 1.
+     * is its own cap (descriptionFetchBudgetCap). This wire only ever loads page 1.
      * A fetch failure, a timeout or a source without detail support yields null —
      * Undecided, never a match — and the candidate stays dropped, exactly as in Explorar.
      */

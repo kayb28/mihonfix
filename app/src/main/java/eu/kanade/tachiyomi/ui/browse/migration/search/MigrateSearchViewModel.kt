@@ -83,15 +83,18 @@ class MigrateSearchViewModel(
     // never a fetch per raw result and never a second request.
     override val fetchRescueChapterCounts: Boolean = true
 
-    // Owner's decision (2026-12-31): the per-source sheet-fetch COUNT cap
-    // (SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE = 6) does not govern
-    // migrar uno. It is a cost budget inherited from Explorar's fetcher, not
-    // a relevance criterion: a candidate past the cap whose title the scan
-    // changed stayed unjudged and was lost — the exact case this flow's
-    // description search exists for. Every undecided candidate here may fetch
-    // its sheet; the fetcher's gate (3 in flight) and per-fetch timeout
-    // (20 s) stay, and the page size bounds the count.
-    override val unlimitedDescriptionFetches: Boolean = true
+    // Owner's decision (2026-12-31, replacing the same day's uncapped
+    // experiment): migrar uno has its OWN sheet-fetch cap — 15 per source.
+    // Uncapped, the president's measured run took 6+ minutes without
+    // reaching halfway and put a core at 99.5 °C: the flood sources'
+    // undecided candidates are the run's cost, each paying a full sheet
+    // fetch to be judged. 15 keeps room beyond Explorar's 6 for the
+    // changed-title rescues this flow exists for, and bounds the flood: at
+    // the fetcher's gate (3 in flight, 20 s each) one source's sheet phase
+    // costs at most ~100 s in the worst case, a few seconds on a healthy
+    // site. A candidate past the cap stays unjudged in that run — the
+    // trade the president accepted with the number in front of him.
+    override val descriptionFetchBudgetCap: Int = 15
 
     // Owner's decision (2026-12-31, «el paralelismo queda en tres hasta
     // nuevo aviso», ratified the same night with «baja de ocho a tres»):
