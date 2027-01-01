@@ -89,7 +89,8 @@ open class SmartSourceSearchEngine(
     extraSearchParams: String?,
     private val enabledContentFilters: (Long) -> Set<String> = { emptySet() },
     eligibleThreshold: Double = BaseSmartSearchEngine.MIN_ELIGIBLE_THRESHOLD,
-) : BaseSmartSearchEngine<SManga>(extraSearchParams, eligibleThreshold) {
+    descriptionFetchBudget: Int = SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE,
+) : BaseSmartSearchEngine<SManga>(extraSearchParams, eligibleThreshold, descriptionFetchBudget) {
 
     override fun getTitle(result: SManga) = result.title
 
@@ -223,28 +224,25 @@ open class SmartSourceSearchEngine(
             ?: pickRescued(pool.rescued, source.id)
     }
 
+    /** The scored pool of a description pass, with the per-URL description scores. */
+    private data class DescriptionPool(
+        val entries: List<SearchEntry<SManga>>,
+        val descriptionScores: Map<String, Double>,
+    )
+
     /**
-     * Per-row description search («Buscar por descripción»): the description decides, the
-     * title only helps discover candidates. Title queries (deep) find candidates whose
-     * titles share words with the library title; one extra query — the longest distinctive
-     * anchor of the description (a proper name) — finds works whose title shares nothing
-     * at all. Each candidate scores max(title, 0.9 × description) plus 0.05 when both
-     * agree, so a strong description rescues what the title would drop. The detail fetch
-     * runs only for undecided candidates (title below threshold), bounded per source by
-     * the shared budget — candidates whose description came with the search pay nothing.
-     * The pick carries [ScoredManga.matchedByDescription] so the UI can mark it and the
-     * bulk run can exclude it; an exact-title win is still a title pick.
+     * The description pass's pool (see [descriptionSearch] for the rules): every
+     * candidate the deep title queries plus the description anchor surfaced, scored
+     * by the hybrid title/description rule, with the description score of each
+     * candidate that carried or fetched one kept by URL.
      */
-    suspend fun descriptionSearch(
+    private suspend fun descriptionPool(
         source: Source,
         title: String,
         description: String?,
-        currentUrl: String? = null,
-        currentAuthor: String? = null,
-        currentGenres: List<String>? = null,
         fetchDescription: (suspend (Source, String) -> String?)? = null,
         onQueryOutcome: ((query: String, error: Throwable?) -> Unit)? = null,
-    ): ScoredManga? {
+    ): DescriptionPool {
         val cleanedTitle = cleanDeepSearchTitle(title)
         val queries = getDeepSearchQueries(cleanedTitle).let { base ->
             val anchor = DescriptionSearchPolicy.longestAnchor(description, Romanizer::romanize)
@@ -262,7 +260,7 @@ open class SmartSourceSearchEngine(
         // for the owner's fetch instead of racing a second one.
         val descriptionClaims =
             ConcurrentHashMap<String, kotlinx.coroutines.CompletableDeferred<String?>>()
-        val fetchBudget = AtomicInteger(SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE)
+        val fetchBudget = AtomicInteger(descriptionFetchBudget)
         val entries = rankedCandidates(
             searchAction = makeSearchAction(source),
             queries = queries,
@@ -328,16 +326,98 @@ open class SmartSourceSearchEngine(
                     .coerceIn(0.0, 1.0)
             },
         )
+        return DescriptionPool(entries, descriptionScores)
+    }
+
+    /**
+     * Per-row description search («Buscar por descripción»): the description decides, the
+     * title only helps discover candidates. Title queries (deep) find candidates whose
+     * titles share words with the library title; one extra query — the longest distinctive
+     * anchor of the description (a proper name) — finds works whose title shares nothing
+     * at all. Each candidate scores max(title, 0.9 × description) plus 0.05 when both
+     * agree, so a strong description rescues what the title would drop. The detail fetch
+     * runs only for undecided candidates (title below threshold), bounded per source by
+     * the shared budget — candidates whose description came with the search pay nothing.
+     * The pick carries [ScoredManga.matchedByDescription] so the UI can mark it and the
+     * bulk run can exclude it; an exact-title win is still a title pick.
+     */
+    suspend fun descriptionSearch(
+        source: Source,
+        title: String,
+        description: String?,
+        currentUrl: String? = null,
+        currentAuthor: String? = null,
+        currentGenres: List<String>? = null,
+        fetchDescription: (suspend (Source, String) -> String?)? = null,
+        onQueryOutcome: ((query: String, error: Throwable?) -> Unit)? = null,
+    ): ScoredManga? {
+        val pool = descriptionPool(source, title, description, fetchDescription, onQueryOutcome)
         return pickHybridBest(
-            entries,
+            pool.entries,
             source.id,
             title,
             currentUrl,
             currentAuthor,
             currentGenres,
-            descriptionScores = descriptionScores,
+            descriptionScores = pool.descriptionScores,
             fromDescriptionSearch = true,
         )
+    }
+
+    /**
+     * The description pass as a manual offer (the single-title migration's
+     * description-first search, 2027-01-01 transplant): the SAME pool and pick as
+     * [descriptionSearch], but every scored survivor comes back as an [Option] —
+     * migrar uno shows the source's candidates and lets the owner choose, it never
+     * auto-picks. A candidate whose description score is strong carries
+     * [ScoredManga.matchedByDescription] and its score, so the row can mark what
+     * the description decided; the [ManualSearchResult.autoPick] is what
+     * [descriptionSearch] would have returned for the same pool, offered first.
+     * Chapter totals are the caller's to fill, as in [regularSearchOptions].
+     */
+    suspend fun descriptionSearchOptions(
+        source: Source,
+        title: String,
+        description: String?,
+        currentUrl: String? = null,
+        currentAuthor: String? = null,
+        currentGenres: List<String>? = null,
+        fetchDescription: (suspend (Source, String) -> String?)? = null,
+        onQueryOutcome: ((query: String, error: Throwable?) -> Unit)? = null,
+    ): ManualSearchResult {
+        val pool = descriptionPool(source, title, description, fetchDescription, onQueryOutcome)
+        val autoPick = pickHybridBest(
+            pool.entries,
+            source.id,
+            title,
+            currentUrl,
+            currentAuthor,
+            currentGenres,
+            descriptionScores = pool.descriptionScores,
+            fromDescriptionSearch = true,
+        )
+        val autoUrl = autoPick?.manga?.url
+        val options = pool.entries.map { entry ->
+            val descScore = pool.descriptionScores[entry.entry.url]
+            val byDescription = descScore != null &&
+                descScore >= DescriptionSearchPolicy.DESCRIPTION_SIMILARITY_THRESHOLD
+            Option(
+                scored = if (autoPick != null && autoUrl == entry.entry.url) {
+                    autoPick
+                } else {
+                    ScoredManga(
+                        manga = entry.entry.toDomainManga(source.id),
+                        similarity = entry.distance,
+                        isExactTitle = false,
+                        isSingleResult = entry.isSingleResult,
+                        descriptionScore = descScore?.takeIf { byDescription },
+                        matchedByDescription = byDescription,
+                    )
+                },
+                chapterCount = 0,
+            )
+        }
+        return ManualSearchResult(options = options, autoPick = autoPick)
     }
 
     /**

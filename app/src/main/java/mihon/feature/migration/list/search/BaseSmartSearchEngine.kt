@@ -15,6 +15,15 @@ typealias SearchAction<T> = suspend (String) -> List<T>
 abstract class BaseSmartSearchEngine<T>(
     private val extraSearchParams: String? = null,
     protected val eligibleThreshold: Double = MIN_ELIGIBLE_THRESHOLD,
+    /**
+     * Per-search budget of description sheet fetches, shared by every pass that
+     * fetches candidate descriptions (the P6 rescue here, the description search
+     * in the subclass). The default is the standing budget
+     * ([SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE]); a caller whose flow the
+     * owner exempted from the count cap (migrar uno, 2026-12-31) passes
+     * [Int.MAX_VALUE] — the fetcher's own gate and timeout still bound each fetch.
+     */
+    protected val descriptionFetchBudget: Int = SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE,
 ) {
     protected val normalizedLevenshtein = NormalizedLevenshtein()
 
@@ -116,9 +125,10 @@ abstract class BaseSmartSearchEngine<T>(
      * Relevance is judged by the RAW query, not the built one: the extra search params
      * are facets, not title words, and must not tighten the quorum. The undecided
      * description fetches (only candidates P6 dropped, only when their description did
-     * not come with the response) share ONE [SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE]
-     * budget across the whole search — never raised, the same budget the browse rescue
-     * spends per page — and the global fetcher keeps throttling (3 in flight, LRU cache).
+     * not come with the response) share ONE [descriptionFetchBudget] across the whole
+     * search — the standing [SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE] unless the
+     * caller's flow is exempt from the count cap — and the global fetcher keeps
+     * throttling (3 in flight, LRU cache).
      */
     protected suspend fun filteredRankedCandidates(
         searchAction: SearchAction<T>,
@@ -130,7 +140,7 @@ abstract class BaseSmartSearchEngine<T>(
         fetchDescription: (suspend (T) -> String?)? = null,
         onQueryOutcome: ((query: String, error: Throwable?) -> Unit)? = null,
     ): RankedPool<T> = supervisorScope {
-        val fetchBudget = AtomicInteger(SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE)
+        val fetchBudget = AtomicInteger(descriptionFetchBudget)
         val perQuery = queries.distinct().map { query ->
             async(Dispatchers.IO) {
                 try {
