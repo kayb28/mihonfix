@@ -59,29 +59,41 @@ class SearchRescuePolicyTest {
     }
 
     @Test
-    fun `srp_4 transient gateway failures are rescuable with one attempt`() {
-        SearchRescuePolicy.isRescuable("eu.kanade.tachiyomi.network.HttpException", "HTTP error 502") shouldBe true
-        SearchRescuePolicy.isRescuable("eu.kanade.tachiyomi.network.HttpException", "HTTP error 503") shouldBe true
-        SearchRescuePolicy.isRescuable("eu.kanade.tachiyomi.network.HttpException", "HTTP error 504") shouldBe true
-        SearchRescuePolicy.isRescuable("eu.kanade.tachiyomi.network.HttpException", "HTTP error 522") shouldBe true
-        SearchRescuePolicy.maxRescueAttempts("eu.kanade.tachiyomi.network.HttpException", "HTTP error 502") shouldBe 1
-        SearchRescuePolicy.maxRescueAttempts("eu.kanade.tachiyomi.network.HttpException", "HTTP error 503") shouldBe 1
-        SearchRescuePolicy.maxRescueAttempts("eu.kanade.tachiyomi.network.HttpException", "HTTP error 504") shouldBe 1
-        SearchRescuePolicy.maxRescueAttempts("eu.kanade.tachiyomi.network.HttpException", "HTTP error 522") shouldBe 1
+    fun `srp_4 transient gateway failures are not rescuable since the 2027-01-01 reversion`() {
+        // Rescuable between 2026-12-25 and 2027-01-01; the differential
+        // diagnosis of the migrar-uno regression reverted the widening:
+        // rescuing every gateway stumble re-ran whole pipelines in the
+        // calm pass and stretched runs past ten minutes.
+        SearchRescuePolicy.isRescuable("eu.kanade.tachiyomi.network.HttpException", "HTTP error 502") shouldBe false
+        SearchRescuePolicy.isRescuable("eu.kanade.tachiyomi.network.HttpException", "HTTP error 503") shouldBe false
+        SearchRescuePolicy.isRescuable("eu.kanade.tachiyomi.network.HttpException", "HTTP error 504") shouldBe false
+        SearchRescuePolicy.isRescuable("eu.kanade.tachiyomi.network.HttpException", "HTTP error 522") shouldBe false
+        SearchRescuePolicy.maxRescueAttempts("eu.kanade.tachiyomi.network.HttpException", "HTTP error 502") shouldBe 0
+        SearchRescuePolicy.maxRescueAttempts("eu.kanade.tachiyomi.network.HttpException", "HTTP error 503") shouldBe 0
+        SearchRescuePolicy.maxRescueAttempts("eu.kanade.tachiyomi.network.HttpException", "HTTP error 504") shouldBe 0
+        SearchRescuePolicy.maxRescueAttempts("eu.kanade.tachiyomi.network.HttpException", "HTTP error 522") shouldBe 0
     }
 
     @Test
-    fun `srp_6 generic timeouts are rescuable with one attempt`() {
-        // The owner's run of 2026-12-25: starved requests surfacing as generic
-        // IOExceptions whose whole message is «timeout» (Ahri Gallery, Manhuarm, Niadd)
-        SearchRescuePolicy.isRescuable("java.io.IOException", "timeout") shouldBe true
-        SearchRescuePolicy.maxRescueAttempts("java.io.IOException", "timeout") shouldBe 1
-        // …and as an InterruptedIOException carrying the same message (Biblio Panda)
-        SearchRescuePolicy.isRescuable("java.io.InterruptedIOException", "timeout") shouldBe true
-        SearchRescuePolicy.maxRescueAttempts("java.io.InterruptedIOException", "timeout") shouldBe 1
-        // A class that names the timeout rescues even without a message
-        SearchRescuePolicy.isRescuable("java.util.concurrent.TimeoutException", null) shouldBe true
+    fun `srp_6 generic timeouts are not rescuable since the 2027-01-01 reversion, socket timeouts are`() {
+        // The owner's run of 2026-12-25 surfaced starved requests as generic
+        // IOExceptions whose whole message is «timeout»; rescuing those was
+        // the 2026-12-25 widening, reverted on 2027-01-01 — above all
+        // because the per-source deadline's own TimeoutException («Source …
+        // search timed out») counted as rescuable and bought every deadlined
+        // source a full second pipeline in the calm pass.
+        SearchRescuePolicy.isRescuable("java.io.IOException", "timeout") shouldBe false
+        SearchRescuePolicy.maxRescueAttempts("java.io.IOException", "timeout") shouldBe 0
+        SearchRescuePolicy.isRescuable("java.io.InterruptedIOException", "timeout") shouldBe false
+        SearchRescuePolicy.maxRescueAttempts("java.io.InterruptedIOException", "timeout") shouldBe 0
+        SearchRescuePolicy.isRescuable("java.util.concurrent.TimeoutException", null) shouldBe false
+        SearchRescuePolicy.isRescuable(
+            "java.util.concurrent.TimeoutException",
+            "Source 123 search timed out",
+        ) shouldBe false
+        // The fork.87 gate: a real socket timeout still earns its retry
         SearchRescuePolicy.isRescuable("java.net.SocketTimeoutException", "Read timed out") shouldBe true
+        SearchRescuePolicy.maxRescueAttempts("java.net.SocketTimeoutException", "Read timed out") shouldBe 1
     }
 
     @Test
