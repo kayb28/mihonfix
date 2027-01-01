@@ -61,8 +61,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * Shared contracts: an irrelevant candidate with a different description stays discarded
  * (the already-decided one pays no fetch); the request budget is per flow — GLOBAL stops
  * at SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE per source (over-cap candidates stay
- * dropped), MIGRATION spends no count cap (owner's decision, 2026-12-31: every undecided
- * candidate is fetched and judged); the «Filtrar resultados irrelevantes» switch OFF keeps the pre-rescue behaviour
+ * dropped), MIGRATION spends its calibrated DESCRIPTION_FETCH_BUDGET (owner's calibration,
+ * 2027-01-01, replacing the unlimited budget of 2026-12-31); the «Filtrar resultados irrelevantes» switch OFF keeps the pre-rescue behaviour
  * (everything rides through bit a bit, CERO fetch); a single-word query never decides by
  * description (the policy's own rule — global context only: in migration the query plays
  * no part).
@@ -433,13 +433,17 @@ class SearchDescriptionRescueWireTest {
         }
 
     @Test
-    fun `migration - no per-source fetch cap - every undecided candidate is fetched and judged`() =
+    fun `migration - the calibrated fetch cap - over-cap undecided candidates stay dropped`() =
         runTest {
             // Nine dropped candidates whose fetched synopses WOULD match the original's:
-            // migrar uno spends NO count cap (owner's decision, 2026-12-31 — the cap is
-            // Explorar's cost budget, not a relevance criterion), so all nine fetch and
-            // all nine rescue, where the global test above stops at MAX_FETCHES_PER_PAGE.
-            val overCap = SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE + 3
+            // migrar uno's budget is the calibrated DESCRIPTION_FETCH_BUDGET of
+            // MigrateSearchViewModel (owner's calibration, 2027-01-01 — it started at
+            // the bulk value below after the unlimited budget of 2026-12-31 completed
+            // but cost ~11 min and real heat; it is raised step by step until the
+            // candidate count matches the unlimited run's). Keep the two in step:
+            // when the budget is raised, this test's bound rises with it.
+            val cap = SourceDescriptionFetcher.MAX_FETCHES_PER_PAGE
+            val overCap = cap + 3
             val catalogue = (1..overCap).map { number ->
                 entry(number, "Obra Diferente $number").also {
                     details[it.url] = titansDescription
@@ -449,9 +453,10 @@ class SearchDescriptionRescueWireTest {
 
             val delivered = migrateViewModel(catalogue, filterOn = true, original).awaitDelivered()
 
-            fetchCalls.get() shouldBe overCap
-            delivered.result.size shouldBe overCap
+            fetchCalls.get() shouldBe cap
+            delivered.result.size shouldBe cap
             delivered.rescuedByDescription shouldBe catalogue
+                .take(cap)
                 .map { it.url }
                 .toSet()
         }
