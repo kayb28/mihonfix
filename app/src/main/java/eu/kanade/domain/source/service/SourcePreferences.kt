@@ -120,6 +120,16 @@ class SourcePreferences(
         0L,
     )
 
+    // Medición de fases por fuente (2026-12-31): el registro rodante de
+    // SourcePhaseTimingLog serializado. Se persiste línea a línea a medida
+    // que cada fuente abre y cierra, a propósito: la corrida típica que se
+    // mide es la que NO termina, y lo guardado al momento es lo único que
+    // sobrevive para contarlo. Solo lo escribe migrar uno.
+    val migrateSearchPhaseTimings: Preference<String> = preferenceStore.getString(
+        Preference.appStateKey("migrate_search_phase_timings"),
+        "",
+    )
+
     /** Missing entries default to MIXED: unknown sources are never implicitly classified as GENERAL. */
     val sourceClassifications: Preference<Set<SourceClassificationEntry>> = preferenceStore.getObjectSetFromStringSet(
         key = "source_classifications_by_id",
