@@ -335,10 +335,13 @@ class MigrateSearchFork86WireTest {
     @Test
     fun `migration - a rescued candidate shows its chapter delay from the same sheet fetch`() =
         runTest {
-            // The translated title is rescued by description; its sheet — the ONE
-            // fetch the rescue already paid (fetchCalls stays 1) — reports 90
-            // chapters against the library copy's local 100: the result carries
-            // «va 10 caps atrás» for its URL, computed by ChapterDifferencePolicy.
+            // The translated title is rescued by the title pass's internal
+            // description rescue (switch ON — since the 2027-01-01 map the
+            // rescue lives there, not in a standalone pass); its sheet — the
+            // ONE fetch the rescue already paid (fetchCalls stays 1) —
+            // reports 90 chapters against the library copy's local 100: the
+            // result carries «va 10 caps atrás» for its URL, computed by
+            // ChapterDifferencePolicy.
             details["catalogo/2"] = titansDescription
             chapterCounts["catalogo/2"] = 90
             originalChapterCount = 100L
@@ -348,7 +351,7 @@ class MigrateSearchFork86WireTest {
             )
             val original = libraryManga("Shingeki no Kyojin", titansDescription)
 
-            val delivered = migrateViewModel({ catalogue }, filterOn = false, original).awaitDelivered()
+            val delivered = migrateViewModel({ catalogue }, filterOn = true, original).awaitDelivered()
 
             delivered.rescuedByDescription shouldBe setOf("catalogo/2")
             delivered.chaptersBehindByUrl shouldBe mapOf("catalogo/2" to 10)
@@ -365,7 +368,7 @@ class MigrateSearchFork86WireTest {
             val catalogue = listOf(entry(2, "進撃の巨人"))
             val original = libraryManga("Shingeki no Kyojin", titansDescription)
 
-            val delivered = migrateViewModel({ catalogue }, filterOn = false, original).awaitDelivered()
+            val delivered = migrateViewModel({ catalogue }, filterOn = true, original).awaitDelivered()
 
             delivered.rescuedByDescription shouldBe setOf("catalogo/2")
             delivered.chaptersBehindByUrl shouldBe emptyMap()
@@ -381,7 +384,7 @@ class MigrateSearchFork86WireTest {
         val catalogue = listOf(entry(2, "進撃の巨人"))
         val original = libraryManga("Shingeki no Kyojin", titansDescription)
 
-        val delivered = migrateViewModel({ catalogue }, filterOn = false, original).awaitDelivered()
+        val delivered = migrateViewModel({ catalogue }, filterOn = true, original).awaitDelivered()
 
         delivered.chaptersBehindByUrl shouldBe emptyMap()
     }
