@@ -104,6 +104,15 @@ class MigrateSearchViewModel(
     // change, so it lands here.
     override val searchParallelism: Int = 3
 
+    // Diagnóstico diferencial del 2027-01-01 (delta fork.87→fork.92): el
+    // deadline de 20 s por página de búsqueda (OLEADA2, 2026-12-28) es
+    // MENOR que un solve legítimo de Cloudflare/WebView (45 s el desafío,
+    // 75 s el respaldo), así que toda fuente que necesita solve fracasa
+    // por construcción en migrar uno y nunca puede tener éxito ahí; en
+    // fork.87 no había deadline y esas fuentes completaban en 25–90 s.
+    // Migrar uno vuelve a no tener deadline; Explorar conserva el suyo.
+    override val sourceSearchTimeoutMs: Long = Long.MAX_VALUE
+
     // Afinado (2026-12-16), Pieza B: single-title migration searches by
     // description first, title as rescue — the owner's original design for
     // migrar uno, kept after the PR #180 experiment closed the bulk-list lane.
