@@ -81,9 +81,12 @@ import java.util.concurrent.atomic.AtomicReference
  *   its candidates lead, marked; the title flow follows (the engine's regular
  *   pass when the «Filtrar resultados irrelevantes» switch is ON, the raw
  *   page when it is OFF — migrar uno respects the switch, fork.86 spec);
- * - no per-source sheet-fetch count cap (the owner's decision of 2026-12-31:
- *   the cap is a cost budget, not a relevance criterion — the engine is built
- *   with an unlimited description budget; its fetcher gate and timeout stay);
+ * - a per-source sheet-fetch count cap, [DESCRIPTION_FETCH_BUDGET] (the
+ *   owner's calibration experiment of 2027-01-01: the unlimited budget of
+ *   2026-12-31 completed but cost ~11 min and real heat on a hard title, so
+ *   the cap is being raised step by step from the bulk value until the
+ *   candidate count matches the unlimited run's; the fetcher gate and
+ *   timeout stay);
  * - the calm second pass, the unresponsive-sources report, the engine log and
  *   the restart diagnosis keep working as they did on the old wire, re-wired
  *   around the engine's per-query outcome ear.
@@ -129,14 +132,14 @@ class MigrateSearchViewModel(
 
     /**
      * The bulk list's engine, with migrar uno's exemptions: no extra search
-     * params, the shared migration similarity threshold, and an unlimited
-     * description-fetch budget (owner's decision, 2026-12-31 — see class doc).
+     * params, the shared migration similarity threshold, and the calibrated
+     * description-fetch budget (see class doc).
      */
     private val searchEngine = SmartSourceSearchEngine(
         extraSearchParams = null,
         enabledContentFilters = sourcePreferences::enabledContentFilterIds,
         eligibleThreshold = sourcePreferences.migrationSimilarityThresholdSanitized() / 100.0,
-        descriptionFetchBudget = Int.MAX_VALUE,
+        descriptionFetchBudget = DESCRIPTION_FETCH_BUDGET,
     )
 
     /**
@@ -191,6 +194,16 @@ class MigrateSearchViewModel(
     private companion object {
         const val GLOBAL_SEARCH_IN_FLIGHT = 10
         const val RESCUE_IN_FLIGHT = 2
+
+        /**
+         * Per-source sheet-fetch budget of the description pass, shared across
+         * its escalation rounds. Calibration (owner's protocol, 2027-01-01):
+         * the unlimited run on «Kajiya de Hajimeru Isekai Slow Life» gave
+         * 21 sources with a candidate, ~11 min, battery 39.5 °C at the end.
+         * Start at the bulk value (6) and raise step by step until a run on
+         * the same title matches that candidate count.
+         */
+        const val DESCRIPTION_FETCH_BUDGET = 6
 
         /** Birth order of migrar-uno VMs in this process — a new process restarts the count. */
         val instanceCounter = AtomicInteger(0)
