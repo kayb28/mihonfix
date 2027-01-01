@@ -16,6 +16,7 @@ import eu.kanade.tachiyomi.source.online.HttpSource
 import fork.core.repair.RepairFailureKind
 import fork.core.repair.RepairFailureReason
 import fork.core.repair.RepairFailureReasonPolicy
+import fork.core.search.SourcePhaseTimingLog
 import fork.core.source.ProbeApplyGuard
 import fork.core.source.ProbeRunGate
 import fork.core.sources.SourceProbeApplyPolicy
@@ -192,7 +193,17 @@ class SourceProbeViewModel(
      * run — the record accumulates from all the app's traffic and survives
      * the process. The mapping and rendering live in [FallbackEngineLog].
      */
-    fun buildEngineReport(): String = sanitizeReport(FallbackEngineLog.fullReport(networkHelper))
+    fun buildEngineReport(): String {
+        val engine = sanitizeReport(FallbackEngineLog.fullReport(networkHelper))
+        // Medición de fases (2026-12-31): este informe es la puerta que el
+        // dueño efectivamente usa — el de la corrida de migrar uno solo se
+        // puede compartir cuando una corrida CIERRA, y la corrida que se
+        // mide es la que se corta. La medición persistida de migrar uno se
+        // suma acá, legible siempre; es registro de ese flujo, no del sondeo.
+        val phaseLog = SourcePhaseTimingLog()
+        phaseLog.load(sourcePreferences.migrateSearchPhaseTimings.get())
+        return engine + "\n\n" + phaseLog.lastRunReport()
+    }
 
     /** The shareable plain-text report of the current rows, for the screen's share button. */
     fun buildReport(): String {
