@@ -371,4 +371,21 @@ class MigrateSearchFork86WireTest {
 
         delivered.chaptersBehindByUrl shouldBe emptyMap()
     }
+
+    @Test
+    fun `migration - the sheet-fetch cap is 15 per source - a flood of undecided stops there`() =
+        runTest {
+            // Owner's decision (2026-12-31): migrar uno's own cap, replacing
+            // the same day's uncapped experiment. Twenty undecided candidates
+            // (no title match, no description in the search result) would
+            // each pay a sheet fetch uncapped; across both description
+            // passes the source must stop at 15 fetches.
+            val catalogue = (1..20).map { entry(it, "Ruido sin relación $it") }
+            catalogue.forEach { details[it.url] = basketballDescription }
+            val original = libraryManga("Shingeki no Kyojin", titansDescription)
+
+            migrateViewModel({ catalogue }, filterOn = true, original).awaitDelivered()
+
+            fetchCalls.get() shouldBe 15
+        }
 }
