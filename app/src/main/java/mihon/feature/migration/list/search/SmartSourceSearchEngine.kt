@@ -455,8 +455,9 @@ open class SmartSourceSearchEngine(
         currentGenres: List<String>? = null,
         originalDescription: String? = null,
         fetchDescription: (suspend (Source, String) -> String?)? = null,
+        onQueryOutcome: ((query: String, error: Throwable?) -> Unit)? = null,
     ): ManualSearchResult {
-        val pool = regularPool(source, title, originalDescription, fetchDescription)
+        val pool = regularPool(source, title, originalDescription, fetchDescription, onQueryOutcome)
         return manualFrom(
             entries = pool.entries,
             rescued = pool.rescued,
