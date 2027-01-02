@@ -11,6 +11,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.WavyProgressIndicatorDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -90,6 +91,7 @@ private fun NotDownloadedIndicator(
 ) {
     Box(
         modifier = modifier
+            .minimumInteractiveComponentSize()
             .size(IconButtonTokens.StateLayerSize)
             .commonClickable(
                 enabled = enabled,
@@ -120,6 +122,7 @@ private fun DownloadingIndicator(
     var isMenuExpanded by remember { mutableStateOf(false) }
     Box(
         modifier = modifier
+            .minimumInteractiveComponentSize()
             .size(IconButtonTokens.StateLayerSize)
             .commonClickable(
                 enabled = enabled,
@@ -197,6 +200,7 @@ private fun DownloadedIndicator(
     var isMenuExpanded by remember { mutableStateOf(false) }
     Box(
         modifier = modifier
+            .minimumInteractiveComponentSize()
             .size(IconButtonTokens.StateLayerSize)
             .commonClickable(
                 enabled = enabled,
@@ -232,6 +236,7 @@ private fun ErrorIndicator(
 ) {
     Box(
         modifier = modifier
+            .minimumInteractiveComponentSize()
             .size(IconButtonTokens.StateLayerSize)
             .commonClickable(
                 enabled = enabled,
