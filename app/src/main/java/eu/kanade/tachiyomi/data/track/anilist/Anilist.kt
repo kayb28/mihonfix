@@ -220,6 +220,8 @@ class Anilist(id: Long) : BaseTracker(id, "AniList"), DeletableTracker {
         saveDisplayUsername(currentUser.name)
     }
 
+    fun verifyOAuthState(state: String): Boolean = api.verifyOAuthState(state)
+
     override suspend fun login(username: String, password: String) = login(password)
 
     suspend fun login(token: String) {

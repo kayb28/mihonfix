@@ -130,6 +130,8 @@ class MyAnimeList(id: Long) : BaseTracker(id, "MyAnimeList"), DeletableTracker {
         return api.findListItem(track) ?: add(track)
     }
 
+    fun verifyOAuthState(state: String): Boolean = api.verifyOAuthState(state)
+
     override suspend fun login(username: String, password: String) = login(password)
 
     suspend fun login(authCode: String) {

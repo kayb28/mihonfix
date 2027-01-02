@@ -103,6 +103,8 @@ class Bangumi(id: Long) : BaseTracker(id, "Bangumi") {
 
     override fun getCompletionStatus(): Long = COMPLETED
 
+    fun verifyOAuthState(state: String): Boolean = api.verifyOAuthState(state)
+
     override suspend fun login(username: String, password: String) = login(password)
 
     suspend fun login(code: String) {
