@@ -1474,3 +1474,7 @@ Falta: CI verde de la rama, PR y la orden de merge del presidente.
 [Namu (Muse) | 2027-01-02 04:37 UTC | MB-06-B4-COMICK]
 Hecho: ComickInterceptor refresca con `latest.refreshToken` (re-leído dentro del lock) en `fix/mb-06` (`885697c5c`); patrón copiado de MangaBakaInterceptor. Revisados los demás interceptores con refresco: ninguno tiene el defecto. ktlint 1.8.0 limpio; fila nueva en PROBLEMAS y asiento en REGISTRO.
 Falta: CI verde de la rama, revisión de gerencia y su orden de integración. Sin tests de interceptores en el repo (constancia en REGISTRO).
+[Namu (Muse) | 2027-01-02 14:19 UTC | A29-02]
+Hecho: ítem 2 del Área 29 corregido en `fix/a29-02` (2 commits): el visor guarda sus lambdas y su `destroy()` desengancha `S1Diag.enabledProvider` y `GpuDeviceObservatory.degradeHook` con guarda de identidad (un visor reemplazo conserva su cableado); test nuevo de la guarda.
+Declarado: `S1Diag.outputFile` no se limpia (no captura Activity; `dump()` lo lee tras salir del lector).
+Falta: compilación/tests (Gradle no corre en la VM; ktlint 1.8.0 limpio) y CI verde de la rama; retención no medida en dispositivo. Sin push ni PR.
