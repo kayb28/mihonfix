@@ -380,6 +380,7 @@
     <string name="action_sort_latest_chapter">Por capítulo más reciente</string>
     <string name="action_view_chapters">Ver capítulos</string>
     <string name="action_cancel_all">Cancelar todo</string>
+    <string name="confirm_cancel_all_downloads">¿Seguro que quieres cancelar todas las descargas? Se vaciará toda la cola de descargas y esta acción no se puede deshacer.</string>
     <string name="theme_light">Claro</string>
     <string name="theme_dark">Oscuro</string>
     <string name="theme_system">Del sistema</string>
