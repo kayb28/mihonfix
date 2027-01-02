@@ -1474,3 +1474,6 @@ Falta: CI verde de la rama, PR y la orden de merge del presidente.
 [Namu (Muse) | 2027-01-02 04:37 UTC | MB-06-B4-COMICK]
 Hecho: ComickInterceptor refresca con `latest.refreshToken` (re-leído dentro del lock) en `fix/mb-06` (`885697c5c`); patrón copiado de MangaBakaInterceptor. Revisados los demás interceptores con refresco: ninguno tiene el defecto. ktlint 1.8.0 limpio; fila nueva en PROBLEMAS y asiento en REGISTRO.
 Falta: CI verde de la rama, revisión de gerencia y su orden de integración. Sin tests de interceptores en el repo (constancia en REGISTRO).
+[Namu (Muse) | 2027-01-02 14:22 UTC | A29-05]
+Hecho: ítems 7, 9 y 10 del Área 29 corregidos en `fix/a29-05` (3 commits, solo `AndroidSourceManager.kt`): jobs de registro de stub por `sourceId` con deduplicación y cancelación del anterior, evicción de `stubSourcesMap` según cada emisión de `subscribeAll`, y `getOrStub` sin `getOrPut` suspendido ni stub vacío cacheado (`putIfAbsent` solo para stubs reales).
+Falta: compilación/tests y dispositivo; CI verde de la rama, revisión de gerencia y su orden de PR/merge. Sin push ni PR.
