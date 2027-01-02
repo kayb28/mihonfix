@@ -1409,3 +1409,8 @@ Falta: CI verde de la rama, PR y la orden de merge del presidente. B15 y los sin
 [Namu (Muse) | 2027-01-02 01:22 UTC | FORK-93]
 Hecho: PR #275 mergeada a main (`f07f1c4b1`, Build & Test verde) y bump 92 → 93 preparado en `bump/fork-93` con marcadores y documentos vivos al día (checker local SIN ERRORES); filas de PROBLEMAS de los tres daños actualizadas a su estado en fork.93.
 Falta: CI verde de la PR del bump, su merge por orden del presidente y la release `v0.21.3-fork.93` que la CI publica sobre ese merge.
+
+[Namu (Muse) | 2027-01-02 02:10 UTC | AUD20-03-WEBVIEW]
+Hecho: altos 4 y 16 corregidos en `fix/aud20-03-webview` (2 commits): set de headers sensibles compartido y filtrado en el fallback y la pantalla (sin reenvío en downgrade), y la pantalla destruye todas sus WebView al salir, con popups acotados y `onCloseWindow`. Documentación completada por gerencia en la pasada de consolidación.
+Declarado: solo se usó la superficie de `StateStack` ya ejercida en el archivo (sin jar de Voyager en la VM).
+Falta: compilación, el test nuevo y el comportamiento en dispositivo; CI de la rama y tu revisión del diff. Sin push ni PR.
