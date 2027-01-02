@@ -88,12 +88,18 @@ class MigrateMangaUseCase(
                 val prevMangaChapters = getChaptersByMangaId.await(current.id)
                 val mangaChapters = getChaptersByMangaId.await(target.id)
 
-                // P0-5 (T-10.5): only recognized numbers among READ chapters — a read
-                // chapter with chapterNumber <= 0 would clamp the max at <= 0 and mark
-                // every <= 0 target chapter as read in one stroke.
+                // P0-5 (T-10.5) + AUD20-#2: the EXACT set of recognized numbers read
+                // on the source. The old rule carried a single maximum and marked
+                // every target chapter <= max as read — chapters never opened came
+                // out of the migration marked read. Only recognized numbers among
+                // READ chapters enter the set, so an unrecognized read chapter
+                // (chapterNumber <= 0) cannot taint the range either.
                 // T-15.5: the policy lives in fork-core and reads the seam's
                 // ChapterReadFacts, so the Chapter list is flattened here (one map).
-                val maxChapterRead = MigrationGuardPolicy.maxChapterRead(
+                // AUD20-#2: the chapter reads above now propagate failures (they used
+                // to come back as emptyList), so a failed read aborts the migration
+                // here instead of planning an empty read state and replacing anyway.
+                val readChapterNumbers = MigrationGuardPolicy.readChapterNumbers(
                     prevMangaChapters.map { ChapterReadFacts(it.read, it.isRecognizedNumber, it.chapterNumber) },
                 )
 
@@ -107,9 +113,13 @@ class MigrateMangaUseCase(
                             if (prevChapter != null) {
                                 dateFetch = prevChapter.dateFetch
                                 bookmark = prevChapter.bookmark
+                                // AUD20-#2: the in-chapter reading position travels
+                                // too — it used to stay behind on the old source's
+                                // chapter row and the target restarted at page 0.
+                                lastPageRead = prevChapter.lastPageRead
                             }
 
-                            if (maxChapterRead != null && mangaChapter.chapterNumber <= maxChapterRead) {
+                            if (mangaChapter.chapterNumber in readChapterNumbers) {
                                 read = true
                             }
                         }
