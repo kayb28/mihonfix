@@ -1494,3 +1494,7 @@ Falta: CI verde de la rama, su PR, la orden de merge del presidente y prueba en 
 [Namu (Muse) | 2027-01-02 14:22 UTC | A29-05]
 Hecho: ítems 7, 9 y 10 del Área 29 corregidos en `fix/a29-05` (3 commits, solo `AndroidSourceManager.kt`): jobs de registro de stub por `sourceId` con deduplicación y cancelación del anterior, evicción de `stubSourcesMap` según cada emisión de `subscribeAll`, y `getOrStub` sin `getOrPut` suspendido ni stub vacío cacheado (`putIfAbsent` solo para stubs reales).
 Falta: compilación/tests y dispositivo; CI verde de la rama, revisión de gerencia y su orden de PR/merge. Sin push ni PR.
+[Namu (Muse) | 2027-01-02 14:18 UTC | A29-06]
+Hecho: A29-8 (hostLocks de Cloudflare con refcount y borrado a cero, patrón del fallback WebView), A29-11 (@Volatile + chequeo de generación y escritura atómicos en ExtensionManager) y A29-15 (complete antes de quitar la clave en DeDupeConcurrentRequests) en `fix/a29-06` (`bad276375`, `908150e62`, `88126bfc2`), un commit por ítem; ktlint 1.8.0 limpio y checker de docs SIN ERRORES.
+Declarado: sin tests nuevos (ítem 15 en módulo app; ítem 8 sin suite de interceptores en el repo); Gradle no corre en la VM, decide la CI.
+Falta: CI verde de la rama, PR y la orden de merge del presidente.
