@@ -66,11 +66,17 @@ class DownloadStream {
         }
     }
 
-    /** Ends the bytes; readers throw [error] if given. */
+    /**
+     * Ends the bytes; readers throw [error] if given. The bytes stay for
+     * readers, but this stream's share of the global budget is released:
+     * the download is over, so it must not keep charging against the
+     * streams still running.
+     */
     fun finish(error: Throwable? = null) {
         synchronized(lock) {
             done = true
             if (this.error == null) this.error = error
+            releaseAccounted()
             lock.notifyAll()
         }
     }
@@ -88,11 +94,16 @@ class DownloadStream {
         if (error == null) error = IOException(why)
         data = ByteArray(0)
         size = 0
+        releaseAccounted()
+        lock.notifyAll()
+    }
+
+    /** Returns this stream's bytes to the global budget; at most once. */
+    private fun releaseAccounted() {
         if (accounted > 0) {
             bufferedBytes.addAndGet(-accounted)
             accounted = 0
         }
-        lock.notifyAll()
     }
 
     private companion object {
