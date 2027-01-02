@@ -1425,6 +1425,9 @@ Hecho: altos 9 y 12 (a/b) corregidos en `fix/aud20-06-lector` (2 commits): `Stri
 Declarado: `rotateImage` tiene el mismo patrón sin muestreo y quedó intacto (fuera del hallazgo).
 Falta: compilación y tests Gradle; CI de la rama y tu revisión del diff. Sin push ni PR.
 
+[Namu (Muse) | 2027-01-02 02:10 UTC | AUD20-08-FUENTES-BD]
+Hecho: carril 8 de la auditoría consolidada en `fix/aud20-08-fuentes-bd`: #11 (`406eacea8`, policy determinista de colisiones de id entre extensiones + test JVM primero) y #14 (`d4a20cdb2`, copia last-good de la BD + rescate si la migración/integridad falla). Filas nuevas en PROBLEMAS para ambos.
+Falta: CI de la rama (sin push ni PR hasta revisión del presidente) y validación en dispositivo; `verifySqlDelightMigration` sin `.db` versionados queda declarado fuera del carril (infraestructura de CI).
 [Namu (Muse) | 2027-01-02 04:07 UTC | VERIFY-FIX]
 Hecho: falso positivo de `verify_build_output.py` corregido en `fix/verify-log-scan-cert` (`fcd96059e`): el escaneo del log ya no marca debug una build con certificado ESTABLE (el mensaje es eco de los scripts del workflow en las re-ejecuciones; la caída real la caza el check de certificado). Harness local rojo→verde con el APK de fork.85 y un APK de otro certificado. Fila nueva en PROBLEMAS.
 Falta: CI de la rama, su PR y la orden de merge del presidente.

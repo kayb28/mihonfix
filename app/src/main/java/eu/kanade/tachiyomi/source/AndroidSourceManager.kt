@@ -7,6 +7,7 @@ import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.online.HttpSource
+import fork.core.source.SourceIdCollisionPolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,7 +16,9 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.source.model.StubSource
 import tachiyomi.domain.source.repository.StubSourceRepository
 import tachiyomi.domain.source.service.SourceManager
@@ -51,11 +54,34 @@ class AndroidSourceManager(
                     val mutableMap = ConcurrentHashMap<Long, Source>(
                         mapOf(LocalSource.ID to localSource),
                     )
-                    extensions.forEach { extension ->
-                        extension.sources.forEach {
-                            mutableMap[it.id] = it
-                            registerStubSource(StubSource.from(it))
+                    // AUD20-#11: cross-extension id collisions resolve deterministically
+                    // (first by package name, the stub map's criterion) and are logged,
+                    // never a silent last-writer-wins overwrite.
+                    val resolution = SourceIdCollisionPolicy.resolve(
+                        extensions.flatMap { extension ->
+                            extension.sources.map { source ->
+                                SourceIdCollisionPolicy.Claim(
+                                    sourceId = source.id,
+                                    extensionPackage = extension.pkgName,
+                                    sourceName = source.name,
+                                    source = source,
+                                )
+                            }
+                        },
+                    )
+                    resolution.collisions.forEach { collision ->
+                        val winner = collision.winner
+                        val shadowed = collision.shadowed.joinToString {
+                            "${it.extensionPackage} (${it.sourceName})"
                         }
+                        logcat(LogPriority.WARN) {
+                            "Source id ${collision.sourceId} claimed by multiple extensions: " +
+                                "${winner.extensionPackage} (${winner.sourceName}) wins; shadowed: $shadowed"
+                        }
+                    }
+                    resolution.winners.forEach { claim ->
+                        mutableMap[claim.sourceId] = claim.source
+                        registerStubSource(StubSource.from(claim.source))
                     }
                     sourcesMapFlow.value = mutableMap
                 }
