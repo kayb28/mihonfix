@@ -25,6 +25,7 @@ import tachiyomi.domain.track.interactor.UpsertTrack
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import tachiyomi.domain.track.model.Track as DomainTrack
+import java.util.concurrent.atomic.AtomicInteger
 
 abstract class BaseTracker(
     override val id: Long,
@@ -81,8 +82,10 @@ abstract class BaseTracker(
     final override val refreshResultFlow: SharedFlow<RefreshResult>
         field: MutableSharedFlow<RefreshResult> = MutableSharedFlow(extraBufferCapacity = 1)
 
+    private val refreshCount = AtomicInteger(0)
+
     final override suspend fun refreshUser() {
-        isRefreshingFlow.value = true
+        isRefreshingFlow.value = refreshCount.incrementAndGet() > 0
         try {
             updateUserConfig()
             refreshResultFlow.emit(RefreshResult.Success)
@@ -91,7 +94,7 @@ abstract class BaseTracker(
             logcat(LogPriority.ERROR, e) { "Failed to update user config id=$id" }
             refreshResultFlow.emit(RefreshResult.Error(e.message ?: "Failed with unknown error"))
         } finally {
-            isRefreshingFlow.value = false
+            isRefreshingFlow.value = refreshCount.decrementAndGet() > 0
         }
     }
 
