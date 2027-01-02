@@ -1424,3 +1424,7 @@ Falta: compilación y tests (Gradle no corre en la VM), CI de la rama y tu revis
 [Namu (Muse) | 2027-01-02 04:07 UTC | VERIFY-FIX]
 Hecho: falso positivo de `verify_build_output.py` corregido en `fix/verify-log-scan-cert` (`fcd96059e`): el escaneo del log ya no marca debug una build con certificado ESTABLE (el mensaje es eco de los scripts del workflow en las re-ejecuciones; la caída real la caza el check de certificado). Harness local rojo→verde con el APK de fork.85 y un APK de otro certificado. Fila nueva en PROBLEMAS.
 Falta: CI de la rama, su PR y la orden de merge del presidente.
+[Namu (Muse) | 2027-01-02 02:10 UTC | AUD20-03-WEBVIEW]
+Hecho: altos 4 y 16 corregidos en `fix/aud20-03-webview` (2 commits): set de headers sensibles compartido y filtrado en el fallback y la pantalla (sin reenvío en downgrade), y la pantalla destruye todas sus WebView al salir, con popups acotados y `onCloseWindow`. Documentación completada por gerencia en la pasada de consolidación.
+Declarado: solo se usó la superficie de `StateStack` ya ejercida en el archivo (sin jar de Voyager en la VM).
+Falta: compilación, el test nuevo y el comportamiento en dispositivo; CI de la rama y tu revisión del diff. Sin push ni PR.
