@@ -24,7 +24,7 @@ class ComickInterceptor(private val comick: Comick) : Interceptor {
                 val latest = oauth ?: throw Exception("Not authenticated with Comick")
                 if (!latest.isExpired()) return@synchronized latest
 
-                val response = chain.proceed(ComickApi.refreshTokenRequest(currentAuth.refreshToken))
+                val response = chain.proceed(ComickApi.refreshTokenRequest(latest.refreshToken))
                 if (response.isSuccessful) {
                     with(json) {
                         response.parseAs<ComickOAuth>()
