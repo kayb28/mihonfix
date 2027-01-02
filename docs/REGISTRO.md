@@ -4485,3 +4485,8 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
   - `e58128a50` job cancelado (c): `launchDownloaderJob` esperaba al job anterior en `NonCancellable` (garantía intacta: el anterior puede seguir escribiendo páginas) y procedía aunque lo hubieran cancelado durante la espera. Ahora, terminado el join, un job cancelado sale sin descargar; la espera sigue sin poder cortarse.
 - Verificado antes del commit: diff completo leído contra la base; firmas contrastadas contra el código real (`GetChapter.await(id)`, `cancelUniqueWork`, `cancelDownloaderJob`); ktlint 1.8.0 limpio en los 3 .kt tocados (Gradle no corre en esta VM — fallback declarado del procedimiento de formato). No verificado localmente: compilación y tests — decide la CI de la rama cuando el presidente ordene el push. El alto 17 aún no tiene fila propia en `docs/PROBLEMAS.md` (los 18 altos de la consolidada están pendientes de registro).
 - 📲 BUILD PARA INSTALAR: ninguna — encargo sin build nueva hasta push y CI.
+
+### 2027-01-02 — Alto 17 de la auditoría consolidada de 20 áreas: descargas — fila de PROBLEMAS y nota de equipo (rama `fix/aud20-10-descargas`)
+
+- El código de este carril ya quedó registrado en su entrada propia de REGISTRO (commits `26c9f2b84`, `10572507d`, `e58128a50`, registro `b036c85cb`); faltaba la fila del alto 17 en PROBLEMAS, que se agrega en esta pasada de consolidación de gerencia junto a la nota en CHAT_EQUIPO, para que la rama lleve el registro completo como las demás.
+- 📲 BUILD PARA INSTALAR: ninguna — sin push ni PR hasta la orden del presidente.

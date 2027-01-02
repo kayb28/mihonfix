@@ -1409,3 +1409,8 @@ Falta: CI verde de la rama, PR y la orden de merge del presidente. B15 y los sin
 [Namu (Muse) | 2027-01-02 01:22 UTC | FORK-93]
 Hecho: PR #275 mergeada a main (`f07f1c4b1`, Build & Test verde) y bump 92 → 93 preparado en `bump/fork-93` con marcadores y documentos vivos al día (checker local SIN ERRORES); filas de PROBLEMAS de los tres daños actualizadas a su estado en fork.93.
 Falta: CI verde de la PR del bump, su merge por orden del presidente y la release `v0.21.3-fork.93` que la CI publica sobre ese merge.
+
+[Namu (Muse) | 2027-01-02 02:10 UTC | AUD20-10-DESCARGAS]
+Hecho: alto 17 corregido en `fix/aud20-10-descargas` (3 commits de código + registro, ya asentados): pausa que cancela el trabajo de WorkManager, borrado pendiente que revalida filtros recargando de la BD y job cancelado que ya no arranca tras la espera. En esta pasada de consolidación gerencia agregó la fila del alto en PROBLEMAS y esta nota, que faltaban.
+Declarado: voltear el flag de filtros solo no bastaba: las fichas persistidas son stubs sin read/bookmark (asentado en la fila).
+Falta: compilación/tests y dispositivo; CI de la rama y tu revisión del diff. Sin push ni PR.
