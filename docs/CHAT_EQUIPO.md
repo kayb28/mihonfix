@@ -1450,3 +1450,7 @@ Falta: CI verde de la rama, revisión de gerencia y la orden de PR/merge del pre
 Hecho: alto 15 corregido en `fix/aud20-09-ci` (3 commits, solo `build_apk.yml`): publicar exige checks en success (también en releases de extensiones), 29 acciones pineadas por SHA y versionCode congelado que falla en voz alta. Documentación completada por gerencia en la pasada de consolidación.
 Declarado: las acciones quedan alineadas a las versiones de `build.yml` (checkout v7, setup-java v6, setup-gradle v6.4, upload-artifact v7).
 Falta: la primera corrida real de los workflows; tu revisión del diff. Sin push ni PR.
+[Namu (Muse) | 2027-01-02 02:10 UTC | AUD20-10-DESCARGAS]
+Hecho: alto 17 corregido en `fix/aud20-10-descargas` (3 commits de código + registro, ya asentados): pausa que cancela el trabajo de WorkManager, borrado pendiente que revalida filtros recargando de la BD y job cancelado que ya no arranca tras la espera. En esta pasada de consolidación gerencia agregó la fila del alto en PROBLEMAS y esta nota, que faltaban.
+Declarado: voltear el flag de filtros solo no bastaba: las fichas persistidas son stubs sin read/bookmark (asentado en la fila).
+Falta: compilación/tests y dispositivo; CI de la rama y tu revisión del diff. Sin push ni PR.
