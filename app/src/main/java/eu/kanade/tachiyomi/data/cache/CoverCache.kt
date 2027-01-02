@@ -12,6 +12,7 @@ import tachiyomi.domain.manga.model.Manga
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.util.UUID
 
 /**
  * Class used to create cover cache.
@@ -97,8 +98,20 @@ class CoverCache(
     @Throws(IOException::class)
     fun setCustomCoverToCache(manga: Manga, inputStream: InputStream) {
         val file = getCustomCoverFile(manga.id)
-        file.outputStream().use {
-            inputStream.copyTo(it)
+        // Atomic publish (A29-5): write to a unique sibling temp file and rename
+        // over the target, so a concurrent reader never sees a truncated cover
+        // and a failed copy leaves the previous custom cover intact.
+        val tempFile = File(file.parentFile, file.name + ".tmp." + UUID.randomUUID())
+        try {
+            tempFile.outputStream().use {
+                inputStream.copyTo(it)
+            }
+            if (!tempFile.renameTo(file)) {
+                throw IOException("Failed to publish custom cover file ${file.name}")
+            }
+        } catch (e: Exception) {
+            tempFile.delete()
+            throw e
         }
         synchronized(customCoverNames) {
             customCoverNames.add(file.name)
