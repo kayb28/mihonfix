@@ -58,9 +58,15 @@ import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.feature.migration.config.MigrationConfigScreen
 import mihon.feature.migration.dialog.MigrateMangaDialog
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
+import mihon.icons.materialsymbols.rounded.Refresh
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.screens.EmptyScreen
+import tachiyomi.presentation.core.screens.EmptyScreenAction
 import tachiyomi.presentation.core.screens.LoadingScreen
 
 class MangaScreen(
@@ -87,6 +93,26 @@ class MangaScreen(
 
         if (state is MangaViewModel.State.Loading) {
             LoadingScreen()
+            return
+        }
+
+        if (state is MangaViewModel.State.Error) {
+            EmptyScreen(
+                stringRes = MR.strings.unknown_error,
+                modifier = Modifier.systemBarsPadding(),
+                actions = listOf(
+                    EmptyScreenAction(
+                        stringRes = MR.strings.action_retry,
+                        icon = MaterialSymbols.Rounded.Refresh,
+                        onClick = viewModel::retryLoad,
+                    ),
+                    EmptyScreenAction(
+                        stringRes = MR.strings.action_webview_back,
+                        icon = MaterialSymbols.AutoMirroredRounded.ArrowBack,
+                        onClick = navigator::pop,
+                    ),
+                ),
+            )
             return
         }
 
