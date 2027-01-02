@@ -24,13 +24,21 @@ import java.util.concurrent.ConcurrentHashMap
 class StorageManager(
     @AppCoroutineScope private val scope: CoroutineScope,
     private val context: Context,
-    storagePreferences: StoragePreferences,
+    private val storagePreferences: StoragePreferences,
 ) {
 
     @Volatile
     private var baseDirLazy: Lazy<UniFile?> = lazy { getBaseDir(storagePreferences.baseStorageDirectory.get()) }
     private val baseDir: UniFile?
-        get() = baseDirLazy.value
+        get() {
+            val cached = baseDirLazy.value
+            if (cached == null || cached.exists()) return cached
+            // A29-20: the cached directory was deleted or unmounted after being
+            // resolved; re-resolve from the current preference instead of
+            // returning the stale UniFile until the preference changes.
+            baseDirLazy = lazy { getBaseDir(storagePreferences.baseStorageDirectory.get()) }
+            return baseDirLazy.value
+        }
 
     // On SAF, createDirectory lists the whole base directory to find an existing child, so a resolved child
     // is reused while it's under the current base directory and still exists; it can be deleted outside the app
