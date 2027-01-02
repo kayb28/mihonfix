@@ -112,9 +112,17 @@ class AndroidSourceManager(
     }
 
     override suspend fun getOrStub(sourceKey: Long): Source {
-        return sourcesMap()[sourceKey] ?: stubSourcesMap.getOrPut(sourceKey) {
-            createStubSource(sourceKey)
+        sourcesMap()[sourceKey]?.let { return it }
+        stubSourcesMap[sourceKey]?.let { return it }
+        val stub = createStubSource(sourceKey)
+        // The empty stub is a fallback for an unknown id, not data worth caching:
+        // caching it would hide a source that appears later. Real stubs are
+        // inserted with putIfAbsent, without holding a map lock across the
+        // suspending createStubSource call above.
+        if (stub.name.isNotEmpty() || stub.lang.isNotEmpty()) {
+            stubSourcesMap.putIfAbsent(sourceKey, stub)
         }
+        return stub
     }
 
     override suspend fun getAll(): List<Source> {
