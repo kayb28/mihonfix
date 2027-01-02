@@ -1491,3 +1491,6 @@ Hecho: ítems 5, 6 y 14-parte CoverCache del Área 29 en `fix/a29-04` (3 commits
 Verificado: ktlint 1.8.0 limpio en lo tocado y harness JVM de sesión 8/8 sobre la policy real; tests del repo y compilación quedan a la CI (Gradle no corre en la VM).
 Declarado: la clave solo-md5(URL) de `CoverCache` NO se cambia (migraría la caché existente); fila aceptada en PROBLEMAS con el motivo.
 Falta: CI verde de la rama, su PR, la orden de merge del presidente y prueba en dispositivo de portadas/custom covers.
+[Namu (Muse) | 2027-01-02 14:22 UTC | A29-05]
+Hecho: ítems 7, 9 y 10 del Área 29 corregidos en `fix/a29-05` (3 commits, solo `AndroidSourceManager.kt`): jobs de registro de stub por `sourceId` con deduplicación y cancelación del anterior, evicción de `stubSourcesMap` según cada emisión de `subscribeAll`, y `getOrStub` sin `getOrPut` suspendido ni stub vacío cacheado (`putIfAbsent` solo para stubs reales).
+Falta: compilación/tests y dispositivo; CI verde de la rama, revisión de gerencia y su orden de PR/merge. Sin push ni PR.
