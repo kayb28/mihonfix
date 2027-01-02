@@ -21,6 +21,7 @@ object AuthenticatorUtil {
      * A check to avoid double authentication on older APIs when confirming settings changes since
      * the biometric prompt is launched in a separate activity outside of the app.
      */
+    @Volatile
     var isAuthenticating = false
 
     /**
@@ -38,19 +39,36 @@ object AuthenticatorUtil {
         callback: AuthenticationCallback,
     ) {
         isAuthenticating = true
-        startClass2BiometricOrCredentialAuthentication(
-            title = title,
-            subtitle = subtitle,
-            confirmationRequired = confirmationRequired,
-            executor = ContextCompat.getMainExecutor(this),
-            callback = callback,
-        )
+        try {
+            startClass2BiometricOrCredentialAuthentication(
+                title = title,
+                subtitle = subtitle,
+                confirmationRequired = confirmationRequired,
+                executor = ContextCompat.getMainExecutor(this),
+                callback = callback,
+            )
+        } catch (e: Exception) {
+            // The prompt never launched, so no callback will ever reset the
+            // flag: reset it here or the app stays unlocked for the rest of
+            // the process (A29-1). A finally would be wrong: launching is
+            // asynchronous, so it would clear the flag while the prompt is
+            // still on screen.
+            isAuthenticating = false
+            throw e
+        }
     }
 
     suspend fun FragmentActivity.authenticate(
         title: String,
         subtitle: String? = stringResource(MR.strings.confirm_lock_change),
     ): Boolean = suspendCancellableCoroutine { cont ->
+        // If the caller is cancelled while the prompt is on screen, no
+        // callback is guaranteed to run: reset the flag on cancellation
+        // (A29-1). Cancellation of the prompt itself still surfaces as
+        // onAuthenticationError, which also resets the flag.
+        cont.invokeOnCancellation {
+            isAuthenticating = false
+        }
         if (!isAuthenticationSupported()) {
             cont.resume(true)
             return@suspendCancellableCoroutine
