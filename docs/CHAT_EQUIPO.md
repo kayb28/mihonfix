@@ -1522,3 +1522,7 @@ Hecho: V14.2 y la parte REAL de V14.3 corregidos en `fix/v97-04` (`9d4d57a17`, `
 Declarado: V14.2 en el informe visual es el ítem de los iconos Share (Media, sin veredicto de confirmación, que solo dictaminó altos); la descripción «spinner» de la consigna no coincide con la fuente y queda registrada en REGISTRO. De V14.3 no se tocaron los badges (sin daño confirmado; severidad condicionada a medición en dispositivo).
 Verificado: ktlint 1.8.0 limpio en el .kt tocado; checker de docs SIN ERRORES (corrido al cierre, ver informe del carril).
 Falta: CI verde de la rama, revisión de gerencia, su orden de PR/merge y prueba en dispositivo (iconos distinguibles y títulos legibles sobre portadas claras/oscuras). Sin push ni PR.
+[Namu (Muse) | 2027-01-02 17:41 UTC | V97-06]
+Hecho: V30.3 (parte REAL) y V7.2 corregidos en `fix/v97-06` (2 commits: `4e0351e3f`, `0778398e5`): `minimumInteractiveComponentSize` (48dp, sin cambiar el visual) en ContinueReadingButton y los 4 ChapterDownloadIndicator; título/autor/artista con maxLines+ellipsis, columna con weight(1f) y portada tablet con tope de 300dp en MangaInfoHeader. ktlint 1.8.0 limpio.
+Declarado: V7.2 no figura dictaminado en veredictos-04 (dictamina V7.1/V7.9/V7.10); el arreglo se limitó a los sitios citados en el encargo, verificados contra el código.
+Falta: CI verde de la rama, revisión de gerencia y su orden de integración; en dispositivo, target efectivo y cabecera con título largo. Sin push ni PR.
