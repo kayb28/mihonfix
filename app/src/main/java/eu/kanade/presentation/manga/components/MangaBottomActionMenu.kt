@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -198,6 +199,8 @@ private fun RowScope.Button(
             .combinedClickable(
                 interactionSource = null,
                 indication = ripple(bounded = false),
+                onClickLabel = title,
+                role = Role.Button,
                 onLongClick = onLongClick,
                 onClick = onClick,
             ),

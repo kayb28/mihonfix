@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -181,7 +182,10 @@ class LibraryDuplicatesScreen : Screen() {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { confirmFor = manga }
+                        .clickable(
+                            onClickLabel = stringResource(MR.strings.library_duplicates_remove_title),
+                            role = Role.Button,
+                        ) { confirmFor = manga }
                         .padding(vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
