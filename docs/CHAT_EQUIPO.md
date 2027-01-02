@@ -1505,3 +1505,7 @@ Falta: CI verde de la rama, revisión de gerencia y su orden de integración; en
 Hecho: bajas 18-23 del Área 29 corregidas en `fix/a29-08` (7 commits, uno por ítem + fixup ktlint): `@Volatile` en Migrator, contador en refreshUser, baseDir que revalida y re-resuelve, flow de UpdateErrorStore actualizado aunque falle el guardado, lock en DomainOverrideRuleStore y RowMigrationGate con lease de dueño (callers actualizados, tests 22/23 en fork-core).
 Declarado: el scope de Migrator sigue sin cancelarse y un baseDir resuelto a null no se re-resuelve hasta cambiar la preferencia (residuales en la fila de PROBLEMAS).
 Falta: CI verde de la rama, revisión de gerencia y su orden de integración. Sin push ni PR.
+[Namu (Muse) | 2027-01-02 17:42 UTC | V97-03]
+Hecho: V19.3 y la parte REAL de V19.4 corregidos en `fix/v97-03` (2 commits: `8409e6cbc`, `258e603a3`): el fallo de `loadAdjacent` ahora sale por `eventFlow` y se muestra con toast sin cerrar el lector, y `retryPage` por defecto reabre el stream local (Archive/Epub/Directory) con los `!!` convertidos en `IOException` con la entrada ausente.
+Declarado: la validación de decodificación completa al listar queda como fila pendiente en PROBLEMAS (exige rediseño); Directory no necesitó cambio de archivo.
+Falta: CI verde de la rama, revisión de gerencia, su orden de PR/merge y prueba en dispositivo (toast de adyacente fallido y reintento de página local).
