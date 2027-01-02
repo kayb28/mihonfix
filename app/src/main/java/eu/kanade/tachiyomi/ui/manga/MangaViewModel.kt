@@ -1031,14 +1031,19 @@ class MangaViewModel(
     }
 
     fun toggleAllSelection(selected: Boolean) {
-        selectedChapterIds.value = if (selected) allChapters.orEmpty().mapTo(HashSet()) { it.id } else emptySet()
+        // Selection is defined over the visible (filtered) chapters only, the same
+        // list toggleSelection and selectedChapters use: selecting over the full
+        // list created an invisible selection that blocked the FAB, pull-refresh
+        // and Back while the counter showed only the visible part (V8.1).
+        selectedChapterIds.value = if (selected) filteredChapters.orEmpty().mapTo(HashSet()) { it.id } else emptySet()
         selectedPositions[0] = -1
         selectedPositions[1] = -1
     }
 
     fun invertSelection() {
         val selectedIds = selectedChapterIds.value
-        selectedChapterIds.value = allChapters.orEmpty().filterNot { it.id in selectedIds }.mapTo(HashSet()) { it.id }
+        selectedChapterIds.value =
+            filteredChapters.orEmpty().filterNot { it.id in selectedIds }.mapTo(HashSet()) { it.id }
         selectedPositions[0] = -1
         selectedPositions[1] = -1
     }
@@ -1116,7 +1121,10 @@ class MangaViewModel(
             }
 
             val isAnySelected by lazy {
-                chapters.fastAny { it.selected }
+                // Same list as selectedChapters (visible/filtered), so the flag
+                // that gates Back, the FAB and pull-refresh can never be true
+                // for a selection the user cannot see (V8.1).
+                processedChapters.fastAny { it.selected }
             }
 
             val selectedChapters by lazy {
