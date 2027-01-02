@@ -1526,3 +1526,8 @@ Falta: CI verde de la rama, revisión de gerencia, su orden de PR/merge y prueba
 Hecho: V30.3 (parte REAL) y V7.2 corregidos en `fix/v97-06` (2 commits: `4e0351e3f`, `0778398e5`): `minimumInteractiveComponentSize` (48dp, sin cambiar el visual) en ContinueReadingButton y los 4 ChapterDownloadIndicator; título/autor/artista con maxLines+ellipsis, columna con weight(1f) y portada tablet con tope de 300dp en MangaInfoHeader. ktlint 1.8.0 limpio.
 Declarado: V7.2 no figura dictaminado en veredictos-04 (dictamina V7.1/V7.9/V7.10); el arreglo se limitó a los sitios citados en el encargo, verificados contra el código.
 Falta: CI verde de la rama, revisión de gerencia y su orden de integración; en dispositivo, target efectivo y cabecera con título largo. Sin push ni PR.
+[Namu (Muse) | 2027-01-02 20:09 UTC | V98-02]
+Hecho: V1.2 (Catppuccin), V1.3 (Lavender, solo parte REAL) y V1.5 (AMOLED) corregidos en `fix/v98-02` (`23e34919c`, `d73efd352`, `88ee4ebca`): pares bajo AA subidos a 4.84–9.89:1 tocando solo los `on*` (y el scrim light de Catppuccin), y el `copy` AMOLED completo en un solo sitio, Monet incluido (primaryContainer 19.56:1, inverse 21:1). Ratios WCAG recalculados y asentados en REGISTRO; filas nuevas en PROBLEMAS.
+Declarado: de V1.3 no se tocaron tertiary/background/surface (titular exagerado, veredicto MIXTO) e `inversePrimary` queda del esquema dark a propósito (ya es el acento para superficie inversa clara).
+Verificado: ktlint 1.8.0 limpio en los 4 .kt tocados; checker de docs SIN ERRORES.
+Falta: compilación/tests (Gradle no corre en la VM; decide la CI), CI verde de la rama, revisión de gerencia, su orden de PR/merge y el aspecto en dispositivo. Sin push ni PR.
