@@ -233,39 +233,48 @@ class ComickApi(
      * @throws ComickMissingScopesException Thrown when user does not grant offline_access or library:write
      */
     suspend fun getAccessToken(code: String): ComickOAuth {
-        return withContext(Dispatchers.IO) {
-            val formBody = FormBody.Builder()
-                .add("grant_type", "authorization_code")
-                .add("client_id", CLIENT_ID)
-                .add("code", code)
-                .add("redirect_uri", REDIRECT_URI)
-                .add("code_verifier", codeVerifier)
-                .add("resource", RESOURCE_URL)
-                .build()
+        try {
+            return withContext(Dispatchers.IO) {
+                val formBody = FormBody.Builder()
+                    .add("grant_type", "authorization_code")
+                    .add("client_id", CLIENT_ID)
+                    .add("code", code)
+                    .add("redirect_uri", REDIRECT_URI)
+                    .add("code_verifier", codeVerifier)
+                    .add("resource", RESOURCE_URL)
+                    .build()
 
-            with(json) {
-                val response = client.newCall(
-                    POST("${OAUTH_URL}/token", body = formBody),
-                )
-                    .awaitSuccess()
+                with(json) {
+                    val response = client.newCall(
+                        POST("${OAUTH_URL}/token", body = formBody),
+                    )
+                        .awaitSuccess()
 
-                val body = response.body.string()
-                if (!body.contains("refresh_token")) {
-                    throw ComickMissingScopesException("Permission for ongoing synchronisation is required.")
+                    val body = response.body.string()
+                    if (!body.contains("refresh_token")) {
+                        throw ComickMissingScopesException("Permission for ongoing synchronisation is required.")
+                    }
+
+                    val oauth = json.decodeFromString<ComickOAuth>(body)
+                    if (!oauth.scope.contains(LIBRARY_WRITE_SCOPE)) {
+                        // Users may forget to enable this since it's off by default
+                        throw ComickMissingScopesException(
+                            "Permission to add/remove manga from your library is required.",
+                        )
+                    }
+
+                    oauth
                 }
-
-                val oauth = json.decodeFromString<ComickOAuth>(body)
-                if (!oauth.scope.contains(LIBRARY_WRITE_SCOPE)) {
-                    // Users may forget to enable this since it's off by default
-                    throw ComickMissingScopesException("Permission to add/remove manga from your library is required.")
-                }
-
-                oauth
             }
+        } finally {
+            // The verifier and state are single-use: clear them after the
+            // exchange, whether it succeeded or failed.
+            clearOAuthSecrets()
         }
     }
 
-    fun verifyOAuthState(state: String): Boolean = state == oauthStateParam
+    fun verifyOAuthState(state: String): Boolean =
+        state.isNotEmpty() && oauthStateParam.isNotEmpty() && state == oauthStateParam
 
     companion object {
         private const val CLIENT_ID = "SGrUojDvbgqfhSCQbwfCjUPIccYMJdBH"
@@ -305,6 +314,11 @@ class ComickApi(
                 jsonMime.toString(),
             ),
         )
+
+        private fun clearOAuthSecrets() {
+            codeVerifier = ""
+            oauthStateParam = ""
+        }
 
         private fun getOAuthStateParam(): String {
             val bytes = ByteArray(16)

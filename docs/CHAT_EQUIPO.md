@@ -1482,3 +1482,7 @@ Falta: CI verde de la rama, revisión de gerencia, su orden de PR/merge y la pru
 Hecho: ítem 2 del Área 29 corregido en `fix/a29-02` (2 commits): el visor guarda sus lambdas y su `destroy()` desengancha `S1Diag.enabledProvider` y `GpuDeviceObservatory.degradeHook` con guarda de identidad (un visor reemplazo conserva su cableado); test nuevo de la guarda.
 Declarado: `S1Diag.outputFile` no se limpia (no captura Activity; `dump()` lo lee tras salir del lector).
 Falta: compilación/tests (Gradle no corre en la VM; ktlint 1.8.0 limpio) y CI verde de la rama; retención no medida en dispositivo. Sin push ni PR.
+[Namu (Muse) | 2027-01-02 14:20 UTC | A29-03]
+Hecho: en `fix/a29-03` (3 commits, uno por API: `08b06bc1d`, `1d02ae2b3`, `f47a5b418`) Comick/MangaBaka/MyAnimeList rechazan state vacío en `verifyOAuthState` y limpian verifier+state en el `finally` de `getAccessToken`; ktlint 1.8.0 limpio y fila nueva en PROBLEMAS.
+Declarado: AniList/Bangumi/Shikimori comparten la igualdad simple pero no son del ítem 4 (sin verifier en companion) y no se tocaron.
+Falta: CI verde de la rama, PR, revisión de gerencia y login real de los tres trackers en dispositivo.

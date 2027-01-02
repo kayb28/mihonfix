@@ -247,25 +247,32 @@ class MangaBakaApi(
     }
 
     suspend fun getAccessToken(code: String): MangaBakaOAuth {
-        return withContext(Dispatchers.IO) {
-            val formBody = FormBody.Builder()
-                .add("client_id", CLIENT_ID)
-                .add("code", code)
-                .add("code_verifier", codeVerifier)
-                .add("code_challenge_method", "S256")
-                .add("grant_type", "authorization_code")
-                .add("redirect_uri", REDIRECT_URI)
-                .add("scope", SCOPES)
-                .build()
+        try {
+            return withContext(Dispatchers.IO) {
+                val formBody = FormBody.Builder()
+                    .add("client_id", CLIENT_ID)
+                    .add("code", code)
+                    .add("code_verifier", codeVerifier)
+                    .add("code_challenge_method", "S256")
+                    .add("grant_type", "authorization_code")
+                    .add("redirect_uri", REDIRECT_URI)
+                    .add("scope", SCOPES)
+                    .build()
 
-            with(json) {
-                client.newCall(POST("${OAUTH_URL}/token", body = formBody))
-                    .awaitSuccess().parseAs()
+                with(json) {
+                    client.newCall(POST("${OAUTH_URL}/token", body = formBody))
+                        .awaitSuccess().parseAs()
+                }
             }
+        } finally {
+            // The verifier and state are single-use: clear them after the
+            // exchange, whether it succeeded or failed.
+            clearOAuthSecrets()
         }
     }
 
-    fun verifyOAuthState(state: String): Boolean = state == oauthStateParam
+    fun verifyOAuthState(state: String): Boolean =
+        state.isNotEmpty() && oauthStateParam.isNotEmpty() && state == oauthStateParam
 
     private fun parseIsoDateAsLocalStartOfDay(isoDate: String?): Long? {
         // The v1 API returns full ISO 8601 strings with a midnight-UTC-truncated time component, regardless of the
@@ -312,6 +319,11 @@ class MangaBakaApi(
                 .add("redirect_uri", REDIRECT_URI)
                 .build(),
         )
+
+        private fun clearOAuthSecrets() {
+            codeVerifier = ""
+            oauthStateParam = ""
+        }
 
         private fun getOAuthStateParam(): String {
             val bytes = ByteArray(16)
