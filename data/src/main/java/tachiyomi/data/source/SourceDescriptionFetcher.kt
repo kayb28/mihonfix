@@ -11,6 +11,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
 import logcat.logcat
 import tachiyomi.domain.chapter.service.ChapterRecognition
+import kotlin.time.Clock
 
 /**
  * Description fetcher (description search): one candidate's description — the one the
@@ -18,7 +19,8 @@ import tachiyomi.domain.chapter.service.ChapterRecognition
  * engine's SManga) or a single detail fetch through the modern suspend API
  * ([Source.getMangaUpdate], details only; the Rx fallback lives inside
  * CatalogueSource, this module never touches Rx). Bounded: [MAX_CONCURRENT_FETCHES]
- * concurrent fetches, [FETCH_TIMEOUT_MS] each, an LRU cache of [CACHE_SIZE] successes.
+ * concurrent fetches, [FETCH_TIMEOUT_MS] each, an LRU cache of [CACHE_SIZE] successes
+ * expiring after [CACHE_TTL_MS].
  * A source without detail support, a fetch failure or a timeout yields null — the
  * caller treats that as Undecided, never as a match. The per-page/per-search cap
  * ([MAX_FETCHES_PER_PAGE]) is the CALLER's job: only it knows which candidates are
@@ -30,12 +32,10 @@ class SourceDescriptionFetcher @Inject constructor() {
     suspend fun fetch(source: Source, url: String, knownDescription: String?): String? {
         if (!knownDescription.isNullOrBlank()) return knownDescription
         val key = source.id to url
-        synchronized(cache) {
-            if (cache.containsKey(key)) return cache[key]
-        }
+        cachedDescription(key)?.let { return it }
         val fetched = fetchSheet(source, url, fetchChapters = false)?.description
         if (fetched != null) {
-            synchronized(cache) { cache[key] = fetched }
+            putCached(key, fetched)
         }
         return fetched
     }
@@ -64,13 +64,13 @@ class SourceDescriptionFetcher @Inject constructor() {
             // or the caller's own copy — and with it the candidate's only
             // chance to be judged. The description survives on its own; the
             // chapter facts stay unknown (null), never judged by the caller.
-            val cached = synchronized(cache) { cache[source.id to url] }
+            val cached = cachedDescription(source.id to url)
             val description = cached ?: knownDescription?.takeIf { it.isNotBlank() } ?: return null
             return FetchedSheet(description = description, chapterCount = null, latestChapter = null)
         }
         val description = sheet.description ?: knownDescription?.takeIf { it.isNotBlank() }
         if (description != null) {
-            synchronized(cache) { cache[source.id to url] = description }
+            putCached(source.id to url, description)
         }
         return FetchedSheet(
             description = description,
@@ -160,11 +160,44 @@ class SourceDescriptionFetcher @Inject constructor() {
 
         /** Fetched descriptions kept (a synopsis rarely changes). */
         const val CACHE_SIZE = 300
+
+        /**
+         * How long a cached description stays usable (A29-12). A synopsis can be
+         * edited or replaced by its scan at any time, so the LRU alone — eviction
+         * or process death — left stale text judging candidates indefinitely in a
+         * long-lived process. One hour keeps the cache useful across a whole
+         * search/migration session (minutes) while bounding staleness, in line
+         * with the repo's other in-memory/disk TTLs (ChapterCache page lists
+         * expire "well inside an hour" at 15 minutes; their images last a day —
+         * a text synopsis sits between the two).
+         */
+        const val CACHE_TTL_MS = 60L * 60 * 1000
     }
 
-    private val cache = object : LinkedHashMap<Pair<Long, String>, String>(CACHE_SIZE, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<Long, String>, String>): Boolean =
-            size > CACHE_SIZE
+    private data class CachedDescription(val description: String, val cachedAtMs: Long)
+
+    /** The cached description for [key], or null when absent or past [CACHE_TTL_MS] (expired entries are dropped). */
+    private fun cachedDescription(key: Pair<Long, String>): String? = synchronized(cache) {
+        val entry = cache[key] ?: return null
+        if (Clock.System.now().toEpochMilliseconds() - entry.cachedAtMs > CACHE_TTL_MS) {
+            cache.remove(key)
+            null
+        } else {
+            entry.description
+        }
+    }
+
+    private fun putCached(key: Pair<Long, String>, description: String) {
+        synchronized(cache) {
+            cache[key] = CachedDescription(description, Clock.System.now().toEpochMilliseconds())
+        }
+    }
+
+    private val cache = object :
+        LinkedHashMap<Pair<Long, String>, CachedDescription>(CACHE_SIZE, 0.75f, true) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<Pair<Long, String>, CachedDescription>,
+        ): Boolean = size > CACHE_SIZE
     }
 
     private val fetchGate = Semaphore(MAX_CONCURRENT_FETCHES)

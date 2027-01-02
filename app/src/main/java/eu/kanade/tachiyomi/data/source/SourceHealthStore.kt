@@ -90,12 +90,27 @@ class SourceHealthStore(preferenceStore: PreferenceStore) {
 
     private val mutex = Mutex()
 
+    private companion object {
+        /** Cap for [lastPassUpdateStats]: the same 500 cap [HealthClassification.prune] applies to [records]. */
+        const val MAX_UPDATE_STATS = 500
+    }
+
     fun latest(sourceId: Long): SourceHealthRecord? = records.get().firstOrNull { it.sourceId == sourceId }
 
     suspend fun recordUpdateStat(stat: SourceUpdateStat) {
         mutex.withLock {
             lastPassUpdateStats.getAndSet { current ->
-                (current.filterNot { it.sourceId == stat.sourceId } + stat).toSet()
+                // A29-16: prune like `records` (HealthClassification.prune caps at
+                // 500). SourceUpdateStat carries no timestamp, so age pruning is
+                // impossible; the equivalent simple bound is the same 500 cap,
+                // always keeping the stat just written. Without it the set grew
+                // one entry per historical sourceId, persisted and write-only.
+                val next = current.filterNot { it.sourceId == stat.sourceId } + stat
+                if (next.size <= MAX_UPDATE_STATS) {
+                    next.toSet()
+                } else {
+                    ((next - stat).take(MAX_UPDATE_STATS - 1) + stat).toSet()
+                }
             }
         }
     }
