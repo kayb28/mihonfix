@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.util.system
 
 import androidx.webkit.UserAgentMetadata
 import io.kotest.matchers.shouldBe
+import okhttp3.Headers
 import org.junit.jupiter.api.Test
 
 class WebViewUtilTest {
@@ -56,6 +57,22 @@ class WebViewUtilTest {
         linux.platform shouldBe "Linux"
         linux.platformVersion shouldBe ""
         linux.architecture shouldBe "x86"
+    }
+
+    @Test
+    fun `sensitive headers are stripped from the webview header set`() {
+        val headers = Headers.Builder()
+            .add("Authorization", "Bearer token")
+            .add("X-API-KEY", "key")
+            .add("Cookie", "session=abc")
+            .add("Referer", "https://example.com/")
+            .build()
+
+        // The composition the WebView fallback loads its page with. Before the
+        // sensitive filter existed, every header above reached the WebView,
+        // where the loaded page could read the credentials back.
+        headers.toWebViewHeaders().withoutSensitiveWebViewHeaders() shouldBe
+            mapOf("Referer" to "https://example.com/")
     }
 
     private fun deviceHints(system: String, suffix: String): UserAgentMetadata {

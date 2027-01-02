@@ -21,12 +21,14 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import eu.kanade.tachiyomi.network.AndroidCookieJar
 import eu.kanade.tachiyomi.network.NetworkPreferences
+import eu.kanade.tachiyomi.util.system.SENSITIVE_WEBVIEW_HEADERS
 import eu.kanade.tachiyomi.util.system.WebViewUtil
 import eu.kanade.tachiyomi.util.system.isOutdated
 import eu.kanade.tachiyomi.util.system.setDefaultSettings
 import eu.kanade.tachiyomi.util.system.setUserAgent
 import eu.kanade.tachiyomi.util.system.toWebViewHeaders
 import eu.kanade.tachiyomi.util.system.toast
+import eu.kanade.tachiyomi.util.system.withoutSensitiveWebViewHeaders
 import fork.core.network.BridgeMessagePolicy
 import fork.core.network.DomainOverrideHelper
 import fork.core.network.EngineOwnership
@@ -505,7 +507,9 @@ class WebViewFetchFallbackInterceptor(
         } else {
             request.url.newBuilder().encodedPath("/").query(null).fragment(null).build().toString()
         }
-        val loadHeaders = request.headers.toWebViewHeaders()
+        // API credentials do not go into the WebView header set: the loaded page
+        // could read them back out of its own request.
+        val loadHeaders = request.headers.toWebViewHeaders().withoutSensitiveWebViewHeaders()
         val userAgent = request.header("User-Agent") ?: userAgentProvider()
 
         var engine: Engine? = null
@@ -969,7 +973,10 @@ class WebViewFetchFallbackInterceptor(
     private fun Request.toFetchHeadersJson(): JSONObject {
         val json = JSONObject()
         for (name in headers.names()) {
-            if (name.lowercase() in FORBIDDEN_FETCH_HEADERS) continue
+            val lowerName = name.lowercase()
+            // The fetch runs in the page's world: forbidden headers would break it
+            // and sensitive ones would hand the page Mihon's credentials.
+            if (lowerName in FORBIDDEN_FETCH_HEADERS || lowerName in SENSITIVE_WEBVIEW_HEADERS) continue
             json.put(name, headers[name])
         }
         val body = body

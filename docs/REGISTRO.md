@@ -4505,3 +4505,10 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Verificado en local con el verificador real y el aapt2 del SDK: APK de fork.85 (estable) + log con el mensaje → antes `[FALLA] log de CI`/NO ENTREGABLE, ahora `[PASA]`/VERIFICADA; APK de otro certificado + el mismo log → sigue FALLA; log limpio → PASA como antes. Fila nueva en PROBLEMAS.
 - No verificado: el comportamiento en una re-ejecución real de CI — lo decide la CI de esta rama/PR. Sin merge: lo ordena el presidente.
 - 📲 BUILD PARA INSTALAR: ninguna — es un script de CI, sin APK propio.
+### 2027-01-02 — Altos 4 y 16 de la auditoría consolidada de 20 áreas: credenciales al WebView y vistas que sobreviven a la pantalla (rama `fix/aud20-03-webview`)
+
+- Encargo del presidente (equipo de 10 carriles, carril 3), sobre `main` @ `6bd2a28e3`. Ambos altos REAL en la confirmación por 20 agentes (el 4, además, verificado a mano por gerencia).
+- Alto 4 (`ae453ddb9`): test primero en `WebViewUtilTest`; el set `SENSITIVE_WEBVIEW_HEADERS` se mudó a `WebViewUtil` como única fuente (copia privada de `CloudflareInterceptor` eliminada) y el fallback filtra en `loadHeaders` y en `toFetchHeadersJson`; la pantalla ya no reenvía headers en downgrade https→http del mismo host.
+- Alto 16 (`0fed70148`): al salir, la pantalla destruye las WebView de todas las ventanas de la pila; popups acotados a `MAX_WEBVIEW_WINDOWS = 10`; `onCloseWindow` implementado. Declarado: solo se usó la superficie de `StateStack` ya ejercida en el archivo (sin jar de Voyager en la VM).
+- ktlint 1.8.0 limpio en los 5 archivos tocados. NO verificado: compilación, el test nuevo y el comportamiento en dispositivo — decide la CI. Documentación completada en la pasada de consolidación de gerencia.
+- 📲 BUILD PARA INSTALAR: ninguna — sin push ni PR hasta la orden del presidente.
