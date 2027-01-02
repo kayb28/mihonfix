@@ -1,7 +1,9 @@
 package eu.kanade.tachiyomi.ui.reader.loader
 
 import androidx.annotation.CallSuper
+import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
+import java.io.IOException
 
 /**
  * A loader used to load pages into the reader. Any open resources must be cleaned up when the
@@ -30,10 +32,24 @@ abstract class PageLoader {
     open suspend fun loadPage(page: ReaderPage) {}
 
     /**
-     * Retries the given [page] in case it failed to load. This method only makes sense when an
-     * online source is used.
+     * Retries the given [page] in case it failed to load.
+     *
+     * The default implementation serves the local loaders (V19.4): their pages carry a
+     * stream that reopens the underlying file or archive entry, so retrying is reopening
+     * it — the page goes back to [Page.State.Ready] only if the stream actually opens,
+     * otherwise it lands in [Page.State.Error] with the cause instead of staying failed
+     * with no way forward. Loaders that fetch (online, downloaded) override this.
      */
-    open fun retryPage(page: ReaderPage) {}
+    open fun retryPage(page: ReaderPage) {
+        if (isRecycled) return
+        page.status = try {
+            val stream = page.stream ?: throw IOException("Page ${page.index + 1} has no stream to reopen")
+            stream().close()
+            Page.State.Ready
+        } catch (e: Exception) {
+            Page.State.Error(e)
+        }
+    }
 
     /**
      * Fallo D: the image failed to decode, so the loader discards the cached file (when it has
