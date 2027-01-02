@@ -44,8 +44,29 @@ class CloudflareInterceptor(
     private val executor = ContextCompat.getMainExecutor(context)
 
     // Requests to a host share its lock while a challenge is solved under it alone, so concurrent requests wait for
-    // one WebView instead of each opening their own
-    private val hostLocks = ConcurrentHashMap<String, ReentrantReadWriteLock>()
+    // one WebView instead of each opening their own.
+    // A29-8: reference-counted like WebViewFetchFallbackInterceptor's host locks, so entries are removed at zero
+    // instead of growing by one per host ever attempted. The refcount is taken under [hostLocksMutex] BEFORE
+    // waiting on the lock, so a held or queued lock is never evicted: removal only happens when nobody holds
+    // or waits for it.
+    private class HostLockEntry {
+        val lock = ReentrantReadWriteLock()
+        var refs = 0
+    }
+
+    private val hostLocks = ConcurrentHashMap<String, HostLockEntry>()
+    private val hostLocksMutex = Any()
+
+    private fun acquireHostLock(host: String): HostLockEntry = synchronized(hostLocksMutex) {
+        hostLocks.getOrPut(host) { HostLockEntry() }.also { it.refs++ }
+    }
+
+    private fun releaseHostLock(host: String, entry: HostLockEntry) {
+        synchronized(hostLocksMutex) {
+            entry.refs--
+            if (entry.refs <= 0) hostLocks.remove(host, entry)
+        }
+    }
 
     private val listenerScript = """
         addEventListener("message", ({data}) => {
@@ -66,27 +87,32 @@ class CloudflareInterceptor(
         val request = chain.request()
         // One-shot/duplex bodies cannot be replayed after solving
         if (!request.isReplayable()) return chain.proceed(request)
-        val lock = hostLocks.computeIfAbsent(request.url.host) { ReentrantReadWriteLock() }
+        val hostLock = acquireHostLock(request.url.host)
+        try {
+            val lock = hostLock.lock
 
-        val (response, clearance) = lock.read {
-            val response = chain.proceed(request)
-            if (!shouldIntercept(response)) return response
-            response to clearance(request.url)
-        }
-
-        // write releases the read hold of a request made from within another to the same host, like an extension
-        // refreshing a token, which would otherwise wait on itself
-        lock.write {
-            // Another request may have solved the challenge while this one waited
-            if (isCleared(request.url, clearance)) {
-                response.close()
-            } else {
-                if (!prepareWebView()) return response
-                solve(request, response, clearance)
+            val (response, clearance) = lock.read {
+                val response = chain.proceed(request)
+                if (!shouldIntercept(response)) return response
+                response to clearance(request.url)
             }
-        }
 
-        return chain.proceed(request.withoutStaleCookie())
+            // write releases the read hold of a request made from within another to the same host, like an extension
+            // refreshing a token, which would otherwise wait on itself
+            lock.write {
+                // Another request may have solved the challenge while this one waited
+                if (isCleared(request.url, clearance)) {
+                    response.close()
+                } else {
+                    if (!prepareWebView()) return response
+                    solve(request, response, clearance)
+                }
+            }
+
+            return chain.proceed(request.withoutStaleCookie())
+        } finally {
+            releaseHostLock(request.url.host, hostLock)
+        }
     }
 
     override fun intercept(chain: Interceptor.Chain, request: Request, response: Response): Response {
