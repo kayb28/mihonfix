@@ -4476,3 +4476,12 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - PROBLEMAS: la fila de la firma (bloque I) pasa a «Cerrado — en fork.93»; las filas de los daños B y G pasan a «Corregido — en fork.93», con su cierre completo pendiente de la validación en dispositivo que cada fila declara (uso del Reparador; rotar durante un hash/chequeo).
 - Este bump corta la release `v0.21.3-fork.93` al fusionarse su PR: la versión correctiva de los tres daños, para la prueba del presidente en dispositivo. Los datos de la build (APK, tamaño, sha256 y runs) se registran cuando la release exista.
 - 📲 BUILD PARA INSTALAR: la de la release `v0.21.3-fork.93`, cuando la CI de `main` la publique sobre el merge de esta PR.
+
+### 2027-01-02 — Altos 5, 6 y 7 de la auditoría consolidada de 20 áreas: caché con credenciales, OAuth sin state y progreso de trackers (rama `fix/aud20-04-red-trackers`)
+
+- Encargo del presidente (equipo de 10 carriles, carril 4), sobre `main` @ `6bd2a28e3`. Los tres altos REAL en la confirmación por 20 agentes.
+- Alto 7 (`88b63f4d4`): `TrackChapter` guarda el track refrescado y aplica `maxOf(chapterNumber, refrescado)` — el remoto ya no retrocede.
+- Alto 5 (`60367c32b`): la guarda `noStore` pasa de interceptor de aplicación a interceptor de red (único punto que ve la petición con cookies del jar y auth de trackers ya puestos) y la caché se puede vaciar con `clearNetworkCache()`, cableado en Ajustes avanzados → Red. Residual: las entradas viejas quedan hasta que el usuario la vacíe.
+- Alto 6 (`8ae54e022`): `state` OAuth por intento en AniList/Bangumi/MyAnimeList/Shikimori (patrón de Comick/MangaBaka) y ningún callback sin parámetros o con state inválido cierra la sesión. Hikka documentado sin nonce (su flujo no transporta valor del cliente); su callback sin `reference` ya no desloguea. Observación fuera de alcance: Comick/MangaBaka con state válido y sin code siguen llamando `logout()` (preexistente).
+- ktlint 1.8.0 limpio en los 12 .kt tocados. NO verificado: compilación/tests (Gradle) y el login real de los cuatro trackers en dispositivo. Documentación completada en la pasada de consolidación de gerencia.
+- 📲 BUILD PARA INSTALAR: ninguna — sin push ni PR hasta la orden del presidente.
