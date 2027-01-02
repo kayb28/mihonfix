@@ -117,6 +117,14 @@ class DownloadWorker(context: Context, workerParams: WorkerParameters) : Corouti
                 .enqueueUniqueWork(TAG, ExistingWorkPolicy.REPLACE, request)
         }
 
+        /**
+         * Cancels the scheduled work, including a retry waiting in backoff:
+         * left in place, it would run the downloader again on its own.
+         */
+        fun stop(context: Context) {
+            WorkManager.getInstance(context).cancelUniqueWork(TAG)
+        }
+
         fun isRunningFlow(context: Context): Flow<Boolean> {
             return WorkManager.getInstance(context)
                 .getWorkInfosForUniqueWorkLiveData(TAG)

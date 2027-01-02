@@ -324,6 +324,10 @@ class Downloader(
             // cancelable, so a job canceled while waiting still finishes after the one before it.
             withContext(NonCancellable) { previousJob?.join() }
             val owner = coroutineContext.job
+            // The wait above cannot be cut short — the previous job may still
+            // be writing pages — but a job canceled while waiting (stop,
+            // pause, clear) must not start downloading once it ends
+            if (owner.isCancelled) return@launch
 
             val activeDownloadsFlow = combine(
                 queueState,

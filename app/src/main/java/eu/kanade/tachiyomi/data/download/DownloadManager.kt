@@ -70,10 +70,13 @@ class DownloadManager(
     }
 
     /**
-     * Tells the downloader to pause downloads.
+     * Tells the downloader to pause downloads. The worker's scheduled work
+     * is canceled too: a retry pending in WorkManager's backoff would
+     * otherwise relaunch the downloader after the pause.
      */
     suspend fun pauseDownloads() {
         downloader.pause()
+        DownloadWorker.stop(context)
     }
 
     /**
@@ -360,9 +363,19 @@ class DownloadManager(
             // consuming it and orphaning the files
             val source = sourceManager.get(manga.source) ?: continue
             try {
+                // The persisted entries are stubs without read/bookmark
+                // state, so reload each chapter: the delete filters must
+                // judge its current state (bookmarked or category-excluded
+                // since it was queued), not the moment it was queued. A
+                // chapter gone from the database keeps its stub, so its
+                // files are still deleted as before.
+                val currentChapters = chapters.map { pending ->
+                    getChapter.await(pending.id) ?: pending
+                }
                 // Only chapters actually deleted leave the pending queue;
-                // a failed delete is retried on the next pass
-                val deleted = deleteChapters(chapters, manga, source)
+                // a failed delete is retried on the next pass, and so is a
+                // chapter the filters exclude now
+                val deleted = deleteChapters(currentChapters, manga, source, applyDeleteFilters = true)
                 pendingDeleter.confirmDeleted(manga, deleted.map { it.id })
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
