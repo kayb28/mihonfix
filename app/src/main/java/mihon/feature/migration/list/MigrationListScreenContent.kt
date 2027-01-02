@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
@@ -50,13 +51,15 @@ import mihon.feature.migration.list.models.MigratingManga
 import mihon.feature.migration.repair.MetadataMatcher
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowForward
+import mihon.icons.materialsymbols.rounded.BugReport
 import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.Close
+import mihon.icons.materialsymbols.rounded.CloudOff
 import mihon.icons.materialsymbols.rounded.ContentCopy
 import mihon.icons.materialsymbols.rounded.CopyAll
 import mihon.icons.materialsymbols.rounded.DoneAll
 import mihon.icons.materialsymbols.rounded.MoreVert
-import mihon.icons.materialsymbols.rounded.Share
+import mihon.icons.materialsymbols.rounded.QueryStats
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.Badge
@@ -130,9 +133,12 @@ fun MigrationListScreenContent(
                             // The selection report (the owner's commission of
                             // 2026-12-16): what the selector based each score
                             // on, shareable once any title's pass is recorded.
+                            // V14.2: each of the three shareable reports carries
+                            // its own icon — with all three on Share, telling
+                            // them apart meant reading the tooltip.
                             AppBar.Action(
                                 title = stringResource(MR.strings.migrationListScreen_shareSelectionReportLabel),
-                                icon = MaterialSymbols.Rounded.Share,
+                                icon = MaterialSymbols.Rounded.QueryStats,
                                 onClick = onShareSelectionReport,
                                 enabled = selectionReportReady,
                             ),
@@ -142,7 +148,7 @@ fun MigrationListScreenContent(
                             // counterpart of the probe's calm report.
                             AppBar.Action(
                                 title = stringResource(MR.strings.migrationListScreen_shareUnresponsiveReportLabel),
-                                icon = MaterialSymbols.Rounded.Share,
+                                icon = MaterialSymbols.Rounded.CloudOff,
                                 onClick = onShareUnresponsiveReport,
                                 enabled = unresponsiveReportReady,
                             ),
@@ -151,7 +157,7 @@ fun MigrationListScreenContent(
                             // shareable once every search has settled.
                             AppBar.Action(
                                 title = stringResource(MR.strings.migrationListScreen_shareEngineReportLabel),
-                                icon = MaterialSymbols.Rounded.Share,
+                                icon = MaterialSymbols.Rounded.BugReport,
                                 onClick = onShareEngineReport,
                                 enabled = engineReportReady,
                             ),
@@ -266,13 +272,19 @@ fun MigrationListItem(
                 modifier = Modifier.fillMaxWidth(),
                 data = manga,
             )
+            // V14.3 (parte REAL del veredicto MIXTO): the scrim used to fade
+            // to colorScheme.background and the title inherited the content
+            // color, so its contrast over the cover depended on the cover's
+            // brightness. Same pattern as the library's CoverTextOverlay:
+            // scrim to black at 0xAA and an explicit white title with a
+            // black shadow, whatever the cover or the theme.
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(bottomStart = 4.dp, bottomEnd = 4.dp))
                     .background(
                         Brush.verticalGradient(
                             0f to Color.Transparent,
-                            1f to MaterialTheme.colorScheme.background,
+                            1f to Color(0xAA000000),
                         ),
                     )
                     .fillMaxHeight(0.4f)
@@ -286,7 +298,13 @@ fun MigrationListItem(
                 text = manga.title,
                 overflow = TextOverflow.Ellipsis,
                 maxLines = 2,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    color = Color.White,
+                    shadow = Shadow(
+                        color = Color.Black,
+                        blurRadius = 4f,
+                    ),
+                ),
             )
             BadgeGroup(modifier = Modifier.padding(4.dp)) {
                 // Candidate side only (originalChapterCount != null): when the found manga has
