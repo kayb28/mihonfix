@@ -1,7 +1,6 @@
 package mihon.core.migration
 
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
@@ -14,33 +13,38 @@ class MigrationJobFactory(
 ) {
 
     fun create(migrations: List<Migration>): Deferred<Boolean> = with(scope) {
-        return migrations.sortedBy { it.version }
-            .fold(CompletableDeferred(true)) { acc: Deferred<Boolean>, migration: Migration ->
-                if (!migrationContext.dryrun) {
-                    logcat {
-                        "Running migration: { name = ${migration::class.simpleName}, version = ${migration.version} }"
-                    }
-                    async {
-                        val prev = acc.await()
-                        // A failure would cancel the rest of the chain and leave the app waiting on it for good
-                        val ran = try {
-                            migration(migrationContext)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            logcat(LogPriority.ERROR, e) {
-                                "Migration failed: { name = ${migration::class.simpleName}, version = ${migration.version} }"
-                            }
-                            false
-                        }
-                        ran || prev
-                    }
-                } else {
-                    logcat {
-                        "(Dry-run) Running migration: { name = ${migration::class.simpleName}, version = ${migration.version} }"
-                    }
-                    CompletableDeferred(true)
+        async {
+            var allSucceeded = true
+            for (migration in migrations.sortedBy { it.version }) {
+                if (!runMigration(migration)) {
+                    allSucceeded = false
                 }
             }
+            allSucceeded
+        }
+    }
+
+    private suspend fun runMigration(migration: Migration): Boolean {
+        if (migrationContext.dryrun) {
+            logcat {
+                "(Dry-run) Running migration: { name = ${migration::class.simpleName}, version = ${migration.version} }"
+            }
+            return true
+        }
+
+        logcat {
+            "Running migration: { name = ${migration::class.simpleName}, version = ${migration.version} }"
+        }
+        // A failure would cancel the rest of the chain and leave the app waiting on it for good
+        return try {
+            migration(migrationContext)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logcat(LogPriority.ERROR, e) {
+                "Migration failed: { name = ${migration::class.simpleName}, version = ${migration.version} }"
+            }
+            false
+        }
     }
 }
