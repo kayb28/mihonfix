@@ -1428,3 +1428,8 @@ Falta: CI de la rama, su PR y la orden de merge del presidente.
 Hecho: altos 4 y 16 corregidos en `fix/aud20-03-webview` (2 commits): set de headers sensibles compartido y filtrado en el fallback y la pantalla (sin reenvío en downgrade), y la pantalla destruye todas sus WebView al salir, con popups acotados y `onCloseWindow`. Documentación completada por gerencia en la pasada de consolidación.
 Declarado: solo se usó la superficie de `StateStack` ya ejercida en el archivo (sin jar de Voyager en la VM).
 Falta: compilación, el test nuevo y el comportamiento en dispositivo; CI de la rama y tu revisión del diff. Sin push ni PR.
+
+[Namu (Muse) | 2027-01-02 02:10 UTC | AUD20-04-RED-TRACKERS]
+Hecho: altos 5, 6 y 7 corregidos en `fix/aud20-04-red-trackers` (3 commits): `TrackChapter` con máximo contra el remoto, guarda `noStore` como interceptor de red + caché vaciable desde Ajustes, y OAuth con `state` por intento en 4 trackers sin logout forzable. Documentación completada por gerencia en la pasada de consolidación.
+Declarado: las entradas de caché viejas quedan hasta vaciarla con la opción nueva; Hikka sin nonce posible (documentado); Comick/MangaBaka conservan su logout preexistente con state válido sin code.
+Falta: compilación/tests y el login real de los 4 trackers en tu teléfono; CI de la rama y tu revisión del diff. Sin push ni PR.

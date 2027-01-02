@@ -13,6 +13,8 @@ import eu.kanade.tachiyomi.network.interceptor.UserAgentInterceptor
 import eu.kanade.tachiyomi.network.interceptor.WebViewFetchFallbackInterceptor
 import fork.core.network.DomainOverrideHelper
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import mihon.core.metro.AppCoroutineScope
 import okhttp3.Cache
 import okhttp3.CacheControl
@@ -34,6 +36,13 @@ class NetworkHelper(
 ) {
 
     val cookieJar = AndroidCookieJar()
+
+    // The shared disk cache behind [client]. Kept as a property so its entries
+    // can be evicted on demand (see [clearNetworkCache]).
+    private val networkCache = Cache(
+        directory = File(context.cacheDir, "network_cache"),
+        maxSize = 5L * 1024 * 1024, // 5 MiB
+    )
 
     // D3: the ONE domain-override helper, shared by the OkHttp interceptor and the
     // WebView fallback path (both callers get the same rules and the same rewrite).
@@ -97,32 +106,34 @@ class NetworkHelper(
             .connectTimeout(30.seconds)
             .readTimeout(30.seconds)
             .callTimeout(2.minutes)
-            .cache(
-                Cache(
-                    directory = File(context.cacheDir, "network_cache"),
-                    maxSize = 5L * 1024 * 1024, // 5 MiB
-                ),
-            )
+            .cache(networkCache)
             .addInterceptor(UncaughtExceptionInterceptor())
-            // Identity-bearing requests never use the shared disk cache
-            .addInterceptor(
-                Interceptor { chain ->
-                    val request = chain.request()
-                    if (request.header("Authorization") == null && request.header("Cookie") == null) {
-                        chain.proceed(request)
-                    } else {
-                        chain.proceed(
-                            request.newBuilder()
-                                .cacheControl(CacheControl.Builder().noStore().build())
-                                .build(),
-                        )
-                    }
-                },
-            )
             .addInterceptor(UserAgentInterceptor(::defaultUserAgentProvider))
             .addInterceptor(DomainOverrideInterceptor(domainOverride))
 
         builder.dns { hostname -> currentDns().lookup(hostname) }
+        // Identity-bearing requests never use the shared disk cache. This must
+        // be a NETWORK interceptor: as an application interceptor it ran before
+        // the cookie jar's Bridge (which adds the Cookie header downstream) and
+        // before the auth interceptors trackers append on derived clients, so
+        // it inspected requests that did not carry their identity headers yet
+        // and let their responses be stored. Network interceptors run after
+        // every application interceptor and after the Bridge, so the headers
+        // are all in place here.
+        builder.addNetworkInterceptor(
+            Interceptor { chain ->
+                val request = chain.request()
+                if (request.header("Authorization") == null && request.header("Cookie") == null) {
+                    chain.proceed(request)
+                } else {
+                    chain.proceed(
+                        request.newBuilder()
+                            .cacheControl(CacheControl.Builder().noStore().build())
+                            .build(),
+                    )
+                }
+            },
+        )
         builder.addNetworkInterceptor(
             Interceptor { chain ->
                 when {
@@ -157,6 +168,17 @@ class NetworkHelper(
             )
             .addInterceptor(webViewFallback)
             .build()
+    }
+
+    /**
+     * Evicts every entry of the shared HTTP cache. Responses stored while the
+     * noStore guard could not see identity headers may include authenticated
+     * ones; this is the way to purge them.
+     */
+    suspend fun clearNetworkCache() {
+        withContext(Dispatchers.IO) {
+            networkCache.evictAll()
+        }
     }
 
     /**

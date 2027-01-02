@@ -242,6 +242,20 @@ object SettingsAdvancedScreen : SearchableSettings {
                     },
                 ),
                 Preference.PreferenceItem.TextPreference(
+                    title = stringResource(MR.strings.pref_clear_network_cache),
+                    onClick = {
+                        scope.launch {
+                            try {
+                                networkHelper.clearNetworkCache()
+                                context.toast(MR.strings.network_cache_cleared)
+                            } catch (e: Throwable) {
+                                logcat(LogPriority.ERROR, e)
+                                context.toast(MR.strings.cache_delete_error)
+                            }
+                        }
+                    },
+                ),
+                Preference.PreferenceItem.TextPreference(
                     title = stringResource(MR.strings.pref_clear_webview_data),
                     onClick = {
                         scope.launch {

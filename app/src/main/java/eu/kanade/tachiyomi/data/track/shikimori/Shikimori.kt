@@ -122,6 +122,8 @@ class Shikimori(id: Long) : BaseTracker(id, "Shikimori"), DeletableTracker {
 
     override fun getCompletionStatus(): Long = COMPLETED
 
+    fun verifyOAuthState(state: String): Boolean = api.verifyOAuthState(state)
+
     override suspend fun login(username: String, password: String) = login(password)
 
     suspend fun login(code: String) {

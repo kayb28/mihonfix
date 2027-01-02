@@ -27,7 +27,9 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
 import uy.kohesive.injekt.injectLazy
+import java.security.SecureRandom
 import java.text.SimpleDateFormat
+import java.util.Base64
 import java.util.Locale
 import tachiyomi.domain.track.model.Track as DomainTrack
 
@@ -267,6 +269,8 @@ class MyAnimeListApi(
         }
     }
 
+    fun verifyOAuthState(state: String): Boolean = state == oauthStateParam
+
     companion object {
         private const val CLIENT_ID = "c46c9e24640a64dad5be5ca7a1a53a0f"
 
@@ -279,12 +283,24 @@ class MyAnimeListApi(
         private const val LIST_PAGINATION_AMOUNT = 250
 
         private var codeVerifier: String = ""
+        private var oauthStateParam: String = ""
 
         fun authUrl(): Uri = "$BASE_OAUTH_URL/authorize".toUri().buildUpon()
             .appendQueryParameter("client_id", CLIENT_ID)
             .appendQueryParameter("code_challenge", getPkceChallengeCode())
             .appendQueryParameter("response_type", "code")
+            .appendQueryParameter("state", getOAuthStateParam())
             .build()
+
+        private fun getOAuthStateParam(): String {
+            val bytes = ByteArray(16)
+            SecureRandom().nextBytes(bytes)
+            oauthStateParam = Base64.getUrlEncoder()
+                .withoutPadding()
+                .encodeToString(bytes)
+
+            return oauthStateParam
+        }
 
         fun mangaUrl(id: Long): Uri = "$BASE_API_URL/manga".toUri().buildUpon()
             .appendPath(id.toString())
