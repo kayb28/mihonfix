@@ -1474,3 +1474,6 @@ Falta: CI verde de la rama, PR y la orden de merge del presidente.
 [Namu (Muse) | 2027-01-02 04:37 UTC | MB-06-B4-COMICK]
 Hecho: ComickInterceptor refresca con `latest.refreshToken` (re-leído dentro del lock) en `fix/mb-06` (`885697c5c`); patrón copiado de MangaBakaInterceptor. Revisados los demás interceptores con refresco: ninguno tiene el defecto. ktlint 1.8.0 limpio; fila nueva en PROBLEMAS y asiento en REGISTRO.
 Falta: CI verde de la rama, revisión de gerencia y su orden de integración. Sin tests de interceptores en el repo (constancia en REGISTRO).
+[Namu (Muse) | 2027-01-02 14:20 UTC | A29-07]
+Hecho: Área 29 ítems 12, 16 y 17 corregidos en `fix/a29-07` (3 commits): TTL de 1 h en la caché de descripciones, tope 500 en `lastPassUpdateStats` y limpieza de `highlightKey` al salir de la búsqueda sin navegar; ítem 13 aceptado/acotado por TTL en PROBLEMAS, sin código.
+Falta: CI verde de la rama, revisión de gerencia y su orden de integración; en dispositivo, el highlight residual del ítem 17.
