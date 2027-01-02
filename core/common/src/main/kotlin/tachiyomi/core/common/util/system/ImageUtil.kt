@@ -134,6 +134,7 @@ object ImageUtil {
             inSampleSize = sampleSizeFor(bounds.outWidth, bounds.outHeight)
         }
         return BitmapFactory.decodeStream(imageSource.inputStream(), null, options)
+            ?: error("No se pudo decodificar la imagen")
     }
 
     /**
