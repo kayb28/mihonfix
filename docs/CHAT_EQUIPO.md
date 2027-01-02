@@ -1460,3 +1460,7 @@ Falta: CI verde de la PR, su merge por orden del presidente y una búsqueda masi
 [Namu (Muse) | 2027-01-02 04:46 UTC | MOTORES-M4-QUICKJS]
 Hecho: límites de ejecución para QuickJS en `fix/mb-02` (2 commits de código/test + docs): la API del pin no expone interrupt ni límite de memoria (verificado en su sources jar, javap y exports JNI), así que el acotado es de Kotlin — `JavaScriptExecutionGate` con semáforo de 2, deadline de llamador de 30 s y dispatcher dedicado; cast envuelto en QuickJsException. Harness local 11/11; fila nueva en PROBLEMAS con el residual declarado.
 Falta: CI verde de la rama, su PR y la orden de merge del presidente. M5 (cambiar la librería de 2021) fuera por decisión de gerencia.
+[Namu (Muse) | 2027-01-02 04:38 UTC | MB-03-BASURA-B1]
+Hecho: telemetría Firebase muerta eliminada en `fix/mb-03` (2 commits: variante firebase del módulo `:telemetry` — 116 líneas + manifiesto — y `app/google-services.json` de upstream); el módulo queda solo con el set noop que siempre compiló, y el typo `AndroidManifext.xml` desaparece con la rama del build script.
+Declarado: la fontanería del flag `includeTelemetry` en app/Config queda inerte en pie (el campo `TELEMETRY_INCLUDED` lo lee código vivo); invariantes §7 intactos.
+Falta: CI verde de la rama, PR y la orden de merge del presidente.
