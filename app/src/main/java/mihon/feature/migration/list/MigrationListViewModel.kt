@@ -1416,7 +1416,8 @@ class MigrationListViewModel(
                         if (target != null) {
                             // A-6: row exclusion — a migrateNow already
                             // running on this row wins; bulk skips it.
-                            if (!rowMigrationGate.tryAcquire(manga.manga.id)) {
+                            val rowLease = rowMigrationGate.tryAcquire(manga.manga.id)
+                            if (rowLease == null) {
                                 updateRunLogEntry(manga.manga.id, MigrationRunLogEntry.Outcome.SKIPPED)
                             } else {
                                 try {
@@ -1424,7 +1425,7 @@ class MigrationListViewModel(
                                     migratedIds.add(manga.manga.id)
                                     updateRunLogEntry(manga.manga.id, MigrationRunLogEntry.Outcome.APPLIED)
                                 } finally {
-                                    rowMigrationGate.release(manga.manga.id)
+                                    rowMigrationGate.release(rowLease)
                                 }
                             }
                         } else if (success == null) {
@@ -1545,7 +1546,7 @@ class MigrationListViewModel(
         // tap or a bulk run on the same row is refused, not overlapped.
         val manga = items.find { it.manga.id == mangaId } ?: return
         val target = (manga.searchResult.value as? SearchResult.Success)?.manga ?: return
-        if (!rowMigrationGate.tryAcquire(mangaId)) return
+        val rowLease = rowMigrationGate.tryAcquire(mangaId) ?: return
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 migrateManga(current = manga.manga, target = target, replace = replace)
@@ -1563,7 +1564,7 @@ class MigrationListViewModel(
                 singleMigrationFailedChannel.trySend(Unit)
                 return@launch
             } finally {
-                rowMigrationGate.release(mangaId)
+                rowMigrationGate.release(rowLease)
             }
             // (removeManga moved inside the try above — FIJO-245)
         }
