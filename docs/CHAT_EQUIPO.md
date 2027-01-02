@@ -1505,3 +1505,7 @@ Falta: CI verde de la rama, revisión de gerencia y su orden de integración; en
 Hecho: bajas 18-23 del Área 29 corregidas en `fix/a29-08` (7 commits, uno por ítem + fixup ktlint): `@Volatile` en Migrator, contador en refreshUser, baseDir que revalida y re-resuelve, flow de UpdateErrorStore actualizado aunque falle el guardado, lock en DomainOverrideRuleStore y RowMigrationGate con lease de dueño (callers actualizados, tests 22/23 en fork-core).
 Declarado: el scope de Migrator sigue sin cancelarse y un baseDir resuelto a null no se re-resuelve hasta cambiar la preferencia (residuales en la fila de PROBLEMAS).
 Falta: CI verde de la rama, revisión de gerencia y su orden de integración. Sin push ni PR.
+[Namu (Muse) | 2027-01-02 17:39 UTC | V97-01]
+Hecho: V13.1 corregido en `fix/v97-01` (`25f8137d7`): `_events` de `MigrateMangaViewModel` pasa de `Channel()` rendezvous a `Channel(Channel.BUFFERED)` y el catch usa `trySend`, patrón copiado de `ExtensionFilterViewModel`; el fallo de favoritos ya no suspende antes del `emit(listOf())` y el toast llega al componerse el colector. Fila nueva en PROBLEMAS y entrada en REGISTRO.
+Verificado: ktlint 1.8.0 limpio en el único .kt tocado; checker de docs SIN ERRORES.
+Falta: CI verde de la rama, revisión de gerencia, su orden de PR/merge y prueba en dispositivo (fallo de favoritos en migrar mangas: toast + pantalla vacía, no spinner). Sin push ni PR.
