@@ -50,13 +50,15 @@ import mihon.feature.migration.list.models.MigratingManga
 import mihon.feature.migration.repair.MetadataMatcher
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowForward
+import mihon.icons.materialsymbols.rounded.BugReport
 import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.Close
+import mihon.icons.materialsymbols.rounded.CloudOff
 import mihon.icons.materialsymbols.rounded.ContentCopy
 import mihon.icons.materialsymbols.rounded.CopyAll
 import mihon.icons.materialsymbols.rounded.DoneAll
 import mihon.icons.materialsymbols.rounded.MoreVert
-import mihon.icons.materialsymbols.rounded.Share
+import mihon.icons.materialsymbols.rounded.QueryStats
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.Badge
@@ -130,9 +132,12 @@ fun MigrationListScreenContent(
                             // The selection report (the owner's commission of
                             // 2026-12-16): what the selector based each score
                             // on, shareable once any title's pass is recorded.
+                            // V14.2: each of the three shareable reports carries
+                            // its own icon — with all three on Share, telling
+                            // them apart meant reading the tooltip.
                             AppBar.Action(
                                 title = stringResource(MR.strings.migrationListScreen_shareSelectionReportLabel),
-                                icon = MaterialSymbols.Rounded.Share,
+                                icon = MaterialSymbols.Rounded.QueryStats,
                                 onClick = onShareSelectionReport,
                                 enabled = selectionReportReady,
                             ),
@@ -142,7 +147,7 @@ fun MigrationListScreenContent(
                             // counterpart of the probe's calm report.
                             AppBar.Action(
                                 title = stringResource(MR.strings.migrationListScreen_shareUnresponsiveReportLabel),
-                                icon = MaterialSymbols.Rounded.Share,
+                                icon = MaterialSymbols.Rounded.CloudOff,
                                 onClick = onShareUnresponsiveReport,
                                 enabled = unresponsiveReportReady,
                             ),
@@ -151,7 +156,7 @@ fun MigrationListScreenContent(
                             // shareable once every search has settled.
                             AppBar.Action(
                                 title = stringResource(MR.strings.migrationListScreen_shareEngineReportLabel),
-                                icon = MaterialSymbols.Rounded.Share,
+                                icon = MaterialSymbols.Rounded.BugReport,
                                 onClick = onShareEngineReport,
                                 enabled = engineReportReady,
                             ),
