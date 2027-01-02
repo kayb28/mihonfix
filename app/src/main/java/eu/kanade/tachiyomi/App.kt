@@ -204,16 +204,35 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
 
     private fun initializeMigrator() {
         val preference = preferenceStore.getInt(Preference.appStateKey("last_version_code"), 0)
+        val migrationVersionPreference = preferenceStore.getFloat(
+            Preference.appStateKey("last_migration_version"),
+            0f,
+        )
+        val oldVersionCode = preference.get()
+        // One-time derivation for installs that predate the marker: the legacy
+        // version-code range had already offered every migration whose version
+        // fits the stored version code, so the marker starts at the highest of
+        // those instead of re-running the whole set on the first fixed launch
+        val lastMigrationVersion = if (migrationVersionPreference.isSet()) {
+            migrationVersionPreference.get()
+        } else {
+            migrations
+                .filter { it.version.toInt() in 1..oldVersionCode }
+                .maxOfOrNull { it.version }
+                ?: 0f
+        }
         logcat {
-            "Migration from ${preference.get()} to ${BuildConfig.VERSION_CODE} with ${migrations.size} migration(s)"
+            "Migration from $oldVersionCode to ${BuildConfig.VERSION_CODE} with ${migrations.size} migration(s)"
         }
         Migrator.initialize(
-            old = preference.get(),
+            old = oldVersionCode,
             new = BuildConfig.VERSION_CODE,
             migrations = migrations.toList(),
+            lastMigrationVersion = lastMigrationVersion,
             onMigrationComplete = {
                 logcat { "Updating last version to ${BuildConfig.VERSION_CODE}" }
                 preference.set(BuildConfig.VERSION_CODE)
+                migrationVersionPreference.set(migrations.maxOfOrNull { it.version } ?: 0f)
             },
         )
     }

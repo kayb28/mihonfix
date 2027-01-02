@@ -45,11 +45,11 @@ class NoopMigrationStrategy(val state: Boolean) : MigrationStrategy {
 }
 
 class VersionRangeMigrationStrategy(
-    private val versions: IntRange,
+    private val afterVersion: Float,
     private val strategy: DefaultMigrationStrategy,
 ) : MigrationStrategy {
 
     override operator fun invoke(migrations: List<Migration>): Deferred<Boolean> {
-        return strategy(migrations.filter { it.isAlways || it.version.toInt() in versions })
+        return strategy(migrations.filter { it.isAlways || it.version > afterVersion })
     }
 }

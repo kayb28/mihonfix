@@ -15,13 +15,14 @@ object Migrator {
         old: Int,
         new: Int,
         migrations: List<Migration>,
+        lastMigrationVersion: Float,
         dryrun: Boolean = false,
         onMigrationComplete: () -> Unit,
     ) {
         val migrationContext = MigrationContext(dryrun, old)
         val migrationJobFactory = MigrationJobFactory(migrationContext, scope)
         val migrationStrategyFactory = MigrationStrategyFactory(migrationJobFactory, onMigrationComplete)
-        val strategy = migrationStrategyFactory.create(old, new)
+        val strategy = migrationStrategyFactory.create(old, new, lastMigrationVersion)
         result = strategy(migrations)
     }
 
