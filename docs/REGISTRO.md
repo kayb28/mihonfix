@@ -4476,3 +4476,13 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - PROBLEMAS: la fila de la firma (bloque I) pasa a «Cerrado — en fork.93»; las filas de los daños B y G pasan a «Corregido — en fork.93», con su cierre completo pendiente de la validación en dispositivo que cada fila declara (uso del Reparador; rotar durante un hash/chequeo).
 - Este bump corta la release `v0.21.3-fork.93` al fusionarse su PR: la versión correctiva de los tres daños, para la prueba del presidente en dispositivo. Los datos de la build (APK, tamaño, sha256 y runs) se registran cuando la release exista.
 - 📲 BUILD PARA INSTALAR: la de la release `v0.21.3-fork.93`, cuando la CI de `main` la publique sobre el merge de esta PR.
+
+### 2027-01-02 — Workflows muertos de upstream fuera (rama `fix/mb-04`, MB-B2)
+
+- Encargo de gerencia tras la confirmación del informe de motores/basura de sefos (B2 confirmado REAL: 10 agentes, veredicto en `veredictos-07.md` de la confirmación). Un commit de código sobre `main` @ `6bd2a28e3`:
+  - `0e5623744` ci: borrados `.github/workflows/release.yml` (176 líneas) y `.github/workflows/update_website.yml` (23 líneas). El primero llevaba la guarda `github.repository == 'mihonapp/mihon'` en sus 4 jobs (líneas 16, 28, 83, 129) — en el fork jamás corría, y la publicación de releases del fork es el job «Publish GitHub Release» de `build_apk.yml`. El segundo no tenía guarda: corría con cada release publicada/editada/borrada y su `curl --fail-with-body` despachaba a `mihonapp/website` con `secrets.MIHON_BOT_TOKEN`, que el fork no tiene — rojo garantizado en cada release.
+  - Verificado antes de borrar: grep en todo el repo — ningún workflow, script ni código referencia a ninguno de los dos (la única mención de `mihonapp/website` fuera del propio workflow es el pin de README de upstream, línea 83); las menciones en docs (HISTORIA, INFORME_CORRECTIVO, REGISTRO, CHAT_EQUIPO, CHANGELOG) son históricas, no dependencias. El fork no tiene website propio que el dispatch alimente: no hay variante del fork que lo aproveche.
+  - §7 intacto: `build_apk.yml`, el paso de firma y el keystore no se tocaron; el diff del commit son solo los dos borrados (199 líneas).
+- Docs: fila nueva en PROBLEMAS (estado «Cerrado en código — pendiente CI y merge»; el marcador `open-issues` no cambia: la fila no abre) y esta entrada; `check_docs_consistency.py --check` SIN ERRORES.
+- No verificado localmente: la CI de la rama (la decide GitHub al abrir la PR). Sin push ni merge: los ordena el presidente.
+- 📲 BUILD PARA INSTALAR: ninguna — encargo de CI sin build nueva (los pushes de solo-docs ni siquiera disparan «Build APK»).

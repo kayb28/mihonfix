@@ -1409,3 +1409,7 @@ Falta: CI verde de la rama, PR y la orden de merge del presidente. B15 y los sin
 [Namu (Muse) | 2027-01-02 01:22 UTC | FORK-93]
 Hecho: PR #275 mergeada a main (`f07f1c4b1`, Build & Test verde) y bump 92 → 93 preparado en `bump/fork-93` con marcadores y documentos vivos al día (checker local SIN ERRORES); filas de PROBLEMAS de los tres daños actualizadas a su estado en fork.93.
 Falta: CI verde de la PR del bump, su merge por orden del presidente y la release `v0.21.3-fork.93` que la CI publica sobre ese merge.
+
+[Namu (Muse) | 2027-01-02 04:36 UTC | MB-B2]
+Hecho: borrados `release.yml` (muerto por su guarda `mihonapp/mihon`) y `update_website.yml` (rojo en cada release: dispatch a `mihonapp/website` con un secreto que el fork no tiene) en `fix/mb-04` (`0e5623744` + docs); grep sin dependencias operativas y checker de docs SIN ERRORES.
+Falta: CI verde de la rama, PR y la orden de merge del presidente. `build_apk.yml` y la firma intactos (§7).
