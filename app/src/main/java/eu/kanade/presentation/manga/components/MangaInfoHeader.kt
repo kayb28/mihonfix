@@ -358,7 +358,7 @@ private fun MangaAndSourceTitlesLarge(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         MangaCover.Book(
-            modifier = Modifier.fillMaxWidth(0.65f),
+            modifier = Modifier.sizeIn(maxWidth = 300.dp),
             data = ImageRequest.Builder(LocalContext.current)
                 .data(manga)
                 .crossfade(true)
@@ -408,6 +408,7 @@ private fun MangaAndSourceTitlesSmall(
             onClick = onCoverClick,
         )
         Column(
+            modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             MangaContentInfo(
@@ -450,6 +451,8 @@ private fun ColumnScope.MangaContentInfo(
             onClick = { if (title.isNotBlank()) doSearch(title, true) },
         ),
         textAlign = textAlign,
+        maxLines = 3,
+        overflow = TextOverflow.Ellipsis,
     )
 
     Spacer(modifier = Modifier.height(2.dp))
@@ -481,6 +484,8 @@ private fun ColumnScope.MangaContentInfo(
                     onClick = { if (!author.isNullOrBlank()) doSearch(author, true) },
                 ),
             textAlign = textAlign,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 
@@ -504,6 +509,8 @@ private fun ColumnScope.MangaContentInfo(
                         onClick = { doSearch(artist, true) },
                     ),
                 textAlign = textAlign,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
