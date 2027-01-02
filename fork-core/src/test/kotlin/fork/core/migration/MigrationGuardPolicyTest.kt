@@ -1,7 +1,6 @@
 package fork.core.migration
 
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -26,21 +25,34 @@ class MigrationGuardPolicyTest {
     )
 
     @Test
-    fun `T-10-5 maxChapterRead counts only recognized numbers among read chapters`() {
+    fun `T-10-5 readChapterNumbers counts only recognized numbers among read chapters`() {
         val chapters = listOf(
             chapter(1, 5.0, read = true),
             chapter(2, -1.0, read = true), // unrecognized number, read: must be ignored
             chapter(3, 0.0, read = false),
         )
-        assertEquals(5.0, MigrationGuardPolicy.maxChapterRead(chapters))
+        assertEquals(setOf(5.0), MigrationGuardPolicy.readChapterNumbers(chapters))
     }
 
     @Test
-    fun `T-10-5 only unrecognized read chapters yield null, not a negative clamp`() {
-        // isRecognizedNumber is >= 0, so -1/-2 are unrecognized: before the fix these two
-        // read chapters clamped maxChapterRead at -1.0
+    fun `T-10-5 only unrecognized read chapters yield an empty set`() {
+        // isRecognizedNumber is >= 0, so -1/-2 are unrecognized and never enter the set
         val chapters = listOf(chapter(1, -1.0, read = true), chapter(2, -2.0, read = true))
-        assertNull(MigrationGuardPolicy.maxChapterRead(chapters))
+        assertEquals(emptySet<Double>(), MigrationGuardPolicy.readChapterNumbers(chapters))
+    }
+
+    @Test
+    fun `AUD20-2 the read set is exact - a gap below the highest read number stays unread`() {
+        // The old max rule marked EVERY target chapter <= 5.0 as read, including 2.0,
+        // which the user never opened. The exact set carries only what was read.
+        val chapters = listOf(
+            chapter(1, 1.0, read = true),
+            chapter(2, 2.0, read = false),
+            chapter(3, 5.0, read = true),
+        )
+        val readNumbers = MigrationGuardPolicy.readChapterNumbers(chapters)
+        assertEquals(setOf(1.0, 5.0), readNumbers)
+        assertEquals(false, 2.0 in readNumbers)
     }
 
     // -------------------------------------------------------------- T-10.4 (P0-4)

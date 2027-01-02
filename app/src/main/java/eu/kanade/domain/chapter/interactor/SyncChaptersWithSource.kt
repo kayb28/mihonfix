@@ -74,6 +74,25 @@ class SyncChaptersWithSource(
             }
 
         val dbChapters = chapterRepository.getChapterByMangaId(manga.id)
+
+        // AUD20-#3: proportional guard against an abrupt catalogue drop. The only
+        // guard used to be the EMPTY list; a truncated or broken response listing
+        // a handful of chapters was taken as the whole truth and every local
+        // chapter absent from it was deleted below, read state included. The
+        // guard keys on the NET count, not on removals: a source that renames
+        // every URL still lists ~the same number of chapters (and the by-number
+        // rescue further down restores their state), while a partial list makes
+        // the count collapse. Below the floor, small catalogues churn too much
+        // for a proportion to mean anything. Throwing NoChaptersException fails
+        // this fetch visibly — nothing is added, removed or updated — instead of
+        // silently deleting most of the local catalogue.
+        if (!source.isLocal() &&
+            dbChapters.size >= MIN_CHAPTERS_FOR_DROP_GUARD &&
+            sourceChapters.size * 2 < dbChapters.size
+        ) {
+            throw NoChaptersException()
+        }
+
         val dbChaptersByUrl = dbChapters.associateBy { it.url }
 
         val newChapters = mutableListOf<Chapter>()
@@ -189,6 +208,12 @@ class SyncChaptersWithSource(
         val deletedChapterNumberDateFetchMap = removedChapters.sortedByDescending { it.dateFetch }
             .associate { it.chapterNumber to it.dateFetch }
 
+        // AUD20-#3: the by-number rescue also carries the in-chapter reading
+        // position — it used to restore read/bookmark/dateFetch only, so a
+        // chapter whose URL changed came back read but restarted at page 0.
+        val deletedChapterNumberLastPageReadMap = removedChapters.sortedByDescending { it.dateFetch }
+            .associate { it.chapterNumber to it.lastPageRead }
+
         val markDuplicateAsRead = libraryPreferences.markDuplicateReadChapterAsRead.get()
             .contains(LibraryPreferences.MARK_DUPLICATE_CHAPTER_READ_NEW)
 
@@ -213,6 +238,10 @@ class SyncChaptersWithSource(
             // Try to to use the fetch date of the original entry to not pollute 'Updates' tab
             deletedChapterNumberDateFetchMap[chapter.chapterNumber]?.let {
                 chapter = chapter.copy(dateFetch = it)
+            }
+
+            deletedChapterNumberLastPageReadMap[chapter.chapterNumber]?.let {
+                chapter = chapter.copy(lastPageRead = it)
             }
 
             changedOrDuplicateReadUrls.add(chapter.url)
@@ -240,5 +269,13 @@ class SyncChaptersWithSource(
         updateManga.awaitUpdateFetchIntervalAndLastUpdate(manga, timeZone, now, fetchWindow, foundRelease)
 
         return added.filterNot { it.url in changedOrDuplicateReadUrls || it.scanlator in excludedScanlators }
+    }
+
+    private companion object {
+        /**
+         * AUD20-#3: floor for the drop guard — below this many local chapters a
+         * proportional rule misfires on normal churn of a small catalogue.
+         */
+        const val MIN_CHAPTERS_FOR_DROP_GUARD = 10
     }
 }

@@ -9,8 +9,8 @@ import kotlin.time.Instant
  * and [tachiyomi.domain.chapter.model.Chapter] live in non-pure modules, so the seam is:
  *  - the track functions are GENERIC on the track type (the policy only passes tracks
  *    around, it never reads them) — the use case keeps calling with Track;
- *  - [ChapterReadFacts] carries the three per-chapter facts maxChapterRead reads, and
- *    the use case flattens its Chapter list into it (one map call).
+ *  - [ChapterReadFacts] carries the three per-chapter facts readChapterNumbers reads,
+ *    and the use case flattens its Chapter list into it (one map call).
  * Behavior is unchanged; the tests moved with the policy (fixtures swapped by the seam's
  * fakes, assertions verbatim).
  *
@@ -121,9 +121,9 @@ object MigrationGuardPolicy {
     // ---------------------------------------------------------------- T-10.5 (P0-5)
 
     /**
-     * The seam of upstream's Chapter for P0-5: the three facts maxChapterRead reads.
-     * The use case flattens its Chapter list into this (one map call); upstream models
-     * never enter this module.
+     * The seam of upstream's Chapter for P0-5: the three facts readChapterNumbers
+     * reads. The use case flattens its Chapter list into this (one map call);
+     * upstream models never enter this module.
      */
     data class ChapterReadFacts(
         val read: Boolean,
@@ -132,12 +132,14 @@ object MigrationGuardPolicy {
     )
 
     /**
-     * P0-5: the highest READ chapter number carried over to the target, counted ONLY
-     * among recognized numbers. A read chapter with `chapterNumber <= 0` (unrecognized)
-     * would otherwise clamp `maxChapterRead` at ≤ 0 and mark every ≤ 0 target chapter
-     * as read in one stroke.
+     * P0-5 + AUD20-#2: the EXACT set of chapter numbers read on the source manga,
+     * counted ONLY among recognized numbers. The previous rule carried over a
+     * single maximum and marked every target chapter ≤ max as read — chapters the
+     * user never opened (skipped arcs, gaps in the source's numbering) came out of
+     * the migration marked read. A read chapter with `chapterNumber <= 0`
+     * (unrecognized) never enters the set, so it cannot taint the ≤ 0 range either.
      */
-    fun maxChapterRead(prevChapters: List<ChapterReadFacts>): Double? = prevChapters
+    fun readChapterNumbers(prevChapters: List<ChapterReadFacts>): Set<Double> = prevChapters
         .filter { it.read && it.isRecognizedNumber }
-        .maxOfOrNull { it.chapterNumber }
+        .mapTo(mutableSetOf()) { it.chapterNumber }
 }

@@ -114,10 +114,38 @@ open class SmartSourceSearchEngine(
         originalDescription: String? = null,
         fetchDescription: (suspend (Source, String) -> String?)? = null,
         onQueryOutcome: ((query: String, error: Throwable?) -> Unit)? = null,
-    ): ScoredManga? {
+    ): ScoredManga? = regularSearchRanked(
+        source,
+        title,
+        currentUrl,
+        currentAuthor,
+        currentGenres,
+        originalDescription,
+        fetchDescription,
+        onQueryOutcome,
+    ).firstOrNull()
+
+    /**
+     * AUD20-#13d: [regularSearch] with EVERY rated candidate, best first — the
+     * exact-title pick leads when the exact pass crowns one, the rest follow by
+     * score, and the description rescue rides LAST (it never displaces a title
+     * match, the strict rule). The automatic migration pass walks this list:
+     * when its chapter rule (Δ≤6) rejects the pick, the source's next candidate
+     * is tried instead of the source contributing nothing.
+     */
+    suspend fun regularSearchRanked(
+        source: Source,
+        title: String,
+        currentUrl: String? = null,
+        currentAuthor: String? = null,
+        currentGenres: List<String>? = null,
+        originalDescription: String? = null,
+        fetchDescription: (suspend (Source, String) -> String?)? = null,
+        onQueryOutcome: ((query: String, error: Throwable?) -> Unit)? = null,
+    ): List<ScoredManga> {
         val pool = regularPool(source, title, originalDescription, fetchDescription, onQueryOutcome)
-        return pickHybridBest(pool.entries, source.id, title, currentUrl, currentAuthor, currentGenres)
-            ?: pickRescued(pool.rescued, source.id)
+        return rankHybridPicks(pool.entries, source.id, title, currentUrl, currentAuthor, currentGenres) +
+            listOfNotNull(pickRescued(pool.rescued, source.id))
     }
 
     /**
@@ -185,7 +213,40 @@ open class SmartSourceSearchEngine(
         originalDescription: String? = null,
         fetchDescription: (suspend (Source, String) -> String?)? = null,
         onQueryOutcome: ((query: String, error: Throwable?) -> Unit)? = null,
-    ): ScoredManga? {
+    ): ScoredManga? = deepSearchRanked(
+        source,
+        title,
+        currentUrl,
+        currentAuthor,
+        currentGenres,
+        originalDescription,
+        fetchDescription,
+        onQueryOutcome,
+    ).firstOrNull()
+
+    /** AUD20-#13d: [deepSearch] with every rated candidate, best first (see [regularSearchRanked]). */
+    suspend fun deepSearchRanked(
+        source: Source,
+        title: String,
+        currentUrl: String? = null,
+        currentAuthor: String? = null,
+        currentGenres: List<String>? = null,
+        originalDescription: String? = null,
+        fetchDescription: (suspend (Source, String) -> String?)? = null,
+        onQueryOutcome: ((query: String, error: Throwable?) -> Unit)? = null,
+    ): List<ScoredManga> {
+        val pool = deepPool(source, title, originalDescription, fetchDescription, onQueryOutcome)
+        return rankHybridPicks(pool.entries, source.id, title, currentUrl, currentAuthor, currentGenres) +
+            listOfNotNull(pickRescued(pool.rescued, source.id))
+    }
+
+    private suspend fun deepPool(
+        source: Source,
+        title: String,
+        originalDescription: String?,
+        fetchDescription: (suspend (Source, String) -> String?)?,
+        onQueryOutcome: ((query: String, error: Throwable?) -> Unit)? = null,
+    ): RankedPool<SManga> {
         val cleanedTitle = cleanDeepSearchTitle(title)
 
         // One extra query per source, only when the title carries a romanizable script:
@@ -198,7 +259,7 @@ open class SmartSourceSearchEngine(
             if (romanized != cleanedTitle) base + listOf(romanized) else base
         }
 
-        val pool = filteredRankedCandidates(
+        return filteredRankedCandidates(
             searchAction = makeSearchAction(source),
             queries = queries,
             calculateDistance = {
@@ -219,8 +280,6 @@ open class SmartSourceSearchEngine(
             },
             onQueryOutcome = onQueryOutcome,
         )
-        return pickHybridBest(pool.entries, source.id, title, currentUrl, currentAuthor, currentGenres)
-            ?: pickRescued(pool.rescued, source.id)
     }
 
     /**
@@ -244,7 +303,54 @@ open class SmartSourceSearchEngine(
         currentGenres: List<String>? = null,
         fetchDescription: (suspend (Source, String) -> String?)? = null,
         onQueryOutcome: ((query: String, error: Throwable?) -> Unit)? = null,
-    ): ScoredManga? {
+    ): ScoredManga? = descriptionSearchRanked(
+        source,
+        title,
+        description,
+        currentUrl,
+        currentAuthor,
+        currentGenres,
+        fetchDescription,
+        onQueryOutcome,
+    ).firstOrNull()
+
+    /** AUD20-#13d: [descriptionSearch] with every rated candidate, best first (see [regularSearchRanked]). */
+    suspend fun descriptionSearchRanked(
+        source: Source,
+        title: String,
+        description: String?,
+        currentUrl: String? = null,
+        currentAuthor: String? = null,
+        currentGenres: List<String>? = null,
+        fetchDescription: (suspend (Source, String) -> String?)? = null,
+        onQueryOutcome: ((query: String, error: Throwable?) -> Unit)? = null,
+    ): List<ScoredManga> {
+        val (entries, descriptionScores) = descriptionPool(
+            source,
+            title,
+            description,
+            fetchDescription,
+            onQueryOutcome,
+        )
+        return rankHybridPicks(
+            entries,
+            source.id,
+            title,
+            currentUrl,
+            currentAuthor,
+            currentGenres,
+            descriptionScores = descriptionScores,
+            fromDescriptionSearch = true,
+        )
+    }
+
+    private suspend fun descriptionPool(
+        source: Source,
+        title: String,
+        description: String?,
+        fetchDescription: (suspend (Source, String) -> String?)?,
+        onQueryOutcome: ((query: String, error: Throwable?) -> Unit)? = null,
+    ): Pair<List<SearchEntry<SManga>>, Map<String, Double>> {
         val cleanedTitle = cleanDeepSearchTitle(title)
         val queries = getDeepSearchQueries(cleanedTitle).let { base ->
             val anchor = DescriptionSearchPolicy.longestAnchor(description, Romanizer::romanize)
@@ -328,16 +434,7 @@ open class SmartSourceSearchEngine(
                     .coerceIn(0.0, 1.0)
             },
         )
-        return pickHybridBest(
-            entries,
-            source.id,
-            title,
-            currentUrl,
-            currentAuthor,
-            currentGenres,
-            descriptionScores = descriptionScores,
-            fromDescriptionSearch = true,
-        )
+        return entries to descriptionScores
     }
 
     /**
@@ -492,7 +589,36 @@ open class SmartSourceSearchEngine(
         currentGenres: List<String>?,
         descriptionScores: Map<String, Double>? = null,
         fromDescriptionSearch: Boolean = false,
-    ): ScoredManga? {
+    ): ScoredManga? = rankHybridPicks(
+        entries,
+        sourceId,
+        title,
+        currentUrl,
+        currentAuthor,
+        currentGenres,
+        descriptionScores,
+        fromDescriptionSearch,
+    ).firstOrNull()
+
+    /**
+     * AUD20-#13d: [pickHybridBest] over the WHOLE pool — every rated candidate as
+     * a pick, in the order the single pick would have considered them: the
+     * exact-title winner first when the exact pass crowns one, then the rest by
+     * score descending (stable: ties keep pool order, so the head is exactly
+     * what [pickHybridBest] returned). Each candidate appears once, by URL.
+     */
+    private fun rankHybridPicks(
+        entries: List<SearchEntry<SManga>>,
+        sourceId: Long,
+        title: String,
+        currentUrl: String?,
+        currentAuthor: String?,
+        currentGenres: List<String>?,
+        descriptionScores: Map<String, Double>? = null,
+        fromDescriptionSearch: Boolean = false,
+    ): List<ScoredManga> {
+        val picks = mutableListOf<ScoredManga>()
+        var exactUrl: String? = null
         // currentUrl is a String? — callers pass null only in flows where the exact pass makes
         // no sense (deep search over non-migration screens); the sentinel "" a migration caller
         // uses to keep the pass alive cross-source never matches a real candidate URL.
@@ -509,34 +635,42 @@ open class SmartSourceSearchEngine(
                 currentGenres,
             )
             if (exact is TitleMatcher.MatchResult.AutoAccept) {
-                return ScoredManga(exact.candidate.toDomainManga(sourceId), 1.0, isExactTitle = true)
+                picks += ScoredManga(exact.candidate.toDomainManga(sourceId), 1.0, isExactTitle = true)
+                exactUrl = exact.candidate.url
             }
             if (exact is TitleMatcher.MatchResult.AutoAcceptWithoutEvidence) {
-                return ScoredManga(
+                picks += ScoredManga(
                     exact.candidate.toDomainManga(sourceId),
                     1.0,
                     isExactTitle = true,
                     exactUnverified = true,
                 )
+                exactUrl = exact.candidate.url
             }
         }
-        val best = entries.maxByOrNull { it.distance } ?: return null
-        // A description-search pick is decided by the description when its description
-        // score is strong — or when it is the search's single result, whose hybrid
-        // score may rest on the fetched description alone, so it cannot claim to be a
-        // title pick. An exact-title win above is still a title pick.
-        val descScore = descriptionScores?.get(best.entry.url)
-        val descStrong = descScore != null &&
-            descScore >= DescriptionSearchPolicy.DESCRIPTION_SIMILARITY_THRESHOLD
-        val byDescription = fromDescriptionSearch && (best.isSingleResult || descStrong)
-        return ScoredManga(
-            best.entry.toDomainManga(sourceId),
-            best.distance,
-            isExactTitle = false,
-            isSingleResult = best.isSingleResult,
-            descriptionScore = descScore?.takeIf { byDescription },
-            matchedByDescription = byDescription,
-        )
+        entries
+            .filter { it.entry.url != exactUrl }
+            .sortedByDescending { it.distance }
+            .distinctBy { it.entry.url }
+            .mapTo(picks) { entry ->
+                // A description-search pick is decided by the description when its description
+                // score is strong — or when it is the search's single result, whose hybrid
+                // score may rest on the fetched description alone, so it cannot claim to be a
+                // title pick. An exact-title win above is still a title pick.
+                val descScore = descriptionScores?.get(entry.entry.url)
+                val descStrong = descScore != null &&
+                    descScore >= DescriptionSearchPolicy.DESCRIPTION_SIMILARITY_THRESHOLD
+                val byDescription = fromDescriptionSearch && (entry.isSingleResult || descStrong)
+                ScoredManga(
+                    entry.entry.toDomainManga(sourceId),
+                    entry.distance,
+                    isExactTitle = false,
+                    isSingleResult = entry.isSingleResult,
+                    descriptionScore = descScore?.takeIf { byDescription },
+                    matchedByDescription = byDescription,
+                )
+            }
+        return picks
     }
 
     // Sources aren't main-safe: their default implementations block on the network

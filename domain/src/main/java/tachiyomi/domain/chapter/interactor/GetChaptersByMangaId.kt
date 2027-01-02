@@ -1,8 +1,6 @@
 package tachiyomi.domain.chapter.interactor
 
 import dev.zacsweers.metro.Inject
-import logcat.LogPriority
-import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.repository.ChapterRepository
 
@@ -11,12 +9,13 @@ class GetChaptersByMangaId(
     private val chapterRepository: ChapterRepository,
 ) {
 
+    // AUD20-#2: failures (and cancellation) PROPAGATE. This used to catch every
+    // Exception — CancellationException included — and return emptyList(), so a
+    // failed read was indistinguishable from "the manga has no chapters": the
+    // migration planned an empty read state and replaced the row anyway, losing
+    // the user's read chapters in silence. Callers that can tolerate a failure
+    // must say so at their own call site.
     suspend fun await(mangaId: Long, applyScanlatorFilter: Boolean = false): List<Chapter> {
-        return try {
-            chapterRepository.getChapterByMangaId(mangaId, applyScanlatorFilter)
-        } catch (e: Exception) {
-            logcat(LogPriority.ERROR, e)
-            emptyList()
-        }
+        return chapterRepository.getChapterByMangaId(mangaId, applyScanlatorFilter)
     }
 }
