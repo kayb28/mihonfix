@@ -1501,3 +1501,7 @@ Falta: CI verde de la rama, PR y la orden de merge del presidente.
 [Namu (Muse) | 2027-01-02 14:20 UTC | A29-07]
 Hecho: Área 29 ítems 12, 16 y 17 corregidos en `fix/a29-07` (3 commits): TTL de 1 h en la caché de descripciones, tope 500 en `lastPassUpdateStats` y limpieza de `highlightKey` al salir de la búsqueda sin navegar; ítem 13 aceptado/acotado por TTL en PROBLEMAS, sin código.
 Falta: CI verde de la rama, revisión de gerencia y su orden de integración; en dispositivo, el highlight residual del ítem 17.
+[Namu (Muse) | 2027-01-02 14:18 UTC | A29-08]
+Hecho: bajas 18-23 del Área 29 corregidas en `fix/a29-08` (7 commits, uno por ítem + fixup ktlint): `@Volatile` en Migrator, contador en refreshUser, baseDir que revalida y re-resuelve, flow de UpdateErrorStore actualizado aunque falle el guardado, lock en DomainOverrideRuleStore y RowMigrationGate con lease de dueño (callers actualizados, tests 22/23 en fork-core).
+Declarado: el scope de Migrator sigue sin cancelarse y un baseDir resuelto a null no se re-resuelve hasta cambiar la preferencia (residuales en la fila de PROBLEMAS).
+Falta: CI verde de la rama, revisión de gerencia y su orden de integración. Sin push ni PR.
