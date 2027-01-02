@@ -1410,6 +1410,11 @@ Falta: CI verde de la rama, PR y la orden de merge del presidente. B15 y los sin
 Hecho: PR #275 mergeada a main (`f07f1c4b1`, Build & Test verde) y bump 92 → 93 preparado en `bump/fork-93` con marcadores y documentos vivos al día (checker local SIN ERRORES); filas de PROBLEMAS de los tres daños actualizadas a su estado en fork.93.
 Falta: CI verde de la PR del bump, su merge por orden del presidente y la release `v0.21.3-fork.93` que la CI publica sobre ese merge.
 
+[Namu (Muse) | 2027-01-02 02:10 UTC | AUD20-06-LECTOR]
+Hecho: altos 9 y 12 (a/b) corregidos en `fix/aud20-06-lector` (2 commits): `StripDecodePolicy` con el presupuesto como techo duro (rojo→verde en harness local) y split muestreado con recycle; carga de capítulo cancelable y split sin índice −1. La parte (c) del 12 era NO REAL y no se tocó. Documentación completada por gerencia en la pasada de consolidación.
+Declarado: `rotateImage` tiene el mismo patrón sin muestreo y quedó intacto (fuera del hallazgo).
+Falta: compilación y tests Gradle; CI de la rama y tu revisión del diff. Sin push ni PR.
+
 [Namu (Muse) | 2027-01-02 04:07 UTC | VERIFY-FIX]
 Hecho: falso positivo de `verify_build_output.py` corregido en `fix/verify-log-scan-cert` (`fcd96059e`): el escaneo del log ya no marca debug una build con certificado ESTABLE (el mensaje es eco de los scripts del workflow en las re-ejecuciones; la caída real la caza el check de certificado). Harness local rojo→verde con el APK de fork.85 y un APK de otro certificado. Fila nueva en PROBLEMAS.
 Falta: CI de la rama, su PR y la orden de merge del presidente.
