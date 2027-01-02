@@ -1526,3 +1526,8 @@ Falta: CI verde de la rama, revisión de gerencia, su orden de PR/merge y prueba
 Hecho: V30.3 (parte REAL) y V7.2 corregidos en `fix/v97-06` (2 commits: `4e0351e3f`, `0778398e5`): `minimumInteractiveComponentSize` (48dp, sin cambiar el visual) en ContinueReadingButton y los 4 ChapterDownloadIndicator; título/autor/artista con maxLines+ellipsis, columna con weight(1f) y portada tablet con tope de 300dp en MangaInfoHeader. ktlint 1.8.0 limpio.
 Declarado: V7.2 no figura dictaminado en veredictos-04 (dictamina V7.1/V7.9/V7.10); el arreglo se limitó a los sitios citados en el encargo, verificados contra el código.
 Falta: CI verde de la rama, revisión de gerencia y su orden de integración; en dispositivo, target efectivo y cabecera con título largo. Sin push ni PR.
+
+[Namu (Muse) | 2027-01-02 20:08 UTC | V98-03]
+Hecho: V19.1 y la parte REAL de V19.2 corregidos en `fix/v98-03` (`4cbebbd6a`, `61edad4c6`): la página restaurada se consume solo en el capítulo inicial (bandera + `chapterPageIndex = -1`; `updateChapterProgress` lo reescribe al leer, por eso no bastaba limpiarlo), el capítulo anterior aterriza en su última página y la carga cancelada resetea el capítulo a `Wait` antes de relanzar, sin convertirla en error (D-12).
+Declarado: no se afirma «spinner eterno» en V19.2 (veredicto MIXTO: el daño real es solo la ventana de precarga con el capítulo referenciado); sin tests nuevos (sin decisión pura que aislar; ViewModel/loader dependen de Android).
+Falta: CI verde de la rama, revisión de gerencia, su orden de PR/merge y prueba en dispositivo (restauración tras muerte del proceso, paso y retroceso de capítulo, precarga tras cancelación). Sin push ni PR.
