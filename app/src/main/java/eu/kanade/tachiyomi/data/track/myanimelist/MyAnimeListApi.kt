@@ -44,18 +44,24 @@ class MyAnimeListApi(
     private val authClient = client.newBuilder().addInterceptor(interceptor).build()
 
     suspend fun getAccessToken(authCode: String): MALOAuth {
-        return withContext(Dispatchers.IO) {
-            val formBody: RequestBody = FormBody.Builder()
-                .add("client_id", CLIENT_ID)
-                .add("code", authCode)
-                .add("code_verifier", codeVerifier)
-                .add("grant_type", "authorization_code")
-                .build()
-            with(json) {
-                client.newCall(POST("$BASE_OAUTH_URL/token", body = formBody))
-                    .awaitSuccess()
-                    .parseAs()
+        try {
+            return withContext(Dispatchers.IO) {
+                val formBody: RequestBody = FormBody.Builder()
+                    .add("client_id", CLIENT_ID)
+                    .add("code", authCode)
+                    .add("code_verifier", codeVerifier)
+                    .add("grant_type", "authorization_code")
+                    .build()
+                with(json) {
+                    client.newCall(POST("$BASE_OAUTH_URL/token", body = formBody))
+                        .awaitSuccess()
+                        .parseAs()
+                }
             }
+        } finally {
+            // The verifier and state are single-use: clear them after the
+            // exchange, whether it succeeded or failed.
+            clearOAuthSecrets()
         }
     }
 
@@ -269,7 +275,8 @@ class MyAnimeListApi(
         }
     }
 
-    fun verifyOAuthState(state: String): Boolean = state == oauthStateParam
+    fun verifyOAuthState(state: String): Boolean =
+        state.isNotEmpty() && oauthStateParam.isNotEmpty() && state == oauthStateParam
 
     companion object {
         private const val CLIENT_ID = "c46c9e24640a64dad5be5ca7a1a53a0f"
@@ -291,6 +298,11 @@ class MyAnimeListApi(
             .appendQueryParameter("response_type", "code")
             .appendQueryParameter("state", getOAuthStateParam())
             .build()
+
+        private fun clearOAuthSecrets() {
+            codeVerifier = ""
+            oauthStateParam = ""
+        }
 
         private fun getOAuthStateParam(): String {
             val bytes = ByteArray(16)
