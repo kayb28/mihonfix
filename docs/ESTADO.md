@@ -2,7 +2,9 @@
 
 ## Estado vigente (actualizado 2026-12-27 UTC)
 
-> Actualización 2027-01-02 (fork.96, versionCode 96): versión del área 29 (informe de Situs, 22/22 REAL): las 8 PR de carril a29-01…08 (#314 y reaplicaciones -r2 #322–#328 tras los conflictos de docs). Este bump corta la release `v0.21.3-fork.96` sobre su merge.
+> Actualización 2027-01-02 (fork.97, versionCode 97): versión visual tanda 1 (spinners REALES + lector, informe visual): las 5 PR de carril v97-01, v97-02, v97-03, v97-04 y v97-06 (#330 y reaplicaciones -r2 #335-#338 tras los conflictos de docs); el carril v97-05 quedó local sin PR (V24.3 sin veredicto de confirmación). Este bump corta la release `v0.21.3-fork.97` sobre su merge.
+
+> Actualización 2027-01-02 (fork.96): versión del área 29 (informe de Situs, 22/22 REAL): las 8 PR de carril a29-01…08 (#314 y reaplicaciones -r2 #322–#328 tras los conflictos de docs). Este bump corta la release `v0.21.3-fork.96` sobre su merge.
 
 > Actualización 2027-01-02 (fork.95): versión de motores y basura (informe de sefos): las 6 PR de carril mb-01…mb-06 reaplicadas como -r2 #307–#312. Este bump corta la release `v0.21.3-fork.95` sobre su merge.
 
@@ -309,7 +311,7 @@ tabla abajo). Es el estado rojo esperado antes de los commits verdes.
 | W4 distinct hosts do not share the cooldown | 189 | esperaba `true` para otro host con código 500 | W4 |
 | W5 the aggregator summarizes attempts per host | 205 | esperaba informe de 2 hosts — baseline: informe vacío (tracker no-op) | W5 |
 
-<!-- build-state: versionCode=96 versionName=0.21.3 applicationId=app.mihonfix -->
+<!-- build-state: versionCode=97 versionName=0.21.3 applicationId=app.mihonfix -->
 
 <!-- open-issues: 32 -->
 <!-- correcciones-revalidacion (2027-01-02): 33 = 34 − 1 (fila «Validación de firma…» de «Abierto» a «Cerrado en código» en la rama fix/correcciones-revalidacion; las dos filas nuevas de los daños B y G nacen «Corregido en código», no cuentan). -->
