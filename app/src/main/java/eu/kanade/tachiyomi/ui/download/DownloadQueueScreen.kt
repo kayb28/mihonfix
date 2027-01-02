@@ -36,6 +36,7 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.DropdownMenu
 import eu.kanade.presentation.components.NestedMenuItem
+import eu.kanade.presentation.download.CancelAllDownloadsConfirmationDialog
 import eu.kanade.presentation.download.DownloadQueueList
 import eu.kanade.presentation.util.Screen
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -61,6 +62,7 @@ object DownloadQueueScreen : Screen() {
         // Hoisted out of the list and menu, so passing through the empty state keeps scroll and menu
         val lazyListState = rememberLazyListState()
         var sortExpanded by remember { mutableStateOf(false) }
+        var showCancelAllConfirmation by remember { mutableStateOf(false) }
 
         val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
         var fabExpanded by remember { mutableStateOf(true) }
@@ -84,6 +86,13 @@ object DownloadQueueScreen : Screen() {
                     return scrollBehavior.nestedScrollConnection.onPostFling(consumed, available)
                 }
             }
+        }
+
+        if (showCancelAllConfirmation) {
+            CancelAllDownloadsConfirmationDialog(
+                onDismissRequest = { showCancelAllConfirmation = false },
+                onConfirm = { viewModel.clearQueue() },
+            )
         }
 
         Scaffold(
@@ -178,7 +187,7 @@ object DownloadQueueScreen : Screen() {
                                     ),
                                     AppBar.OverflowAction(
                                         title = stringResource(MR.strings.action_cancel_all),
-                                        onClick = { viewModel.clearQueue() },
+                                        onClick = { showCancelAllConfirmation = true },
                                     ),
                                 ),
                             )
