@@ -72,7 +72,7 @@ android {
     defaultConfig {
         applicationId = "app.mihonfix"
 
-        versionCode = 92
+        versionCode = 93
         versionName = "0.21.3"
 
         resValue("string", "app_name", "Mihon Fix")
