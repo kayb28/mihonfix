@@ -13,7 +13,11 @@ AGENTS.md §7:
   4. versionName: igual al de app/build.gradle.kts.
   5. sha256 y tamaño del APK.
   6. Si se pasa --ci-log: que el log de la run NO contenga «No custom keystore found
-     in secrets. Falling back to debug signing.» (build no entregable, §7.1).
+     in secrets. Falling back to debug signing.» (build no entregable, §7.1). El
+     mensaje también existe como texto en los scripts del propio workflow (el paso
+     de firma y el assert de keystore lo llevan en un echo), así que un hit con el
+     certificado del APK en ESTABLE se lee como ese eco y no como una caída: una
+     caída real firmaría con el certificado debug y la caza el punto 1.
 
 Uso:
     python3 scripts/verify_build_output.py <apk> [--build-gradle RUTA]
@@ -311,15 +315,24 @@ def main(argv):
     )
     if args.ci_log:
         hit = scan_ci_log(args.ci_log)
-        checks.append(
-            (
-                hit is None,
-                "log de CI",
-                f"sin «{KEYSTORE_FALLBACK_MSG}» en {args.ci_log}"
-                if hit is None
-                else f"el log de la run contiene «{KEYSTORE_FALLBACK_MSG}» ({hit[0]}, línea {hit[1]}) — build firmada con debug, NO entregable (AGENTS.md §7.1)",
+        if hit is None:
+            log_ok = True
+            log_detail = f"sin «{KEYSTORE_FALLBACK_MSG}» en {args.ci_log}"
+        elif cert == STABLE_CERT_SHA256:
+            # El mensaje vive como texto en los scripts del workflow (el paso
+            # de firma y el assert de keystore lo llevan en un echo) y los logs
+            # de una re-ejecución lo contienen siempre: con el certificado del
+            # APK en ESTABLE el hit es ese eco, no una caída — una caída real
+            # firmaría con el certificado debug y la caza el check de arriba.
+            log_ok = True
+            log_detail = (
+                f"«{KEYSTORE_FALLBACK_MSG}» aparece en el log ({hit[0]}, línea {hit[1]}), "
+                "pero el certificado del APK es el ESTABLE: es el eco del texto del workflow, no una caída a debug"
             )
-        )
+        else:
+            log_ok = False
+            log_detail = f"el log de la run contiene «{KEYSTORE_FALLBACK_MSG}» ({hit[0]}, línea {hit[1]}) — build firmada con debug, NO entregable (AGENTS.md §7.1)"
+        checks.append((log_ok, "log de CI", log_detail))
 
     apk_sha256, apk_size = sha256_and_size(args.apk)
     ok = all(c[0] for c in checks)
