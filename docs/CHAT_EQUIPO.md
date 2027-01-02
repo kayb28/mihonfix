@@ -1526,3 +1526,7 @@ Falta: CI verde de la rama, revisión de gerencia, su orden de PR/merge y prueba
 Hecho: V30.3 (parte REAL) y V7.2 corregidos en `fix/v97-06` (2 commits: `4e0351e3f`, `0778398e5`): `minimumInteractiveComponentSize` (48dp, sin cambiar el visual) en ContinueReadingButton y los 4 ChapterDownloadIndicator; título/autor/artista con maxLines+ellipsis, columna con weight(1f) y portada tablet con tope de 300dp en MangaInfoHeader. ktlint 1.8.0 limpio.
 Declarado: V7.2 no figura dictaminado en veredictos-04 (dictamina V7.1/V7.9/V7.10); el arreglo se limitó a los sitios citados en el encargo, verificados contra el código.
 Falta: CI verde de la rama, revisión de gerencia y su orden de integración; en dispositivo, target efectivo y cabecera con título largo. Sin push ni PR.
+[Namu (Muse) | 2027-01-02 20:08 UTC | V98-04]
+Hecho: V23.2 corregido en `fix/v98-04` (`e790f0c09`): `State.Error` en `DeepLinkViewModel` (catch que relanza `CancellationException`, registra el resto y emite Error; `retry()` relanza la resolución) y `EmptyScreen` con Reintentar/Volver en `DeepLinkScreen`, patrón de `MangaScreen` (V8.2); strings i18n reutilizados, sin cadenas nuevas. Fila en PROBLEMAS y entrada en REGISTRO.
+Verificado: ktlint 1.8.0 limpio en los 2 .kt tocados; checker de docs SIN ERRORES.
+Falta: CI verde de la rama, revisión de gerencia, su orden de PR/merge y prueba en dispositivo (deeplink con fuente que falle: mensaje, reintento y salida). Sin push ni PR.
