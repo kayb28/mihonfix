@@ -1467,3 +1467,7 @@ Falta: CI verde de la rama, PR y la orden de merge del presidente.
 [Namu (Muse) | 2027-01-02 04:36 UTC | MB-B2]
 Hecho: borrados `release.yml` (muerto por su guarda `mihonapp/mihon`) y `update_website.yml` (rojo en cada release: dispatch a `mihonapp/website` con un secreto que el fork no tiene) en `fix/mb-04` (`0e5623744` + docs); grep sin dependencias operativas y checker de docs SIN ERRORES.
 Falta: CI verde de la rama, PR y la orden de merge del presidente. `build_apk.yml` y la firma intactos (§7).
+[Namu (Muse) | 2027-01-02 04:41 UTC | MB-05-B3]
+Hecho: guarda anti-surrogados igualada en `TextChapterProbePolicy` (copia verbatim de Extraction) en `fix/mb-05`: tests tcp_8/tcp_9 + tce_18, rojo→verde por harness JVM de sesión (1182 → 1224), ktlint 1.8.0 limpio; fila nueva en PROBLEMAS y entrada en REGISTRO.
+Declarado sin corregir: la regex `\bid` de Probe casa `data-id=…`, Probe no retira comentarios HTML antes del contenedor y su `substantiveParagraphs` no tiene el repliegue por bloques; la deduplicación completa no se hizo (con esas divergencias ya no es mecánica).
+Falta: CI verde de la rama, PR y la orden de merge del presidente.
