@@ -1474,3 +1474,7 @@ Falta: CI verde de la rama, PR y la orden de merge del presidente.
 [Namu (Muse) | 2027-01-02 04:37 UTC | MB-06-B4-COMICK]
 Hecho: ComickInterceptor refresca con `latest.refreshToken` (re-leído dentro del lock) en `fix/mb-06` (`885697c5c`); patrón copiado de MangaBakaInterceptor. Revisados los demás interceptores con refresco: ninguno tiene el defecto. ktlint 1.8.0 limpio; fila nueva en PROBLEMAS y asiento en REGISTRO.
 Falta: CI verde de la rama, revisión de gerencia y su orden de integración. Sin tests de interceptores en el repo (constancia en REGISTRO).
+[Namu (Muse) | 2027-01-02 14:21 UTC | A29-01]
+Hecho: `AuthenticatorUtil.isAuthenticating` ya se resetea en todos los caminos en `fix/a29-01` (`7297dfbbf`): catch con relanzamiento al lanzar el prompt, `invokeOnCancellation` en `authenticate()` y `@Volatile`; la cancelación del prompt ya reseteaba vía `onAuthenticationError`. Fila nueva en PROBLEMAS y entrada en REGISTRO.
+Declarado: sin policy en fork-core ni test JVM (el objeto depende de Android/BiometricPrompt; no hay decisión pura que aislar) y sesiones solapadas sin conteo de referencias, fuera del arreglo mínimo. Checker de docs SIN ERRORES; ktlint 1.8.0 limpio (Gradle no corre en esta VM).
+Falta: CI verde de la rama, revisión de gerencia, su orden de PR/merge y la prueba en dispositivo del re-bloqueo por demora tras cancelar una autenticación.
