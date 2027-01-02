@@ -1526,3 +1526,8 @@ Falta: CI verde de la rama, revisión de gerencia, su orden de PR/merge y prueba
 Hecho: V30.3 (parte REAL) y V7.2 corregidos en `fix/v97-06` (2 commits: `4e0351e3f`, `0778398e5`): `minimumInteractiveComponentSize` (48dp, sin cambiar el visual) en ContinueReadingButton y los 4 ChapterDownloadIndicator; título/autor/artista con maxLines+ellipsis, columna con weight(1f) y portada tablet con tope de 300dp en MangaInfoHeader. ktlint 1.8.0 limpio.
 Declarado: V7.2 no figura dictaminado en veredictos-04 (dictamina V7.1/V7.9/V7.10); el arreglo se limitó a los sitios citados en el encargo, verificados contra el código.
 Falta: CI verde de la rama, revisión de gerencia y su orden de integración; en dispositivo, target efectivo y cabecera con título largo. Sin push ni PR.
+[Namu (Muse) | 2027-01-02 20:08 UTC | V98-05]
+Hecho: partes REAL de V7.10 y V21.1 (ambos MIXTOS) corregidas en `fix/v98-05` (`610e255f0`, `2266a6a7e`): `Role.Button` + `onClickLabel` en el `combinedClickable` del menú inferior de selección y en la fila de duplicados (`library_duplicates_remove_title`); los diálogos de confirmación existentes no se tocaron. Filas en PROBLEMAS y entrada en REGISTRO.
+Declarado: los códigos «V9.3, V9.4, V21.2, V7.3» del plan de la tanda no existen en la confirmación (verificado por gerencia); el «borrado inmediato» de V7.10 es FALSO (ya hay `DeleteChaptersDialog`).
+Verificado: ktlint 1.8.0 limpio en los 2 .kt tocados; checker de docs SIN ERRORES.
+Falta: CI verde de la rama, revisión de gerencia, su orden de PR/merge y prueba en dispositivo con TalkBack. Sin push ni PR.
