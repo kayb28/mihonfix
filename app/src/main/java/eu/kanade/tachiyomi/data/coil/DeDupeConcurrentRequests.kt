@@ -35,10 +35,14 @@ class DeDupeConcurrentRequests<T>(
             try {
                 return block().also { succeeded = isSuccess(it) }
             } finally {
+                // A29-15: complete BEFORE removing the key. Removing first opened a window where a
+                // new caller found no key, became a second leader, and the woken waiters then ran
+                // block() in parallel with it. Completing first wakes the waiters with this result
+                // while the key still maps to this request, so no second leader can start yet.
+                request.complete(succeeded)
                 synchronized(requests) {
                     requests -= key
                 }
-                request.complete(succeeded)
             }
         }
     }
