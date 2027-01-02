@@ -1505,3 +1505,7 @@ Falta: CI verde de la rama, revisión de gerencia y su orden de integración; en
 Hecho: bajas 18-23 del Área 29 corregidas en `fix/a29-08` (7 commits, uno por ítem + fixup ktlint): `@Volatile` en Migrator, contador en refreshUser, baseDir que revalida y re-resuelve, flow de UpdateErrorStore actualizado aunque falle el guardado, lock en DomainOverrideRuleStore y RowMigrationGate con lease de dueño (callers actualizados, tests 22/23 en fork-core).
 Declarado: el scope de Migrator sigue sin cancelarse y un baseDir resuelto a null no se re-resuelve hasta cambiar la preferencia (residuales en la fila de PROBLEMAS).
 Falta: CI verde de la rama, revisión de gerencia y su orden de integración. Sin push ni PR.
+[Namu (Muse) | 2027-01-02 17:43 UTC | V97-02]
+Hecho: V8.1 y V8.2 (parte REAL) corregidos en `fix/v97-02` (`96bb90678`, `777b11d2a`): selección/todo/invertir e `isAnySelected` sobre la lista visible, y `State.Error` con `EmptyScreen` de reintento/vuelta en el detalle; ktlint 1.8.0 limpio.
+Declarado: no se afirma «spinner eterno» (veredicto MIXTO: la excepción no capturada sigue propagando a crash); sin tests nuevos (sin suite del detalle para estas piezas).
+Falta: compilación/tests (Gradle no corre en la VM; decide la CI), CI verde de la rama, revisión de gerencia, su orden de PR/merge y validación en dispositivo.
