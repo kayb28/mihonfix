@@ -37,9 +37,18 @@ class TrackChapter(
                 async {
                     runCatching {
                         try {
-                            val updatedTrack = service.refresh(track.toDbTrack())
+                            val refreshedTrack = service.refresh(track.toDbTrack())
                                 .toDomainTrack(idRequired = true)!!
-                                .copy(lastChapterRead = chapterNumber)
+                            // Never move the remote progress backwards: the refreshed
+                            // track may already be ahead of the local chapter (read on
+                            // the tracker's site or another device).
+                            val updatedTrack = refreshedTrack
+                                .copy(
+                                    lastChapterRead = maxOf(
+                                        chapterNumber,
+                                        refreshedTrack.lastChapterRead,
+                                    ),
+                                )
                             service.update(updatedTrack.toDbTrack(), true)
                             upsertTrack.await(updatedTrack)
                             delayedTrackingStore.remove(track.id)
