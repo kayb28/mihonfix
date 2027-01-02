@@ -141,7 +141,9 @@ object TextChapterProbePolicy {
     }
 
     private fun codePointOrLiteral(code: Int, literal: String): String = when {
-        code in 0..0xFFFF -> code.toChar().toString()
+        // Surrogate halves (0xD800..0xDFFF) are not characters: decoding one
+        // would plant a lone surrogate in the reader text (ronda-2 Q5).
+        code in 0..0xD7FF || code in 0xE000..0xFFFF -> code.toChar().toString()
         code in 0x10000..0x10FFFF -> String(Character.toChars(code))
         else -> literal
     }
