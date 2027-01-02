@@ -12,6 +12,7 @@ import tachiyomi.domain.manga.model.Manga
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.util.UUID
 
 /**
  * Class used to create cover cache.
@@ -84,7 +85,18 @@ class CoverCache(
     fun hasCustomCover(mangaId: Long?): Boolean {
         val file = getCustomCoverFile(mangaId)
         if (!customCoversIndexed) return file.exists()
-        return synchronized(customCoverNames) { file.name in customCoverNames }
+        synchronized(customCoverNames) {
+            if (file.name in customCoverNames) return true
+        }
+        // A29-14 (low-risk part): the index is built once at startup, so a
+        // custom cover created externally after indexing is not in the set.
+        // Fall back to the disk and learn it into the index when it exists.
+        if (!file.exists()) return false
+        synchronized(customCoverNames) {
+            customCoverNames.add(file.name)
+            deletedWhileIndexing.remove(file.name)
+        }
+        return true
     }
 
     /**
@@ -97,8 +109,20 @@ class CoverCache(
     @Throws(IOException::class)
     fun setCustomCoverToCache(manga: Manga, inputStream: InputStream) {
         val file = getCustomCoverFile(manga.id)
-        file.outputStream().use {
-            inputStream.copyTo(it)
+        // Atomic publish (A29-5): write to a unique sibling temp file and rename
+        // over the target, so a concurrent reader never sees a truncated cover
+        // and a failed copy leaves the previous custom cover intact.
+        val tempFile = File(file.parentFile, file.name + ".tmp." + UUID.randomUUID())
+        try {
+            tempFile.outputStream().use {
+                inputStream.copyTo(it)
+            }
+            if (!tempFile.renameTo(file)) {
+                throw IOException("Failed to publish custom cover file ${file.name}")
+            }
+        } catch (e: Exception) {
+            tempFile.delete()
+            throw e
         }
         synchronized(customCoverNames) {
             customCoverNames.add(file.name)

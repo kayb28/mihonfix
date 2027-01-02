@@ -1486,3 +1486,8 @@ Falta: compilación/tests (Gradle no corre en la VM; ktlint 1.8.0 limpio) y CI v
 Hecho: en `fix/a29-03` (3 commits, uno por API: `08b06bc1d`, `1d02ae2b3`, `f47a5b418`) Comick/MangaBaka/MyAnimeList rechazan state vacío en `verifyOAuthState` y limpian verifier+state en el `finally` de `getAccessToken`; ktlint 1.8.0 limpio y fila nueva en PROBLEMAS.
 Declarado: AniList/Bangumi/Shikimori comparten la igualdad simple pero no son del ítem 4 (sin verifier en companion) y no se tocaron.
 Falta: CI verde de la rama, PR, revisión de gerencia y login real de los tres trackers en dispositivo.
+[Namu (Muse) | 2027-01-02 14:21 UTC | A29-04]
+Hecho: ítems 5, 6 y 14-parte CoverCache del Área 29 en `fix/a29-04` (3 commits, uno por ítem): temporal único UUID por intento en `writeSourceToCoverCache`, publicación atómica (temporal + rename) en `setCustomCoverToCache`, `DerivedCoverClientCache` que adopta el `base` nuevo guardándolo junto al derivado (LRU 32 intacta) y `hasCustomCover` que consulta disco y aprende la custom externa tras indexar.
+Verificado: ktlint 1.8.0 limpio en lo tocado y harness JVM de sesión 8/8 sobre la policy real; tests del repo y compilación quedan a la CI (Gradle no corre en la VM).
+Declarado: la clave solo-md5(URL) de `CoverCache` NO se cambia (migraría la caché existente); fila aceptada en PROBLEMAS con el motivo.
+Falta: CI verde de la rama, su PR, la orden de merge del presidente y prueba en dispositivo de portadas/custom covers.

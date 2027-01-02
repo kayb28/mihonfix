@@ -87,8 +87,33 @@ class ThumbnailConcurrencyPolicyTest {
         (out === factory) shouldBe true
     }
 
+    @Test
+    fun `a recreated base for the same source class is adopted instead of serving the stale derived client`() {
+        val markerA = object : Interceptor {
+            override fun intercept(chain: Interceptor.Chain) = chain.proceed(chain.request())
+        }
+        val markerB = object : Interceptor {
+            override fun intercept(chain: Interceptor.Chain) = chain.proceed(chain.request())
+        }
+        val baseA = OkHttpClient.Builder().addInterceptor(markerA).build()
+        val baseB = OkHttpClient.Builder().addInterceptor(markerB).build()
+
+        val first = ThumbnailConcurrencyPolicy.coverClientFor(baseA, RebuiltSource::class.java) as OkHttpClient
+        first.interceptors.contains(markerA) shouldBe true
+        // Same base instance: the derivation is still cached.
+        (ThumbnailConcurrencyPolicy.coverClientFor(baseA, RebuiltSource::class.java) === first) shouldBe true
+
+        // A29-6: a different base instance for the same class rebuilds the entry.
+        val second = ThumbnailConcurrencyPolicy.coverClientFor(baseB, RebuiltSource::class.java) as OkHttpClient
+        (second === first) shouldBe false
+        second.interceptors.contains(markerB) shouldBe true
+        second.interceptors.contains(markerA) shouldBe false
+    }
+
     /** Fixture classes: each test derives for its OWN source class — the policy's cache is global. */
     private class DerivedSource
+
+    private class RebuiltSource
 
     private class UntouchedSource
 
@@ -120,6 +145,18 @@ class ThumbnailConcurrencyBloqueHTest {
         cache.getOrPut(Long::class.java) { factory() }
         cache.size() shouldBe 2
         (cache.getOrPut(String::class.java) { factory() } === a) shouldBe true
+    }
+
+    @Test
+    fun `the base-aware cache rebuilds when the base changes and reuses while it is the same instance`() {
+        val cache = DerivedCoverClientCache(maxSize = 2)
+        val baseA = factory()
+        val baseB = factory()
+        val first = cache.getOrPut(String::class.java, baseA) { factory() }
+        (cache.getOrPut(String::class.java, baseA) { factory() } === first) shouldBe true
+        val rebuilt = cache.getOrPut(String::class.java, baseB) { factory() }
+        (rebuilt === first) shouldBe false
+        cache.size() shouldBe 1
     }
 
     @Test

@@ -35,6 +35,7 @@ import tachiyomi.domain.source.service.SourceManager
 import java.io.File
 import java.io.IOException
 import java.net.URLConnection
+import java.util.UUID
 
 /**
  * A [Fetcher] that fetches cover image for [Manga] object.
@@ -283,8 +284,9 @@ class MangaCoverFetcher(
         // Atomic publish: write to a sibling temp file and rename over the target,
         // so a partial write (crash, full disk, cancelled fetch) is never served
         // as the cover and a previous good cover survives a failed rewrite.
-        val tempFile = File(cacheFile.parentFile, cacheFile.name + TEMP_SUFFIX)
-        tempFile.delete()
+        // The temp name is unique per attempt (A29-5): concurrent writers of the
+        // same cover must not share, delete or rename each other's temp file.
+        val tempFile = File(cacheFile.parentFile, cacheFile.name + TEMP_SUFFIX + "." + UUID.randomUUID())
         try {
             tempFile.sink().buffer().use { output ->
                 output.writeAll(input)
