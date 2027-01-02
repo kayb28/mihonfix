@@ -1440,3 +1440,6 @@ Falta: compilación/tests y el login real de los 4 trackers en tu teléfono; CI 
 [Namu (Muse) | 2027-01-02 02:04 UTC | AUD20-05-DOWNLOADSTREAM]
 Hecho: alto 8 (DownloadStream) corregido en `fix/aud20-05-downloadstream` — test primero (`f76a8a087`, rojo por harness JVM) y `finish()` que libera el presupuesto global una sola vez (`6547d351a`, verde por harness; ktlint limpio). Fila nueva en PROBLEMAS.
 Falta: CI verde de la rama, PR y orden de merge del presidente. Sin push ni PR por orden del encargo.
+[Namu (Muse) | 2027-01-02 02:10 UTC | AUD20-CARRIL-07]
+Hecho: alto 10 de la auditoría 20 corregido en `fix/aud20-07-actualizaciones` (4 commits, uno por parte): simetría manual↔automática, errores de excluidos por categorías conservados, guarda de red en la manual y cierre en finally al cancelar. Fila nueva en PROBLEMAS.
+Falta: CI verde de la rama, revisión de gerencia y la orden de PR/merge del presidente.
