@@ -4550,3 +4550,11 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Fila nueva en PROBLEMAS («Actualizaciones de biblioteca: manual y automática a la vez, errores de excluidos por categorías borrados, manual sin guarda de red y cierre perdido al cancelar (AUDITORÍA-20 alto 10)»): corregido en código, pendiente CI, revisión de gerencia y dispositivo.
 - Verificación local: ktlint 1.8.0 limpio en el único .kt tocado (`LibraryUpdateWorker.kt`) tras cada commit; diff completo leído (la parte (d) mueve los dos bloques verbatim: el diff son solo el import de `NonCancellable`, el andamiaje try/finally y las dos cabeceras de método). No verificado localmente: compilación y tests — Gradle no corre en esta VM por memoria (fallback declarado); decide la CI de la rama. Sin push, sin PR, sin merge: los ordena el presidente.
 - 📲 BUILD PARA INSTALAR: ninguna — encargo sin build nueva hasta que el presidente ordene PR y merge.
+### 2027-01-02 — Alto 15 de la auditoría consolidada de 20 áreas: CI que podía publicar sin tests, acciones sin pin y versionCode congelado silencioso (rama `fix/aud20-09-ci`)
+
+- Encargo del presidente (equipo de 10 carriles, carril 9), sobre `main` @ `6bd2a28e3`. Alto REAL en sus 3 partes en la confirmación por 20 agentes. Archivo único: `.github/workflows/build_apk.yml`.
+- Parte 1 (`16068c999`): `publish_release` y `publish_extension_releases` (extensión de alcance declarada: también publica) exigen `needs.checks.result == 'success'`; `skip_tests` sigue sirviendo para construir sin publicar.
+- Parte 2 (`8e2c06691`): las 29 líneas `uses:` pineadas por SHA completo desde `build.yml`; `download-artifact@d3f86a106…` verificado con `git ls-remote` y la API de GitHub. Sin tags móviles en el workflow.
+- Parte 3 (`ad9051947`): si la release del versionCode ya existe, el paso emite `::error::` y sale con `exit 1` (antes: nota y `exit 0`). El «skipping» que queda en el archivo es el loop de releases de extensiones, idempotente por diseño.
+- Verificado: YAML parseado sin error, bloque shell con `bash -n`, SHA cruzados. NO verificado: ninguna corrida real — se confirma en la primera CI de la rama. Documentación completada en la pasada de consolidación de gerencia.
+- 📲 BUILD PARA INSTALAR: ninguna — sin push ni PR hasta la orden del presidente.
