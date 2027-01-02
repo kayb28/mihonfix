@@ -70,10 +70,13 @@ class DownloadManager(
     }
 
     /**
-     * Tells the downloader to pause downloads.
+     * Tells the downloader to pause downloads. The worker's scheduled work
+     * is canceled too: a retry pending in WorkManager's backoff would
+     * otherwise relaunch the downloader after the pause.
      */
     suspend fun pauseDownloads() {
         downloader.pause()
+        DownloadWorker.stop(context)
     }
 
     /**
