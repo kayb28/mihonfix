@@ -8,6 +8,7 @@ import kotlinx.coroutines.Job
 
 object Migrator {
 
+    @Volatile
     private var result: Deferred<Boolean>? = null
     val scope = CoroutineScope(Dispatchers.IO + Job())
 

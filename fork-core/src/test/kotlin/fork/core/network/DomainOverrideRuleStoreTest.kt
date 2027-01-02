@@ -122,3 +122,31 @@ class DomainOverrideRuleStoreTest {
         )
     }
 }
+
+class DomainOverrideRuleStoreConcurrencyTest {
+
+    @Test
+    fun `A29-22 concurrent upserts of distinct hosts lose no rule`() {
+        val port = object {
+            val map = linkedMapOf<String, String>()
+        }
+        val store = DomainOverrideRuleStore(
+            loadRules = { port.map.toMap() },
+            saveRules = { next ->
+                port.map.clear()
+                port.map.putAll(next)
+            },
+        )
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(8)
+        val done = java.util.concurrent.CountDownLatch(40)
+        repeat(40) { i ->
+            pool.execute {
+                store.upsert(DomainOverrideRule(fromHost = "old$i.example", toHost = "new$i.example"))
+                done.countDown()
+            }
+        }
+        done.await()
+        pool.shutdown()
+        store.rules().size shouldBe 80
+    }
+}
