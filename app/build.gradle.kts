@@ -36,24 +36,34 @@ val requireReleaseSigning = providers.gradleProperty("requireReleaseSigning")
     .map { it.toBoolean() }
     .getOrElse(false)
 
-fun validateReleaseSigning(source: String, values: Map<String, String?>) {
+fun validateReleaseSigning(source: String, values: Map<String, String?>): Boolean {
     val missingKeys = values.filterValues { it.isNullOrBlank() }.keys
-    if (missingKeys.isNotEmpty()) {
-        throw GradleException(
-            "Release signing via $source is missing required keys: " +
-                missingKeys.joinToString() + ".",
-        )
-    }
-    val storeFilePath = values.getValue("storeFile")!!
-    val storeFile = File(storeFilePath).let {
-        if (it.isAbsolute) it else layout.settingsDirectory.file(storeFilePath).asFile
-    }
-    if (!storeFile.exists()) {
-        throw GradleException(
+    val problem = if (missingKeys.isNotEmpty()) {
+        "Release signing via $source is missing required keys: " +
+            missingKeys.joinToString() + "."
+    } else {
+        // file() below resolves a relative storeFile against this project's
+        // directory; validation must check that same file, not the settings
+        // directory.
+        val storeFilePath = values.getValue("storeFile")!!
+        val storeFile = File(storeFilePath).let {
+            if (it.isAbsolute) it else layout.projectDirectory.file(storeFilePath).asFile
+        }
+        if (storeFile.exists()) {
+            null
+        } else {
             "Release signing via $source points to a storeFile that does not exist: " +
-                storeFile.path + ".",
-        )
+                storeFile.path + "."
+        }
     }
+    if (problem == null) return true
+    // A broken signing config must not break unrelated runs (test, help,
+    // local debug): only the publication path, which passes
+    // requireReleaseSigning, fails hard. Otherwise warn and skip the broken
+    // config, leaving the default debug signing in place.
+    if (requireReleaseSigning) throw GradleException(problem)
+    logger.warn("$problem Signing config skipped.")
+    return false
 }
 
 android {
@@ -74,33 +84,36 @@ android {
     }
 
     if (System.getenv("MIHON_GITHUB_RELEASE").toBoolean()) {
-        validateReleaseSigning(
-            "environment variables (MIHON_GITHUB_RELEASE)",
-            listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
-                .associateWith { System.getenv(it) },
-        )
-        signingConfigs {
-            named("debug") {
-                storeFile = file(System.getenv("storeFile"))
-                storePassword = System.getenv("storePassword")
-                keyAlias = System.getenv("keyAlias")
-                keyPassword = System.getenv("keyPassword")
+        if (validateReleaseSigning(
+                "environment variables (MIHON_GITHUB_RELEASE)",
+                listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+                    .associateWith { System.getenv(it) },
+            )
+        ) {
+            signingConfigs {
+                named("debug") {
+                    storeFile = file(System.getenv("storeFile"))
+                    storePassword = System.getenv("storePassword")
+                    keyAlias = System.getenv("keyAlias")
+                    keyPassword = System.getenv("keyPassword")
+                }
             }
         }
     } else if (keystorePropertiesFile.exists()) {
         val keystoreProperties = FileInputStream(keystorePropertiesFile).use { Properties().apply { load(it) } }
-        validateReleaseSigning(
-            "keystore.properties",
-            listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
-                .associateWith { keystoreProperties.getProperty(it) },
-        )
-
-        signingConfigs {
-            named("debug") {
-                storeFile = file(keystoreProperties.getProperty("storeFile"))
-                storePassword = keystoreProperties.getProperty("storePassword")
-                keyAlias = keystoreProperties.getProperty("keyAlias")
-                keyPassword = keystoreProperties.getProperty("keyPassword")
+        if (validateReleaseSigning(
+                "keystore.properties",
+                listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+                    .associateWith { keystoreProperties.getProperty(it) },
+            )
+        ) {
+            signingConfigs {
+                named("debug") {
+                    storeFile = file(keystoreProperties.getProperty("storeFile"))
+                    storePassword = keystoreProperties.getProperty("storePassword")
+                    keyAlias = keystoreProperties.getProperty("keyAlias")
+                    keyPassword = keystoreProperties.getProperty("keyPassword")
+                }
             }
         }
     }
