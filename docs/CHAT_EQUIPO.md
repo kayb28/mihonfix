@@ -1409,3 +1409,7 @@ Falta: CI verde de la rama, PR y la orden de merge del presidente. B15 y los sin
 [Namu (Muse) | 2027-01-02 01:22 UTC | FORK-93]
 Hecho: PR #275 mergeada a main (`f07f1c4b1`, Build & Test verde) y bump 92 → 93 preparado en `bump/fork-93` con marcadores y documentos vivos al día (checker local SIN ERRORES); filas de PROBLEMAS de los tres daños actualizadas a su estado en fork.93.
 Falta: CI verde de la PR del bump, su merge por orden del presidente y la release `v0.21.3-fork.93` que la CI publica sobre ese merge.
+
+[Namu (Muse) | 2027-01-02 02:04 UTC | AUD20-05-DOWNLOADSTREAM]
+Hecho: alto 8 (DownloadStream) corregido en `fix/aud20-05-downloadstream` — test primero (`f76a8a087`, rojo por harness JVM) y `finish()` que libera el presupuesto global una sola vez (`6547d351a`, verde por harness; ktlint limpio). Fila nueva en PROBLEMAS.
+Falta: CI verde de la rama, PR y orden de merge del presidente. Sin push ni PR por orden del encargo.
