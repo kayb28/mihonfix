@@ -1409,3 +1409,7 @@ Falta: CI verde de la rama, PR y la orden de merge del presidente. B15 y los sin
 [Namu (Muse) | 2027-01-02 01:22 UTC | FORK-93]
 Hecho: PR #275 mergeada a main (`f07f1c4b1`, Build & Test verde) y bump 92 → 93 preparado en `bump/fork-93` con marcadores y documentos vivos al día (checker local SIN ERRORES); filas de PROBLEMAS de los tres daños actualizadas a su estado en fork.93.
 Falta: CI verde de la PR del bump, su merge por orden del presidente y la release `v0.21.3-fork.93` que la CI publica sobre ese merge.
+
+[Namu (Muse) | 2027-01-02 02:10 UTC | AUD20-08-FUENTES-BD]
+Hecho: carril 8 de la auditoría consolidada en `fix/aud20-08-fuentes-bd`: #11 (`406eacea8`, policy determinista de colisiones de id entre extensiones + test JVM primero) y #14 (`d4a20cdb2`, copia last-good de la BD + rescate si la migración/integridad falla). Filas nuevas en PROBLEMAS para ambos.
+Falta: CI de la rama (sin push ni PR hasta revisión del presidente) y validación en dispositivo; `verifySqlDelightMigration` sin `.db` versionados queda declarado fuera del carril (infraestructura de CI).
