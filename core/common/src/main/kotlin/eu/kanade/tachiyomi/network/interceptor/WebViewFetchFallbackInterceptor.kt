@@ -29,6 +29,7 @@ import eu.kanade.tachiyomi.util.system.toWebViewHeaders
 import eu.kanade.tachiyomi.util.system.toast
 import fork.core.network.BridgeMessagePolicy
 import fork.core.network.DomainOverrideHelper
+import fork.core.network.EngineAdmissionGate
 import fork.core.network.EngineOwnership
 import fork.core.network.FallbackCallGuard
 import fork.core.network.FallbackDeliveryPolicy
@@ -81,6 +82,12 @@ import kotlin.concurrent.write
  * Level 2: if a host needed this fallback more than once recently, the used WebView is kept
  * warm in a small pool (2 minutes idle TTL) so subsequent requests for that origin skip the
  * page load entirely.
+ *
+ * Global admission (M2): the per-host lock serializes attempts per host, but at most
+ * [EngineAdmissionGate.MAX_ACTIVE_ENGINES] engines are active at once across ALL hosts —
+ * a mass search against several blocked hosts no longer spawns one Chromium renderer per
+ * host. Attempts that cannot get a slot within their call budget fail clean and the
+ * caller surfaces its original response untouched.
  *
  * Failures are non-destructive: the original blocked response is returned untouched and the
  * host enters a 10 minute cooldown to avoid hammering sites that can't be helped this way.
@@ -140,6 +147,12 @@ class WebViewFetchFallbackInterceptor(
 
     // P2: at most one fallback attempt per call, both routes (anti-reentry).
     private val callGuard = FallbackCallGuard()
+
+    // M2: global admission for active engines (see EngineAdmissionGate).
+    // Taken in attemptFallback — inside the per-host lock, after the
+    // revalidation — and released in that same finally, so an attempt that
+    // never runs never holds a slot and every taken slot is returned.
+    private val engineAdmission = EngineAdmissionGate()
 
     // Pure decision layer (W1-W5): trigger rules and per-host cooldown bookkeeping live in
     // WebViewFallbackPolicy so they are unit-testable on the JVM. The interceptor only wires it.
@@ -347,6 +360,7 @@ class WebViewFetchFallbackInterceptor(
             releaseHostLock(host, lockEntry)
             return null
         }
+        var admitted = false
         try {
             // P1: revalidate inside the lock. The attempt decision was taken before
             // queueing; if a previous attempt failed during the wait, the host is
@@ -365,6 +379,22 @@ class WebViewFetchFallbackInterceptor(
                 }
                 return null
             }
+            // M2: global engine admission. The wait is bounded by what is
+            // left of the call's budget (or one op timeout when the call
+            // carries no deadline) — never unbounded. On expiry the attempt
+            // fails clean: no engine was claimed, so nothing can orphan,
+            // and the caller surfaces its original response/exception
+            // untouched, exactly like the lock-timeout path above.
+            val admissionWaitMs = remainingBudgetMs
+                ?.minus(System.currentTimeMillis() - waitStartMs)
+                ?: TimeUnit.SECONDS.toMillis(OP_TIMEOUT_SECONDS)
+            if (!engineAdmission.tryAcquire(admissionWaitMs.coerceAtLeast(0))) {
+                logcat(LogPriority.INFO) {
+                    "WebView fallback skipped for $host: no engine slot within the call budget"
+                }
+                return null
+            }
+            admitted = true
             val trace = FallbackAttemptTrace()
             val attemptStartMs = System.currentTimeMillis()
             fallback = runCatching { fetchViaWebView(request, headersJson, bodyJson, trace) }
@@ -434,6 +464,10 @@ class WebViewFetchFallbackInterceptor(
                     "attempts=${last?.attempts ?: 0} successes=${last?.successes ?: 0} failures=${last?.failures ?: 0}"
             }
         } finally {
+            // M2: the slot is returned on EVERY exit (success, failure,
+            // exception) — a leaked permit would shrink the global budget
+            // for the rest of the process.
+            if (admitted) engineAdmission.release()
             lock.writeLock().unlock()
             releaseHostLock(host, lockEntry)
         }
