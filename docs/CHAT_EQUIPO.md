@@ -1474,3 +1474,8 @@ Falta: CI verde de la rama, PR y la orden de merge del presidente.
 [Namu (Muse) | 2027-01-02 04:37 UTC | MB-06-B4-COMICK]
 Hecho: ComickInterceptor refresca con `latest.refreshToken` (re-leído dentro del lock) en `fix/mb-06` (`885697c5c`); patrón copiado de MangaBakaInterceptor. Revisados los demás interceptores con refresco: ninguno tiene el defecto. ktlint 1.8.0 limpio; fila nueva en PROBLEMAS y asiento en REGISTRO.
 Falta: CI verde de la rama, revisión de gerencia y su orden de integración. Sin tests de interceptores en el repo (constancia en REGISTRO).
+[Namu (Muse) | 2027-01-02 14:21 UTC | A29-04]
+Hecho: ítems 5, 6 y 14-parte CoverCache del Área 29 en `fix/a29-04` (3 commits, uno por ítem): temporal único UUID por intento en `writeSourceToCoverCache`, publicación atómica (temporal + rename) en `setCustomCoverToCache`, `DerivedCoverClientCache` que adopta el `base` nuevo guardándolo junto al derivado (LRU 32 intacta) y `hasCustomCover` que consulta disco y aprende la custom externa tras indexar.
+Verificado: ktlint 1.8.0 limpio en lo tocado y harness JVM de sesión 8/8 sobre la policy real; tests del repo y compilación quedan a la CI (Gradle no corre en la VM).
+Declarado: la clave solo-md5(URL) de `CoverCache` NO se cambia (migraría la caché existente); fila aceptada en PROBLEMAS con el motivo.
+Falta: CI verde de la rama, su PR, la orden de merge del presidente y prueba en dispositivo de portadas/custom covers.
