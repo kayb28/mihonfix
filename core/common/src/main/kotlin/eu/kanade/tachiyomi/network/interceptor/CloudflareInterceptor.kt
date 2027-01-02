@@ -17,6 +17,7 @@ import eu.kanade.tachiyomi.network.AndroidCookieJar
 import eu.kanade.tachiyomi.util.system.isOutdated
 import eu.kanade.tachiyomi.util.system.toWebViewHeaders
 import eu.kanade.tachiyomi.util.system.toast
+import eu.kanade.tachiyomi.util.system.withoutSensitiveWebViewHeaders
 import kotlinx.coroutines.CoroutineScope
 import logcat.LogPriority
 import okhttp3.HttpUrl
@@ -145,7 +146,7 @@ class CloudflareInterceptor(
         }
         // API credentials do not go into the WebView header set
         val headers = originalRequest.headers.toWebViewHeaders()
-            .filterKeys { it.lowercase() !in SENSITIVE_WEBVIEW_HEADERS }
+            .withoutSensitiveWebViewHeaders()
 
         executor.execute {
             webview = createWebView(originalRequest)
@@ -281,13 +282,6 @@ private fun HttpUrl.origin(): String {
 
 private val SERVER_CHECK = arrayOf("cloudflare-nginx", "cloudflare")
 private val COOKIE_NAMES = listOf("cf_clearance")
-
-private val SENSITIVE_WEBVIEW_HEADERS = setOf(
-    "authorization",
-    "proxy-authorization",
-    "cookie",
-    "x-api-key",
-)
 
 private fun Request.isReplayable(): Boolean =
     body?.let { !it.isOneShot() && !it.isDuplex() } ?: true

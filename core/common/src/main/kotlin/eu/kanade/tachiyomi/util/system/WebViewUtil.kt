@@ -206,6 +206,23 @@ fun Headers.toWebViewHeaders(): Map<String, String> {
         .mapValues { it.value.getOrNull(0).orEmpty() }
 }
 
+/**
+ * Header names (lowercase) that carry credentials for Mihon's own requests. A WebView
+ * exposes the headers of the page it loads to that page, so these never cross into one:
+ * every path that moves request headers into a WebView filters them out, either through
+ * [withoutSensitiveWebViewHeaders] or by checking membership in this set.
+ */
+val SENSITIVE_WEBVIEW_HEADERS = setOf(
+    "authorization",
+    "proxy-authorization",
+    "cookie",
+    "x-api-key",
+)
+
+fun Map<String, String>.withoutSensitiveWebViewHeaders(): Map<String, String> {
+    return filterKeys { it.lowercase() !in SENSITIVE_WEBVIEW_HEADERS }
+}
+
 // Based on [IsRequestHeaderSafe] in
 // https://source.chromium.org/chromium/chromium/src/+/main:services/network/public/cpp/header_util.cc
 private fun isRequestHeaderSafe(_name: String, _value: String): Boolean {
