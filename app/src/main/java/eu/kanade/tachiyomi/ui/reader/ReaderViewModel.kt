@@ -408,6 +408,8 @@ class ReaderViewModel(
         return newChapters
     }
 
+    private var loadNewChapterJob: Job? = null
+
     /**
      * Called when the user changed to the given [chapter] when changing pages from the viewer.
      * It's used only to set this chapter as active.
@@ -415,7 +417,10 @@ class ReaderViewModel(
     private fun loadNewChapter(chapter: ReaderChapter) {
         val loader = loader ?: return
 
-        viewModelScope.launch(Dispatchers.IO) {
+        // A newer request supersedes the load in flight: left running, the older load could
+        // finish last and publish its chapters over the newer ones (FIJO aud20-06, alto #12a).
+        loadNewChapterJob?.cancel()
+        loadNewChapterJob = viewModelScope.launch(Dispatchers.IO) {
             logcat { "Loading ${chapter.chapter.url}" }
 
             updateHistory()

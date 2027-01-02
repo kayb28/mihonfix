@@ -123,27 +123,63 @@ object ImageUtil {
     }
 
     /**
+     * Decodes [imageSource] for the split/background paths, sampled down by a power of
+     * two when the full page would exceed [MAX_DECODED_PAGE_PIXELS] — those paths used
+     * to decode the page whole however tall it was (FIJO aud20-06, alto #9). Pages
+     * within the budget decode at sample 1, exactly as before.
+     */
+    private fun decodeSampled(imageSource: BufferedSource): Bitmap {
+        val bounds = extractImageOptions(imageSource)
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sampleSizeFor(bounds.outWidth, bounds.outHeight)
+        }
+        return BitmapFactory.decodeStream(imageSource.inputStream(), null, options)
+            ?: error("No se pudo decodificar la imagen")
+    }
+
+    /**
+     * The smallest power-of-two sample whose decode of a [width]x[height] page fits
+     * [MAX_DECODED_PAGE_PIXELS], or 1 when the page already fits.
+     */
+    private fun sampleSizeFor(width: Int, height: Int): Int {
+        if (width <= 0 || height <= 0) return 1
+        var sample = 1
+        while ((width / sample).toLong() * (height / sample) > MAX_DECODED_PAGE_PIXELS) {
+            sample *= 2
+        }
+        return sample
+    }
+
+    /**
      * Extract the 'side' part from [BufferedSource] and return it as [BufferedSource].
      */
     fun splitInHalf(imageSource: BufferedSource, side: Side): BufferedSource {
-        val imageBitmap = BitmapFactory.decodeStream(imageSource.inputStream())
-        val height = imageBitmap.height
-        val width = imageBitmap.width
+        val imageBitmap = decodeSampled(imageSource)
+        try {
+            val height = imageBitmap.height
+            val width = imageBitmap.width
 
-        val singlePage = Rect(0, 0, width / 2, height)
+            val singlePage = Rect(0, 0, width / 2, height)
 
-        val half = createBitmap(width / 2, height)
-        val part = when (side) {
-            Side.RIGHT -> Rect(width - width / 2, 0, width, height)
-            Side.LEFT -> Rect(0, 0, width / 2, height)
+            val half = createBitmap(width / 2, height)
+            try {
+                val part = when (side) {
+                    Side.RIGHT -> Rect(width - width / 2, 0, width, height)
+                    Side.LEFT -> Rect(0, 0, width / 2, height)
+                }
+                half.applyCanvas {
+                    drawBitmap(imageBitmap, part, singlePage, null)
+                }
+                val output = Buffer()
+                half.compress(Bitmap.CompressFormat.JPEG, 100, output.outputStream())
+
+                return output
+            } finally {
+                half.recycle()
+            }
+        } finally {
+            imageBitmap.recycle()
         }
-        half.applyCanvas {
-            drawBitmap(imageBitmap, part, singlePage, null)
-        }
-        val output = Buffer()
-        half.compress(Bitmap.CompressFormat.JPEG, 100, output.outputStream())
-
-        return output
     }
 
     fun rotateImage(imageSource: BufferedSource, degrees: Float): BufferedSource {
@@ -165,31 +201,39 @@ object ImageUtil {
      * Split the image into left and right parts, then merge them into a new image.
      */
     fun splitAndMerge(imageSource: BufferedSource, upperSide: Side): BufferedSource {
-        val imageBitmap = BitmapFactory.decodeStream(imageSource.inputStream())
-        val height = imageBitmap.height
-        val width = imageBitmap.width
+        val imageBitmap = decodeSampled(imageSource)
+        try {
+            val height = imageBitmap.height
+            val width = imageBitmap.width
 
-        val result = createBitmap(width / 2, height * 2)
-        result.applyCanvas {
-            // right -> upper
-            val rightPart = when (upperSide) {
-                Side.RIGHT -> Rect(width - width / 2, 0, width, height)
-                Side.LEFT -> Rect(0, 0, width / 2, height)
+            val result = createBitmap(width / 2, height * 2)
+            try {
+                result.applyCanvas {
+                    // right -> upper
+                    val rightPart = when (upperSide) {
+                        Side.RIGHT -> Rect(width - width / 2, 0, width, height)
+                        Side.LEFT -> Rect(0, 0, width / 2, height)
+                    }
+                    val upperPart = Rect(0, 0, width / 2, height)
+                    drawBitmap(imageBitmap, rightPart, upperPart, null)
+                    // left -> bottom
+                    val leftPart = when (upperSide) {
+                        Side.LEFT -> Rect(width - width / 2, 0, width, height)
+                        Side.RIGHT -> Rect(0, 0, width / 2, height)
+                    }
+                    val bottomPart = Rect(0, height, width / 2, height * 2)
+                    drawBitmap(imageBitmap, leftPart, bottomPart, null)
+                }
+
+                val output = Buffer()
+                result.compress(Bitmap.CompressFormat.JPEG, 100, output.outputStream())
+                return output
+            } finally {
+                result.recycle()
             }
-            val upperPart = Rect(0, 0, width / 2, height)
-            drawBitmap(imageBitmap, rightPart, upperPart, null)
-            // left -> bottom
-            val leftPart = when (upperSide) {
-                Side.LEFT -> Rect(width - width / 2, 0, width, height)
-                Side.RIGHT -> Rect(0, 0, width / 2, height)
-            }
-            val bottomPart = Rect(0, height, width / 2, height * 2)
-            drawBitmap(imageBitmap, leftPart, bottomPart, null)
+        } finally {
+            imageBitmap.recycle()
         }
-
-        val output = Buffer()
-        result.compress(Bitmap.CompressFormat.JPEG, 100, output.outputStream())
-        return output
     }
 
     enum class Side {
@@ -202,7 +246,13 @@ object ImageUtil {
      */
     fun chooseBackground(context: Context, imageStream: InputStream): Drawable {
         val image = try {
-            ImageDecoder.open(imageStream).use { it.decodeNext() to it.isHdr }.let { (res, hdr) ->
+            ImageDecoder.open(imageStream).use { dec ->
+                // Only border pixels are read from this bitmap, so a page over the
+                // decoded-page budget is decoded sampled instead of copied whole
+                // (FIJO aud20-06, alto #9).
+                val sample = sampleSizeFor(dec.width, dec.height)
+                (if (sample > 1) dec.decode(sampleSize = sample) else dec.decodeNext()) to dec.isHdr
+            }.let { (res, hdr) ->
                 res.use {
                     val config = if (hdr) Bitmap.Config.RGBA_F16 else Bitmap.Config.ARGB_8888
                     createBitmap(res.width, res.height, config).also { bitmap ->
@@ -442,6 +492,14 @@ object ImageUtil {
 
     private fun @receiver:ColorInt Int.isWhite(): Boolean =
         red + blue + green > 740
+
+    /**
+     * The decoded-page budget of the split/background paths, in pixels: 128 MiB of
+     * ARGB_8888 — the page budget the strips path caps a page at (StripDecodePolicy
+     * in the app module; mirrored here because core/common cannot depend on it, the
+     * same reason [isTallImage] mirrors its threshold).
+     */
+    private const val MAX_DECODED_PAGE_PIXELS = 32L * 1024 * 1024
 
     /**
      * Used to check an image's dimensions without loading it in the memory.

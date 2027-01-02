@@ -19,7 +19,6 @@ import kotlinx.coroutines.sync.withPermit
 import okio.BufferedSource
 import tachiyomi.core.common.util.system.ImageUtil
 import kotlin.math.min
-import kotlin.math.sqrt
 
 /**
  * A [Decoder] that uses [ImageDecoder] to decode image formats not supported
@@ -100,8 +99,10 @@ class ImageDecoder(private val resources: ImageSource, private val options: Opti
      * still at least the strip width: per-strip regions would re-decode the rows above each.
      *
      * Strips keep the resolution a power-of-two sample size leaves, like the other paths, so zooming
-     * in still shows the page's detail, unless that would make the page take more than
-     * [MAX_PAGE_BYTES]. They are never narrower than the view, so the page stays sharp unzoomed.
+     * in still shows the page's detail, and they are never narrower than the view, so the page stays
+     * sharp unzoomed — unless either would make the page take more than
+     * [StripDecodePolicy.MAX_PAGE_BYTES]: the budget is a hard cap on the strips and on the frame
+     * they are cut from, so an extreme page decodes narrower and softer, never bigger.
      */
     private suspend fun decodeStrips(): DecodeResult = stripDecodes.withPermit {
         val (frame, isHdr, widths) = resources.source().use {
@@ -115,14 +116,14 @@ class ImageDecoder(private val resources: ImageSource, private val options: Opti
                     dstHeight = options.size.heightPx(options.scale) { dec.height },
                     scale = options.scale,
                 )
-                val budgetWidth = sqrt(MAX_PAGE_BYTES.toDouble() / bytesPerPixel * dec.width / dec.height).toInt()
-                val stripWidth = maxOf(viewWidth, min(dec.width / sampleSize, budgetWidth))
-                    // Older GPUs can't draw a texture wider than this
-                    .coerceAtMost(MAX_STRIP_WIDTH)
-                    .coerceIn(1, dec.width)
-                // ceil(width / decodeSample) >= stripWidth: strips only scale down
-                val decodeSample = (dec.width / stripWidth).coerceAtLeast(1)
-                Triple(dec.decode(null, decodeSample), dec.isHdr, stripWidth to dec.width)
+                val plan = StripDecodePolicy.plan(
+                    pageWidth = dec.width,
+                    pageHeight = dec.height,
+                    sampledWidth = dec.width / sampleSize,
+                    viewWidth = viewWidth,
+                    bytesPerPixel = bytesPerPixel,
+                )
+                Triple(dec.decode(null, plan.decodeSample), dec.isHdr, plan.stripWidth to dec.width)
             }
         }
         val (stripWidth, pageWidth) = widths
@@ -190,10 +191,6 @@ class ImageDecoder(private val resources: ImageSource, private val options: Opti
 }
 
 private const val STRIP_BYTES = 4 * 1024 * 1024
-
-private const val MAX_PAGE_BYTES = 128 * 1024 * 1024
-
-private const val MAX_STRIP_WIDTH = 4096
 
 // Each decode holds the whole native frame until its strips are copied, and the reader loads pages ahead in parallel
 private val stripDecodes = Semaphore(1)
