@@ -153,7 +153,12 @@ class ExtensionManager(
         }
     }
 
+    // A29-11: @Volatile so getSourceData on other threads sees the latest map, and the lock below
+    // makes the generation check and the writes in setAvailableExtensions one atomic step
+    @Volatile
     private var availableExtensionsSourcesData: Map<Long, StubSource> = emptyMap()
+
+    private val availableExtensionsLock = Any()
 
     private fun setupAvailableExtensionsSourcesDataMap(extensions: List<Extension.Available>) {
         // Cleared with the listings, and duplicate source ids resolve deterministically
@@ -255,20 +260,24 @@ class ExtensionManager(
     }
 
     private fun setAvailableExtensions(result: ExtensionStoreRepository.FetchResult, generation: Long) {
-        if (generation != fetchGeneration.get()) return
-        failedStoreIndexUrls = result.failedStoreIndexUrls
+        // A29-11: check and writes under one lock, so a stale fetch cannot slip in after the
+        // generation check and overwrite a newer fetch's listings and source data
+        synchronized(availableExtensionsLock) {
+            if (generation != fetchGeneration.get()) return
+            failedStoreIndexUrls = result.failedStoreIndexUrls
 
-        // Stores that didn't answer keep their previous listings instead of looking empty,
-        // which would mark their extensions obsolete and drop their updates
-        val retained = availableExtensionListFlow.value
-            .filter { it.store.indexUrl in result.failedStoreIndexUrls }
-        val extensions = result.extensions + retained
+            // Stores that didn't answer keep their previous listings instead of looking empty,
+            // which would mark their extensions obsolete and drop their updates
+            val retained = availableExtensionListFlow.value
+                .filter { it.store.indexUrl in result.failedStoreIndexUrls }
+            val extensions = result.extensions + retained
 
-        enableAdditionalSubLanguages(extensions)
+            enableAdditionalSubLanguages(extensions)
 
-        availableExtensionListFlow.value = extensions
-        refreshStatuses()
-        setupAvailableExtensionsSourcesDataMap(extensions)
+            availableExtensionListFlow.value = extensions
+            refreshStatuses()
+            setupAvailableExtensionsSourcesDataMap(extensions)
+        }
     }
 
     /**
