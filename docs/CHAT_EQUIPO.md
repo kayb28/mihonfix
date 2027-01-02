@@ -1454,3 +1454,6 @@ Falta: la primera corrida real de los workflows; tu revisión del diff. Sin push
 Hecho: alto 17 corregido en `fix/aud20-10-descargas` (3 commits de código + registro, ya asentados): pausa que cancela el trabajo de WorkManager, borrado pendiente que revalida filtros recargando de la BD y job cancelado que ya no arranca tras la espera. En esta pasada de consolidación gerencia agregó la fila del alto en PROBLEMAS y esta nota, que faltaban.
 Declarado: voltear el flag de filtros solo no bastaba: las fichas persistidas son stubs sin read/bookmark (asentado en la fila).
 Falta: compilación/tests y dispositivo; CI de la rama y tu revisión del diff. Sin push ni PR.
+[Namu (Muse) | 2027-01-02 04:41 UTC | MB-01-SEMAFORO-WEBVIEW]
+Hecho: semáforo global del respaldo WebView (M2 de la auditoría de motores) en `fix/mb-01`: `EngineAdmissionGate` pura en fork-core (máx. 3 motores activos entre todos los hosts, espera acotada al presupuesto restante de la llamada, liberación en el finally de `attemptFallback`) + test JVM de la puerta; harness kotlinc local 19/19, ktlint 1.8.0 limpio y checker de docs SIN ERRORES.
+Falta: CI verde de la PR, su merge por orden del presidente y una búsqueda masiva en dispositivo sin ráfaga de renderers.
