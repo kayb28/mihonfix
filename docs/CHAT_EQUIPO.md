@@ -1509,3 +1509,7 @@ Falta: CI verde de la rama, revisión de gerencia y su orden de integración. Si
 Hecho: V13.1 corregido en `fix/v97-01` (`25f8137d7`): `_events` de `MigrateMangaViewModel` pasa de `Channel()` rendezvous a `Channel(Channel.BUFFERED)` y el catch usa `trySend`, patrón copiado de `ExtensionFilterViewModel`; el fallo de favoritos ya no suspende antes del `emit(listOf())` y el toast llega al componerse el colector. Fila nueva en PROBLEMAS y entrada en REGISTRO.
 Verificado: ktlint 1.8.0 limpio en el único .kt tocado; checker de docs SIN ERRORES.
 Falta: CI verde de la rama, revisión de gerencia, su orden de PR/merge y prueba en dispositivo (fallo de favoritos en migrar mangas: toast + pantalla vacía, no spinner). Sin push ni PR.
+[Namu (Muse) | 2027-01-02 17:43 UTC | V97-02]
+Hecho: V8.1 y V8.2 (parte REAL) corregidos en `fix/v97-02` (`96bb90678`, `777b11d2a`): selección/todo/invertir e `isAnySelected` sobre la lista visible, y `State.Error` con `EmptyScreen` de reintento/vuelta en el detalle; ktlint 1.8.0 limpio.
+Declarado: no se afirma «spinner eterno» (veredicto MIXTO: la excepción no capturada sigue propagando a crash); sin tests nuevos (sin suite del detalle para estas piezas).
+Falta: compilación/tests (Gradle no corre en la VM; decide la CI), CI verde de la rama, revisión de gerencia, su orden de PR/merge y validación en dispositivo.
