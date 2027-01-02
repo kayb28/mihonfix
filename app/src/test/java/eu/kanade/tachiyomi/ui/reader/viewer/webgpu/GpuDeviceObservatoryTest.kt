@@ -46,6 +46,28 @@ class GpuDeviceObservatoryTest {
     }
 
     @Test
+    fun `unwire clears only the current hook - a replaced wire survives`() {
+        GpuDeviceObservatory.resetForTest()
+        var firedByOld = 0
+        var firedByNew = 0
+        val oldHook: () -> Unit = { firedByOld++ }
+        val newHook: () -> Unit = { firedByNew++ }
+        GpuDeviceObservatory.wireDegradeToHq(oldHook)
+        GpuDeviceObservatory.wireDegradeToHq(newHook)
+        // The old viewer is destroyed after the new one already wired its hook:
+        // its unwire must not cut the replacement's wire (A29-02).
+        GpuDeviceObservatory.unwireDegradeToHq(oldHook)
+        GpuDeviceObservatory.degradeToHq()
+        firedByOld shouldBe 0
+        firedByNew shouldBe 1
+        // The current hook's own unwire does clear it: nothing retains the activity.
+        GpuDeviceObservatory.unwireDegradeToHq(newHook)
+        GpuDeviceObservatory.degradeToHq()
+        firedByNew shouldBe 1
+        GpuDeviceObservatory.resetForTest()
+    }
+
+    @Test
     fun `device-lost is registered by the observatory`() {
         GpuDeviceObservatory.resetForTest()
         GpuDeviceObservatory.onEnvAcquired(createdNewDevice = true, source = "pool")

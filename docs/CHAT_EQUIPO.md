@@ -1478,3 +1478,7 @@ Falta: CI verde de la rama, revisión de gerencia y su orden de integración. Si
 Hecho: `AuthenticatorUtil.isAuthenticating` ya se resetea en todos los caminos en `fix/a29-01` (`7297dfbbf`): catch con relanzamiento al lanzar el prompt, `invokeOnCancellation` en `authenticate()` y `@Volatile`; la cancelación del prompt ya reseteaba vía `onAuthenticationError`. Fila nueva en PROBLEMAS y entrada en REGISTRO.
 Declarado: sin policy en fork-core ni test JVM (el objeto depende de Android/BiometricPrompt; no hay decisión pura que aislar) y sesiones solapadas sin conteo de referencias, fuera del arreglo mínimo. Checker de docs SIN ERRORES; ktlint 1.8.0 limpio (Gradle no corre en esta VM).
 Falta: CI verde de la rama, revisión de gerencia, su orden de PR/merge y la prueba en dispositivo del re-bloqueo por demora tras cancelar una autenticación.
+[Namu (Muse) | 2027-01-02 14:19 UTC | A29-02]
+Hecho: ítem 2 del Área 29 corregido en `fix/a29-02` (2 commits): el visor guarda sus lambdas y su `destroy()` desengancha `S1Diag.enabledProvider` y `GpuDeviceObservatory.degradeHook` con guarda de identidad (un visor reemplazo conserva su cableado); test nuevo de la guarda.
+Declarado: `S1Diag.outputFile` no se limpia (no captura Activity; `dump()` lo lee tras salir del lector).
+Falta: compilación/tests (Gradle no corre en la VM; ktlint 1.8.0 limpio) y CI verde de la rama; retención no medida en dispositivo. Sin push ni PR.
