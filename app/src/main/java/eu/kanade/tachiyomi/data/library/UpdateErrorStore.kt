@@ -168,20 +168,20 @@ class UpdateErrorStore(
     // Guardado atómico (feature del fork): escribe a un .tmp y hace rename; si el rename
     // falla, reintenta tras borrar el destino; como último recurso, escritura directa.
     private fun saveToFile(errors: List<UpdateError>) {
+        // A29-21: memory is the state the UI reads; update it even if persisting
+        // fails, so a failed save no longer leaves the flow on the old list.
+        _errorsFlow.value = errors
         try {
             val content = json.encodeToString(errors)
             val file = errorFile
             val tempFile = File(context.filesDir, "update_errors.json.tmp")
             tempFile.writeText(content)
-            if (tempFile.renameTo(file) || run {
+            if (!tempFile.renameTo(file) && !run {
                     file.delete()
                     tempFile.renameTo(file)
                 }
             ) {
-                _errorsFlow.value = errors
-            } else {
                 file.writeText(content)
-                _errorsFlow.value = errors
             }
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "Failed to save update errors" }
