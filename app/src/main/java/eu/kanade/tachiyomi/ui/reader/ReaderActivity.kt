@@ -440,6 +440,11 @@ class ReaderActivity : BaseActivity() {
                     is ReaderViewModel.Event.SetCoverResult -> {
                         onSetAsCoverResult(event.result)
                     }
+                    is ReaderViewModel.Event.AdjacentChapterLoadError -> {
+                        // V19.3: same toast channel as the initial load error, but the
+                        // reader stays open on the current chapter.
+                        toast(event.error.message)
+                    }
                 }
             }
             .launchIn(lifecycleScope)

@@ -455,6 +455,9 @@ class ReaderViewModel(
                 throw e
             }
             logcat(LogPriority.ERROR, e)
+            // V19.3: the failure must reach the user, not just the log; the activity
+            // shows it as a toast over the chapter that stayed open.
+            eventChannel.trySend(Event.AdjacentChapterLoadError(e))
         } finally {
             mutableState.update { it.copy(isLoadingAdjacentChapter = false) }
         }
@@ -1122,6 +1125,7 @@ class ReaderViewModel(
         data class SetOrientation(val orientation: Int) : Event
         data class SetCoverResult(val result: SetAsCoverResult) : Event
 
+        data class AdjacentChapterLoadError(val error: Throwable) : Event
         data class SavedImage(val result: SaveImageResult) : Event
         data class ShareImage(val uri: Uri, val page: ReaderPage) : Event
         data class CopyImage(val uri: Uri) : Event
