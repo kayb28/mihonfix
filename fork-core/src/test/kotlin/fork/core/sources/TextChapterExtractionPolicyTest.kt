@@ -331,4 +331,17 @@ class TextChapterExtractionPolicyTest {
         extraction.pages.first().contains("&#55296;") shouldBe true
         extraction.pages.first().contains('\uD800') shouldBe false
     }
+
+    @Test
+    fun `tce_18 a hex entity in the surrogate range stays literal`() {
+        // &#xD800; is the same surrogate half as tce_17, written in hex: the
+        // guard covers both entity spellings.
+        val paragraph = proseParagraph + " &#xD800; " + proseParagraph
+        val html = "<html><body><div id=\"chapter-video-frame\">" +
+            (1..6).joinToString("") { "<p>$paragraph</p>" } + "</div></body></html>"
+        val extraction = TextChapterExtractionPolicy.extract(html)
+        extraction.hasProse shouldBe true
+        extraction.pages.first().contains("&#xD800;") shouldBe true
+        extraction.pages.first().contains('\uD800') shouldBe false
+    }
 }
