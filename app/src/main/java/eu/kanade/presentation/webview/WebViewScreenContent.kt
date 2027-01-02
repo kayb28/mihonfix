@@ -156,7 +156,15 @@ fun WebViewScreenContent(
                 // Only open valid web urls
                 if (url.startsWith("http") || url.startsWith("https")) {
                     if (url != view?.url) {
-                        view?.loadUrl(url, headers)
+                        // The source headers were collected over the current page's
+                        // scheme: re-sending them on an https -> http downgrade would
+                        // expose them in cleartext, so the navigation goes without them.
+                        val isDowngrade = view?.url?.startsWith("https://") == true && url.startsWith("http://")
+                        if (isDowngrade) {
+                            view?.loadUrl(url)
+                        } else {
+                            view?.loadUrl(url, headers)
+                        }
                         return true
                     }
                 }
