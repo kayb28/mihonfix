@@ -1446,3 +1446,7 @@ Falta: CI verde de la rama, PR y orden de merge del presidente. Sin push ni PR p
 [Namu (Muse) | 2027-01-02 02:10 UTC | AUD20-CARRIL-07]
 Hecho: alto 10 de la auditoría 20 corregido en `fix/aud20-07-actualizaciones` (4 commits, uno por parte): simetría manual↔automática, errores de excluidos por categorías conservados, guarda de red en la manual y cierre en finally al cancelar. Fila nueva en PROBLEMAS.
 Falta: CI verde de la rama, revisión de gerencia y la orden de PR/merge del presidente.
+[Namu (Muse) | 2027-01-02 02:10 UTC | AUD20-09-CI]
+Hecho: alto 15 corregido en `fix/aud20-09-ci` (3 commits, solo `build_apk.yml`): publicar exige checks en success (también en releases de extensiones), 29 acciones pineadas por SHA y versionCode congelado que falla en voz alta. Documentación completada por gerencia en la pasada de consolidación.
+Declarado: las acciones quedan alineadas a las versiones de `build.yml` (checkout v7, setup-java v6, setup-gradle v6.4, upload-artifact v7).
+Falta: la primera corrida real de los workflows; tu revisión del diff. Sin push ni PR.
