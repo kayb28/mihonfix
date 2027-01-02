@@ -2,7 +2,9 @@
 
 ## Estado vigente (actualizado 2026-12-27 UTC)
 
-> Actualización 2026-12-31 (fork.92, versionCode 92): versión unificada de la ronda 2 de auditoría (bloques K–R): consolidación de Korin en la PR #265 (merge `29ed135f4`) con las PR #261 (P+Q, gerencia), #262 (K+R, Situs), #263 (L+O, Korin) y #264 (M+N, sefos), el parche de workflows O11/O12 aplicado y la segunda pasada de K (`b06f3d011`). Este bump corta la release `v0.21.3-fork.92` sobre su merge.
+> Actualización 2027-01-02 (fork.93, versionCode 93): versión correctiva ordenada por el presidente con la PR #275 (merge `f07f1c4b1`): los tres daños que la revalidación de los arreglos de la auditoría A–J + WebView encontró — validación de firma (ex-#249), estados de operación en Acerca de (ex-#242) y página 2 del Reparador + regla de la mitad en Rejected (ex-#251). Este bump corta la release `v0.21.3-fork.93` sobre su merge.
+
+> Actualización 2026-12-31 (fork.92): versión unificada de la ronda 2 de auditoría (bloques K–R): consolidación de Korin en la PR #265 (merge `29ed135f4`) con las PR #261 (P+Q, gerencia), #262 (K+R, Situs), #263 (L+O, Korin) y #264 (M+N, sefos), el parche de workflows O11/O12 aplicado y la segunda pasada de K (`b06f3d011`). Este bump corta la release `v0.21.3-fork.92` sobre su merge.
 
 > Actualización 2026-12-29 (fork.91): versión que cierra la auditoría A–J completa (208 hallazgos + 6 del respaldo WebView): los 11 frentes fusionados por orden del presidente (PR #235, #237, #239, #242, #243, #246, #249, #251, #252, #253, #254, #256 y #255) más la pasada única grafo + G-10 de gerencia (PR #257, merge `115c872ed`). Este bump corta la release `v0.21.3-fork.91` sobre su merge.
 
@@ -301,7 +303,7 @@ tabla abajo). Es el estado rojo esperado antes de los commits verdes.
 | W4 distinct hosts do not share the cooldown | 189 | esperaba `true` para otro host con código 500 | W4 |
 | W5 the aggregator summarizes attempts per host | 205 | esperaba informe de 2 hosts — baseline: informe vacío (tracker no-op) | W5 |
 
-<!-- build-state: versionCode=92 versionName=0.21.3 applicationId=app.mihonfix -->
+<!-- build-state: versionCode=93 versionName=0.21.3 applicationId=app.mihonfix -->
 
 <!-- open-issues: 33 -->
 <!-- correcciones-revalidacion (2027-01-02): 33 = 34 − 1 (fila «Validación de firma…» de «Abierto» a «Cerrado en código» en la rama fix/correcciones-revalidacion; las dos filas nuevas de los daños B y G nacen «Corregido en código», no cuentan). -->

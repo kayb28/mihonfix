@@ -4468,3 +4468,11 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - Fuera de alcance, declarado: B15 (géneros, no arreglado por la #251) y el resto de hallazgos sin arreglo o parciales de la revalidación quedan como lista abierta; no se tocan en esta rama.
 - Verificado antes del push: diff completo leído por gerencia; ktlint 1.8.0 limpio en los .kt tocados (Gradle local no corre en esta VM: memoria disponible < 1,5 GB — fallback declarado del procedimiento de formato). No verificado localmente: compilación y tests — decide la CI de la rama. Sin merge ni release: los ordena el presidente.
 - 📲 BUILD PARA INSTALAR: ninguna todavía — será el APK arm64 del artefacto `INSTALAR-<sha>` de la CI de esta rama si el presidente ordena el merge.
+
+### 2027-01-02 — Integración de las correcciones de la revalidación y bump a fork.93 (rama `bump/fork-93`)
+
+- Por orden del presidente: la PR #275 (correcciones de los tres daños de la revalidación de arreglos) quedó mergeada a `main` con merge-commit `f07f1c4b1`, con su Build & Test en verde (10 min). Las corridas de `main` sobre ese merge (Build APK #1162 y Build & Test #796) arrancaron tras el merge.
+- Bump `versionCode` 92 → 93 en esta rama, con los marcadores `build-state` y las afirmaciones de versión vigente de los 4 documentos vivos actualizados en el mismo commit (verificado en local: `check_docs_consistency.py --check` SIN ERRORES). La nota de la fork.92 en ESTADO perdió su afirmación «versionCode 92» al dejar de ser la vigente, como manda la convención del checker.
+- PROBLEMAS: la fila de la firma (bloque I) pasa a «Cerrado — en fork.93»; las filas de los daños B y G pasan a «Corregido — en fork.93», con su cierre completo pendiente de la validación en dispositivo que cada fila declara (uso del Reparador; rotar durante un hash/chequeo).
+- Este bump corta la release `v0.21.3-fork.93` al fusionarse su PR: la versión correctiva de los tres daños, para la prueba del presidente en dispositivo. Los datos de la build (APK, tamaño, sha256 y runs) se registran cuando la release exista.
+- 📲 BUILD PARA INSTALAR: la de la release `v0.21.3-fork.93`, cuando la CI de `main` la publique sobre el merge de esta PR.
