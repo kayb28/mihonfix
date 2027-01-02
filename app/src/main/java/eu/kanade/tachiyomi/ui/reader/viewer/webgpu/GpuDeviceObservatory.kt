@@ -101,6 +101,16 @@ object GpuDeviceObservatory {
         degradeHook = hook
     }
 
+    /**
+     * A29-02: the viewer unwires its own hook on destroy — the hook captures its
+     * ReaderActivity, so leaving it in this process singleton retained the activity
+     * (and the viewer) after leaving the reader. Only the CURRENT hook may clear
+     * itself: a newer viewer that already replaced it keeps its wire.
+     */
+    fun unwireDegradeToHq(hook: () -> Unit) {
+        if (degradeHook === hook) degradeHook = null
+    }
+
     /** Fires the safety net (§1.3): degrade EXPERIMENTAL to HQ for the rest of the session. */
     fun degradeToHq() {
         degradeHook?.invoke()
@@ -111,5 +121,6 @@ object GpuDeviceObservatory {
         created.set(0)
         closed.set(0)
         lost.set(0)
+        degradeHook = null
     }
 }

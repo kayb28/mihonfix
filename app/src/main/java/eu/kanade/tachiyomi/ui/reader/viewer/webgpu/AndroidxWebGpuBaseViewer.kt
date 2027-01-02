@@ -121,18 +121,25 @@ abstract class AndroidxWebGpuBaseViewer(
     internal val navigation: ReadingMode,
 ) : Viewer {
 
+    // A29-02: this viewer's own wires into the process singletons, kept as fields so
+    // destroy() can unwire exactly these instances (the singletons only clear the hook
+    // that is still current, so a replacement viewer keeps its wire). Both lambdas
+    // capture activity/this — that capture is why they must not outlive the viewer.
+    private val s1EnabledProvider: () -> Boolean = {
+        activity.appGraph.readerPreferences.s1LongStripDiag.get()
+    }
+    private val degradeHook: () -> Unit = { activity.requestAndroidxWebGpuFallback(this) }
+
     init {
         // S1 ciclo 3: the diagnosis observatory is wired from the viewer (its preference is
         // re-read live on every record, and it is OFF by default — a no-op when disabled).
-        S1Diag.attach(activity) {
-            activity.appGraph.readerPreferences.s1LongStripDiag.get()
-        }
+        S1Diag.attach(activity, s1EnabledProvider)
         // Fallo H §1.3 (orden consolidada del usuario 2026-12-05, Prioridad 1): the safety
         // net's one wire — when the GPU device observatory trips (more than 3 devices open
         // without a close in one session), the EXPERIMENTAL backend degrades to HQ for the
         // rest of the session through the reader's own degradation path (which never writes
         // the user preference). Rewired per viewer bring-up; the hook hops threads itself.
-        GpuDeviceObservatory.wireDegradeToHq { activity.requestAndroidxWebGpuFallback(this) }
+        GpuDeviceObservatory.wireDegradeToHq(degradeHook)
     }
 
     protected var loadedChapters: ViewerChapters? = null
@@ -837,6 +844,11 @@ abstract class AndroidxWebGpuBaseViewer(
 
     final override fun destroy() {
         onDestroyed()
+        // A29-02: unwire this viewer's hooks from the process singletons before anything
+        // else — left wired, they retained this ReaderActivity (and this viewer) after
+        // leaving the reader. Identity-guarded: a newer viewer's wire survives.
+        S1Diag.detach(s1EnabledProvider)
+        GpuDeviceObservatory.unwireDegradeToHq(degradeHook)
         destroyed = true
         surfaceReady = false
         surfaceBringUp = false
