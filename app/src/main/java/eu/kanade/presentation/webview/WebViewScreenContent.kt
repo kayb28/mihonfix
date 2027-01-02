@@ -61,6 +61,10 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 
+// Cap on stacked windows (the main window plus its popups): each one owns a
+// full WebView, so an abusive page could otherwise stack renderers without bound.
+private const val MAX_WEBVIEW_WINDOWS = 10
+
 class WebViewWindow(webContent: WebContent, val navigator: WebViewNavigator) {
     var state by mutableStateOf(WebViewState(webContent))
     var popupMessage: Message? = null
@@ -106,7 +110,13 @@ fun WebViewScreenContent(
     var isActive by remember { mutableStateOf(true) }
 
     DisposableEffect(Unit) {
-        onDispose { isActive = false }
+        onDispose {
+            isActive = false
+            // Only the current window's composable is disposed with the screen; the
+            // windows underneath are not composed, so their onDispose never runs and
+            // their WebViews (renderer, timers, media) would outlive the screen.
+            windowStack.items.forEach { it.webView?.destroy() }
+        }
     }
 
     val headersHost = remember { url.toUri().host }
@@ -194,11 +204,37 @@ fun WebViewScreenContent(
                 resultMsg: Message,
             ): Boolean {
                 // if it wasn't initiated by a user gesture, we should ignore it like a normal browser would
-                if (isUserGesture) {
+                // Past the window cap the open also fails, like a blocked popup: each
+                // window owns a full WebView, so the stack can't grow without bound.
+                if (isUserGesture && windowStack.size < MAX_WEBVIEW_WINDOWS) {
                     windowStack.push(WebViewWindow(resultMsg, WebViewNavigator(coroutineScope)))
                     return true
                 }
                 return false
+            }
+
+            override fun onCloseWindow(window: WebView) {
+                val closing = windowStack.items.find { it.webView == window }
+                when {
+                    closing == null -> window.destroy()
+                    closing === windowStack.lastItemOrNull -> {
+                        // The visible window asked to close: same as the close-tab
+                        // action (popState, inlined because it is declared below).
+                        // The composable disposal that follows destroys its WebView.
+                        if (windowStack.size == 1) {
+                            onNavigateUp()
+                        } else {
+                            windowStack.pop()
+                        }
+                    }
+                    else -> {
+                        // A background window asked to close: it is not composed, so
+                        // destroy its WebView now and drop the reference; the factory
+                        // builds a fresh one if the window is ever shown again.
+                        closing.webView?.destroy()
+                        closing.webView = null
+                    }
+                }
             }
 
             override fun onJsAlert(view: WebView, url: String?, message: String?, result: JsResult): Boolean {
