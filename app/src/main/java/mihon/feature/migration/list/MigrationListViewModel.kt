@@ -1111,8 +1111,14 @@ class MigrationListViewModel(
         } else {
             null
         }
-        val searchResult = if (byDescription) {
-            smartSearchEngine.descriptionSearch(
+        // AUD20-#13d: the engine rates EVERY surviving candidate of the source,
+        // best first — the chapter rule in evaluatePick may reject the pick
+        // (more than 6 chapters behind), and the source then gets its NEXT
+        // candidate tried instead of contributing nothing to the comparison.
+        // One getMangaUpdate per TRIED candidate, stopping at the first the
+        // rule accepts: the usual case still pays exactly one.
+        val picks = if (byDescription) {
+            smartSearchEngine.descriptionSearchRanked(
                 source,
                 manga.title,
                 manga.description,
@@ -1123,7 +1129,7 @@ class MigrationListViewModel(
                 onQueryOutcome = onQueryOutcome,
             )
         } else if (deepSearchMode) {
-            smartSearchEngine.deepSearch(
+            smartSearchEngine.deepSearchRanked(
                 source,
                 manga.title,
                 currentUrl,
@@ -1134,7 +1140,7 @@ class MigrationListViewModel(
                 onQueryOutcome = onQueryOutcome,
             )
         } else {
-            smartSearchEngine.regularSearch(
+            smartSearchEngine.regularSearchRanked(
                 source,
                 manga.title,
                 currentUrl,
@@ -1145,13 +1151,33 @@ class MigrationListViewModel(
                 onQueryOutcome = onQueryOutcome,
             )
         }
-        if (searchResult == null || (searchResult.manga.url == manga.url && source.id == manga.source)) return null
+        for (pick in picks) {
+            val evaluated = evaluatePick(manga, source, pick, originalChapterCount)
+            if (evaluated != null) return evaluated
+        }
+        return null
+    }
+
+    /**
+     * One candidate of [searchSource], evaluated end to end: its sheet fetch,
+     * the metadata verdict (information only) and the ONE chapter rule. Null
+     * when this candidate cannot serve — the manga's own entry on its own
+     * source, or a chapter count the rule rejects (AUD20-#13d: the caller then
+     * tries the source's next candidate instead of dropping the source whole).
+     */
+    private suspend fun evaluatePick(
+        manga: Manga,
+        source: Source,
+        searchResult: ScoredManga,
+        originalChapterCount: Int,
+    ): Pair<ScoredManga, ChapterInfo>? {
+        if (searchResult.manga.url == manga.url && source.id == manga.source) return null
 
         // ONE getMangaUpdate per pick: details AND the chapter list in a single request
-        // (the pre-phase-2 flow fired two). Fetched only for the candidate this source's
+        // (the pre-phase-2 flow fired two). Fetched only for a candidate this source's
         // query actually returned — never across all sources. Deep-search mode stays
-        // untouched: it still fires its multi-query pass and only its final pick reaches
-        // this fetch and the chapter rule below. A failure downgrades to "no chapters
+        // untouched: it still fires its multi-query pass; each pick the caller tries
+        // reaches this fetch and the chapter rule below. A failure downgrades to "no chapters
         // known, no details" — the chapter rule does not judge an unknown count and
         // the metadata verdict lands on NoData (information for the row's labels).
         val candidateUpdate = try {

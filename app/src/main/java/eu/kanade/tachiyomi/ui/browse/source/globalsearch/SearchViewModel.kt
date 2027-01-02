@@ -879,17 +879,23 @@ abstract class SearchViewModel(
                 searchResults
             }
             val relevantResults = if (descriptionFirst != null &&
-                descriptionFirst.candidates.isNotEmpty()
+                (descriptionFirst.candidates.isNotEmpty() || descriptionFirst.titleHits.isNotEmpty())
             ) {
                 // The description-strong candidates lead; the title flow's
                 // own results follow, deduplicated — a title hit the
                 // description could not judge (its sheet carries no
                 // synopsis) is never lost for having no description.
+                // AUD20-#13a: the anchor page's own title hits ride between
+                // the two — the title flow never sees them (it partitions the
+                // title page only) — and stay OUT of rescuedByDescription:
+                // they are title hits, not description rescues.
                 rescuedByDescription =
                     rescuedByDescription + descriptionFirst.candidates.map { it.url }
                 chaptersBehindByUrl =
                     chaptersBehindByUrl + descriptionFirst.chaptersBehindByUrl
-                (descriptionFirst.candidates + titleFlowResults).distinctBy { it.url }
+                (
+                    descriptionFirst.candidates + descriptionFirst.titleHits + titleFlowResults
+                    ).distinctBy { it.url }
             } else {
                 titleFlowResults
             }
@@ -978,6 +984,12 @@ abstract class SearchViewModel(
      * both passes spend at most this flow's shared per-source budget. Null only when the
      * original carries no description. Nothing is auto-picked here: migrar uno
      * stays a manual choice.
+     *
+     * AUD20-#13a: anchor-page candidates the description cannot crown still get
+     * their title say HERE (the title flow partitions the title page only, so it
+     * would never judge them): a relevant title with a weak or absent synopsis
+     * rides in the outcome's titleHits and merges unmarked — title OR
+     * description, never neither for want of a second judge.
      */
     private suspend fun searchByDescriptionFirst(
         source: Source,
@@ -1010,7 +1022,15 @@ abstract class SearchViewModel(
             }
         }
         val strong = mutableListOf<SManga>()
+        val titleHits = mutableListOf<SManga>()
         val undecided = mutableListOf<SManga>()
+        // AUD20-#13a: the title flow below partitions the TITLE page only, so a
+        // candidate that exists solely on the anchor page is judged HERE or
+        // nowhere. One whose description is weak (or absent) but whose title is
+        // relevant used to fall out of both passes — lost against the fork's
+        // title-OR-description rule. Anchor-only title hits are collected apart:
+        // they merge with the results but never carry the description mark.
+        val titlePageUrls = titlePage.mapTo(mutableSetOf()) { it.url }
         for (manga in pool) {
             val description = manga.description
             if (description.isNullOrBlank()) {
@@ -1018,7 +1038,9 @@ abstract class SearchViewModel(
                 // standing rule — the title rescue never fetched title hits
                 // either): the title flow keeps it on the title's own say-so and
                 // the description simply has no say on it.
-                if (!SearchRelevancePolicy.isRelevant(titleQuery, manga.title)) {
+                if (SearchRelevancePolicy.isRelevant(titleQuery, manga.title)) {
+                    if (manga.url !in titlePageUrls) titleHits += manga
+                } else {
                     undecided += manga
                 }
             } else if (DescriptionSearchPolicy.isDescriptionStrong(
@@ -1028,6 +1050,10 @@ abstract class SearchViewModel(
                 )
             ) {
                 strong += manga
+            } else if (manga.url !in titlePageUrls &&
+                SearchRelevancePolicy.isRelevant(titleQuery, manga.title)
+            ) {
+                titleHits += manga
             }
         }
         var chaptersBehindByUrl: Map<String, Int> = emptyMap()
@@ -1054,14 +1080,27 @@ abstract class SearchViewModel(
                     "para «${original.title}»"
             }
         }
-        return DescriptionFirstOutcome(candidates, chaptersBehindByUrl, fetchedByUrl)
+        val anchorTitleHits = titleHits.distinctBy { it.url }
+        if (anchorTitleHits.isNotEmpty()) {
+            logcat(LogPriority.INFO) {
+                "SearchFilter: ${source.name} descripción primero: ${anchorTitleHits.size} candidato(s) " +
+                    "solo del ancla rescatados por título para «${original.title}»"
+            }
+        }
+        return DescriptionFirstOutcome(candidates, chaptersBehindByUrl, fetchedByUrl, anchorTitleHits)
     }
 
-    /** Pieza B outcome: the description-strong candidates, their chapter delays and every sheet this pass fetched. */
+    /**
+     * Pieza B outcome: the description-strong candidates, their chapter delays and
+     * every sheet this pass fetched. [titleHits] (AUD20-#13a) are the anchor-page
+     * candidates the TITLE criterion keeps — they merge with the results but are
+     * not description rescues and never carry its mark.
+     */
     private data class DescriptionFirstOutcome(
         val candidates: List<SManga>,
         val chaptersBehindByUrl: Map<String, Int> = emptyMap(),
         val fetchedByUrl: Map<String, FetchedUndecided> = emptyMap(),
+        val titleHits: List<SManga> = emptyList(),
     )
 
     /**

@@ -16,9 +16,13 @@ import com.aallam.similarity.NormalizedLevenshtein
  *   description decides. A one-word query can never decide by description (too many
  *   false positives), so it falls back to the title instead of emptying the list.
  *
- * Browse matching ([matchesDescription]) is token containment, P6-style: at least one
- * significant query token (≥ 3 letters, not genre boilerplate, not shared by most of
- * the page) must appear in the description. Migration pair scoring
+ * Browse matching ([matchesDescription]) is whole-word token matching, P6-style:
+ * significant query tokens (not genre boilerplate, not shared by most of the page)
+ * must appear in the description AS WHOLE WORDS, under the same adaptive quorum
+ * as the title rule — from [SearchRelevancePolicy.QUORUM_TOKENS] effective tokens
+ * on, two hits or one distinctive hit (AUD20-#13b: the old substring containment
+ * let ONE fragment ride inside a longer word — «star» inside «starting» rescued
+ * by itself). Migration pair scoring
  * ([descriptionScore]) is the [MetadataMatcher]-calibrated rule: normalized-Levenshtein
  * similarity ≥ [DESCRIPTION_SIMILARITY_THRESHOLD] or at least
  * [DESCRIPTION_ANCHORS_THRESHOLD] shared distinctive anchors (proper names, places,
@@ -59,6 +63,9 @@ object DescriptionSearchPolicy {
 
     /** Shorter descriptions carry too little signal to decide anything. */
     const val MIN_DESCRIPTION_LENGTH = 40
+
+    /** AUD20-#13c: cap on each side of the pairwise Levenshtein (see descriptionScore). */
+    private const val MAX_LEVENSHTEIN_INPUT_LENGTH = 1_000
 
     /** Tokens present in at least this share of a page's descriptions are page boilerplate. */
     private const val COMMON_TOKEN_SHARE_NUMERATOR = 3
@@ -115,8 +122,41 @@ object DescriptionSearchPolicy {
         if (normalized.length < MIN_DESCRIPTION_LENGTH) return false
         val effective = tokens - GENERIC_WORDS - commonTokens
         if (effective.isEmpty()) return false
-        return effective.any { normalized.contains(it) }
+        // AUD20-#13b: whole words only, under the title rule's adaptive quorum
+        // (SearchRelevancePolicy.isRelevant). Substring containment let a single
+        // fragment decide — «star» inside «starting» — the same leak fork.73
+        // closed for titles; from QUORUM_TOKENS effective tokens on, one generic
+        // hit no longer decides either (the fork.75 leak): it takes two hits, or
+        // one distinctive hit on a word that names the work.
+        val matched = effective.filter { normalized.containsWord(it) }
+        return if (effective.size >= SearchRelevancePolicy.QUORUM_TOKENS) {
+            matched.size >= 2 || matched.any { it.length >= SearchRelevancePolicy.DISTINCTIVE_TOKEN_LENGTH }
+        } else {
+            matched.isNotEmpty()
+        }
     }
+
+    /**
+     * A token hits when the description carries it delimited by non-word
+     * characters — a WHOLE WORD, not a mid-word fragment. Same rule (and same
+     * CJK tolerance: characters that glue nothing delimit everything) as
+     * [SearchRelevancePolicy]'s title matching; duplicated because that one is
+     * private to its object.
+     */
+    private fun String.containsWord(token: String): Boolean {
+        var index = indexOf(token)
+        while (index >= 0) {
+            val boundedBefore = index == 0 || !this[index - 1].isWordChar()
+            val boundedAfter = index + token.length >= length || !this[index + token.length].isWordChar()
+            if (boundedBefore && boundedAfter) return true
+            index = indexOf(token, index + 1)
+        }
+        return false
+    }
+
+    /** ASCII letters and digits — the only characters that glue a Latin word together. */
+    private fun Char.isWordChar(): Boolean =
+        this in 'a'..'z' || this in 'A'..'Z' || this in '0'..'9'
 
     /**
      * Migration pair score (0..1) between the library work's description and a
@@ -139,7 +179,16 @@ object DescriptionSearchPolicy {
         val left = rawLeft.normalize()
         val right = rawRight.normalize()
         if (left.length < MIN_DESCRIPTION_LENGTH || right.length < MIN_DESCRIPTION_LENGTH) return 0.0
-        val similarity = NormalizedLevenshtein().similarity(left, right)
+        // AUD20-#13c: the Levenshtein cost is quadratic in the input length and
+        // synopses arrive unbounded (a migration pass scores hundreds of pairs);
+        // the similarity is computed on the first MAX_LEVENSHTEIN_INPUT_LENGTH
+        // normalized characters of each side — a synopsis' identity lives in its
+        // opening, and the anchor floor below still reads the full text (set
+        // intersections are linear).
+        val similarity = NormalizedLevenshtein().similarity(
+            left.take(MAX_LEVENSHTEIN_INPUT_LENGTH),
+            right.take(MAX_LEVENSHTEIN_INPUT_LENGTH),
+        )
         if (similarity >= DESCRIPTION_SIMILARITY_THRESHOLD) return similarity
         return if (sharedAnchors(left, right) >= DESCRIPTION_ANCHORS_THRESHOLD &&
             sharedNameAnchors(rawLeft, rawRight) >= DESCRIPTION_NAME_ANCHORS_THRESHOLD
