@@ -29,32 +29,52 @@ class TrackLoginActivity : BaseOAuthLoginActivity() {
 
         lifecycleScope.launch {
             when (uri.host) {
-                "anilist-auth" -> handleAniList(data["access_token"])
+                "anilist-auth" -> handleAniList(data["access_token"], data["state"])
                 "comick-auth" -> handleComick(data["code"], data["state"])
-                "bangumi-auth" -> handleBangumi(data["code"])
+                "bangumi-auth" -> handleBangumi(data["code"], data["state"])
                 "mangabaka-auth" -> handleMangaBaka(data["code"], data["state"])
-                "myanimelist-auth" -> handleMyAnimeList(data["code"])
-                "shikimori-auth" -> handleShikimori(data["code"])
+                "myanimelist-auth" -> handleMyAnimeList(data["code"], data["state"])
+                "shikimori-auth" -> handleShikimori(data["code"], data["state"])
                 "hikka-auth" -> handleHikka(data["reference"])
             }
             returnToSettings()
         }
     }
 
-    private suspend fun handleAniList(accessToken: String?) {
-        if (accessToken != null) {
-            trackerManager.aniList.login(accessToken)
-        } else {
-            trackerManager.aniList.logout()
+    // A callback that arrives without the expected parameters (or with a state
+    // that does not match the one generated for this login attempt) is ignored:
+    // it must never log the user out or bind an account. The deep link is
+    // BROWSABLE, so any web page can fire it.
+    private suspend fun handleAniList(accessToken: String?, state: String?) {
+        if (accessToken == null) {
+            logcat(LogPriority.WARN) { "Did not receive access token from AniList OAuth" }
+            return
         }
+        if (state == null) {
+            logcat(LogPriority.WARN) { "Did not receive state parameter from AniList OAuth" }
+            return
+        }
+        if (!trackerManager.aniList.verifyOAuthState(state)) {
+            logcat(LogPriority.WARN) { "Received wrong OAuth state back from AniList" }
+            return
+        }
+        trackerManager.aniList.login(accessToken)
     }
 
-    private suspend fun handleBangumi(code: String?) {
-        if (code != null) {
-            trackerManager.bangumi.login(code)
-        } else {
-            trackerManager.bangumi.logout()
+    private suspend fun handleBangumi(code: String?, state: String?) {
+        if (code == null) {
+            logcat(LogPriority.WARN) { "Did not receive code from Bangumi OAuth" }
+            return
         }
+        if (state == null) {
+            logcat(LogPriority.WARN) { "Did not receive state parameter from Bangumi OAuth" }
+            return
+        }
+        if (!trackerManager.bangumi.verifyOAuthState(state)) {
+            logcat(LogPriority.WARN) { "Received wrong OAuth state back from Bangumi" }
+            return
+        }
+        trackerManager.bangumi.login(code)
     }
 
     private suspend fun handleComick(code: String?, state: String?) {
@@ -96,27 +116,48 @@ class TrackLoginActivity : BaseOAuthLoginActivity() {
         }
     }
 
-    private suspend fun handleMyAnimeList(code: String?) {
-        if (code != null) {
-            trackerManager.myAnimeList.login(code)
-        } else {
-            trackerManager.myAnimeList.logout()
+    private suspend fun handleMyAnimeList(code: String?, state: String?) {
+        if (code == null) {
+            logcat(LogPriority.WARN) { "Did not receive code from MyAnimeList OAuth" }
+            return
         }
+        if (state == null) {
+            logcat(LogPriority.WARN) { "Did not receive state parameter from MyAnimeList OAuth" }
+            return
+        }
+        if (!trackerManager.myAnimeList.verifyOAuthState(state)) {
+            logcat(LogPriority.WARN) { "Received wrong OAuth state back from MyAnimeList" }
+            return
+        }
+        trackerManager.myAnimeList.login(code)
     }
 
-    private suspend fun handleShikimori(code: String?) {
-        if (code != null) {
-            trackerManager.shikimori.login(code)
-        } else {
-            trackerManager.shikimori.logout()
+    private suspend fun handleShikimori(code: String?, state: String?) {
+        if (code == null) {
+            logcat(LogPriority.WARN) { "Did not receive code from Shikimori OAuth" }
+            return
         }
+        if (state == null) {
+            logcat(LogPriority.WARN) { "Did not receive state parameter from Shikimori OAuth" }
+            return
+        }
+        if (!trackerManager.shikimori.verifyOAuthState(state)) {
+            logcat(LogPriority.WARN) { "Received wrong OAuth state back from Shikimori" }
+            return
+        }
+        trackerManager.shikimori.login(code)
     }
 
     private suspend fun handleHikka(reference: String?) {
+        // Hikka's flow has no client-chosen value the provider echoes back (the
+        // reference in the authorize URL identifies the client; the callback's
+        // reference is issued by Hikka's server), so there is no per-attempt
+        // state to verify here. A parameter-less callback is still ignored
+        // instead of logging the user out.
         if (reference != null) {
             trackerManager.hikka.login(reference)
         } else {
-            trackerManager.hikka.logout()
+            logcat(LogPriority.WARN) { "Did not receive reference from Hikka OAuth" }
         }
     }
 }
