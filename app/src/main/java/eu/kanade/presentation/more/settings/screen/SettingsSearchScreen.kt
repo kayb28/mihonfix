@@ -28,8 +28,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,10 +71,19 @@ class SettingsSearchScreen : Screen() {
         val focusRequester = remember { FocusRequester() }
         val listState = rememberLazyListState()
 
-        // Hide keyboard on change screen
+        // A29-17: a highlight set here is consumed (and cleared) only when the
+        // destination screen composes (PreferenceScreen). If this screen leaves
+        // WITHOUT navigating to a result, that pending highlight must not
+        // survive and fire on a later, unrelated opening of the destination.
+        var navigatedToResult by remember { mutableStateOf(false) }
+
+        // Hide keyboard on change screen; drop an unconsumed highlight on exit
         DisposableEffect(Unit) {
             onDispose {
                 softKeyboardController?.hide()
+                if (!navigatedToResult) {
+                    SearchableSettings.highlightKey = null
+                }
             }
         }
 
@@ -148,6 +159,7 @@ class SettingsSearchScreen : Screen() {
                 contentPadding = contentPadding,
             ) { result ->
                 SearchableSettings.highlightKey = result.highlightKey
+                navigatedToResult = true
                 navigator.replace(result.route)
             }
         }
