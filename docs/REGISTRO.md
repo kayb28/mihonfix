@@ -4476,3 +4476,12 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - PROBLEMAS: la fila de la firma (bloque I) pasa a «Cerrado — en fork.93»; las filas de los daños B y G pasan a «Corregido — en fork.93», con su cierre completo pendiente de la validación en dispositivo que cada fila declara (uso del Reparador; rotar durante un hash/chequeo).
 - Este bump corta la release `v0.21.3-fork.93` al fusionarse su PR: la versión correctiva de los tres daños, para la prueba del presidente en dispositivo. Los datos de la build (APK, tamaño, sha256 y runs) se registran cuando la release exista.
 - 📲 BUILD PARA INSTALAR: la de la release `v0.21.3-fork.93`, cuando la CI de `main` la publique sobre el merge de esta PR.
+
+### 2027-01-02 — Falso positivo del verificador de build corregido (rama `fix/verify-log-scan-cert`)
+
+- Por orden del presidente, tras el rojo de Verify Build Output en la re-ejecución de la PR #284: el APK pasó el certificado como ESTABLE y aun así el job lo marcó NO ENTREGABLE, porque el escaneo del log encontró el mensaje de caída a firma debug en los logs completos de la re-ejecución.
+- Causa, contra la fuente: el mensaje vive como texto en los scripts del propio workflow (`.github/workflows/build_apk.yml`: el paso de firma y el assert de keystore lo llevan en un `echo`), así que cualquier log completo lo contiene; en la primera corrida los logs de la propia run no están disponibles y el escaneo se salta, por eso el falso positivo solo muerde en re-ejecuciones (ya verificado contra el log crudo en la cadena del trasplante, corrida 53155736860 intento 2).
+- Arreglo (`fcd96059e`, solo `scripts/verify_build_output.py`): el hit del log con el certificado del APK en ESTABLE se lee como eco y pasa, con el motivo impreso; con cualquier otro certificado el hit sigue fallando. La protección de §7.1 no baja: una caída real firmaría con el certificado debug y la caza el check de certificado, y el assert de keystore del workflow sigue como puerta dura e independiente del log.
+- Verificado en local con el verificador real y el aapt2 del SDK: APK de fork.85 (estable) + log con el mensaje → antes `[FALLA] log de CI`/NO ENTREGABLE, ahora `[PASA]`/VERIFICADA; APK de otro certificado + el mismo log → sigue FALLA; log limpio → PASA como antes. Fila nueva en PROBLEMAS.
+- No verificado: el comportamiento en una re-ejecución real de CI — lo decide la CI de esta rama/PR. Sin merge: lo ordena el presidente.
+- 📲 BUILD PARA INSTALAR: ninguna — es un script de CI, sin APK propio.
