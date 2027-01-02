@@ -1409,3 +1409,7 @@ Falta: CI verde de la rama, PR y la orden de merge del presidente. B15 y los sin
 [Namu (Muse) | 2027-01-02 01:22 UTC | FORK-93]
 Hecho: PR #275 mergeada a main (`f07f1c4b1`, Build & Test verde) y bump 92 → 93 preparado en `bump/fork-93` con marcadores y documentos vivos al día (checker local SIN ERRORES); filas de PROBLEMAS de los tres daños actualizadas a su estado en fork.93.
 Falta: CI verde de la PR del bump, su merge por orden del presidente y la release `v0.21.3-fork.93` que la CI publica sobre ese merge.
+
+[Namu (Muse) | 2027-01-02 02:10 UTC | AUD20-CARRIL-07]
+Hecho: alto 10 de la auditoría 20 corregido en `fix/aud20-07-actualizaciones` (4 commits, uno por parte): simetría manual↔automática, errores de excluidos por categorías conservados, guarda de red en la manual y cierre en finally al cancelar. Fila nueva en PROBLEMAS.
+Falta: CI verde de la rama, revisión de gerencia y la orden de PR/merge del presidente.
