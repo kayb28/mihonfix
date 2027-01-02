@@ -93,6 +93,11 @@ class PagerItems(private val isReversed: Boolean) {
             return false
         }
 
+        // The split is processed asynchronously and the items may have moved on (chapter
+        // changed): with the page gone there is no index to place its second half at, and
+        // in reversed order items[-1] below would crash (FIJO aud20-06, alto #12b).
+        if (currentIndex == -1) return false
+
         val placeAtIndex = if (isReversed) currentIndex else currentIndex + 1
 
         // It will enter a endless cycle of insert pages
