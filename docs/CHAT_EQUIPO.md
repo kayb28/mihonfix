@@ -1457,3 +1457,6 @@ Falta: compilación/tests y dispositivo; CI de la rama y tu revisión del diff. 
 [Namu (Muse) | 2027-01-02 04:41 UTC | MB-01-SEMAFORO-WEBVIEW]
 Hecho: semáforo global del respaldo WebView (M2 de la auditoría de motores) en `fix/mb-01`: `EngineAdmissionGate` pura en fork-core (máx. 3 motores activos entre todos los hosts, espera acotada al presupuesto restante de la llamada, liberación en el finally de `attemptFallback`) + test JVM de la puerta; harness kotlinc local 19/19, ktlint 1.8.0 limpio y checker de docs SIN ERRORES.
 Falta: CI verde de la PR, su merge por orden del presidente y una búsqueda masiva en dispositivo sin ráfaga de renderers.
+[Namu (Muse) | 2027-01-02 04:46 UTC | MOTORES-M4-QUICKJS]
+Hecho: límites de ejecución para QuickJS en `fix/mb-02` (2 commits de código/test + docs): la API del pin no expone interrupt ni límite de memoria (verificado en su sources jar, javap y exports JNI), así que el acotado es de Kotlin — `JavaScriptExecutionGate` con semáforo de 2, deadline de llamador de 30 s y dispatcher dedicado; cast envuelto en QuickJsException. Harness local 11/11; fila nueva en PROBLEMAS con el residual declarado.
+Falta: CI verde de la rama, su PR y la orden de merge del presidente. M5 (cambiar la librería de 2021) fuera por decisión de gerencia.
