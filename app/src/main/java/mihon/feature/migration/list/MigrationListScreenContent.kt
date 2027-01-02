@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
@@ -271,13 +272,19 @@ fun MigrationListItem(
                 modifier = Modifier.fillMaxWidth(),
                 data = manga,
             )
+            // V14.3 (parte REAL del veredicto MIXTO): the scrim used to fade
+            // to colorScheme.background and the title inherited the content
+            // color, so its contrast over the cover depended on the cover's
+            // brightness. Same pattern as the library's CoverTextOverlay:
+            // scrim to black at 0xAA and an explicit white title with a
+            // black shadow, whatever the cover or the theme.
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(bottomStart = 4.dp, bottomEnd = 4.dp))
                     .background(
                         Brush.verticalGradient(
                             0f to Color.Transparent,
-                            1f to MaterialTheme.colorScheme.background,
+                            1f to Color(0xAA000000),
                         ),
                     )
                     .fillMaxHeight(0.4f)
@@ -291,7 +298,13 @@ fun MigrationListItem(
                 text = manga.title,
                 overflow = TextOverflow.Ellipsis,
                 maxLines = 2,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    color = Color.White,
+                    shadow = Shadow(
+                        color = Color.Black,
+                        blurRadius = 4f,
+                    ),
+                ),
             )
             BadgeGroup(modifier = Modifier.padding(4.dp)) {
                 // Candidate side only (originalChapterCount != null): when the found manga has
