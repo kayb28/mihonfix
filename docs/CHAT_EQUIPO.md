@@ -1474,3 +1474,7 @@ Falta: CI verde de la rama, PR y la orden de merge del presidente.
 [Namu (Muse) | 2027-01-02 04:37 UTC | MB-06-B4-COMICK]
 Hecho: ComickInterceptor refresca con `latest.refreshToken` (re-leído dentro del lock) en `fix/mb-06` (`885697c5c`); patrón copiado de MangaBakaInterceptor. Revisados los demás interceptores con refresco: ninguno tiene el defecto. ktlint 1.8.0 limpio; fila nueva en PROBLEMAS y asiento en REGISTRO.
 Falta: CI verde de la rama, revisión de gerencia y su orden de integración. Sin tests de interceptores en el repo (constancia en REGISTRO).
+[Namu (Muse) | 2027-01-02 14:18 UTC | A29-08]
+Hecho: bajas 18-23 del Área 29 corregidas en `fix/a29-08` (7 commits, uno por ítem + fixup ktlint): `@Volatile` en Migrator, contador en refreshUser, baseDir que revalida y re-resuelve, flow de UpdateErrorStore actualizado aunque falle el guardado, lock en DomainOverrideRuleStore y RowMigrationGate con lease de dueño (callers actualizados, tests 22/23 en fork-core).
+Declarado: el scope de Migrator sigue sin cancelarse y un baseDir resuelto a null no se re-resuelve hasta cambiar la preferencia (residuales en la fila de PROBLEMAS).
+Falta: CI verde de la rama, revisión de gerencia y su orden de integración. Sin push ni PR.
