@@ -85,7 +85,18 @@ class CoverCache(
     fun hasCustomCover(mangaId: Long?): Boolean {
         val file = getCustomCoverFile(mangaId)
         if (!customCoversIndexed) return file.exists()
-        return synchronized(customCoverNames) { file.name in customCoverNames }
+        synchronized(customCoverNames) {
+            if (file.name in customCoverNames) return true
+        }
+        // A29-14 (low-risk part): the index is built once at startup, so a
+        // custom cover created externally after indexing is not in the set.
+        // Fall back to the disk and learn it into the index when it exists.
+        if (!file.exists()) return false
+        synchronized(customCoverNames) {
+            customCoverNames.add(file.name)
+            deletedWhileIndexing.remove(file.name)
+        }
+        return true
     }
 
     /**
