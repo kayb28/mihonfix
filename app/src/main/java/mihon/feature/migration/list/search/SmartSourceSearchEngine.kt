@@ -657,7 +657,7 @@ open class SmartSourceSearchEngine(
                 // score is strong — or when it is the search's single result, whose hybrid
                 // score may rest on the fetched description alone, so it cannot claim to be a
                 // title pick. An exact-title win above is still a title pick.
-                val descScore = descriptionScores?.get(entry.url)
+                val descScore = descriptionScores?.get(entry.entry.url)
                 val descStrong = descScore != null &&
                     descScore >= DescriptionSearchPolicy.DESCRIPTION_SIMILARITY_THRESHOLD
                 val byDescription = fromDescriptionSearch && (entry.isSingleResult || descStrong)
