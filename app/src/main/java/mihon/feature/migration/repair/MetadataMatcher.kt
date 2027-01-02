@@ -669,12 +669,14 @@ object MetadataMatcher {
             }
             is MetadataVerdict.Rejected -> {
                 if (verdict.matchedSignals == setOf(Signal.DESCRIPTION)) return false
-                // B-1 soft veto: any evaluated contradiction blocks
-                // identification, however strong the title.
+                // B-1: the at-least-half rule documented above (the author
+                // veto already ran for every verdict). An earlier version
+                // demanded unanimity here; that was stricter than the
+                // finding and than this function's own documented rule.
                 SoftVetoPolicy.rejectedIdentifies(
                     strongTitle = titleLevel in STRONG_TITLE_LEVELS,
-                    hasEvaluatedContradiction =
-                    (verdict.evaluatedSignals - verdict.matchedSignals).isNotEmpty(),
+                    matchedSignals = verdict.matchedSignals.size,
+                    evaluatedSignals = verdict.evaluatedSignals.size,
                 ) && verdict.matchedSignals.isNotEmpty()
             }
             // B-1: NoData is neutral — it identifies only on a strong title,

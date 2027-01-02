@@ -39,12 +39,16 @@ object SoftVetoPolicy {
     }
 
     /**
-     * A Rejected metadata verdict never identifies when any evaluated
-     * signal contradicted, however strong the title; NoData identifies
-     * only on a strong title.
+     * A Rejected metadata verdict identifies on a strong title when at
+     * least half of the evaluated signals agreed — the rule documented in
+     * `MetadataMatcher.isSameWork` since before the soft veto existed.
+     * (The first version of this policy demanded unanimity, which silently
+     * tightened that rule beyond what the B-1 finding asked for; the author
+     * contradiction is vetoed separately, for every verdict, before this
+     * point.) NoData identifies only on a strong title.
      */
-    fun rejectedIdentifies(strongTitle: Boolean, hasEvaluatedContradiction: Boolean): Boolean =
-        strongTitle && !hasEvaluatedContradiction
+    fun rejectedIdentifies(strongTitle: Boolean, matchedSignals: Int, evaluatedSignals: Int): Boolean =
+        strongTitle && matchedSignals >= evaluatedSignals / 2
 
     fun noDataIdentifies(strongTitle: Boolean): Boolean = strongTitle
 }

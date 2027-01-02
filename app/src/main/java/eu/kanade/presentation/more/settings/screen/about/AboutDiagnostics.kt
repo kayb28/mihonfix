@@ -162,8 +162,12 @@ internal fun AboutDiagnosticsSection(modifier: Modifier = Modifier) {
     }
     var expanded by rememberSaveable { mutableStateOf(false) }
     var apkSha256 by rememberSaveable { mutableStateOf<String?>(null) }
-    var hashing by rememberSaveable { mutableStateOf(false) }
-    var progress by rememberSaveable { mutableStateOf(0f) }
+    // In-progress state is NOT saveable: on recreation the hashing coroutine
+    // is gone, so a restored `true` would wedge the buttons and the progress
+    // indicator forever. The result (apkSha256) stays saveable; the operation
+    // state restarts with the composition.
+    var hashing by remember { mutableStateOf(false) }
+    var progress by remember { mutableStateOf(0f) }
 
     Column(modifier = modifier.fillMaxWidth()) {
         TextPreferenceWidget(
