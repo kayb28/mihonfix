@@ -683,17 +683,20 @@ jobs:
             echo "- size: ${SIZE} B"
             echo "- certSha256: \`${CERT}\` (ESTABLE — instala encima)"
           } > notes.md
-          # Idempotency (T-16.3): the tag is derived from versionCode, which stays
-          # frozen at 40 across many merges to main. The FIRST main push after this
-          # job lands creates v0.21.3-fork.40; every later push of the same
-          # versionCode would fail "release already exists" and turn main red.
-          # Guard: if the release already exists, skip creation with a clear note.
-          # The installable build of each merge keeps living in its INSTALAR-<sha>
-          # artifact (AGENTS.md §5.4); bumping versionCode is what starts a new
-          # release (documented in docs/PROBLEMAS.md).
+          # Idempotency (T-16.3): the tag is derived from versionCode. The FIRST
+          # main push of a versionCode creates its release; a later merge with
+          # the SAME versionCode has no new release to publish.
+          # Auditoría consolidada de 20 áreas, alto #15: ese caso ya NO se salta
+          # en silencio. La guarda de verify_build_output.py es autorreferente
+          # (compara el APK contra el mismo app/build.gradle.kts del que salió),
+          # así que un merge sin bump pasaba en verde y no publicaba nada sin
+          # que nadie se enterara. Ahora el paso FALLA con ::error: el
+          # versionCode congelado se ve en la run. La build instalable del merge
+          # sigue viviendo en su artefacto INSTALAR-<sha> (AGENTS.md §5.4);
+          # subir versionCode es lo que habilita una release nueva.
           if gh release view "$NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release $NAME already exists (versionCode frozen) — skipping publish; this merge's installable APK stays in artifact INSTALAR-${GITHUB_SHA}."
-            exit 0
+            echo "::error::Release $NAME already exists — versionCode ${VERSION_CODE} is frozen: this merge publishes NO new release. Bump versionCode in app/build.gradle.kts to publish one. The merge's installable APK stays in artifact INSTALAR-${GITHUB_SHA}."
+            exit 1
           fi
           # --repo: this job has no checkout step, so gh cannot resolve the repository
           # from a git context — pass it explicitly (fix for the release/test failure).
