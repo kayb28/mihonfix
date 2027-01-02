@@ -18,6 +18,10 @@ class DomainOverrideRuleStore(
     private val saveRules: (Map<String, String>) -> Unit,
 ) {
 
+    // A29-22: upsert/delete are read-modify-write; without a lock two
+    // concurrent edits can overwrite each other and lose a rule.
+    private val lock = Any()
+
     /** All active rules, keyed by fromHost (lowercase). */
     fun rules(): Map<String, String> = loadRules()
 
@@ -31,19 +35,21 @@ class DomainOverrideRuleStore(
      * they don't know they need is a trap. Exactly two entries per upsert, no recursion.
      */
     fun upsert(rule: DomainOverrideRule) {
-        val from = rule.fromHost.lowercase().trim()
-        val to = rule.toHost.lowercase().trim()
-        if (!isPublicHost(from) || !isPublicHost(to) || from == to) return
-        val next = rules().toMutableMap()
-        val previous = next[from]
-        next[from] = to
-        // The twin never overwrites an explicit rule, but moves its own
-        val twin = wwwTwin(from, to)
-        val ownTwin = previous?.let { wwwTwin(from, it) }
-        if (twin.first !in next || next[twin.first] == ownTwin?.second) {
-            next[twin.first] = twin.second
+        synchronized(lock) {
+            val from = rule.fromHost.lowercase().trim()
+            val to = rule.toHost.lowercase().trim()
+            if (!isPublicHost(from) || !isPublicHost(to) || from == to) return
+            val next = rules().toMutableMap()
+            val previous = next[from]
+            next[from] = to
+            // The twin never overwrites an explicit rule, but moves its own
+            val twin = wwwTwin(from, to)
+            val ownTwin = previous?.let { wwwTwin(from, it) }
+            if (twin.first !in next || next[twin.first] == ownTwin?.second) {
+                next[twin.first] = twin.second
+            }
+            saveRules(next)
         }
-        saveRules(next)
     }
 
     /**
@@ -67,13 +73,15 @@ class DomainOverrideRuleStore(
      * (P8-fix2: one user action removes the whole pair).
      */
     fun delete(fromHost: String) {
-        val from = fromHost.lowercase().trim()
-        val twin = if (from.startsWith(WWW_PREFIX)) {
-            from.removePrefix(WWW_PREFIX)
-        } else {
-            WWW_PREFIX + from
+        synchronized(lock) {
+            val from = fromHost.lowercase().trim()
+            val twin = if (from.startsWith(WWW_PREFIX)) {
+                from.removePrefix(WWW_PREFIX)
+            } else {
+                WWW_PREFIX + from
+            }
+            saveRules(rules() - from - twin)
         }
-        saveRules(rules() - from - twin)
     }
 
     /** The configured target host for an exact (case-insensitive) [host], or null. */
