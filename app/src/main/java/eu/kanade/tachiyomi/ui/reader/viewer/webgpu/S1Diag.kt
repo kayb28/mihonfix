@@ -54,6 +54,19 @@ object S1Diag {
         }
     }
 
+    /**
+     * A29-02: the viewer detaches its own provider on destroy — the provider captures
+     * its ReaderActivity, so leaving it in this process singleton retained the activity
+     * after leaving the reader. Only the CURRENT provider may clear itself: a newer
+     * viewer that already replaced it keeps its wire. [outputFile] stays: it points at
+     * the application files dir, captures no activity, and [dump] reads it after exit.
+     */
+    fun detach(isEnabled: () -> Boolean) {
+        synchronized(lock) {
+            if (enabledProvider === isEnabled) enabledProvider = null
+        }
+    }
+
     /** True while the preference is on; the recording paths short-circuit on it. */
     fun isEnabled(): Boolean = enabledProvider?.invoke() == true
 
