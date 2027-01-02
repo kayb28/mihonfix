@@ -93,6 +93,8 @@ class AndroidSourceManager(
         scope.launch {
             sourceRepository.subscribeAll()
                 .collectLatest { sources ->
+                    val emittedIds = sources.mapTo(HashSet()) { it.id }
+                    stubSourcesMap.keys.removeAll { it !in emittedIds }
                     sources.forEach {
                         stubSourcesMap[it.id] = it
                     }
