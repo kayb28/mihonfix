@@ -149,6 +149,14 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
     private var restrictionSkippedIds: Set<Long> = emptySet()
 
     /**
+     * Auditoría 20, alto 10b: ids que la regla de categorías (incluir/excluir)
+     * dejó fuera de ESTA pasada global en [addMangaToQueue]. Tampoco se
+     * intentaron, así que la pasada completa no debe borrar su error guardado:
+     * se conservan vía retainErrors igual que los excluidos por restricciones.
+     */
+    private var categoryRuleSkippedIds: Set<Long> = emptySet()
+
+    /**
      * Camino 2: the active library filters the automatic pass is respecting, as
      * a display string («Descargados, Con capítulos sin leer», …) — null for any
      * other pass. Set by [computeAutoScope]; read by [withUpdateNotification]
@@ -325,9 +333,14 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
 
             // Same rule as the automatic filter scope (LibraryUpdateScope.autoScope):
             // one function, so the two call sites cannot diverge.
-            libraryManga.filter {
+            // Auditoría 20, alto 10b: los que la regla deja fuera quedan
+            // registrados — la pasada cuenta como completa pero nunca los
+            // intenta, y al cierre sus errores guardados se conservan.
+            val (keptByCategoryRule, droppedByCategoryRule) = libraryManga.partition {
                 LibraryUpdateScope.passesCategoryRule(it.categories, includedCategories, excludedCategories)
             }
+            categoryRuleSkippedIds = droppedByCategoryRule.mapTo(HashSet()) { it.id }
+            keptByCategoryRule
         }
 
         val restrictions = libraryPreferences.autoUpdateMangaRestrictions.get()
@@ -746,8 +759,10 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
             // Los que ninguna pasada llegó a intentar conservan su error anterior:
             // los cortados por el presupuesto de la calma Y los excluidos por las
             // restricciones automáticas (auditoría E, alto 3 — antes setErrors los
-            // borraba sin reintento aunque la pasada nunca los tocó).
-            val unattemptedIds = skippedNoAttempt.toSet() + restrictionSkippedIds
+            // borraba sin reintento aunque la pasada nunca los tocó) Y los
+            // excluidos por la regla de categorías (auditoría 20, alto 10b — el
+            // mismo agujero por la otra puerta de la pasada global).
+            val unattemptedIds = skippedNoAttempt.toSet() + restrictionSkippedIds + categoryRuleSkippedIds
             val carried = if (unattemptedIds.isEmpty()) {
                 emptyList()
             } else {
