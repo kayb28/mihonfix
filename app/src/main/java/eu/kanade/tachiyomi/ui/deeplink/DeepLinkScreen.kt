@@ -14,9 +14,14 @@ import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
+import mihon.icons.materialsymbols.rounded.Refresh
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.screens.EmptyScreen
+import tachiyomi.presentation.core.screens.EmptyScreenAction
 import tachiyomi.presentation.core.screens.LoadingScreen
 
 class DeepLinkScreen(
@@ -42,6 +47,24 @@ class DeepLinkScreen(
             when (state) {
                 is DeepLinkViewModel.State.Loading -> {
                     LoadingScreen(Modifier.padding(contentPadding))
+                }
+                is DeepLinkViewModel.State.Error -> {
+                    EmptyScreen(
+                        stringRes = MR.strings.unknown_error,
+                        modifier = Modifier.padding(contentPadding),
+                        actions = listOf(
+                            EmptyScreenAction(
+                                stringRes = MR.strings.action_retry,
+                                icon = MaterialSymbols.Rounded.Refresh,
+                                onClick = viewModel::retry,
+                            ),
+                            EmptyScreenAction(
+                                stringRes = MR.strings.action_webview_back,
+                                icon = MaterialSymbols.AutoMirroredRounded.ArrowBack,
+                                onClick = navigator::pop,
+                            ),
+                        ),
+                    )
                 }
                 is DeepLinkViewModel.State.NoResults -> {
                     navigator.replace(GlobalSearchScreen(query))

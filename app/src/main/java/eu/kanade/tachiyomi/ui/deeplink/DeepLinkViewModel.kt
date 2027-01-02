@@ -14,13 +14,16 @@ import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.online.ResolvableSource
 import eu.kanade.tachiyomi.source.online.UriType
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import logcat.LogPriority
 import mihon.domain.manga.model.toDomainManga
 import mihon.domain.source.interactor.UpdateMangaFromRemote
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChapterByUrlAndMangaId
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
@@ -29,7 +32,7 @@ import tachiyomi.domain.source.service.SourceManager
 
 @AssistedInject
 class DeepLinkViewModel(
-    @Assisted query: String,
+    @Assisted private val query: String,
     private val sourceManager: SourceManager,
     private val networkToLocalManga: NetworkToLocalManga,
     private val getChapterByUrlAndMangaId: GetChapterByUrlAndMangaId,
@@ -47,31 +50,47 @@ class DeepLinkViewModel(
     }
 
     init {
+        load()
+    }
+
+    fun retry() {
+        state.update { State.Loading }
+        load()
+    }
+
+    private fun load() {
         viewModelScope.launch(Dispatchers.IO) {
-            val source = sourceManager.getAll()
-                .filterIsInstance<ResolvableSource>()
-                .firstOrNull { it.getUriType(query) != UriType.Unknown }
+            try {
+                val source = sourceManager.getAll()
+                    .filterIsInstance<ResolvableSource>()
+                    .firstOrNull { it.getUriType(query) != UriType.Unknown }
 
-            val manga = source?.getManga(query)?.let {
-                networkToLocalManga(it.toDomainManga(source.id))
-            }
+                val manga = source?.getManga(query)?.let {
+                    networkToLocalManga(it.toDomainManga(source.id))
+                }
 
-            val chapter = if (source?.getUriType(query) == UriType.Chapter && manga != null) {
-                source.getChapter(query)?.let { getChapterFromSChapter(it, manga, source) }
-            } else {
-                null
-            }
-
-            state.update {
-                if (manga == null) {
-                    State.NoResults
+                val chapter = if (source?.getUriType(query) == UriType.Chapter && manga != null) {
+                    source.getChapter(query)?.let { getChapterFromSChapter(it, manga, source) }
                 } else {
-                    if (chapter == null) {
-                        State.Result(manga)
+                    null
+                }
+
+                state.update {
+                    if (manga == null) {
+                        State.NoResults
                     } else {
-                        State.Result(manga, chapter.id)
+                        if (chapter == null) {
+                            State.Result(manga)
+                        } else {
+                            State.Result(manga, chapter.id)
+                        }
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e) { "Failed to resolve deep link" }
+                state.update { State.Error }
             }
         }
     }
@@ -90,6 +109,9 @@ class DeepLinkViewModel(
 
         @Immutable
         data object NoResults : State
+
+        @Immutable
+        data object Error : State
 
         @Immutable
         data class Result(val manga: Manga, val chapterId: Long? = null) : State
