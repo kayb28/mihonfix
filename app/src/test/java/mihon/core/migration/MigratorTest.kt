@@ -8,6 +8,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.newSingleThreadContext
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
@@ -38,7 +39,7 @@ class MigratorTest {
 
     @Test
     fun initialVersion() = runBlocking {
-        val strategy = migrationStrategyFactory.create(0, 1)
+        val strategy = migrationStrategyFactory.create(0, 1, 0f)
         assertInstanceOf(InitialMigrationStrategy::class.java, strategy)
 
         val migrations = slot<List<Migration>>()
@@ -53,7 +54,7 @@ class MigratorTest {
 
     @Test
     fun sameVersion() = runBlocking {
-        val strategy = migrationStrategyFactory.create(1, 1)
+        val strategy = migrationStrategyFactory.create(1, 1, 0f)
         assertInstanceOf(NoopMigrationStrategy::class.java, strategy)
 
         val execute = strategy(listOf(Migration.of(Migration.ALWAYS) { true }, Migration.of(2f) { false }))
@@ -66,7 +67,7 @@ class MigratorTest {
 
     @Test
     fun noMigrations() = runBlocking {
-        val strategy = migrationStrategyFactory.create(1, 2)
+        val strategy = migrationStrategyFactory.create(1, 2, 0f)
         assertInstanceOf(VersionRangeMigrationStrategy::class.java, strategy)
 
         val execute = strategy(emptyList())
@@ -79,7 +80,7 @@ class MigratorTest {
 
     @Test
     fun smallMigration() = runBlocking {
-        val strategy = migrationStrategyFactory.create(1, 2)
+        val strategy = migrationStrategyFactory.create(1, 2, 0f)
         assertInstanceOf(VersionRangeMigrationStrategy::class.java, strategy)
 
         val migrations = slot<List<Migration>>()
@@ -107,7 +108,7 @@ class MigratorTest {
             Migration.of(10f) { true },
         )
 
-        val strategy = migrationStrategyFactory.create(1, 10)
+        val strategy = migrationStrategyFactory.create(1, 10, 0f)
         assertInstanceOf(VersionRangeMigrationStrategy::class.java, strategy)
 
         val migrations = slot<List<Migration>>()
@@ -121,8 +122,11 @@ class MigratorTest {
     }
 
     @Test
-    fun withinRangeMigration() = runBlocking {
-        val strategy = migrationStrategyFactory.create(1, 2)
+    fun appliedMigrationsAreSkipped() = runBlocking {
+        // Marker at 2f: the 2f migration already ran on a previous launch, so only
+        // the always-migration and the newer 3f one are selected — even though 3f
+        // is above the new version code (selection lives in migration-version space)
+        val strategy = migrationStrategyFactory.create(1, 2, 2f)
         assertInstanceOf(VersionRangeMigrationStrategy::class.java, strategy)
 
         val migrations = slot<List<Migration>>()
@@ -130,7 +134,7 @@ class MigratorTest {
             listOf(
                 Migration.of(Migration.ALWAYS) { true },
                 Migration.of(2f) { true },
-                Migration.of(3f) { false },
+                Migration.of(3f) { true },
             ),
         )
 
@@ -138,7 +142,69 @@ class MigratorTest {
 
         verify { migrationJobFactory.create(capture(migrations)) }
         assertEquals(2, migrations.captured.size)
+        assertEquals(listOf(Migration.ALWAYS, 3f), migrations.captured.map { it.version })
         eventually(2.seconds) { verify { migrationCompletedListener() } }
+    }
+
+    @Test
+    fun futureMigrationRunsDespiteVersionCode() = runBlocking {
+        // Fork version codes (93 -> 94) live far above the migration-version space
+        // (7f..34f today): a future upstream migration (35f) must still be selected
+        val strategy = migrationStrategyFactory.create(93, 94, 34f)
+        assertInstanceOf(VersionRangeMigrationStrategy::class.java, strategy)
+
+        val migrations = slot<List<Migration>>()
+        val execute = strategy(
+            listOf(
+                Migration.of(Migration.ALWAYS) { true },
+                Migration.of(34f) { true },
+                Migration.of(35f) { true },
+            ),
+        )
+
+        execute.await()
+
+        verify { migrationJobFactory.create(capture(migrations)) }
+        assertEquals(listOf(Migration.ALWAYS, 35f), migrations.captured.map { it.version })
+        eventually(2.seconds) { verify { migrationCompletedListener() } }
+    }
+
+    @Test
+    fun failedMigrationIsNotMarkedComplete() = runBlocking {
+        val strategy = migrationStrategyFactory.create(1, 2, 0f)
+
+        val execute = strategy(
+            listOf(
+                Migration.of(Migration.ALWAYS) { true },
+                Migration.of(2f) { throw RuntimeException("migration failed") },
+            ),
+        )
+
+        val result = execute.await()
+        assertFalse(result)
+
+        // Give the strategy's listener check a chance to (wrongly) fire
+        delay(500)
+        verify(exactly = 0) { migrationCompletedListener() }
+    }
+
+    @Test
+    fun unsuccessfulMigrationIsNotMarkedComplete() = runBlocking {
+        val strategy = migrationStrategyFactory.create(1, 2, 0f)
+
+        val execute = strategy(
+            listOf(
+                Migration.of(Migration.ALWAYS) { true },
+                Migration.of(2f) { false },
+            ),
+        )
+
+        val result = execute.await()
+        assertFalse(result)
+
+        // Give the strategy's listener check a chance to (wrongly) fire
+        delay(500)
+        verify(exactly = 0) { migrationCompletedListener() }
     }
 
     companion object {
