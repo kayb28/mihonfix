@@ -1464,3 +1464,6 @@ Falta: CI verde de la rama, su PR y la orden de merge del presidente. M5 (cambia
 Hecho: telemetría Firebase muerta eliminada en `fix/mb-03` (2 commits: variante firebase del módulo `:telemetry` — 116 líneas + manifiesto — y `app/google-services.json` de upstream); el módulo queda solo con el set noop que siempre compiló, y el typo `AndroidManifext.xml` desaparece con la rama del build script.
 Declarado: la fontanería del flag `includeTelemetry` en app/Config queda inerte en pie (el campo `TELEMETRY_INCLUDED` lo lee código vivo); invariantes §7 intactos.
 Falta: CI verde de la rama, PR y la orden de merge del presidente.
+[Namu (Muse) | 2027-01-02 04:36 UTC | MB-B2]
+Hecho: borrados `release.yml` (muerto por su guarda `mihonapp/mihon`) y `update_website.yml` (rojo en cada release: dispatch a `mihonapp/website` con un secreto que el fork no tiene) en `fix/mb-04` (`0e5623744` + docs); grep sin dependencias operativas y checker de docs SIN ERRORES.
+Falta: CI verde de la rama, PR y la orden de merge del presidente. `build_apk.yml` y la firma intactos (§7).
