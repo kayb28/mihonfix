@@ -39,6 +39,7 @@ import eu.kanade.tachiyomi.util.system.workManager
 import fork.core.library.LibraryUpdateProgressPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -513,6 +514,62 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
         // agotado): conservan su error anterior para que el reparador no pierda el rastro.
         val skippedNoAttempt = CopyOnWriteArrayList<Long>()
 
+        try {
+            runUpdatePasses(
+                semaphore = semaphore,
+                currentlyUpdatingManga = currentlyUpdatingManga,
+                newUpdates = newUpdates,
+                failedUpdates = failedUpdates,
+                updateErrors = updateErrors,
+                sourceStats = sourceStats,
+                hasDownloads = hasDownloads,
+                fetchWindow = fetchWindow,
+                calmRetries = calmRetries,
+                pendingHealth = pendingHealth,
+                skippedNoAttempt = skippedNoAttempt,
+            )
+        } finally {
+            // Auditoría 20, alto 10d: el cierre corre TAMBIÉN cuando la pasada
+            // se cancela a mitad — antes vivía tras los coroutineScope y la
+            // cancelación lo saltaba entero: lo ya producido (capítulos
+            // nuevos, errores, salud de fuentes) quedaba sin notificar, sin
+            // disparar descargas y sin escribir en el almacén de errores.
+            // NonCancellable porque el cierre hace llamadas suspendidas y la
+            // corrutina ya viene cancelada; la cancelación NO se traga: al
+            // salir del finally sigue su curso y doWork la convierte en
+            // Result.failure(), como hasta ahora.
+            withContext(NonCancellable) {
+                closeOutUpdate(
+                    newUpdates = newUpdates,
+                    failedUpdates = failedUpdates,
+                    updateErrors = updateErrors,
+                    sourceStats = sourceStats,
+                    hasDownloads = hasDownloads,
+                    skippedNoAttempt = skippedNoAttempt,
+                )
+            }
+        }
+    }
+
+    /**
+     * Las dos pasadas (principal y en calma) sobre [mangaToUpdate], acumulando
+     * los resultados en las colecciones compartidas que reciben. Extraído de
+     * [updateChapterList] para que el cierre ([closeOutUpdate]) pueda correr
+     * en un finally aunque esta función salga por cancelación.
+     */
+    private suspend fun runUpdatePasses(
+        semaphore: Semaphore,
+        currentlyUpdatingManga: CopyOnWriteArrayList<Manga>,
+        newUpdates: CopyOnWriteArrayList<Pair<Manga, Array<Chapter>>>,
+        failedUpdates: CopyOnWriteArrayList<Pair<Manga, String?>>,
+        updateErrors: CopyOnWriteArrayList<UpdateError>,
+        sourceStats: CopyOnWriteArrayList<SourceUpdateStat>,
+        hasDownloads: AtomicBoolean,
+        fetchWindow: ClosedRange<Instant>,
+        calmRetries: CopyOnWriteArrayList<Manga>,
+        pendingHealth: ConcurrentHashMap<Long, Throwable>,
+        skippedNoAttempt: CopyOnWriteArrayList<Long>,
+    ) {
         coroutineScope {
             mangaToUpdate.groupBy { it.manga.source }.values
                 .sortedByDescending { it.size }
@@ -761,7 +818,23 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                 pendingHealth.remove(sourceId)
             }
         }
+    }
 
+    /**
+     * Cierre de la pasada con lo acumulado hasta el momento: almacén de
+     * errores, notificación de novedades, disparo de descargas y aviso de
+     * errores/fuentes difíciles. Lo llama el finally de [updateChapterList],
+     * así que corre igual si la pasada terminó o fue cancelada a mitad (con
+     * lo producido hasta la cancelación).
+     */
+    private suspend fun closeOutUpdate(
+        newUpdates: CopyOnWriteArrayList<Pair<Manga, Array<Chapter>>>,
+        failedUpdates: CopyOnWriteArrayList<Pair<Manga, String?>>,
+        updateErrors: CopyOnWriteArrayList<UpdateError>,
+        sourceStats: CopyOnWriteArrayList<SourceUpdateStat>,
+        hasDownloads: AtomicBoolean,
+        skippedNoAttempt: CopyOnWriteArrayList<Long>,
+    ) {
         notifier.cancelProgressNotification()
         if (isFullPass) {
             // Pasada completa: la lista de errores pasa a ser exactamente la de esta corrida.
