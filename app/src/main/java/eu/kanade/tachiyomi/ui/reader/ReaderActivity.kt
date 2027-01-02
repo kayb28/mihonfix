@@ -895,7 +895,11 @@ class ReaderActivity : BaseActivity() {
         lifecycleScope.launch {
             val before = viewModel.state.value.currentChapter
             viewModel.loadPreviousChapter()
-            if (viewModel.state.value.currentChapter !== before) moveToPageIndex(0)
+            if (viewModel.state.value.currentChapter !== before) {
+                // Going back lands on the last page of the previous chapter
+                val lastIndex = viewModel.state.value.currentChapter?.pages?.lastIndex ?: 0
+                moveToPageIndex(lastIndex)
+            }
         }
     }
 

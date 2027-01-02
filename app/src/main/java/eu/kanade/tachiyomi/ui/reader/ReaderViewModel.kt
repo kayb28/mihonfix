@@ -184,6 +184,12 @@ class ReaderViewModel(
             field = value
         }
 
+    // The restored page index belongs to the initial chapter only: it is
+    // consumed by the first chapter that becomes current and must never be
+    // applied to chapters loaded afterwards (updateChapterProgress keeps
+    // writing chapterPageIndex while reading, for the next process kill).
+    private var restorePageIndexPending = chapterPageIndex >= 0
+
     /**
      * The chapter loader for the loaded manga. It'll be null until [manga] is set.
      */
@@ -303,11 +309,15 @@ class ReaderViewModel(
             .distinctUntilChanged()
             .filterNotNull()
             .onEach { currentChapter ->
-                if (chapterPageIndex >= 0) {
-                    // Restore from SavedState
+                if (restorePageIndexPending && chapterPageIndex >= 0) {
+                    // Restore from SavedState, for the initial chapter only
                     currentChapter.requestedPage = chapterPageIndex
                 } else if (!currentChapter.chapter.read) {
                     currentChapter.requestedPage = currentChapter.chapter.lastPageRead
+                }
+                if (restorePageIndexPending) {
+                    restorePageIndexPending = false
+                    chapterPageIndex = -1
                 }
                 chapterId = currentChapter.chapter.id
             }

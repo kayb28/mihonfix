@@ -88,7 +88,11 @@ class ChapterLoader(
 
                 chapter.state = ReaderChapter.State.Loaded(pages)
             } catch (e: CancellationException) {
-                // D-12: cancellation is not a chapter error.
+                // D-12: cancellation is not a chapter error, but the chapter
+                // must not stay in Loading: preload() skips Loading chapters,
+                // so reset it to Wait (the not-loading state ReaderChapter
+                // itself uses in unref()) before rethrowing.
+                chapter.state = ReaderChapter.State.Wait
                 throw e
             } catch (e: Throwable) {
                 chapter.state = ReaderChapter.State.Error(e)
