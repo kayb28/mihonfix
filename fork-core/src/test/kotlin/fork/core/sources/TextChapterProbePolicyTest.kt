@@ -120,4 +120,41 @@ class TextChapterProbePolicyTest {
         verdict.container shouldBe "chapter-video-frame"
         verdict.paragraphs shouldBe 4
     }
+
+    @Test
+    fun `tcp_8 a numeric entity in the surrogate range stays literal and is counted as written`() {
+        // &#55296; is 0xD800, a surrogate half, not a character: decoding it
+        // would plant a lone surrogate in the cleaned text and count 1 char
+        // where the page wrote 8 — the extraction policy's ronda-2 Q5 guard,
+        // with the same semantics here. The exact char count is the verdict:
+        // the paragraph as written is what must be counted.
+        val entityParagraph = "$proseParagraph &#55296; $proseParagraph"
+        val html = """
+            <html><body>
+            <div id="chapter-video-frame">${paragraphs(6, entityParagraph)}</div>
+            </body></html>
+        """.trimIndent()
+        val verdict = TextChapterProbePolicy.classifyHtml(html)
+        verdict.hasProse shouldBe true
+        verdict.container shouldBe "chapter-video-frame"
+        verdict.paragraphs shouldBe 6
+        verdict.substantiveChars shouldBe 6 * entityParagraph.length
+    }
+
+    @Test
+    fun `tcp_9 a hex entity in the surrogate range stays literal and is counted as written`() {
+        // &#xD800; is the same surrogate half as tcp_8, written in hex: the
+        // guard covers both entity spellings.
+        val entityParagraph = "$proseParagraph &#xD800; $proseParagraph"
+        val html = """
+            <html><body>
+            <div id="chapter-video-frame">${paragraphs(6, entityParagraph)}</div>
+            </body></html>
+        """.trimIndent()
+        val verdict = TextChapterProbePolicy.classifyHtml(html)
+        verdict.hasProse shouldBe true
+        verdict.container shouldBe "chapter-video-frame"
+        verdict.paragraphs shouldBe 6
+        verdict.substantiveChars shouldBe 6 * entityParagraph.length
+    }
 }
