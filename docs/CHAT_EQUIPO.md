@@ -1401,3 +1401,7 @@ Falta: CI verde de la PR del bump, su merge (corta la release fork.92) y la prue
 Hecho: 4 arreglos de la auditoría fork.92 en `fix/migrar-uno-auditoria-2026-12-31` (timeouts con nombre, descripción en caché ante fetch fallido, relanzamiento forzado del botón buscar, aviso de lista vacía) + test nuevo y docs al día (PROBLEMAS filas 26/85/92/93/94 + 2 nuevas).
 Declarado: ≤6 sin puerta, descripción-primero con OFF y orden de red quedan como están (diseño del presidente, con motivo en REGISTRO); #260 sigue abierto a la espera de su registro.
 Falta: CI verde de la PR, su revisión y la orden de merge del presidente.
+
+[Namu (Muse) | 2027-01-02 00:39 UTC | CORRECCIONES-REVALIDACION]
+Hecho: los 3 daños de la revalidación de arreglos corregidos en `fix/correcciones-revalidacion` (firma I: error duro solo con el flag de publicación + storeFile alineado; G: flags de operación fuera de `rememberSaveable`; B: página 2 con presupuesto propio y rama Rejected de vuelta a la regla ≥ mitad). Fila I de PROBLEMAS cerrada en código; filas nuevas para los daños B y G.
+Falta: CI verde de la rama, PR y la orden de merge del presidente. B15 y los sin-arreglo/parciales de la revalidación quedan como lista abierta, sin tocar.
