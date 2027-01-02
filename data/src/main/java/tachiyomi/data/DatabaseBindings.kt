@@ -2,6 +2,7 @@ package tachiyomi.data
 
 import android.app.ActivityManager
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import androidx.core.content.getSystemService
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.SQLiteDriver
@@ -20,19 +21,89 @@ import dev.zacsweers.metro.BindingContainer
 import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.SingleIn
+import kotlinx.coroutines.runBlocking
+import mihon.data.database.DatabaseBackup
 import mihon.data.database.DatabaseRepositoryImpl
+import java.io.File
 
 @ContributesTo(AppScope::class)
 @BindingContainer
 object DatabaseBindings {
 
+    private const val DATABASE_NAME = "tachiyomi.db"
+
     /**
-     * WAL on every device, so a write never blocks reads. Low-RAM devices get one reader instead of four, since each
-     * connection keeps its own page cache.
+     * AUD20-#14: the database is guarded by a last-good file backup
+     * ([DatabaseBackup]). The current file is snapshotted BEFORE the driver
+     * opens/migrates it; the first driver then opens eagerly so a failed
+     * migration or a failed post-migration integrity check restores the
+     * backup and reopens on it, instead of leaving the app in the
+     * crash-on-purpose loop of `awaitOpen` with no way back. The driver
+     * handed out is always a fresh one: verifying reads the file with the
+     * framework reader, which requires the bundled driver to be closed.
      */
     @Provides
     @SingleIn(AppScope::class)
     fun providesSqlDriver(context: Context, databaseRepository: DatabaseRepositoryImpl): SqlDriver {
+        val dbFile = context.getDatabasePath(DATABASE_NAME)
+        DatabaseBackup.refreshLastGood(dbFile, ::isIntegrityOk)
+        if (openMigrateAndCheck(context, databaseRepository, dbFile)) {
+            return createDriver(context, databaseRepository)
+        }
+        if (DatabaseBackup.restoreLastGood(dbFile)) {
+            // One rescue attempt per launch: the restored copy is opened and
+            // migrated, but its result is not re-checked — if it also fails,
+            // the error surfaces through awaitOpen exactly as it did before
+            // this rescue existed. The file on disk is the last-good copy,
+            // never a half-migrated one.
+            openMigrateAndCheck(context, databaseRepository, dbFile)
+        }
+        return createDriver(context, databaseRepository)
+    }
+
+    /**
+     * Opens (creating/migrating as needed) with a throwaway driver, closes
+     * it, and reports whether the database file then passes its integrity
+     * check. The probe query is the same one `awaitOpen` runs.
+     */
+    private fun openMigrateAndCheck(
+        context: Context,
+        databaseRepository: DatabaseRepositoryImpl,
+        dbFile: File,
+    ): Boolean {
+        val driver = createDriver(context, databaseRepository)
+        val opened = try {
+            runBlocking {
+                driver.executeQuery(null, "SELECT 1", { QueryResult.Value(Unit) }, 0).await()
+            }
+            true
+        } catch (e: Exception) {
+            false
+        }
+        runCatching { driver.close() }
+        return opened && isIntegrityOk(dbFile)
+    }
+
+    /**
+     * Framework integrity probe of a database file that no bundled-driver
+     * connection currently holds. A file that cannot even be opened counts
+     * as not verified — never as good.
+     */
+    private fun isIntegrityOk(dbFile: File): Boolean {
+        if (!dbFile.exists()) return false
+        return try {
+            SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READONLY)
+                .use { it.isDatabaseIntegrityOk }
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /**
+     * WAL on every device, so a write never blocks reads. Low-RAM devices get one reader instead of four, since each
+     * connection keeps its own page cache.
+     */
+    private fun createDriver(context: Context, databaseRepository: DatabaseRepositoryImpl): SqlDriver {
         val isLowRam = context.getSystemService<ActivityManager>()?.isLowRamDevice == true
         return AndroidxSqliteDriver(
             connectionFactory = object : AndroidxSqliteConnectionFactory {
@@ -44,7 +115,7 @@ object DatabaseBindings {
                     }
                 }
             },
-            databaseType = AndroidxSqliteDatabaseType.FileProvider(context, "tachiyomi.db"),
+            databaseType = AndroidxSqliteDatabaseType.FileProvider(context, DATABASE_NAME),
             schema = Database.Schema,
             configuration = AndroidxSqliteConfiguration(
                 isForeignKeyConstraintsEnabled = true,
