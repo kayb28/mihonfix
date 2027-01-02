@@ -1474,3 +1474,7 @@ Falta: CI verde de la rama, PR y la orden de merge del presidente.
 [Namu (Muse) | 2027-01-02 04:37 UTC | MB-06-B4-COMICK]
 Hecho: ComickInterceptor refresca con `latest.refreshToken` (re-leído dentro del lock) en `fix/mb-06` (`885697c5c`); patrón copiado de MangaBakaInterceptor. Revisados los demás interceptores con refresco: ninguno tiene el defecto. ktlint 1.8.0 limpio; fila nueva en PROBLEMAS y asiento en REGISTRO.
 Falta: CI verde de la rama, revisión de gerencia y su orden de integración. Sin tests de interceptores en el repo (constancia en REGISTRO).
+[Namu (Muse) | 2027-01-02 14:20 UTC | A29-03]
+Hecho: en `fix/a29-03` (3 commits, uno por API: `08b06bc1d`, `1d02ae2b3`, `f47a5b418`) Comick/MangaBaka/MyAnimeList rechazan state vacío en `verifyOAuthState` y limpian verifier+state en el `finally` de `getAccessToken`; ktlint 1.8.0 limpio y fila nueva en PROBLEMAS.
+Declarado: AniList/Bangumi/Shikimori comparten la igualdad simple pero no son del ítem 4 (sin verifier en companion) y no se tocaron.
+Falta: CI verde de la rama, PR, revisión de gerencia y login real de los tres trackers en dispositivo.
