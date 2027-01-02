@@ -159,6 +159,12 @@ private const val MIGRATE_ONE_TIMEOUT_MS = 120_000L
 private const val CHAPTER_GATE_TIMEOUT_MS = 20_000L
 
 /**
+ * Page 2 of a repair search runs under its own budget, after page 1 landed:
+ * its hang must not consume the pass deadline and discard page 1's results.
+ */
+private const val PAGE_TWO_TIMEOUT_MS = 20_000L
+
+/**
  * Repair items grouped by their source, so the screen can show a header per source and the user
  * can see which sources have the most broken links and act on them selectively. Mirrors the
  * grouping the UpdateErrors screen already does.
@@ -358,18 +364,34 @@ class RepairLinksViewModel(
     // FIJO-238: page-2 outcome travels with the results, never swallowed.
     private data class SearchPages(val mangas: List<SManga>, val page2Error: Throwable? = null)
 
-    private suspend fun searchTwoPages(source: Source, title: String): SearchPages {
-        val first = source.getSearchManga(1, title, source.getFilterList()).mangas
+    private suspend fun searchFirstPage(source: Source, title: String): List<SManga> =
+        source.getSearchManga(1, title, source.getFilterList()).mangas
+
+    /**
+     * Page 2, fetched only when page 1 came back full, under its OWN budget
+     * ([PAGE_TWO_TIMEOUT_MS]): page 1 already landed under the caller's pass
+     * deadline, so a hung page 2 cannot take page 1's results down with it
+     * (the first version ran both pages inside the pass deadline). A page-2
+     * timeout lands in [SearchPages.page2Error], exactly like a page-2
+     * exception: page 1 results stay usable, but a missing page 2 means the
+     * pass is incomplete — callers mark it failed when nothing matched,
+     * instead of reporting a clean no-match.
+     */
+    private suspend fun searchTwoPages(source: Source, title: String, first: List<SManga>): SearchPages {
         if (first.size < SEARCH_PAGE_FULL) return SearchPages(first)
         return try {
-            val second = source.getSearchManga(2, title, source.getFilterList()).mangas
+            val second = withTimeoutOrNull(PAGE_TWO_TIMEOUT_MS) {
+                source.getSearchManga(2, title, source.getFilterList()).mangas
+            } ?: return SearchPages(
+                first,
+                page2Error = java.util.concurrent.TimeoutException(
+                    "page 2 did not answer within $PAGE_TWO_TIMEOUT_MS ms",
+                ),
+            )
             SearchPages((first + second).distinctBy { it.url })
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // Page 1 results stay usable, but a missing page 2 means the
-            // pass is incomplete: callers mark it failed when nothing
-            // matched, instead of reporting a clean no-match.
             SearchPages(first, page2Error = e)
         }
     }
@@ -402,16 +424,16 @@ class RepairLinksViewModel(
                     crossSemaphore.withPermit {
                         var sourceError: Throwable? = null
                         var page2Error: Throwable? = null
-                        val results = withTimeoutOrNull(CROSS_SOURCE_TIMEOUT_MS) {
+                        // The per-source timeout covers page 1; page 2 runs
+                        // afterwards under its own budget (searchTwoPages),
+                        // so its hang cannot discard this source's page 1.
+                        val first = withTimeoutOrNull(CROSS_SOURCE_TIMEOUT_MS) {
                             when (
                                 val outcome = SourceSearchIsolationPolicy.searchIsolated {
-                                    searchTwoPages(source, title)
+                                    searchFirstPage(source, title)
                                 }
                             ) {
-                                is SourceSearchOutcome.Success -> {
-                                    page2Error = outcome.results.page2Error
-                                    outcome.results.mangas
-                                }
+                                is SourceSearchOutcome.Success -> outcome.results
                                 is SourceSearchOutcome.SourceFailed -> {
                                     sourceError = outcome.error
                                     logcat(LogPriority.WARN, outcome.error) {
@@ -422,8 +444,22 @@ class RepairLinksViewModel(
                                 }
                             }
                         }
-                        if (results == null) {
+                        if (first == null) {
                             return@withPermit CrossSourceAttempt(null, source.name, sourceError)
+                        }
+                        val results = when (
+                            val outcome = SourceSearchIsolationPolicy.searchIsolated {
+                                searchTwoPages(source, title, first)
+                            }
+                        ) {
+                            is SourceSearchOutcome.Success -> {
+                                page2Error = outcome.results.page2Error
+                                outcome.results.mangas
+                            }
+                            is SourceSearchOutcome.SourceFailed -> {
+                                page2Error = outcome.error
+                                first
+                            }
                         }
                         // Medio 7: an identical URL slug on ANOTHER source is a
                         // valid candidate, not the broken entry — the same-url
@@ -773,19 +809,23 @@ class RepairLinksViewModel(
                     // B-2 (audit B, alto 3): per-pass deadline, same pattern
                     // and budget as the cross pass and the chapter gate.
                     // Null = timed out: the pass is marked failed/incomplete
-                    // below, never a clean no-match. B resto: the exact pass
-                    // reads page 2 when page 1 is full (searchTwoPages).
-                    val pages = RepairPassDeadline.run {
+                    // below, never a clean no-match. The deadline covers
+                    // page 1; page 2 runs afterwards under its own budget
+                    // (searchTwoPages), so its hang cannot discard page 1.
+                    val first = RepairPassDeadline.run {
                         withContext(Dispatchers.IO) {
-                            searchTwoPages(source, manga.title)
+                            searchFirstPage(source, manga.title)
                         }
                     }
-                    if (pages == null) {
+                    if (first == null) {
                         exactFailed = true
                         TitleMatcher.MatchResult.NeedsReview(
                             TitleMatcher.MatchResult.NeedsReview.Reason.NO_MATCH,
                         )
                     } else {
+                        val pages = withContext(Dispatchers.IO) {
+                            searchTwoPages(source, manga.title, first)
+                        }
                         val match = TitleMatcher.findMatch(manga.title, manga.url, pages.mangas)
                         if (pages.page2Error != null &&
                             match !is TitleMatcher.MatchResult.AutoAccept

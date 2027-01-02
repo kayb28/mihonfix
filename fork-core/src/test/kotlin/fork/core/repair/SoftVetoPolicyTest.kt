@@ -36,9 +36,12 @@ class SoftVetoPolicyTest {
     }
 
     @Test
-    fun `rejected with evaluated contradiction never identifies`() {
-        SoftVetoPolicy.rejectedIdentifies(strongTitle = true, hasEvaluatedContradiction = true) shouldBe false
-        SoftVetoPolicy.rejectedIdentifies(strongTitle = true, hasEvaluatedContradiction = false) shouldBe true
+    fun `rejected identifies on strong title when at least half the evaluated signals agreed`() {
+        SoftVetoPolicy.rejectedIdentifies(strongTitle = true, matchedSignals = 2, evaluatedSignals = 3) shouldBe true
+        SoftVetoPolicy.rejectedIdentifies(strongTitle = true, matchedSignals = 1, evaluatedSignals = 3) shouldBe true
+        SoftVetoPolicy.rejectedIdentifies(strongTitle = true, matchedSignals = 1, evaluatedSignals = 4) shouldBe false
+        SoftVetoPolicy.rejectedIdentifies(strongTitle = true, matchedSignals = 0, evaluatedSignals = 2) shouldBe false
+        SoftVetoPolicy.rejectedIdentifies(strongTitle = false, matchedSignals = 3, evaluatedSignals = 3) shouldBe false
     }
 
     @Test
