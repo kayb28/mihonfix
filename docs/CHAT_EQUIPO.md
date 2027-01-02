@@ -1505,3 +1505,7 @@ Falta: CI verde de la rama, revisión de gerencia y su orden de integración; en
 Hecho: bajas 18-23 del Área 29 corregidas en `fix/a29-08` (7 commits, uno por ítem + fixup ktlint): `@Volatile` en Migrator, contador en refreshUser, baseDir que revalida y re-resuelve, flow de UpdateErrorStore actualizado aunque falle el guardado, lock en DomainOverrideRuleStore y RowMigrationGate con lease de dueño (callers actualizados, tests 22/23 en fork-core).
 Declarado: el scope de Migrator sigue sin cancelarse y un baseDir resuelto a null no se re-resuelve hasta cambiar la preferencia (residuales en la fila de PROBLEMAS).
 Falta: CI verde de la rama, revisión de gerencia y su orden de integración. Sin push ni PR.
+[Namu (Muse) | 2027-01-02 17:41 UTC | V97-06]
+Hecho: V30.3 (parte REAL) y V7.2 corregidos en `fix/v97-06` (2 commits: `4e0351e3f`, `0778398e5`): `minimumInteractiveComponentSize` (48dp, sin cambiar el visual) en ContinueReadingButton y los 4 ChapterDownloadIndicator; título/autor/artista con maxLines+ellipsis, columna con weight(1f) y portada tablet con tope de 300dp en MangaInfoHeader. ktlint 1.8.0 limpio.
+Declarado: V7.2 no figura dictaminado en veredictos-04 (dictamina V7.1/V7.9/V7.10); el arreglo se limitó a los sitios citados en el encargo, verificados contra el código.
+Falta: CI verde de la rama, revisión de gerencia y su orden de integración; en dispositivo, target efectivo y cabecera con título largo. Sin push ni PR.
