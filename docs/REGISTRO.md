@@ -4476,3 +4476,11 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - PROBLEMAS: la fila de la firma (bloque I) pasa a «Cerrado — en fork.93»; las filas de los daños B y G pasan a «Corregido — en fork.93», con su cierre completo pendiente de la validación en dispositivo que cada fila declara (uso del Reparador; rotar durante un hash/chequeo).
 - Este bump corta la release `v0.21.3-fork.93` al fusionarse su PR: la versión correctiva de los tres daños, para la prueba del presidente en dispositivo. Los datos de la build (APK, tamaño, sha256 y runs) se registran cuando la release exista.
 - 📲 BUILD PARA INSTALAR: la de la release `v0.21.3-fork.93`, cuando la CI de `main` la publique sobre el merge de esta PR.
+
+### 2027-01-02 — Altos 9 y 12 (a/b) de la auditoría consolidada de 20 áreas: presupuesto de tiras del webtoon y carreras del lector paginado (rama `fix/aud20-06-lector`)
+
+- Encargo del presidente (equipo de 10 carriles, carril 6), sobre `main` @ `6bd2a28e3`. Alto 9 REAL y alto 12 mixto en la confirmación (a y b REAL; c NO REAL, no tocada).
+- Alto 9 (`0cc897ae0`): test primero con harness JVM — la fórmula vieja reproduce el daño de la auditoría (página 800×49740, pico ≈318 MB) y la nueva `StripDecodePolicy` lo deja dentro del presupuesto (≈38 MB) sin cambiar el plan cuando el presupuesto no aprieta; `ImageUtil` decodifica muestreado y recicla en los split; `chooseBackground` muestrea solo si la página supera el presupuesto. Test JUnit5/Kotest nuevo sin correr bajo Gradle.
+- Alto 12 (`ec1f979c8`): `loadNewChapterJob` cancela el pedido anterior antes de lanzar el nuevo, y `PagerItems.onPageSplit` sale sin tocar la lista si `currentIndex == -1` (guarda colocada tras la rama de splits adyacentes).
+- Declarado: `rotateImage` tiene el mismo patrón de decode sin muestreo que los split y quedó intacto (fuera del hallazgo). ktlint 1.8.0 limpio en los 6 archivos. NO verificado: compilación del módulo ni tests Gradle — decide la CI. Documentación completada en la pasada de consolidación de gerencia.
+- 📲 BUILD PARA INSTALAR: ninguna — sin push ni PR hasta la orden del presidente.
