@@ -182,6 +182,17 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
             }
         }
 
+        if (!isAutoWork) {
+            // Auditoría 20, alto 10a: la simetría que faltaba — la automática ya
+            // esperaba si corría una manual, pero la manual no miraba a la
+            // automática y ambas podían correr a la vez, pisándose el
+            // notificador de progreso (mismo id) y el almacén de errores.
+            // Ahora la manual también espera y reintenta.
+            if (context.workManager.isRunning(WORK_NAME_AUTO)) {
+                return Result.retry()
+            }
+        }
+
         // Auditoría E, alto 1: la pasada de metadatos comparte con esta el
         // notificador de progreso (mismo id) y el almacén de errores — si está
         // corriendo, esta espera en vez de pisarla. Antes cada worker solo se
