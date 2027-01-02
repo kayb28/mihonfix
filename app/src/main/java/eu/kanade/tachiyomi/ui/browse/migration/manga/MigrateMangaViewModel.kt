@@ -48,7 +48,8 @@ class MigrateMangaViewModel(
         fun create(sourceId: Long): MigrateMangaViewModel
     }
 
-    private val _events: Channel<MigrationMangaEvent> = Channel()
+    // Buffered: the failure can arrive before any collector is mounted
+    private val _events: Channel<MigrationMangaEvent> = Channel(Channel.BUFFERED)
     val events: Flow<MigrationMangaEvent> = _events.receiveAsFlow()
 
     private val source = viewModelScope.async { sourceManager.getOrStub(sourceId) }
@@ -58,7 +59,7 @@ class MigrateMangaViewModel(
     private val favorites = getFavorites.subscribe(sourceId)
         .catch {
             logcat(LogPriority.ERROR, it)
-            _events.send(MigrationMangaEvent.FailedFetchingFavorites)
+            _events.trySend(MigrationMangaEvent.FailedFetchingFavorites)
             emit(listOf())
         }
         .map { manga ->
