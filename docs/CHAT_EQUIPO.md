@@ -1409,3 +1409,8 @@ Falta: CI verde de la rama, PR y la orden de merge del presidente. B15 y los sin
 [Namu (Muse) | 2027-01-02 01:22 UTC | FORK-93]
 Hecho: PR #275 mergeada a main (`f07f1c4b1`, Build & Test verde) y bump 92 → 93 preparado en `bump/fork-93` con marcadores y documentos vivos al día (checker local SIN ERRORES); filas de PROBLEMAS de los tres daños actualizadas a su estado en fork.93.
 Falta: CI verde de la PR del bump, su merge por orden del presidente y la release `v0.21.3-fork.93` que la CI publica sobre ese merge.
+
+[Namu (Muse) | 2027-01-02 04:41 UTC | MB-05-B3]
+Hecho: guarda anti-surrogados igualada en `TextChapterProbePolicy` (copia verbatim de Extraction) en `fix/mb-05`: tests tcp_8/tcp_9 + tce_18, rojo→verde por harness JVM de sesión (1182 → 1224), ktlint 1.8.0 limpio; fila nueva en PROBLEMAS y entrada en REGISTRO.
+Declarado sin corregir: la regex `\bid` de Probe casa `data-id=…`, Probe no retira comentarios HTML antes del contenedor y su `substantiveParagraphs` no tiene el repliegue por bloques; la deduplicación completa no se hizo (con esas divergencias ya no es mecánica).
+Falta: CI verde de la rama, PR y la orden de merge del presidente.
