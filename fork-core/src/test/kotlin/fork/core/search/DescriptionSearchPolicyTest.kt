@@ -147,6 +147,38 @@ class DescriptionSearchPolicyTest {
     }
 
     @Test
+    fun `AUD20-13b a token fragment inside a longer word no longer rescues`() {
+        // «star» rides inside «starting»: the old substring containment rescued on
+        // that fragment alone. Whole-word matching needs a real hit — with three
+        // effective tokens the quorum needs two hits or one distinctive hit.
+        DescriptionSearchPolicy.matchesDescription(
+            "star wars pirates",
+            "A starting lineup of rookies plays the season opener at the old stadium grounds",
+        ) shouldBe false
+        // Two whole-word hits rescue, as before.
+        DescriptionSearchPolicy.matchesDescription(
+            "ninja village scroll",
+            "Naruto Uzumaki trains hard to become the greatest ninja of his hidden village",
+        ) shouldBe true
+        // One distinctive whole-word hit (≥ 7 letters) also rescues under the quorum.
+        DescriptionSearchPolicy.matchesDescription(
+            "problematico torre magica",
+            "Un chico problematico llega a la ciudad y cambia la vida de todos para siempre",
+        ) shouldBe true
+    }
+
+    @Test
+    fun `AUD20-13c the Levenshtein input is capped - divergence past the cap does not lower the score`() {
+        // Both synopses share their first 1_000+ normalized characters and diverge
+        // only in the tail: scored on the capped prefix they are identical (1.0);
+        // on the full text the divergent tails would drag the similarity below 1.
+        val sharedOpening = "the hunter walks the long road home through the dark forest ".repeat(25)
+        val left = sharedOpening + "alpha omega unique ending of the first telling"
+        val right = sharedOpening + "zeta theta completely different closing of the second"
+        DescriptionSearchPolicy.descriptionScore(left, right) shouldBe 1.0
+    }
+
+    @Test
     fun `a query without significant tokens cannot decide`() {
         DescriptionSearchPolicy.matchesDescription("de el", "anything at all") shouldBe true
         DescriptionSearchPolicy.matchesDescription("", "anything at all") shouldBe true
