@@ -31,6 +31,7 @@ import eu.kanade.tachiyomi.source.model.UpdateStrategy
 import eu.kanade.tachiyomi.util.storage.getUriCompat
 import eu.kanade.tachiyomi.util.system.createFileInCacheDir
 import eu.kanade.tachiyomi.util.system.isConnectedToWifi
+import eu.kanade.tachiyomi.util.system.isOnline
 import eu.kanade.tachiyomi.util.system.isRunning
 import eu.kanade.tachiyomi.util.system.isUniqueWorkActive
 import eu.kanade.tachiyomi.util.system.setForegroundSafely
@@ -197,6 +198,16 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
             // notificador de progreso (mismo id) y el almacén de errores.
             // Ahora la manual también espera y reintenta.
             if (context.workManager.isRunning(WORK_NAME_AUTO)) {
+                return Result.retry()
+            }
+
+            // Auditoría 20, alto 10c: la manual se encola SIN constraints de
+            // red (la automática sí los lleva en setupTask), así que sin
+            // conexión corría igual: cada fetch fallaba y el cierre registraba
+            // errores y salud negativa de fuentes que nunca se alcanzaron.
+            // Sin red, la manual espera (retry) en vez de correr en vacío y
+            // dejar daño registrado.
+            if (!context.isOnline()) {
                 return Result.retry()
             }
         }
