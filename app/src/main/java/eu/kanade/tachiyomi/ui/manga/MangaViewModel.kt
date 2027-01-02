@@ -64,6 +64,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
@@ -249,52 +250,72 @@ class MangaViewModel(
         .distinctUntilChanged()
         .onStart { emit(0 to false) }
 
-    val state: StateFlow<State> = combine(
-        mangaAndChapters,
-        scanlators,
-        trackers,
-        combine(selectedChapterIds, queuedDownloadStates.pausedWhileUnsubscribed(), ::Pair),
-        combine(dialog, isRefreshingData, ::Pair),
-    ) {
-            mangaAndChapters,
-            (availableScanlators, excludedScanlators),
-            (trackingCount, hasLoggedInTrackers),
-            (selectedIds, downloads),
-            (dialog, isRefreshingData),
-        ->
-        State.Success(
-            manga = mangaAndChapters.manga,
-            source = mangaAndChapters.source,
-            isFromSource = isFromSource,
-            chapters = mangaAndChapters.chapters.map { item ->
-                val downloadState = downloads[item.id]
-                val selected = item.id in selectedIds
-                if (downloadState == null && !selected) return@map item
-                item.copy(
-                    downloadState = downloadState ?: item.downloadState,
-                    selected = selected,
-                )
-            },
-            availableScanlators = availableScanlators,
-            excludedScanlators = excludedScanlators,
-            trackingCount = trackingCount,
-            hasLoggedInTrackers = hasLoggedInTrackers,
-            isRefreshingData = isRefreshingData,
-            dialog = dialog,
-            hideMissingChapters = hideMissingChapters,
-        )
+    // Incrementing this restarts the state flow below, which is how the error
+    // screen's retry reloads the entry (V8.2).
+    private val loadRetryTrigger = MutableStateFlow(0)
+
+    fun retryLoad() {
+        loadRetryTrigger.update { it + 1 }
     }
-        // Composition would otherwise build these on first read, on the main thread, for every new state
-        .onEach {
-            it.processedChapters
-            it.chapterListItems
-            it.isAnySelected
-            it.selectedChapters
-            it.hasUnreadChapters
-            it.hasReadChapters
-            it.missingChapterCount
+
+    val state: StateFlow<State> = loadRetryTrigger.flatMapLatest {
+        combine(
+            mangaAndChapters,
+            scanlators,
+            trackers,
+            combine(selectedChapterIds, queuedDownloadStates.pausedWhileUnsubscribed(), ::Pair),
+            combine(dialog, isRefreshingData, ::Pair),
+        ) {
+                mangaAndChapters,
+                (availableScanlators, excludedScanlators),
+                (trackingCount, hasLoggedInTrackers),
+                (selectedIds, downloads),
+                (dialog, isRefreshingData),
+            ->
+            State.Success(
+                manga = mangaAndChapters.manga,
+                source = mangaAndChapters.source,
+                isFromSource = isFromSource,
+                chapters = mangaAndChapters.chapters.map { item ->
+                    val downloadState = downloads[item.id]
+                    val selected = item.id in selectedIds
+                    if (downloadState == null && !selected) return@map item
+                    item.copy(
+                        downloadState = downloadState ?: item.downloadState,
+                        selected = selected,
+                    )
+                },
+                availableScanlators = availableScanlators,
+                excludedScanlators = excludedScanlators,
+                trackingCount = trackingCount,
+                hasLoggedInTrackers = hasLoggedInTrackers,
+                isRefreshingData = isRefreshingData,
+                dialog = dialog,
+                hideMissingChapters = hideMissingChapters,
+            )
         }
-        .flowOn(Dispatchers.IO)
+            // Composition would otherwise build these on first read, on the main thread, for every new state
+            .onEach {
+                it.processedChapters
+                it.chapterListItems
+                it.isAnySelected
+                it.selectedChapters
+                it.hasUnreadChapters
+                it.hasReadChapters
+                it.missingChapterCount
+            }
+            .map { it as State }
+            .onStart { emit(State.Loading) }
+            // A failure in any upstream flow lands on a visible error state
+            // with a retry and an exit, instead of a bare Loading screen with
+            // no message and no way out (V8.2).
+            .catch { e ->
+                if (e is CancellationException) throw e
+                logcat(LogPriority.ERROR, e) { "Failed to load manga" }
+                emit(State.Error)
+            }
+            .flowOn(Dispatchers.IO)
+    }
         .stateIn(viewModelScope + subscriberGate, subscriberGate.whileSubscribed(5.seconds), State.Loading)
 
     init {
@@ -1101,6 +1122,9 @@ class MangaViewModel(
     sealed interface State {
         @Immutable
         data object Loading : State
+
+        @Immutable
+        data object Error : State
 
         @Immutable
         data class Success(
