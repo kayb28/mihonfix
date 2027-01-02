@@ -1498,3 +1498,6 @@ Falta: compilación/tests y dispositivo; CI verde de la rama, revisión de geren
 Hecho: A29-8 (hostLocks de Cloudflare con refcount y borrado a cero, patrón del fallback WebView), A29-11 (@Volatile + chequeo de generación y escritura atómicos en ExtensionManager) y A29-15 (complete antes de quitar la clave en DeDupeConcurrentRequests) en `fix/a29-06` (`bad276375`, `908150e62`, `88126bfc2`), un commit por ítem; ktlint 1.8.0 limpio y checker de docs SIN ERRORES.
 Declarado: sin tests nuevos (ítem 15 en módulo app; ítem 8 sin suite de interceptores en el repo); Gradle no corre en la VM, decide la CI.
 Falta: CI verde de la rama, PR y la orden de merge del presidente.
+[Namu (Muse) | 2027-01-02 14:20 UTC | A29-07]
+Hecho: Área 29 ítems 12, 16 y 17 corregidos en `fix/a29-07` (3 commits): TTL de 1 h en la caché de descripciones, tope 500 en `lastPassUpdateStats` y limpieza de `highlightKey` al salir de la búsqueda sin navegar; ítem 13 aceptado/acotado por TTL en PROBLEMAS, sin código.
+Falta: CI verde de la rama, revisión de gerencia y su orden de integración; en dispositivo, el highlight residual del ítem 17.
