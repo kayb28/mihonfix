@@ -4476,3 +4476,12 @@ La rama original `feat/contador-fuentes` (PR #143) nació sobre fork.80 y quedó
 - PROBLEMAS: la fila de la firma (bloque I) pasa a «Cerrado — en fork.93»; las filas de los daños B y G pasan a «Corregido — en fork.93», con su cierre completo pendiente de la validación en dispositivo que cada fila declara (uso del Reparador; rotar durante un hash/chequeo).
 - Este bump corta la release `v0.21.3-fork.93` al fusionarse su PR: la versión correctiva de los tres daños, para la prueba del presidente en dispositivo. Los datos de la build (APK, tamaño, sha256 y runs) se registran cuando la release exista.
 - 📲 BUILD PARA INSTALAR: la de la release `v0.21.3-fork.93`, cuando la CI de `main` la publique sobre el merge de esta PR.
+
+### 2027-01-02 — Alto 15 de la auditoría consolidada de 20 áreas: CI que podía publicar sin tests, acciones sin pin y versionCode congelado silencioso (rama `fix/aud20-09-ci`)
+
+- Encargo del presidente (equipo de 10 carriles, carril 9), sobre `main` @ `6bd2a28e3`. Alto REAL en sus 3 partes en la confirmación por 20 agentes. Archivo único: `.github/workflows/build_apk.yml`.
+- Parte 1 (`16068c999`): `publish_release` y `publish_extension_releases` (extensión de alcance declarada: también publica) exigen `needs.checks.result == 'success'`; `skip_tests` sigue sirviendo para construir sin publicar.
+- Parte 2 (`8e2c06691`): las 29 líneas `uses:` pineadas por SHA completo desde `build.yml`; `download-artifact@d3f86a106…` verificado con `git ls-remote` y la API de GitHub. Sin tags móviles en el workflow.
+- Parte 3 (`ad9051947`): si la release del versionCode ya existe, el paso emite `::error::` y sale con `exit 1` (antes: nota y `exit 0`). El «skipping» que queda en el archivo es el loop de releases de extensiones, idempotente por diseño.
+- Verificado: YAML parseado sin error, bloque shell con `bash -n`, SHA cruzados. NO verificado: ninguna corrida real — se confirma en la primera CI de la rama. Documentación completada en la pasada de consolidación de gerencia.
+- 📲 BUILD PARA INSTALAR: ninguna — sin push ni PR hasta la orden del presidente.
