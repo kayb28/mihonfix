@@ -1471,3 +1471,6 @@ Falta: CI verde de la rama, PR y la orden de merge del presidente. `build_apk.ym
 Hecho: guarda anti-surrogados igualada en `TextChapterProbePolicy` (copia verbatim de Extraction) en `fix/mb-05`: tests tcp_8/tcp_9 + tce_18, rojo→verde por harness JVM de sesión (1182 → 1224), ktlint 1.8.0 limpio; fila nueva en PROBLEMAS y entrada en REGISTRO.
 Declarado sin corregir: la regex `\bid` de Probe casa `data-id=…`, Probe no retira comentarios HTML antes del contenedor y su `substantiveParagraphs` no tiene el repliegue por bloques; la deduplicación completa no se hizo (con esas divergencias ya no es mecánica).
 Falta: CI verde de la rama, PR y la orden de merge del presidente.
+[Namu (Muse) | 2027-01-02 04:37 UTC | MB-06-B4-COMICK]
+Hecho: ComickInterceptor refresca con `latest.refreshToken` (re-leído dentro del lock) en `fix/mb-06` (`885697c5c`); patrón copiado de MangaBakaInterceptor. Revisados los demás interceptores con refresco: ninguno tiene el defecto. ktlint 1.8.0 limpio; fila nueva en PROBLEMAS y asiento en REGISTRO.
+Falta: CI verde de la rama, revisión de gerencia y su orden de integración. Sin tests de interceptores en el repo (constancia en REGISTRO).
