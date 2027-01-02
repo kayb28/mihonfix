@@ -49,7 +49,10 @@ object ThumbnailConcurrencyPolicy {
     fun coverClientFor(base: Call.Factory, sourceClass: Class<*>?): Call.Factory {
         val client = base as? OkHttpClient ?: return base
         val key = sourceClass ?: GLOBAL_FALLBACK_KEY
-        return derivedClients.getOrPut(key) {
+        // A29-6: the cached derivation is only reused while the base is the
+        // same instance it was derived from; a recreated base (new
+        // interceptors/state) is adopted by rebuilding the derived client.
+        return derivedClients.getOrPut(key, client) {
             client.newBuilder()
                 .dispatcher(coverDispatcher)
                 .build()
@@ -99,14 +102,35 @@ object ThumbnailConcurrencyPolicy {
  */
 class DerivedCoverClientCache(private val maxSize: Int) {
 
-    private val clients = object : LinkedHashMap<Class<*>, Call.Factory>(16, 0.75f, true) {
+    /** A derived client together with the base instance it was derived from. */
+    private class Entry(val base: Call.Factory?, val client: Call.Factory)
+
+    private val clients = object : LinkedHashMap<Class<*>, Entry>(16, 0.75f, true) {
         override fun removeEldestEntry(
-            eldest: MutableMap.MutableEntry<Class<*>, Call.Factory>,
+            eldest: MutableMap.MutableEntry<Class<*>, Entry>,
         ): Boolean = size > maxSize
     }
 
     fun getOrPut(key: Class<*>, create: () -> Call.Factory): Call.Factory {
-        return synchronized(clients) { clients.getOrPut(key, create) }
+        return synchronized(clients) {
+            clients[key]?.client ?: create().also { clients[key] = Entry(null, it) }
+        }
+    }
+
+    /**
+     * Like [getOrPut], but the cached client is only reused while it was
+     * derived from this exact [base] instance; a different base rebuilds the
+     * entry in place (the LRU bound still applies).
+     */
+    fun getOrPut(key: Class<*>, base: Call.Factory, create: () -> Call.Factory): Call.Factory {
+        return synchronized(clients) {
+            val existing = clients[key]
+            if (existing != null && existing.base === base) {
+                existing.client
+            } else {
+                create().also { clients[key] = Entry(base, it) }
+            }
+        }
     }
 
     fun size(): Int = synchronized(clients) { clients.size }
