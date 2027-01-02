@@ -17,28 +17,37 @@ internal abstract class BaseColorScheme {
     fun getColorScheme(
         isDark: Boolean,
         isAmoled: Boolean,
-        overrideDarkSurfaceContainers: Boolean,
     ): ColorScheme {
         if (!isDark) return lightScheme
 
         if (!isAmoled) return darkScheme
 
-        val amoledScheme = darkScheme.copy(
+        // Full AMOLED treatment in this single copy, so it also applies to
+        // Monet: previously the surface containers were only flattened when
+        // the caller passed overrideDarkSurfaceContainers, which Monet never
+        // did, and roles like surfaceDim or primaryContainer kept the dark
+        // scheme's tinted values. inversePrimary is the one inverse role left
+        // from the dark scheme: its values are already the accent chosen to
+        // sit on a light inverse surface.
+        return darkScheme.copy(
             background = Color.Black,
             onBackground = Color.White,
             surface = Color.Black,
             onSurface = Color.White,
-        )
-
-        if (!overrideDarkSurfaceContainers) return amoledScheme
-
-        return amoledScheme.copy(
+            surfaceDim = Color.Black,
+            surfaceBright = surfaceContainerHighest,
             surfaceVariant = surfaceContainer, // Navigation bar background (ThemePrefWidget)
             surfaceContainerLowest = surfaceContainer,
             surfaceContainerLow = surfaceContainer,
             surfaceContainer = surfaceContainer, // Navigation bar background
             surfaceContainerHigh = surfaceContainerHigh,
             surfaceContainerHighest = surfaceContainerHighest,
+            primaryContainer = surfaceContainer,
+            onPrimaryContainer = Color.White,
+            inverseSurface = Color.White,
+            inverseOnSurface = Color.Black,
+            outlineVariant = surfaceContainerHighest,
+            scrim = Color.Black,
         )
     }
 }

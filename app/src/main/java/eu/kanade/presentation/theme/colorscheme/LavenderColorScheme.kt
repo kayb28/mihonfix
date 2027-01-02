@@ -20,9 +20,9 @@ internal object LavenderColorScheme : BaseColorScheme() {
         primary = Color(0xFFA177FF),
         onPrimary = Color(0xFF3D0090),
         primaryContainer = Color(0xFFA177FF),
-        onPrimaryContainer = Color(0xFFFFFFFF),
+        onPrimaryContainer = Color(0xFF130038),
         secondary = Color(0xFFA177FF), // Unread badge
-        onSecondary = Color(0xFFFFFFFF), // Unread badge text
+        onSecondary = Color(0xFF130038), // Unread badge text
         secondaryContainer = Color(0xFF423271), // Navigation bar selector pill & progress indicator (remaining)
         onSecondaryContainer = Color(0xFFA177FF), // Navigation bar selected icon
         tertiary = Color(0xFFCDBDFF), // Downloaded badge
@@ -58,7 +58,7 @@ internal object LavenderColorScheme : BaseColorScheme() {
         primary = Color(0xFF6D41C8),
         onPrimary = Color(0xFFFFFFFF),
         primaryContainer = Color(0xFF7B46AF),
-        onPrimaryContainer = Color(0xFF130038),
+        onPrimaryContainer = Color(0xFFFFFFFF),
         secondary = Color(0xFF7B46AF), // Unread badge
         onSecondary = Color(0xFFEDE2FF), // Unread badge text
         secondaryContainer = Color(0xFFC9B0E6), // Navigation bar selector pill & progress indicator (remaining)
