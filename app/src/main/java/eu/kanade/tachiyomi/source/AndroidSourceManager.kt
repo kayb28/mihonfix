@@ -9,6 +9,7 @@ import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.online.HttpSource
 import fork.core.source.SourceIdCollisionPolicy
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -42,6 +43,8 @@ class AndroidSourceManager(
     private val sourcesMapFlow = MutableStateFlow<Map<Long, Source>?>(null)
 
     private val stubSourcesMap = ConcurrentHashMap<Long, StubSource>()
+
+    private val stubRegistrationJobs = ConcurrentHashMap<Long, Pair<StubSource, Job>>()
 
     override val sources: Flow<List<Source>> = sourcesMapFlow
         .filterNotNull()
@@ -126,13 +129,30 @@ class AndroidSourceManager(
     }
 
     private fun registerStubSource(source: StubSource) {
-        scope.launch {
-            val dbSource = sourceRepository.getStubSource(source.id)
-            if (dbSource == source) return@launch
-            sourceRepository.upsertStubSource(source.id, source.lang, source.name)
-            if (dbSource != null) {
-                downloadManager.value.renameSource(dbSource, source)
+        synchronized(stubRegistrationJobs) {
+            val existing = stubRegistrationJobs[source.id]
+            if (existing != null && existing.second.isActive && existing.first == source) {
+                return
             }
+            existing?.second?.cancel()
+            lateinit var job: Job
+            job = scope.launch {
+                try {
+                    val dbSource = sourceRepository.getStubSource(source.id)
+                    if (dbSource == source) return@launch
+                    sourceRepository.upsertStubSource(source.id, source.lang, source.name)
+                    if (dbSource != null) {
+                        downloadManager.value.renameSource(dbSource, source)
+                    }
+                } finally {
+                    synchronized(stubRegistrationJobs) {
+                        if (stubRegistrationJobs[source.id]?.second == job) {
+                            stubRegistrationJobs.remove(source.id)
+                        }
+                    }
+                }
+            }
+            stubRegistrationJobs[source.id] = source to job
         }
     }
 
