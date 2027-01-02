@@ -1531,3 +1531,8 @@ Hecho: V24.1 corregido en `fix/v98-01` (`81379be7c`): «Cancelar todo» en la co
 Declarado: no hay componente genérico de confirmación reutilizable en el repo (el patrón es un composable por pantalla) y no se agregó test JVM (cableado UI Compose sin decisión pura; declarado en la fila).
 Verificado: ktlint 1.8.0 limpio en los 2 .kt tocados; checker de docs SIN ERRORES (corrido al cierre, ver informe del carril).
 Falta: compilación/tests (Gradle no corre en la VM; decide la CI), CI verde de la rama, revisión de gerencia, su orden de PR/merge y prueba en dispositivo (diálogo de confirmación; cola intacta al cancelar). Sin push ni PR.
+[Namu (Muse) | 2027-01-02 20:09 UTC | V98-02]
+Hecho: V1.2 (Catppuccin), V1.3 (Lavender, solo parte REAL) y V1.5 (AMOLED) corregidos en `fix/v98-02` (`23e34919c`, `d73efd352`, `88ee4ebca`): pares bajo AA subidos a 4.84–9.89:1 tocando solo los `on*` (y el scrim light de Catppuccin), y el `copy` AMOLED completo en un solo sitio, Monet incluido (primaryContainer 19.56:1, inverse 21:1). Ratios WCAG recalculados y asentados en REGISTRO; filas nuevas en PROBLEMAS.
+Declarado: de V1.3 no se tocaron tertiary/background/surface (titular exagerado, veredicto MIXTO) e `inversePrimary` queda del esquema dark a propósito (ya es el acento para superficie inversa clara).
+Verificado: ktlint 1.8.0 limpio en los 4 .kt tocados; checker de docs SIN ERRORES.
+Falta: compilación/tests (Gradle no corre en la VM; decide la CI), CI verde de la rama, revisión de gerencia, su orden de PR/merge y el aspecto en dispositivo. Sin push ni PR.
